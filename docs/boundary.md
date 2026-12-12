@@ -87,7 +87,7 @@ Check representability, units, capacity and limits before allocating or reading.
 
 Direct return or a proven output bound can eliminate pending state. Count the cost of reserving unused space. When delivery depends on retaining the result, reserve enough capacity before commitment. Reject before dispatch if promised recovery cannot fit.
 
-The producer alone holds the finished bytes. Derive their size from that storage. The call owner keeps the binding and the announced size until collection or discard. A short copy leaves the reply held. A complete copy transfers responsibility for the bytes to the caller. Discard on allocation failure, cancellation or close. Release once after the last access. Report a lost reply with the known effect or explicit uncertainty, even when cleanup also fails.
+The producer alone holds the finished bytes. Derive their size from that storage. The call owner keeps the binding and the announced size until collection or discard. A short copy leaves the reply held. A complete copy transfers responsibility for the bytes to the caller. Discard on allocation failure, cancellation or abandonment. Close refuses new work immediately. Let an active synchronous call collect or discard before unloading. Release once after the last access. Report a lost reply with the known effect or explicit uncertainty, even when cleanup also fails.
 
 For immediate collection use one empty or occupied slot only while the whole interval excludes competing access through **all** bindings. Keep the library alive through cleanup. A per-wrapper flag misses a second open. Never wait for a reentrant caller on the same thread.
 
@@ -99,7 +99,7 @@ Deliver the result of the requested call. [Three development calls](measurements
 
 | Producer | Delivery contract |
 |---|---|
-| Stateful batch | Zero means failure. A size bound for one successful batch does not cover arbitrary results or errors. On overflow collect the held bytes on the same thread before any competing request. Never repeat the batch. |
+| Stateful batch | Zero means failure. A size bound for one successful batch does not cover arbitrary results or errors. On overflow collect on the same thread. Refuse competing batches at the shared dispatcher, including [other transports on the same library](measurements.md#complete-replies). Never repeat the batch. |
 | State update | Check failure before reading the slot. A previous result can survive a failed call. Collect the announced size once. Decode and validate the result and all changed arguments before updating the original objects in place. |
 | Live text | Zero is empty. On overflow, moving the assembled string into a pending reply saves a second traversal at the cost of retaining it. Repeat a read only with the same snapshot guaranteed. Preserve any promised prefix for existing readers. |
 
