@@ -674,6 +674,8 @@ Count dispatches separately from copies. The same short buffer meant three diffe
 
 **Decoder control.** For the view `AB` inside `!ABC!`, asking for three bytes with `subarray` returned `AB`. Rebuilding the view from its buffer and offset exposed `ABC`. A fatal UTF-8 decoder accepted a valid truncated prefix, rejected cuts inside a four-byte character, overlong NUL, an encoded surrogate and byte 255, then decoded valid text again. Preserving leading U+FEFF also requires [ignoring BOM handling](https://encoding.spec.whatwg.org/#interface-textdecoder) (read 2026-12-12). Check the producer's count against the actual destination before decoding.
 
+**Empty or invalid storage.** On both hosts the same fatal decoder returned `""` for a fresh empty view, a one-byte view after transferring its buffer and a two-byte view invalidated by shrinking its buffer. The built-in `ArrayBuffer` getters for `detached` and `resizable` distinguished the latter two and rejected shared storage. All three passed `util.types.isUint8Array`. An own `byteLength` of 3 on a two-byte view fooled ordinary property access. The intrinsic typed-array getter still returned 2.
+
 ### Binding identity
 
 A successful call can silently access the wrong state. In the development bridge above, open FFI and Node-API on one file via a symlink or on two separate files with identical bytes (SHA-256 prefix `9dbde8fa6430`). Test both orders on Bun 1.4.5 and Node 26.13.1 with `--experimental-ffi`, macOS arm64, 2026-12-12. Two fresh processes per combination agreed.

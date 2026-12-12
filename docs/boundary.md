@@ -97,7 +97,10 @@ Share only the final check and decode in TypeScript. [Three calls](measurements.
 
 For a fixed reply the adapter must match both owner and announced byte count. It must translate reserved values before any size arithmetic. A failed diagnostic read must preserve the original failure without recursively requesting another diagnostic.
 
-The proposed call inside either reader is `decodeUtf8Reply(destination, written)`. The adapter owns an exclusive, live, fixed `Uint8Array` and supplies the producer's final count. The decoder owns no reply state. Reject a non-integer, negative or unsafe count, an invalid view or a count beyond **that view** before taking a slice. Decode only the written range, directly on an exact fit. Use a non-streaming UTF-8 `TextDecoder` with `fatal: true` and `ignoreBOM: true`. Return the string or a typed failure distinguishing storage, count and encoding. The call owner adds effect status and the safe next action.
+The proposed call inside either reader is `decodeUtf8Reply(destination, written)`. The adapter owns the destination and supplies the producer's final count. The decoder owns no reply state. Return the string or a typed failure distinguishing storage, count and encoding. The call owner adds effect status and the safe next action.
+
+- Require an exclusive, live `Uint8Array` on fixed, unshared storage. Even for zero bytes, check the view kind and backing store with built-in accessors. Detached input can decode as empty. Never trust a caller's overrides of buffer, offset, length or slicing.
+- Require a nonnegative safe integer within **that view**. Decode an exact fit directly. For a shorter write, use the actual buffer and offset to view just the written bytes. Use a non-streaming UTF-8 `TextDecoder` with `fatal: true` and `ignoreBOM: true`.
 
 This replaces each reader's final range handling and decoding. It cannot certify initialization, identity or completeness if a producer lies about an in-range count. Those guarantees belong at the writer. A caller with a verified host string or a byte-only result pays none of this cost.
 
