@@ -4,13 +4,15 @@ Deliver the library through real Bun and Node callers. Preserve their answers, e
 
 The [caller contract](HLD.md) sets the limits. Improve each consumer independently. Generalize its policies wherever possible and leave only unique choices in the application. Keep parked and legacy paths on hold.
 
-## First batch — put reusable fallback policy in the library
+## First batch — let the library choose the next usable binding
 
-- [ ] **Adopt a typed fallback operation.** Edits: library, exports and independent callers. Vary route permissions, preference and failure lifetime separately. Replace the decisions those inputs control in [qualifying callers](docs/boundary.md#what-to-share) with the packed implementation. Through each ordinary call, disable the preferred route, then all routes. Require the best permitted answer or accurate failure causes, correct cleanup and the expected next effect.
+- [ ] **Adopt one typed operation for opening a permitted binding.** Edits: library, exports and [independent file loader, process binding and schema reader](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation). Replace their decisions to continue or stop after a failed open with the [packed implementation](docs/boundary.md#what-to-share). Preserve synchronous and asynchronous opens. Reject a wrapper that only iterates or duplicates dependency state.
 
-  At the [independent file loader, process binding and schema reader](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation), try replacing the decision to continue or stop after a failed open. Reuse the [observed failures](docs/measurements.md#shared-dependencies). Reject a wrapper that only iterates or duplicates dependency state. Compare [safe retry](docs/boundary.md#when-another-attempt-is-safe) and [cleanup](docs/boundary.md#who-cleans-up) independently. Local fixes alone leave adoption open.
+  Trace actual attempts through ordinary calls. Vary preference and permissions separately. Require the best permitted answer without trying a forbidden route. Remove the preferred file, recover through its peer, restore the file and require it on the next open. For a process binding, share a common dependency failure across factories but keep other factories usable after one factory fails.
 
-  Close these gaps in every affected consumer with the same delivery, even where ownership stays local.
+  Replay the [schema failures](docs/measurements.md#shared-dependencies) with addons disabled. Require direct FFI when only the value bridge is missing and no direct open when the shared runtime denies access. Exhaust each caller's permitted routes. Preserve each route's cause without counting a shared failure twice. Check cleanup and the next effect on every path.
+
+  Verify the following in every affected consumer in this batch. Fix reachable defects even where ownership stays local. Judge [safe retry](docs/boundary.md#when-another-attempt-is-safe) and [cleanup](docs/boundary.md#who-cleans-up) separately. Local fixes alone leave adoption open.
 
   - [ ] **Binding compatibility.** Edits: Rust declarations, generated bindings and host adapters. Derive bindings from Rust and reject ABI drift and stubs before dispatch. Distinguish denial, absence and stale files. Keep permitted paths that still work.
   - [ ] **Acceptance and handoff.** Edits: submission, delivery and cancellation. Refuse before acceptance, cancel between attempts and interrupt delivery after acceptance. Recover only when permitted. Never replay an uncertain effect. Release each reply and any unclaimed handle through its owner.
