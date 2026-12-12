@@ -742,7 +742,11 @@ Module discovery alone can pick an unusable fallback. With both files from [the 
 
 Permission runs allowed file reads for the script and libraries. With FFI denied, `process.getBuiltinModule("node:ffi")` still returned an object. The attempted operation reported `ERR_ACCESS_DENIED`. Disabling the module returned `undefined`. Adding `--experimental-ffi` changed neither the default nor the addons-disabled result on this build. Check the [Node CLI](https://nodejs.org/api/cli.html#--allow-ffi) and [FFI build requirements](https://nodejs.org/api/ffi.html) for the target (read 2026-12-12). These probes exercise a standalone FFI route. A route using an addon shim has another dependency.
 
-**Shared failure.** In a separate synchronous consumer, the recorded lockfile was newer than its library. On both hosts, two fresh processes each requested metadata for a known, unknown and known key. Each process threw the same stale-input error object on all three attempts. This tests refusal and reuse. Healthy dispatch through that build and the proposed package (not run).
+**Recovery depends on the owner.** On macOS arm64 (2026-12-12), open the development bridge against an empty directory, then invalid files, then its release binaries at the same paths. Bun 1.4.5 and Node 26.15.0 preserved both causes on each failure. Two subsequent opens in each process converted the known UUID correctly and closed. This exercises failed opens, not replacement of a loaded library.
+
+On that Node build, disabling addons and disabling FFI together yielded `ERR_DLOPEN_DISABLED` and `ERR_UNKNOWN_BUILTIN_MODULE`. With file reads allowed under `--permission`, the second cause changed to `ERR_ACCESS_DENIED`. Granting only FFI selected FFI. Granting only addons selected Node-API. Both converted correctly. Rebuilding cannot repair either permission.
+
+**Process-owned binding.** In a separate consumer, the lockfile was newer than its library. The public metadata call threw the same stale-input error object for known, unknown and known keys within each process. This held in two fresh processes per host in the original permission study and one per host in the recovery study. Bundling the metadata adapter without its library in the latter gave one repeated missing-file error instead. Neither refusal is a metadata answer. Recovery requires a fresh process with current artifacts. Healthy dispatch and recovery through that build and the proposed package (not run).
 
 ## Rerunning
 
