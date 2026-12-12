@@ -6,7 +6,7 @@ Read `HLD.md` before design. Keep only the maintainer's rulings and main parts t
 
 **Recurrence permits extraction. It never requires an export.** Before ranking shared work, trace the same obligation through success, failure and cleanup in at least three uses across two independent consumers. Count transports once per call and shared code once per implementation. Name what each caller can delete after its local fix. Keep one-sided work there. If sharing adds only forwarding or duplicates a platform guarantee, stop. See `.private/consumers.md` where available.
 
-Before importing a consumer, follow any build it starts to the owning guide and launcher environment. The wrong library can mimic ABI drift.
+Before importing a consumer, follow its build to the owning guide and launcher environment. The wrong library can mimic ABI drift. Before declaring a blocker, trace the selected artifact’s features, link inputs and runtime loads. A launcher may also build an independent component. Keep freshness and provenance checks intact.
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, existing facilities and narrower results before adding a part. Name the unmet promise and the earliest observation that would overturn the choice. Restructure separately only to clear a specific obstacle.
 
