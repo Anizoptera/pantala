@@ -2,7 +2,9 @@
 
 Read `HLD.md` before design. Keep only the maintainer's rulings and main parts there. For mechanisms read `docs/boundary.md`. A proposal cannot create a product requirement.
 
-**Before ranking an extraction**, prove the same obligation in at least three concrete uses across at least two independent consumers. Trace success, failure and cleanup. Transports of one call count once. Name the code each caller could delete. Count an existing shared helper once when judging savings. Keep one-sided work on that side. Until then solve the actual need locally. See `.private/consumers.md` where available.
+**Order work by what can still go wrong for the caller.** Assume the proposed helper is perfect. If the call can still lose the answer or repeat an effect, fix the owner of that decision first. Check the ordinary call and its next effect. Distinguish an injected interruption from a failure reachable in normal use.
+
+**Recurrence permits extraction. It never requires an export.** Before ranking shared work, trace the same obligation through success, failure and cleanup in at least three uses across two independent consumers. Count transports once per call and shared code once per implementation. Name what each caller can delete after its local fix. Keep one-sided work there. If sharing adds only forwarding or duplicates a platform guarantee, stop. See `.private/consumers.md` where available.
 
 Before importing a consumer, follow any build it starts to the owning guide and launcher environment. The wrong library can mimic ABI drift.
 
@@ -12,7 +14,7 @@ Before importing a consumer, follow any build it starts to the owning guide and 
 
 **Before retry or fallback**, trace effects from the first input read. A short buffer alone cannot authorize replay. Separate execution from collection. Never replay an uncertain effect. Reserve capacity for promised recovery within the original budget. Pin live state to its owner and check the next result. Where multiple opens are possible, try a second one. [Matching binaries can split state](docs/measurements.md#binding-identity) and [separate wrappers can share a reply](docs/measurements.md#complete-replies).
 
-**Before release**, establish who can still access the resource. Never free live storage. Account for owner death without a final callback. For release builds check what the shipped interface and failures reveal.
+**Before freeing storage**, establish who can still access it. Never free live storage. Account for owner death without a final callback. For release builds check what the shipped interface and failures reveal.
 
 ## Rules
 
