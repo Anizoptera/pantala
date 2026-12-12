@@ -20,7 +20,7 @@ For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real wr
 
 **Keep policy out of adapters.** Run the same selection and recovery rules headlessly and through the ordinary call. Change one deciding fact, break the preferred path and check what actually ran. A forced route bypasses the decision. Never probe a path the application forbids.
 
-**Before retry or fallback**, trace effects from the first input read. A short buffer alone cannot authorize replay. Separate execution from collection. Never replay an uncertain effect. Reserve capacity for promised recovery within the original budget.
+**Before retry or fallback**, trace effects from the first input read. Cancel inside input conversion and between attempts. Count submissions because a cancelled answer can hide an accepted call. A short buffer alone cannot authorize replay. Separate execution from collection. Never replay an uncertain effect. Reserve capacity for promised recovery within the original budget.
 
 **Pin live state to its owner.** Trace all access there, including legacy calls. Interrupt delivery through a second open and across [transports sharing state](docs/measurements.md#complete-replies). Check both outcomes and the next effect. Fail cleanup too and require both causes. Keep [independent copies](docs/measurements.md#binding-identity) usable.
 

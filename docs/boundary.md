@@ -88,6 +88,8 @@ All branches share limits on attempts, work, live resources and any caller deadl
 
 Count effects from the first observation. Selection must not invoke getters, advance iterators or detach buffers to discover a cheaper path. When conversion needs those actions, consume once in the promised order. Continue from captured values only if they preserve semantics. A getter that throws is a caller failure.
 
+Check cancellation at each dispatch, after preparing inputs and opening the route. Either step can run caller code. A listener installed after submission can request a stop but cannot prevent that submission. If cancellation wins during delivery, release any unclaimed handle through its accepting binding.
+
 The adapter reports what happened. The call owner applies the selection policy to those facts and the remaining budget. Only the owner may start another attempt. Domain errors, caller failures, cancellation and close stop admission and retries even for pure work. Finish cleanup and report any committed or uncertain effects. Cancellation cannot undo them.
 
 | What the caller can establish | Allowed recovery |
