@@ -101,7 +101,8 @@ Each [producer](measurements.md#complete-replies) owns execution and recovery. N
 |---|---|
 | Stateful batch | A bound for one successful batch cannot cover arbitrary replies. Refuse competing batches at the [shared dispatcher](measurements.md#complete-replies). On overflow collect on the same thread. Never repeat the batch. |
 | State update | Reject malformed input before dispatch. Check failure before collection. Only the matching ticket on the issuing thread can collect the exact reply or discard it. A legacy last-result slot can survive failure and cannot authorize writeback. |
-| Live text | Zero is empty. On overflow, moving the assembled string into a pending reply saves a second traversal at the cost of retaining it. Repeat a read only with the same snapshot guaranteed. Preserve any promised prefix for existing readers. |
+| Live text | Zero is empty. Repeat a read only with the same snapshot guaranteed. Retaining assembled bytes on overflow costs storage but avoids a second traversal. A later selection can have the same size and different content. Preserve promised prefixes for existing readers. |
+| Rendered text | Capturing a frame can itself advance the renderer. Collect from the same capture on overflow. A cell can hold multiple scalars, so four bytes per cell is an estimate. Preserve empty rows and reject missing or extra rows before comparing content. |
 
 Interpret status per entry point before doing size arithmetic. A legacy writer can report refusal and failed execution with the same code. In that case the effect is unknown. Never infer a safe retry from the code alone. Match both owner and announced byte count before accepting a fixed reply. A failed diagnostic read must preserve the original failure without recursively requesting another diagnostic.
 
@@ -147,6 +148,8 @@ Derive opaque operation IDs and minimal exports from the same declaration when r
 ## Verification
 
 Keep the cheapest reliable check that catches a material failure other guarantees miss. Use independent expected answers and observable effects. A refactor preserving the contract should pass unchanged. Delete redundant checks. Replace a flaky or slow check if it alone catches a real loss.
+
+Compare what each implementation received, including intermediate events. Observe the first settled result after each action. An extra read, repaint or normalization can erase evidence of failure. Change one result to test the comparison. Suppress the same effect on both sides to test the independent expectation. Keep replay settings separate from routine coverage.
 
 | Local feedback | Target | Warn | Error |
 |---|---:|---:|---:|
