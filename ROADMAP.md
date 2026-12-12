@@ -4,18 +4,19 @@ Deliver the same answer, effects and cleanup at minimum total cost on Bun and No
 
 The [caller contract](HLD.md) sets the limits. The [design](docs/boundary.md) proposes mechanisms within them. Each application keeps its engine policy.
 
-## Protect the caller's answer
+## Protect selected text and the reads that share its adapter
 
-Enforce [ownership](docs/boundary.md#who-owns-a-pending-reply) and [final write checks](docs/boundary.md#validate-the-final-write) at the selection reader's development entry point. Preserve synchronous behavior, wire compatibility and transport policy. The [development calls](docs/measurements.md#complete-replies) justify no production dependency or matching Rust export.
+Keep the development calls synchronous and wire compatible. Preserve transport policy and legacy prefix behavior. No production dependency or public Rust export. Use one native build for both tasks.
 
-- [ ] **Keep the selected text stable.** Edits: selection producer and existing text reader. Assemble once on overflow. Clear, expand or replace the selection between reads. Require the original text. Reject a clipped or substituted answer. Preserve empty success, frame reads, bounded error reporting and cleanup on abandonment.
+- [ ] **Keep the original selection.** Edits: selection producer and driver. Start with the [observed overflow](docs/measurements.md#complete-replies). Assemble once. Keep the bytes with the [call owner](docs/boundary.md#who-owns-a-pending-reply) until copy or discard. Clear, expand and substitute equal-length text during collection. Require the original bytes, including empty success. Abandon collection and prove the next selection works.
+- [ ] **Reject incomplete reads without losing the original error.** Edits: shared text reader and diagnostics. Check [final counts and encoding](docs/boundary.md#validate-the-final-write) before slicing. Force a second short write and a failed diagnostic. Reject the valid-looking prefix, report the original failure without requesting another diagnostic and verify the next frame and error independently.
 
-## Extract only what both readers can remove
+## Share only a check that survives the local fixes
 
-Apply the [extraction rule](AGENTS.md) to the finished readers. Skip both tasks unless the same check can be removed from independent consumers. A shared platform decode alone is insufficient.
+Compare batch, state and selection at their actual final writes. Exclude operation-specific status, ownership and recovery. Apply the [extraction rule](AGENTS.md) before either task. Stop if only platform decoding remains or if the proposed check adds work to private exact buffers.
 
 - [ ] **Decode the final write.** Edits: TS reader and host tests. On Bun and Node distinguish empty from detached, a valid subview from an overrun into adjacent bytes and malformed UTF-8 from intact BOM, NUL and non-BMP text. Reject invalid counts even if slicing would succeed.
-- [ ] **Integrate the local pack.** Edits: TS subpath, development manifests and package checks. Install the exact artifact in both consumers. Verify packed types, invalid JS calls, import isolation, size and ordinary dispatch with native available and unavailable. Replace duplicate final reads only after equivalent complete calls pass the [verification rules](docs/boundary.md#verification). Keep native code out of JS-only clients.
+- [ ] **Integrate the local pack.** Edits: TS subpath, development manifests and package checks. Install the exact artifact in each qualifying consumer. Verify packed types, invalid JS calls, import isolation, size and ordinary dispatch with native available and unavailable. Replace duplicate final reads only after equivalent complete calls pass the [verification rules](docs/boundary.md#verification). Keep native code out of JS-only clients.
 
 ## Only when a caller needs more
 
