@@ -6,9 +6,8 @@ The [caller contract](HLD.md) sets the limits. The [design](docs/boundary.md) pr
 
 ## Protect the caller's answer
 
-Losing a [committed batch](docs/measurements.md#complete-replies) can invite a second mutation. Apply the [delivery contract](docs/boundary.md#synchronous-utf-8-replies) through each development entry point. Preserve synchronous behavior, wire compatibility and transport policy. These calls justify no production dependency or matching Rust export.
+The [remaining readers](docs/measurements.md#complete-replies) can accept stale or substituted bytes. Apply the [delivery contract](docs/boundary.md#synchronous-utf-8-replies) through each development entry point. Preserve synchronous behavior, wire compatibility and transport policy. These calls justify no production dependency or matching Rust export.
 
-- [ ] **Protect the committed batch.** Edits: development bridge and [reply owner](docs/boundary.md#who-owns-a-pending-reply). Require every ID and the correct next create on direct and short returns. Interrupt growth with allocation failure, close or reentry through either open. Preserve promised recovery. On terminal failure report effects and the safe next action. Reject replay, substitution and abandoned storage.
 - [ ] **Collect the state update once.** Edits: headless adapter and result storage. Match the JS result and updated arguments in place. Fail a request after success and interrupt collection with an equal-length replacement. Reject stale or changed replies before modifying any argument.
 - [ ] **Keep the selected text stable.** Edits: selection producer and existing text reader. Avoid assembling the same selection twice on overflow. Change it between reads. Reject a clipped or substituted answer. Preserve empty success, frame reads, bounded error reporting and cleanup on abandonment.
 
