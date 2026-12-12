@@ -17,7 +17,7 @@ Use the same decision function with controlled facts and in the host. Direct dis
 
 - **P1 Measured choice.** A performance default needs [evidence](docs/measurements.md) for the public operation, host, version and input class. Count work the answer actually requires before tuning the gap. A faster crossing can still lose to one fewer pass.
 - **P2 One primitive, one import.** Each boundary primitive has one Cargo feature and one TS subpath. Keep private helpers with their users. Never create an empty counterpart. Unused features must cost no shipped code or initialization. Keep layout and span checks usable under `no_std`. Allocation and host integration are optional.
-- **P3 Two consumers.** Extract a primitive when two independent callers need the same contract. Identify which code each could delete. Two transports of one call count once. Need alone does not establish adoption.
+- **P3 Two consumers.** A shared primitive needs the same obligation in two independent callers on success and failure. Identify the code each could delete. Two transports of one call count once. Shared host policy alone justifies no Rust interface. Need alone does not establish adoption.
 - **P4 Errors as values.** Contain throws and unwinds on the side where they arise. Only typed outcomes may cross the boundary.
 - **P5 Unsafe concentrated.** Keep all `unsafe` in one audited module behind safe functions.
 
@@ -70,9 +70,22 @@ Each adapter reports what it can prove as a tagged outcome carrying usable input
 | Accepted work, committed state or delivered prefix | Await the owner, resume from acknowledged progress or deliver the retained result. Never repeat the effect. |
 | Outcome unknown after disconnect or panic | Reconcile against a surviving record that ties the operation ID to this input and effect. A key alone proves nothing. Otherwise return outcome unknown. |
 
-For byte output the producer reports success with initialized length, short with required capacity, or failure. Validate both lengths before use. Empty success is valid. For stateful work reserve before committing or retain the completed reply under an owner-bound, per-call token. A short copy preserves it. A successful copy or discard releases it once. Bound retained bytes before admission. A single last-reply slot breaks on reentry.
-
 Catch Rust unwinds inside exports and worker jobs and poison affected state. [Unwind recovery](https://doc.rust-lang.org/std/panic/fn.catch_unwind.html) (read 2026-12-12) cannot contain aborts or native faults. Use process isolation when survival is required.
+
+## Deliver a complete byte reply
+
+The adapter translates the producer's contract and observed result into one tagged outcome. A length alone cannot establish whether work ran. An ambiguous result preserves uncertainty.
+
+| Outcome | What the call owner may do |
+|---|---|
+| Complete with initialized length | Deliver exactly those bytes, including zero. |
+| Needs space with required length and proof that execution is safe | Grow within budget and execute only under the recovery rules above. |
+| Reply held with required length and owner | Supply the space and collect that reply from its owner. Never execute again. |
+| Failed | Preserve effect status and release unused resources. Never interpret a failure sentinel as a size. |
+
+Check representability, units, capacity and limits before allocating or reading. A short write may leave a prefix or nothing. Never expose a prefix as a complete answer. A repeated short result must make bounded progress. Reject a changed length for a fixed reply. Decode only after validating the final write.
+
+Reserve before committing or retain the reply within a bound set at admission. Use local ownership for an exclusive synchronous call. If calls can overlap or reenter, give each outstanding reply its own identity tied to the owner. A last-reply slot can silently substitute another answer. A short copy preserves the reply. Release once after collection or discard. Discard abandoned replies on allocation failure, cancellation or close.
 
 ## Preserve the answer
 
