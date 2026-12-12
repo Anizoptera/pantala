@@ -4,13 +4,16 @@ type Routes<R> = readonly [R] | readonly [R, R];
 type Failure = { readonly ok: false; readonly error: Error };
 type Opened<T> = { readonly ok: true; readonly value: T; readonly recoveredFrom?: Error } | Failure;
 
-function valid<R>(routes: Routes<R>): boolean {
-  return (
-    Array.isArray(routes) &&
-    routes[0] != null &&
-    (routes.length === 1 ||
-      (routes.length === 2 && routes[1] != null && !Object.is(routes[0], routes[1])))
-  );
+function permitted<R>(routes: Routes<R>): { preferred: R; alternate?: R } | Failure {
+  // Read each authorized slot once. Iteration can supply a second route even for a forced open.
+  const length = Array.isArray(routes) ? routes.length : 0;
+  if (length !== 1 && length !== 2) return invalid();
+  const preferred = routes[0];
+  if (preferred == null) return invalid();
+  if (length === 1) return { preferred };
+  const alternate = routes[1];
+  if (alternate == null || Object.is(preferred, alternate)) return invalid();
+  return { preferred, alternate };
 }
 
 function invalid(): Failure {
@@ -50,8 +53,9 @@ export function openBinding<R extends NonNullable<unknown>, T>(
   open: (route: R) => T & (T extends PromiseLike<unknown> ? never : T),
   failedDependency?: (route: R) => Error | undefined,
 ): Opened<T> {
-  if (!valid(routes)) return invalid();
-  const [preferred, alternate] = routes;
+  const plan = permitted(routes);
+  if ("error" in plan) return plan;
+  const { preferred, alternate } = plan;
   let first: Error;
   try {
     return { ok: true, value: open(preferred) };
@@ -74,8 +78,9 @@ export async function openBindingAsync<R extends NonNullable<unknown>, T>(
   open: (route: R) => Promise<T>,
 ): Promise<Opened<T>> {
   // Snapshot authority before yielding. Starting both opens would acquire an unwanted owner.
-  if (!valid(routes)) return invalid();
-  const [preferred, alternate] = routes;
+  const plan = permitted(routes);
+  if ("error" in plan) return plan;
+  const { preferred, alternate } = plan;
   try {
     return { ok: true, value: await open(preferred) };
   } catch (cause) {
