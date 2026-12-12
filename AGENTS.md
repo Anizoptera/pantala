@@ -34,7 +34,7 @@ For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real wr
 
 **On a native wake, only a live call may collect.** [Interrupt registration and collection](docs/boundary.md#verification). A settled promise hides late reads.
 
-**Before freeing storage**, establish who can still access it. Never free live storage. Account for owner death without a final callback. For release builds check what the shipped interface and failures reveal.
+**Before freeing storage**, establish who can still access it. Never free live storage. Verify [owner death](docs/boundary.md#who-cleans-up) from a survivor without relying on final callbacks. For release builds check what the shipped interface and failures reveal.
 
 ## Rules
 

@@ -207,6 +207,10 @@ On close, stop admission, cancel or drain, prevent late JS access, join without 
 
 Prefer resources the host reclaims automatically. Where resources outlive their owner, a surviving supervisor or the next opener needs an ownership record and exclusive proof that old writers cannot return. Reclaim idempotently. Age or a PID alone cannot prove abandonment. If ownership is uncertain, isolate the resource and report it. Never promise delivery after death.
 
+In a process-wide receipt table, record the admitting host on the reserved slot before dispatch. Background execution can finish on a different thread. Retire the slot even if no result arrived, prevent late publication and keep other hosts' slots usable. Releasing a reply must preserve ownership of any handle it returned.
+
+Keep a second owner live. From the survivor, check the lost owner's resources before and after termination, then repeat with a replacement. A worker exit proves nothing about retained resources.
+
 ## Optional release privacy
 
 Derive opaque operation IDs and minimal exports from the same declaration when requested. Keep maps and detailed diagnostics separate. Exclude payloads, paths, debug data and internal names from shipped traces and errors, including fallback. Preserve actionable codes. Check packed artifacts against a planted disclosure and charge any extra indirection to the call.
