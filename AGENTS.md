@@ -10,7 +10,7 @@ Read `HLD.md` before design. Keep only the maintainer's rulings and main parts t
 
 **Before proposing an export, trace what callers can delete.** Follow success, failure and cleanup in at least three live uses across two independent consumers. Count transports once per call and follow nested loaders to the actual decision so shared code counts once. Apply [the adoption criteria](docs/boundary.md#what-to-share).
 
-Before importing a consumer, follow its build to the owning guide and launcher environment. The wrong library can mimic ABI drift. Before declaring a blocker, trace the selected artifact’s features, link inputs and runtime loads. A launcher may also build an independent component. Keep freshness and provenance checks intact.
+Before importing a consumer, follow its build to the owning guide and launcher environment. The wrong library can mimic ABI drift. Before declaring a blocker, trace the selected artifact’s features, link inputs and runtime loads. A launcher may also build an independent component. Preserve provenance and freshness checks. When inputs change concurrently, launch prepared cases on build success. Never count a stale refusal as a carrier failure.
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, existing facilities and narrower results before adding a part. Name the unmet promise and the earliest observation that would overturn the choice. Restructure separately only to clear a specific obstacle.
 
