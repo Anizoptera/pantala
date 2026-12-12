@@ -4,11 +4,11 @@ Use only the mechanisms the [caller contract](../HLD.md) requires. The designs b
 
 ## What to share
 
-Before proposing an export, trace success, failure and cleanup in at least three live uses across two independent consumers. Count each existing decision once. A schema reader can call a loader that already tries both transports. Counting the reader again overstates reuse. Retrying through it may repeat the same failed open.
+Start with the scenario even if only one application needs it today. Vary one requirement at a time. If changing a permission, preference or lifetime changes only an input, keep the decision and its failure handling in the library. Leave the application only the choices that require its domain knowledge. Use the existing operation when it can express the need.
 
-Hold each caller's preferences fixed and vary which dependencies work. Callers may delegate the same decision about which routes remain usable while keeping their own order, cache lifetime and warnings. Compare the resulting calls with the simplest local implementations, including any new configuration or error translation.
+Then hold the requirements fixed and vary which dependencies work. Preserve every capability the caller can offer under the same conditions. Compare the resulting calls with the simplest local implementations, including any new configuration or error translation. Reject a design that makes callers reimplement the decision in callbacks.
 
-Maintain that decision here when callers can remove it without losing a capability. Keep application-specific behavior local. Stop narrowing when only forwarding or a platform guarantee remains. Repetition alone never warrants an export.
+Before proposing a new export, trace success, failure and cleanup in at least three live uses across two independent consumers. Count each decision once. A schema reader calling a loader adds no second copy of the loader's choice. Retrying through it may repeat the same failed open. Stop narrowing when only forwarding or a platform guarantee remains. Repetition alone never warrants an export.
 
 Shared delivery means independent consumers use the packed implementation in place of their copies. Follow each ordinary call into the package. Disable its preferred path and check the answer, effects, cleanup and next call. A local repair can stand on its own, but leaves the shared capability undelivered.
 
@@ -32,7 +32,7 @@ For example, the [session handoff](measurements.md#session-handoff) can try anot
 
 ## Who decides what
 
-The application supplies domain implementations and sets engine, delivery and release policy. The roles below can share a function. Split them only where the decisions vary independently.
+The application supplies domain implementations and constraints on engines, delivery and release. The library enforces those constraints across selection, fallback and cleanup. The roles below can share a function. Split them only where the decisions vary independently.
 
 | Authority | Owns | Must stay outside |
 |---|---|---|
@@ -64,7 +64,9 @@ Start with what the producer already has and what the caller will actually use. 
 
 ## Binding and execution
 
-At open, the selector takes permitted candidates in priority order, their dependencies and observed outcomes. It requests a check or an open, selects a verified binding by identity or returns a typed failure. Only the adapter creates the binding. Check each shared dependency once per valid observation. Keep file resolution, warning policy and cache lifetime with the consumer. A small ladder can compile to branches.
+At open, the selector takes permitted candidates in priority order, their dependencies and observed outcomes. It requests a check or an open, selects a verified binding by identity or returns a typed failure. Only the adapter creates the binding. Check each shared dependency once per valid observation. A small ladder can compile to branches.
+
+For example, the application may specify a private search path and require one warning per process. The adapter opens the file and emits the warning. The library can reuse the resolution, suppress duplicate warnings and expire a refusal when its scope ends. A new open may retry an inaccessible file even while a process-wide warning stays suppressed.
 
 Each environment owns its bindings and callbacks. An open moves from idle to opening, then ready or failed. Verify the actual binary, layout, permissions, imports and dynamic lookups before publishing a binding. Isolate uncertain probes. An exported stub can abort. A synchronous caller must never wait on its own event loop.
 
@@ -153,7 +155,7 @@ Stage changed fields and apply them only after every destination passes. Preserv
 
 Validate the destination and final byte count where their meaning is known. Keep storage, count and encoding failures distinct. The call owner adds effect status and the safe next action. Preserve each existing caller's error convention.
 
-Keep exact collection local when one writer retains a reusable buffer and reports bytes released on discard while another consumes a ticket and reports zero. A shared decoder removes neither protocol. A shared collector would need both adapters to supply their own copy, discard and failure rules. Reconsider when callers can delete those rules together.
+One writer retains a reusable buffer and reports bytes released on discard. Another consumes a ticket and reports zero. Let each adapter interpret its writer's return value. Compare whether the library can own the choice to collect or discard and preserve both failures. A decoder alone removes neither protocol. A collector that delegates every decision back to the writers adds no value.
 
 - Require an exclusive, live `Uint8Array` on fixed, unshared storage. Even for zero bytes, check the view kind and backing store with built-in accessors. Detached input can decode as empty. Never trust a caller's overrides of buffer, offset, length or slicing.
 - Require a nonnegative safe integer within **that view**. Decode an exact fit directly. For a shorter write, use the actual buffer and offset to view just the written bytes. Use a non-streaming UTF-8 `TextDecoder` with `fatal: true` and `ignoreBOM: true`.

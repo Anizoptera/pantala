@@ -14,7 +14,9 @@ Build the library around fallback loops. Deliver it through real consumer adopti
 
 ## Who decides
 
-The application defines the answer, allowed effects, permissions and acceptable losses. The TypeScript package and Rust crate connect callers and producers in either direction. The boundary chooses how to deliver the answer, when to try another route and when to stop. The runtime determines what can actually run.
+The application defines the answer, allowed effects, permissions and acceptable losses. Look for the general need behind each application policy. Implement reusable rules and their failure cases in the library so other projects can use them. Keep only genuinely consumer-specific decisions in the application.
+
+The TypeScript package and Rust crate connect callers and producers in either direction. The boundary chooses how to deliver the answer, when to try another route and when to stop. The runtime determines what can actually run.
 
 When goals conflict, truth comes first, then limiting harm, keeping promises, ease of use and breadth. Judge the API by what callers gain for the effort it costs them. Implementation convenience has no weight in that choice.
 

@@ -8,6 +8,8 @@ Read `HLD.md` before design. Keep only the maintainer's rulings and main parts t
 
 **Before ranking shared work, check each candidate** (`.private/consumers.md` where available) against its ordinary entry point and current permissions. Search beyond familiar loaders for the same decision. Use prospective and parked paths to challenge the design. Neither authorizes integration or counts as a live use.
 
+**Before leaving policy in a consumer, name what only that application can decide.** Vary its requirements and move the reusable decision and failure handling into the library. One current user does not make a rule unique.
+
 **At each consumer change and before proposing an export, trace what callers can delete.** Apply [the adoption criteria](docs/boundary.md#what-to-share) separately to route selection, retry and cleanup. Count one decision once across all its operations and transports. Replace qualifying copies together. Never count a local fix or probe as shared delivery. Revisit a rejected extraction when a use, failure or premise changes.
 
 Before importing a consumer, follow its build to the owning guide and launcher environment. The wrong library can mimic ABI drift. Before declaring a blocker, trace the selected artifact’s features, link inputs and runtime loads. A launcher may also build an independent component. Preserve provenance and freshness checks. When inputs change concurrently, launch prepared cases on build success. Never count a stale refusal as a carrier failure.
