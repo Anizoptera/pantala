@@ -782,6 +782,12 @@ Count accepted calls between two known receipts in an isolated process. A reject
 
 The injected errors exercise cleanup paths. They do not establish that ordinary registration fails or that a native release which itself fails frees anything.
 
+**Close and host death, same development setup.** On Bun, closing inside a preview getter still admitted the preview and a later read. With a lease, only open and shutdown reached submission. Holding a real read after native completion and before JS delivery let shutdown finish first. Repeated close joined the same promise and released the reference once, after delivery.
+
+In two successive Bun workers a session remained readable from the parent after termination. With ownership on the native slot, the parent could read the key before termination and received a stale reference afterwards. Its own session stayed usable. This held across two worker lifetimes each on Bun 1.4.5 and Node 26.15.0 through both direct FFI and the value interface. This checks host thread exit with a retained session, not process recovery or termination inside a native callback.
+
+**Last pending read.** On Bun, a worker with only a direct FFI measurement outstanding exited with code 13 before delivery. A referenced message port kept it alive. Releasing the loop reference when the last waiter resumed allowed natural exit. A native wait running alongside the read would mask this failure.
+
 ## Rerunning
 
 `bench/` holds:
