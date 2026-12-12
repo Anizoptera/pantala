@@ -2,6 +2,8 @@
 
 Give a JavaScript or Rust caller the answer it needs with the least total work on both sides, through failure and cleanup.
 
+Improve each consumer in its own right and maintain every reusable part of the boundary here so improvements reach all consumers that need it.
+
 ## What callers get
 
 - One typed operation for the job. Ask only for what the system cannot derive. Use types to prevent misuse. Errors must tell the truth about effects and the safe next action.

@@ -4,7 +4,9 @@ Deliver the same answer, effects and cleanup at minimum total cost on Bun and No
 
 The [caller contract](HLD.md) sets the limits. The [design](docs/boundary.md) proposes mechanisms within them. Each application keeps its engine policy.
 
-## Only when a caller needs more
+## Improve consumers and share the work
+
+For each capability below, fix the affected calls and move reusable behavior into this package or crate. Replace duplicate implementations in consumers and verify their ordinary calls, failures and cleanup against the packed artifacts. Keep improvements that benefit just one consumer even when no extraction pays off.
 
 Add only the capability the caller needs. Keep parked and legacy paths on hold. Existing binding and lifetime guarantees still apply to every call.
 
