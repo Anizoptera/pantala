@@ -14,7 +14,7 @@ Before importing a consumer, follow its build to the owning guide and launcher e
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, existing facilities and narrower results before adding a part. Name the unmet promise and the earliest observation that would overturn the choice. Restructure separately only to clear a specific obstacle.
 
-**Before claiming parity**, follow delivered inputs to each route’s first settled answer. Count effects on ordinary reads and retries. For snapshots, change live input between publication and read. Require the old answer until the next publication, then the new one. Idle reads hide repeated execution. [Break one route and then both](docs/boundary.md#verification).
+**Before claiming parity**, follow each input from the binding that opened to the first settled answer. A method can exist on several bridges. A submission can be refused. [Break one route and then both](docs/boundary.md#verification) and require the disabled route to lose credit. Count effects on ordinary reads and retries. For snapshots, change live input between publication and read. Require the old answer until the next publication, then the new one. Idle reads hide repeated execution.
 
 For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real write, refusal and the next call. Include values normalized or omitted in transit. Equal JSON hides replaced objects. [Verify reuse](docs/boundary.md#verification) on the original storage before the next write.
 
