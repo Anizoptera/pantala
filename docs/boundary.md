@@ -89,7 +89,7 @@ Direct return or a proven output bound can eliminate pending state. Count the co
 
 The producer alone holds the finished bytes. Derive their size from that storage. The call owner keeps the binding and the announced size until collection or discard. A short copy leaves the reply held. A complete copy transfers responsibility for the bytes to the caller. Discard on allocation failure, cancellation or abandonment. Close refuses new work immediately. Let an active synchronous call collect or discard before unloading. Release once after the last access. Report a lost reply with the known effect or explicit uncertainty, even when cleanup also fails.
 
-For immediate collection use one empty or occupied slot only while the whole interval excludes competing access through **all** bindings. Keep the library alive through cleanup. A per-wrapper flag misses a second open. Never wait for a reentrant caller on the same thread.
+For immediate collection, one slot suffices only if the owner excludes competing access through every binding until collection or discard. Guard the state where those paths meet. A flag local to one wrapper misses other opens. A guard local to one transport misses other transports. Keep the binding alive through cleanup. Never wait for a reentrant caller on the same thread.
 
 If calls can overlap, use call-owned storage or an owner-bound identity for each pending reply. Only the matching call may collect or discard it. Never let a late cleanup clear a newer result. Preserve existing symbols and semantics. When an old interface cannot express ownership or discard, use a compatible separate entry point or exclude that route for calls needing the guarantee.
 
@@ -99,11 +99,11 @@ Deliver the result of the requested call. [Three development calls](measurements
 
 | Producer | Delivery contract |
 |---|---|
-| Stateful batch | Zero means failure. A size bound for one successful batch does not cover arbitrary results or errors. On overflow collect on the same thread. Refuse competing batches at the shared dispatcher, including [other transports on the same library](measurements.md#complete-replies). Never repeat the batch. |
+| Stateful batch | A bound for one successful batch cannot cover arbitrary replies. Refuse competing batches at the [shared dispatcher](measurements.md#complete-replies). On overflow collect on the same thread. Never repeat the batch. |
 | State update | Check failure before reading the slot. A previous result can survive a failed call. Collect the announced size once. Decode and validate the result and all changed arguments before updating the original objects in place. |
 | Live text | Zero is empty. On overflow, moving the assembled string into a pending reply saves a second traversal at the cost of retaining it. Repeat a read only with the same snapshot guaranteed. Preserve any promised prefix for existing readers. |
 
-For a fixed reply the adapter must match both owner and announced byte count. It must translate reserved values before any size arithmetic. A failed diagnostic read must preserve the original failure without recursively requesting another diagnostic.
+Interpret status per entry point before doing size arithmetic. A legacy writer can report refusal and failed execution with the same code. In that case the effect is unknown. Never infer a safe retry from the code alone. Match both owner and announced byte count before accepting a fixed reply. A failed diagnostic read must preserve the original failure without recursively requesting another diagnostic.
 
 ### Validate the final write
 

@@ -12,7 +12,9 @@ Before importing a consumer, follow any build it starts to the owning guide and 
 
 **Keep policy out of adapters.** Run the same selection and recovery rules headlessly and through the ordinary call. Change one deciding fact, break the preferred path and check what actually ran. A forced route bypasses the decision. Never probe a path the application forbids.
 
-**Before retry or fallback**, trace effects from the first input read. A short buffer alone cannot authorize replay. Separate execution from collection. Never replay an uncertain effect. Reserve capacity for promised recovery within the original budget. Pin live state to its owner and check the next result. Where multiple opens are possible, try a second one. [Matching binaries can split state](docs/measurements.md#binding-identity) and [separate wrappers can share a reply](docs/measurements.md#complete-replies).
+**Before retry or fallback**, trace effects from the first input read. A short buffer alone cannot authorize replay. Separate execution from collection. Never replay an uncertain effect. Reserve capacity for promised recovery within the original budget.
+
+**Pin live state to its owner.** Trace all access there, including legacy calls. Interrupt delivery through a second open and across [transports sharing state](docs/measurements.md#complete-replies). Check both outcomes and the next effect. Keep [independent copies](docs/measurements.md#binding-identity) usable.
 
 **Before freeing storage**, establish who can still access it. Never free live storage. Account for owner death without a final callback. For release builds check what the shipped interface and failures reveal.
 
