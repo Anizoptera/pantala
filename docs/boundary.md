@@ -1,6 +1,6 @@
 # Boundary design
 
-Use only the mechanisms the [caller contract](../HLD.md) requires. The designs below are proposals.
+Use only the mechanisms the [caller contract](../HLD.md) requires. Distinguish the package's exported operations from the design options below.
 
 ## What to share
 
@@ -15,6 +15,12 @@ Then hold the requirements fixed and vary which dependencies work. Preserve ever
 Include every affected consumer's [handle lifetime](#who-cleans-up) in that comparison, even where disposal stays local. A shared selector can choose a compatible library for a new call and still invalidate a live handle by moving it to another instance. Preserve access through different transports when they demonstrably share the same state and lifetime.
 
 ### When a fallback loop earns a shared implementation
+
+For binding construction, pass an ordered pair of permitted routes or a single forced route and the adapter that opens one. Keep synchronous and asynchronous opens explicit. A synchronous caller must never mistake a pending open for a binding. Only include a second route when construction failure leaves no accepted work and permits another attempt.
+
+The selector retains the first failure only through recovery. A successful fallback carries that cause for diagnostics. If the second route depends on a failed prerequisite, reuse the loader's observed failure without another open. Preserve independent causes in attempt order. A nested loader reporting the same failure already accounts for it. Never infer shared failure from matching error messages.
+
+The caller owns the selected binding. A session must stop admitting work when close starts, including close during argument preparation. Keep the reference alive through admitted calls and release it once after shutdown. Waiting for all reads before requesting shutdown can deadlock a read that needs shutdown to wake it.
 
 For each [observed refusal](measurements.md#shared-dependencies), ask which other open it rules out and for how long.
 
