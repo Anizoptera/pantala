@@ -2,9 +2,9 @@
 
 Read `HLD.md` before design. Keep only the maintainer's rulings and main parts there. For mechanisms read `docs/boundary.md`. A proposal cannot create a product requirement.
 
-**Order work by what can still go wrong for the caller.** Assume the proposed helper is perfect. If the call can still lose the answer or repeat an effect, fix the owner of that decision first. Check the ordinary call and its next effect. Distinguish an injected interruption from a failure reachable in normal use.
+**Before choosing or recommending work, read the current work order at the repository root. Lead with library adoption.** Name the typed operation, the independent callers that would use it and the fallback decisions they could delete. If every task could pass with those callers still using their copies, rewrite the batch.
 
-**Before choosing work, read the current work order at the repository root.** Name the caller's unmet promise and the fallback decision it could delegate. Fix local defects even if nothing generalizes. When a helper fails, keep the need open unless the evidence rules it out too.
+**Resolve risks inside that delivery.** Assume the proposed helper works. If an ordinary call can still lose the answer or repeat an effect, fix the deciding code first. Cover the full handle lifetime in every affected consumer. Check the next effect. Distinguish injected failures from reachable defects. Finish local repairs even if nothing generalizes. If a design fails, keep the need open unless evidence rules it out too.
 
 **Before ranking shared work, check each candidate** (`.private/consumers.md` where available) against its ordinary entry point and current permissions. Search beyond familiar loaders for the same decision. Use prospective and parked paths to challenge the design. Neither authorizes integration or counts as a live use.
 

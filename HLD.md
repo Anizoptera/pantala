@@ -2,7 +2,7 @@
 
 Give a JavaScript or Rust caller the answer it needs with the least total work on both sides, through failure and cleanup.
 
-Build the library around fallback loops. Improve each consumer in its own right and maintain every reusable part of the boundary here so improvements reach all consumers that need it.
+Build the library around fallback loops. Deliver it through real consumer adoption. Improve each consumer in its own right and maintain every reusable part of the boundary here so improvements reach all consumers that need it. Adoption includes safe ownership of native handles from creation through release in every affected consumer.
 
 ## What callers get
 

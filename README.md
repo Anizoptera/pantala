@@ -1,8 +1,8 @@
 # native-boundary
 
-`native-boundary` aims to deliver a typed answer across JavaScript and Rust with the least work on both sides. Improve each application's calls and maintain [reusable behavior](docs/boundary.md#what-to-share) here so applications can retire their own copies.
+`native-boundary` is a TypeScript package and Rust crate in development. Its goal is one typed call across JavaScript and Rust that chooses a route, recovers safely and releases resources with the least total work.
 
-The [caller contract](HLD.md) puts fallback loops at the center of the library. Applications define what counts as an answer. The [boundary design](docs/boundary.md) explains when Bun and Node callers can safely try another route. There are no usable package exports yet.
+Applications define the [answer and allowed effects](HLD.md). The library should improve each Bun and Node caller by replacing [repeated fallback decisions](docs/boundary.md#what-to-share) while preserving ownership of live handles. There are no usable package exports yet.
 
 Use `bench/` only to reproduce [measurements](docs/measurements.md). Check [known wrong answers](docs/measurements.md#counterexamples-to-check-before-reusing-a-benchmark) and `git check-attr deprecated -- <file>` before reusing a result. A successful benchmark can silently omit failed cases.
 

@@ -10,7 +10,9 @@ Hold each caller's preferences fixed and vary which dependencies work. Callers m
 
 Maintain that decision here when callers can remove it without losing a capability. Keep application-specific behavior local. Stop narrowing when only forwarding or a platform guarantee remains. Repetition alone never warrants an export.
 
-Shared delivery means independent consumers use the packed implementation in place of their copies. Check the ordinary call, failure, cleanup and next effect in each. A local improvement stands on its own even if the shared design fails that comparison.
+Shared delivery means independent consumers use the packed implementation in place of their copies. Follow each ordinary call into the package. Disable its preferred path and check the answer, effects, cleanup and next call. A local repair can stand on its own, but leaves the shared capability undelivered.
+
+Include every affected consumer's [handle lifetime](#who-cleans-up) in that comparison, even where disposal stays local. A shared selector can choose a compatible library for a new call and still invalidate a live handle by moving it to another instance. Preserve access through different transports when they demonstrably share the same state and lifetime.
 
 ### When a fallback loop earns a shared implementation
 
