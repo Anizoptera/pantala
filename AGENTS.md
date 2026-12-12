@@ -2,13 +2,15 @@
 
 Read `HLD.md` before design. Keep only the maintainer's rulings and main parts there. For mechanisms read `docs/boundary.md`. A proposal cannot create a product requirement.
 
-**Before ranking an extraction**, prove the same obligation in at least three concrete uses across at least two independent consumers. Trace success, failure and cleanup. Transports of one call count once. Name the code each caller could delete. Keep one-sided work on that side. Until then solve the actual need locally. See `.private/consumers.md` where available.
+**Before ranking an extraction**, prove the same obligation in at least three concrete uses across at least two independent consumers. Trace success, failure and cleanup. Transports of one call count once. Name the code each caller could delete. Count an existing shared helper once when judging savings. Keep one-sided work on that side. Until then solve the actual need locally. See `.private/consumers.md` where available.
+
+Before importing a consumer, follow any build it starts to the owning guide and launcher environment. The wrong library can mimic ABI drift.
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, existing facilities and narrower results before adding a part. Name the unmet promise and the earliest observation that would overturn the choice. Restructure separately only to clear a specific obstacle.
 
 **Keep policy out of adapters.** Run the same selection and recovery rules headlessly and through the ordinary call. Change one deciding fact, break the preferred path and check what actually ran. A forced route bypasses the decision. Never probe a path the application forbids.
 
-**Before retry or fallback**, trace effects from the first input read. A short buffer alone cannot authorize replay. Separate execution from collection. Never replay an uncertain effect. Reserve capacity for promised recovery within the original budget. Pin live state to its owner and check the next result. Matching binaries and successful calls can hide a wrong answer.
+**Before retry or fallback**, trace effects from the first input read. A short buffer alone cannot authorize replay. Separate execution from collection. Never replay an uncertain effect. Reserve capacity for promised recovery within the original budget. Pin live state to its owner and check the next result. Where multiple opens are possible, try a second one. [Matching binaries can split state](docs/measurements.md#binding-identity) and [separate wrappers can share a reply](docs/measurements.md#complete-replies).
 
 **Before release**, establish who can still access the resource. Never free live storage. Account for owner death without a final callback. For release builds check what the shipped interface and failures reveal.
 
