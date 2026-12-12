@@ -770,6 +770,8 @@ With the Bun production constant set and the shim missing, direct reads succeede
 
 **Packed selector on the same platform.** On Node 26.15.0, disabling addons and omitting the value bridge still delivered two route lists through direct FFI. Adding `--no-experimental-ffi` yielded both causes with one FFI lookup across the two reads. With a missing registration symbol, throwing after each real library close previously hid the symbol failure and skipped the second close. Rollback now reports the symbol and both close errors in order. On Bun 1.4.5 two metadata reads succeeded without the value shim.
 
+On the same Bun host, failing just the first ancestry factory still returned ancestry via the value binding. A new job authority opened and the next ancestry call retried the original factory. One shim load served four attempts across three distinct factories.
+
 **Configuration refusal.** On the same Bun host, three separate parsers shared one Wasm loader. Turning built-in parsers off refused that setting. Turning them back on previously repeated the refusal without opening. The final parser now opens the same engine and parses `{"x":7}` correctly. An injected failed close after rejection preserved both failures. Closing during a failed Wasm load started no fallback, compared with one before.
 
 ### Session handoff
