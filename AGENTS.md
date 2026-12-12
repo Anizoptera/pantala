@@ -6,7 +6,7 @@ Read `HLD.md` before design. Keep only the maintainer's rulings and main parts t
 
 **Before choosing work, read [the roadmap](ROADMAP.md).** Name the improvement for each affected consumer and the behavior this library can own. Fix local defects even if nothing generalizes. Never count a local fix or a probe as shared delivery.
 
-**Compare decisions before whole adapters.** Different policies can use the same mechanism. Trace success, failure and cleanup in at least three uses across two independent consumers before extracting it. Count transports once per call and shared code once per implementation. Use [the adoption criteria](docs/boundary.md#what-to-share) and `.private/consumers.md` where available.
+**Before ranking shared work, check the candidate inventory** (`.private/consumers.md` where available) against current callers. Include parked designs as counterexamples without counting them as adopters or reopening them. Search beyond familiar loaders for the same decision. Trace success, failure and cleanup in at least three uses across two independent consumers before extraction. Count transports once per call and shared code once per implementation. Apply [the adoption criteria](docs/boundary.md#what-to-share).
 
 Before importing a consumer, follow its build to the owning guide and launcher environment. The wrong library can mimic ABI drift. Before declaring a blocker, trace the selected artifact’s features, link inputs and runtime loads. A launcher may also build an independent component. Keep freshness and provenance checks intact.
 

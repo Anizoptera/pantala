@@ -48,7 +48,9 @@ At open, the selector takes permitted candidates in priority order, their depend
 
 Each environment owns its bindings and callbacks. An open moves from idle to opening, then ready or failed. Verify the actual binary, layout, permissions, imports and dynamic lookups before publishing a binding. Isolate uncertain probes. An exported stub can abort. Share compatible opens. One waiter leaving cannot cancel work another needs. A synchronous caller must never wait on its own event loop.
 
-Scope cached facts to the environment, runtime, artifact generation and policy. Temporary pressure expires with its cause. Invalidate on replacement or close. Release late opens without publishing them. Prefer memory only. Persist nothing unless an explicit need outweighs invalidation, privacy and recovery costs.
+Scope cached facts to the environment, runtime, artifact generation and policy. A binding can open yet reject one configuration. That refusal says nothing about other configurations using the same loader. Release rejected candidates before fallback. If release fails, preserve both causes and stop unless independent recovery is safe.
+
+Temporary pressure expires with its cause. Invalidate on replacement or close. Release late opens without publishing them. Prefer memory only. Persist nothing unless an explicit need outweighs invalidation, privacy and recovery costs.
 
 Bun FFI, Node-API, enabled Node FFI, Deno FFI, Wasm, a local implementation and an isolated process are candidates where available. Host names alone decide nothing. A shim needing an addon fails an addon ban.
 

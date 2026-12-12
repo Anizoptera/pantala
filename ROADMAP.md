@@ -11,7 +11,7 @@ Start with [existing recovery evidence](docs/measurements.md#runtime-permissions
 - [ ] **Separate shared decisions from local fixes.** Edits: consumer loaders and diagnostics. Compare ordinary opens, forced routes and retries. Identify which dependency decisions callers can delete. Fix reachable defects without waiting for extraction. Reuse earlier runs where inputs and promises match.
 - [ ] **Deliver the common decision here.** Edits: TypeScript selection logic, package exports and consumer adapters. Use ordered permitted routes, their dependencies and observed failures. Break one dependency and then both routes. Preserve independent alternatives, both causes on exhaustion and each caller's retry policy. Verify [adoption](docs/boundary.md#what-to-share) on Bun and Node. If callers retain the same decisions, drop the wrapper and evaluate the next shared need.
 
-Include restored access, shared opens and close during open. Reject forbidden probes and repeated checks of stable facts.
+Try supported → unsupported → supported settings across instances sharing a loader. Check that the original route runs again under unchanged conditions. A fallback can hide wrongful exclusion. Fail cleanup after rejection and check both causes. Include restored access, shared opens and close during open. Reject forbidden probes and repeated checks of stable facts.
 
 ## Remaining capabilities
 
