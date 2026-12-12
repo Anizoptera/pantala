@@ -8,6 +8,6 @@ rust-version = "1.100"
 license-file = "../LICENSE"
 
 [workspace.lints.rust]
-# All unsafe code lives in one audited module (HLD P5), which allows it locally.
+# Allow unsafe only inside the audited module so callers use checked operations.
 unsafe_code = "deny"
 missing_docs = "warn"

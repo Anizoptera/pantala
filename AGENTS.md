@@ -1,10 +1,10 @@
 # native-boundary
 
-Minimize the total work to deliver the caller's answer in either direction. Read `HLD.md` before any design work and `ROADMAP.md` before choosing work.
+Read `HLD.md` before design. Keep only the maintainer's rulings and main parts there. For mechanisms read `docs/boundary.md`. A proposal cannot create a product requirement.
 
-**Before ranking an extraction**, trace two independent callers through success, failure and cleanup. Name the shared decision, who owns it and which code each caller could delete. If the overlap ends on one side, keep it there. Never invent work across the boundary to justify a package. See HLD P3 and `.private/consumers.md` where available.
+**Before ranking an extraction**, prove the same obligation in at least three concrete uses across at least two independent consumers. Trace success, failure and cleanup. Transports of one call count once. Name the code each caller could delete. Keep one-sided work on that side. Until then solve the actual need locally. See `.private/consumers.md` where available.
 
-**Write the ordinary call first.** Name the answer, effects and owner. Before adding a part, name the promise that fails without it and test what would disprove the need. Delete avoidable work on both sides before tuning. Tidy first only to remove a specific obstacle.
+**Write the ordinary call first.** Name the answer, effects and owner. Try deletion, existing facilities and narrower results before adding a part. Name the unmet promise and the earliest observation that would overturn the choice. Restructure separately only to clear a specific obstacle.
 
 **Keep policy out of adapters.** Run the same selection and recovery rules headlessly and through the ordinary call. Change one deciding fact, break the preferred path and check what actually ran. A forced route bypasses the decision. Never probe a path the application forbids.
 
@@ -19,6 +19,7 @@ Minimize the total work to deliver the caller's answer in either direction. Read
 - **Run `bun run check` alone, never through a pipe, and read its exit directly.** Only that result establishes gate status. Name empty test lanes. A passing build cannot establish route correctness.
 - **Measuring live JS memory: `heapStats().heapSize + extraMemorySize` after `Bun.gc(true)`, retention as growth over many kept items; never `bun:jsc` `memoryUsage().current`,** which misread live objects here.
 - **Before using a benchmark, run `git check-attr deprecated -- <file>` on driver and cases.** Read the warnings in `docs/measurements.md`. Prove the final report rejects a missing route and a wrong answer of the right type. Keep `bench/` byte-identical for reproduction. Never ship a probe or rank a broken case. A changed program needs a new study and replacement figures.
-- **Before exposing a primitive**, check inferred caller types and plain JS misuse. Prove tree-shaking and size for its Cargo feature and TS subpath (HLD P2). Keep non-obvious constraints, alternatives and reasons inside the implementation they govern.
+- **Before exposing a primitive**, check real client code against the packed API for inference, JS misuse, tree-shaking and size. Keep non-obvious constraints, alternatives and reasons inside the implementation they govern.
+- **Before adding a check**, name the material defect existing guarantees miss. Keep it only if it reliably distinguishes that defect from valid changes within the [feedback limits](docs/boundary.md#verification). Observe completion directly. A delay proves nothing.
 - **No exception or panic crosses the boundary;** `unsafe` stays in one audited module.
 - Toolchain versions come only from `.tool-versions` and `rust-toolchain.toml`.

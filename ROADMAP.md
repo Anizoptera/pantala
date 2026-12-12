@@ -1,12 +1,12 @@
 # Roadmap
 
-Deliver the same answer, effects and cleanup at minimum total cost on Bun and Node. Prove what two callers can share before building a primitive.
+Deliver the same answer, effects and cleanup at minimum total cost on Bun and Node.
 
-[HLD](HLD.md) defines the contract. The library chooses among paths the application permits. Changing a consumer's engine policy, publishing and final package names remain separate decisions. Keep implementation work here and results in [measurements](docs/measurements.md).
+The [caller contract](HLD.md) sets the limits. The [design](docs/boundary.md) proposes mechanisms within them. Each application keeps its engine policy.
 
-## Research first — can two callers share reply handling?
+## Research first
 
-- [ ] **Find the work each caller can delete.** Trace a generator batch and a headless state update. Both test Rust behavior, so a JS substitute cannot establish parity. Compare direct host values, preallocated output and [collecting a completed reply](HLD.md#deliver-a-complete-byte-reply). One producer saves only overflow and leaves short output untouched. The other saves every reply and can copy a prefix. If either caller gains nothing under the shared contract, keep its adapter local and reassess the candidates below.
+- [ ] **Find the smallest useful operation.** Compare a generator batch and a headless state update with a read-only text result. Can direct host values or a known bound avoid a copy or crossing while still exercising Rust? Apply the [extraction rule](AGENTS.md). If only [complete byte delivery](docs/boundary.md#deliver-a-complete-byte-reply) recurs, keep execution and replay decisions local.
 - [ ] **Establish independent answers before extraction.** Use existing development and debug launchers. Check the next generator ID and updated arguments as well as the immediate answers. Require one execution even when the destination is short. Count executions independently of copy attempts. A correct final string alone cannot settle this.
 
 ## Implement only the proven contract
@@ -28,7 +28,7 @@ Before each change, name the observable work it should remove or the promise it 
 
 ## Extend only for a shared need
 
-Each candidate needs two callers and the same proof as the first primitive.
+Apply the same extraction rule to each candidate.
 
 - [ ] **Automatic binding.** Edits: host adapters, diagnostics and fixtures. Keep discovery, cache, warnings and production limits local. Through each launcher check known and unknown metadata after synchronous open and valid and invalid conversion after asynchronous open. Separate [denial, missing modules and stale shared files](docs/measurements.md#runtime-permissions) from independent file loss and ABI mismatch. Check safe next actions, restored access, shared open, close during open, repeated close and stub refusal in a child. Reject forbidden probes and repeated checks of stable facts.
 - [ ] **State and storage.** Edits: handles and ownership adapters. Exercise forged, stale and foreign IDs, exhaustion, generation wrap, close during use, failed transfer and unload. Check the last access and matching deallocator.

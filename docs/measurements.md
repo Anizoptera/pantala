@@ -1,9 +1,11 @@
-# JS ↔ native boundary: measurements behind `HLD.md`
+# JS ↔ native boundary measurements
 
-Use these results to reproduce the programs in `bench/` or choose candidates to compare on the caller's full path. [HLD.md](../HLD.md) defines the selection contract.
+Use these results to reproduce the programs in `bench/` or choose candidates for a [complete call comparison](boundary.md#verification).
 
 > [!CAUTION]
 > Reproduction only. Check [counterexamples](#counterexamples-to-check-before-reusing-a-benchmark) before using any ranking. A printed failure, skipped cell or missing answer invalidates that comparison even on exit 0.
+
+Compare from identical producer state. Include the incumbent, equivalent local or reduced answers, forced alternatives and automatic dispatch. Vary cold and reused calls, overflow, failure and retention when relevant. Interleave fresh process pairs with an identical-build control. Report distributions and uncertainty. Recheck rankings on fresh inputs.
 
 Unless specified otherwise, measured 2026-12-11 on Bun 1.4.5 (and Node 26.13.1 where named), macOS arm64, Rust `serde_json` 1 (`preserve_order`, `float_roundtrip`): wall time on a loaded host, median of 5 rounds. Rerun `bench/` on another Bun version or platform before extrapolating. Check process isolation per harness.
 
