@@ -2,7 +2,7 @@
 
 Give a JavaScript or Rust caller the answer it needs with the least total work on both sides, through failure and cleanup.
 
-Improve each consumer in its own right and maintain every reusable part of the boundary here so improvements reach all consumers that need it.
+Build the library around fallback loops. Improve each consumer in its own right and maintain every reusable part of the boundary here so improvements reach all consumers that need it.
 
 ## What callers get
 
@@ -14,7 +14,7 @@ Improve each consumer in its own right and maintain every reusable part of the b
 
 ## Who decides
 
-The application defines the answer, allowed effects, permissions and acceptable losses. The TypeScript package and Rust crate connect callers and producers in either direction. The boundary chooses how to deliver the answer. The runtime determines what can actually run.
+The application defines the answer, allowed effects, permissions and acceptable losses. The TypeScript package and Rust crate connect callers and producers in either direction. The boundary chooses how to deliver the answer, when to try another route and when to stop. The runtime determines what can actually run.
 
 When goals conflict, truth comes first, then limiting harm, keeping promises, ease of use and breadth. Judge the API by what callers gain for the effort it costs them. Implementation convenience has no weight in that choice.
 

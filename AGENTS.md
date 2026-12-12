@@ -4,7 +4,7 @@ Read `HLD.md` before design. Keep only the maintainer's rulings and main parts t
 
 **Order work by what can still go wrong for the caller.** Assume the proposed helper is perfect. If the call can still lose the answer or repeat an effect, fix the owner of that decision first. Check the ordinary call and its next effect. Distinguish an injected interruption from a failure reachable in normal use.
 
-**Before choosing work, read the current work order.** Name the improvement for each affected consumer and what it could delegate here. Fix local defects even if nothing generalizes. Never count a local fix or a probe as shared delivery.
+**Before choosing work, read the current work order at the repository root.** Name each consumer's improvement and the fallback decision it could delegate here. Fix local defects even if nothing generalizes. Never count a local fix or probe as shared delivery. When a helper fails, name the decision callers still make and keep that need open unless the evidence rules it out too.
 
 **Before ranking shared work, check each candidate** (`.private/consumers.md` where available) against its ordinary entry point and current permissions. Search beyond familiar loaders for the same decision. Use prospective and parked paths to challenge the design. Neither authorizes integration or counts as a live use.
 
@@ -14,7 +14,7 @@ Before importing a consumer, follow its build to the owning guide and launcher e
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, existing facilities and narrower results before adding a part. Name the unmet promise and the earliest observation that would overturn the choice. Restructure separately only to clear a specific obstacle.
 
-**Before claiming parity**, follow each input from the binding that opened to the first settled answer. A method can exist on several bridges. A submission can be refused. [Break one route and then both](docs/boundary.md#verification) and require the disabled route to lose credit. Count effects on ordinary reads and retries. For snapshots, change live input between publication and read. Require the old answer until the next publication, then the new one. Idle reads hide repeated execution.
+**Before claiming parity**, [trace each input from load through settlement](docs/boundary.md#verification). Disable one route, then all. Never credit a failed route for its fallback's answer. Count effects on ordinary reads and retries. For snapshots, change live input between publication and read. Require the old answer until the next publication, then the new one. Idle reads hide repeated execution.
 
 For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real write, refusal and the next call. Include values normalized or omitted in transit. Equal JSON hides replaced objects. [Verify reuse](docs/boundary.md#verification) on the original storage before the next write.
 
