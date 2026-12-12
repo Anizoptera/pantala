@@ -4,16 +4,24 @@ type Routes<R> = readonly [R] | readonly [R, R];
 type Failure = { readonly ok: false; readonly error: Error };
 type Opened<T> = { readonly ok: true; readonly value: T; readonly recoveredFrom?: Error } | Failure;
 
-function permitted<R>(routes: Routes<R>): { preferred: R; alternate?: R } | Failure {
-  // Read each authorized slot once. Iteration can supply a second route even for a forced open.
-  const length = Array.isArray(routes) ? routes.length : 0;
-  if (length !== 1 && length !== 2) return invalid();
-  const preferred = routes[0];
-  if (preferred == null) return invalid();
-  if (length === 1) return { preferred };
-  const alternate = routes[1];
-  if (alternate == null || Object.is(preferred, alternate)) return invalid();
-  return { preferred, alternate };
+function permitted<R>(
+  routes: Routes<R>,
+): { ok: true; preferred: R; alternate: R | undefined } | Failure {
+  // Neither iteration nor inheritance grants permission. Always write both
+  // slots so even a forced open cannot inherit an alternate from the host.
+  try {
+    const length = Array.isArray(routes) ? routes.length : 0;
+    if ((length !== 1 && length !== 2) || !Object.hasOwn(routes, 0)) return invalid();
+    const preferred = routes[0];
+    if (preferred == null) return invalid();
+    if (length === 1) return { ok: true, preferred, alternate: undefined };
+    if (!Object.hasOwn(routes, 1)) return invalid();
+    const alternate = routes[1];
+    if (alternate == null || Object.is(preferred, alternate)) return invalid();
+    return { ok: true, preferred, alternate };
+  } catch (cause) {
+    return { ok: false, error: asError(cause) };
+  }
 }
 
 function invalid(): Failure {
@@ -26,15 +34,23 @@ function invalid(): Failure {
 }
 
 function asError(cause: unknown): Error {
-  // Native loaders can reject with arbitrary values. Do not invoke user coercion while recovering.
-  return cause instanceof Error
-    ? cause
-    : new Error(typeof cause === "string" ? cause : "Binding open failed", { cause });
+  try {
+    if (cause instanceof Error) return cause;
+  } catch {
+    // A revoked proxy cannot expose its prototype. Keep it as evidence without coercion.
+  }
+  return new Error(typeof cause === "string" ? cause : "Binding open failed", { cause });
 }
 
 function accountsFor(error: Error, failure: Error): boolean {
   // Only a loader's own observation proves shared failure. Equal messages can describe independent files.
-  return error === failure || (error instanceof AggregateError && error.errors.includes(failure));
+  if (error === failure) return true;
+  try {
+    return error instanceof AggregateError && error.errors.includes(failure);
+  } catch {
+    // Inaccessible causes prove no overlap. Preserve both failures.
+    return false;
+  }
 }
 
 function exhausted(first: Error, second: Error): Failure {
@@ -54,7 +70,7 @@ export function openBinding<R extends NonNullable<unknown>, T>(
   failedDependency?: (route: R) => Error | undefined,
 ): Opened<T> {
   const plan = permitted(routes);
-  if ("error" in plan) return plan;
+  if (!plan.ok) return plan;
   const { preferred, alternate } = plan;
   let first: Error;
   try {
@@ -79,7 +95,7 @@ export async function openBindingAsync<R extends NonNullable<unknown>, T>(
 ): Promise<Opened<T>> {
   // Snapshot authority before yielding. Starting both opens would acquire an unwanted owner.
   const plan = permitted(routes);
-  if ("error" in plan) return plan;
+  if (!plan.ok) return plan;
   const { preferred, alternate } = plan;
   try {
     return { ok: true, value: await open(preferred) };

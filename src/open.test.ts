@@ -14,6 +14,37 @@ test("a forced route cannot acquire a fallback through iteration", async () => {
   expect(attempts).toEqual(["only", "only"]);
 });
 
+test("inherited or unreadable slots refuse the entire open before acquisition", async () => {
+  const sparse: [string, string] = ["first", "second"];
+  Reflect.deleteProperty(sparse, 1);
+  Object.setPrototypeOf(sparse, { 1: "forbidden" });
+  const unreadable: [string] = ["first"];
+  const error = new Error("access denied");
+  Object.defineProperty(unreadable, 0, {
+    get() {
+      throw error;
+    },
+  });
+  const attempts: string[] = [];
+  expect(openBinding(sparse, (route) => attempts.push(route)).ok).toBe(false);
+  const failed = await openBindingAsync(unreadable, async (route) => attempts.push(route));
+  expect(!failed.ok && failed.error).toBe(error);
+  expect(attempts).toEqual([]);
+});
+
+test("a rejection cannot replace the permitted fallback during an async open", async () => {
+  const routes: [string, string] = ["first", "second"];
+  const opaque = Proxy.revocable({}, {});
+  opaque.revoke();
+  const result = await openBindingAsync(routes, async (route) => {
+    if (route !== "first") return route;
+    routes[1] = "forbidden";
+    throw opaque.proxy;
+  });
+  expect(result.ok && result.value).toBe("second");
+  expect(result.ok && result.recoveredFrom?.cause).toBe(opaque.proxy);
+});
+
 test("a missing bridge leaves direct access usable, a shared refusal prevents another open", () => {
   const denied = new Error("unavailable");
   const bridge = new Error("unavailable");
