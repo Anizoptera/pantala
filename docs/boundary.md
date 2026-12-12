@@ -177,6 +177,8 @@ Decide what transfers from the operation and its result together. An empty reply
 
 For pending work track reservations, published ranges, cancellation and outstanding access separately from the caller's outcome. Bound waiting, active and unread work by bytes and count. Reject impossible admissions. Cancellation and shutdown must still work with a full queue.
 
+A wake identifies work to check. Only a live call may read its result. Allow a wake during registration without retaining unmatched receipts. Keep fallible reads inside the call's cleanup path. Reject unknown completion states even when the bytes look valid. An accepted call with an unreadable outcome is unsafe to replay.
+
 Publish useful, independently valid results as soon as the contract allows. Distinguish provisional progress from committed output. Report a prefix only for ordered completion. Notify after publication. One wake can cover many ranges. Recheck for work when disarming it. Pause must stop new work without spinning or blocking cancellation.
 
 Close the abort registration race, propagate cancellation to children, remove listeners on settlement and discard abandoned results. Return a worker slot when execution ends. Reuse output storage only after consumption or discard and the last access ends. Keep the host alive through delivery and the library loaded through the last deallocation.
