@@ -4,30 +4,22 @@ Deliver the same answer, effects and cleanup at minimum total cost on Bun and No
 
 The [caller contract](HLD.md) sets the limits. The [design](docs/boundary.md) proposes mechanisms within them. Each application keeps its engine policy.
 
-## Research first
+## Implementation
 
-- [ ] **Find the work to remove.** Compare a generator batch, a headless state update and selected text through their existing development APIs. Try direct host values, a known output bound and [collecting a reply](docs/boundary.md#deliver-a-complete-byte-reply). Count crossings, recomputations and copies. Keep native execution where it is the subject of the test.
-- [ ] **Locate the shared obligation.** Check the next generator ID, changed arguments and empty or changing selections. Count executions separately from copies. Two of these calls already share a reader. Apply the [extraction rule](AGENTS.md) to the work still duplicated. If only length validation recurs, stop there. If nothing qualifies, keep the concrete calls local.
+The [development calls](docs/measurements.md#complete-replies) justify one [TypeScript reader](docs/boundary.md#synchronous-utf-8-replies). Keep existing wire formats, synchronous calls and transport selection. No Rust counterpart, new transport default or production dependency follows from these cases.
 
-## Implementation after research
+- [ ] **Decode the final write.** Edits: TS reader and host tests. On Bun and Node distinguish empty from detached, a valid subview from an overrun into adjacent bytes and malformed UTF-8 from intact BOM, NUL and non-BMP text. Reject invalid counts even if slicing would succeed.
+- [ ] **Protect the committed batch.** Edits: development bridge and native reply owner. Exclude competing executions across opens until copy or discard. Interrupt growth, reenter and close. Check every ID and the next create. Fail on replay, substitution or retained output after disposal.
+- [ ] **Collect the state update once.** Edits: headless adapter and result storage. Match the JS result and updated arguments in place. A failed operation must never read a previous reply. Reject changed size or owner before publishing changes.
+- [ ] **Keep the selected text stable.** Edits: selection producer and shared text reader. Assemble once on overflow. Interrupt with a different selection. Reject a second short write, preserve empty success and release on abandonment. Keep frame and error reads working without recursive error handling.
+- [ ] **Integrate the local pack.** Edits: TS subpath, development manifests and package checks. Install the exact artifact in both consumers. Verify packed types, invalid JS calls, import isolation, size and ordinary dispatch with native available and unavailable. Replace duplicate final reads only after equivalent complete calls pass the [verification rules](docs/boundary.md#verification). Keep native code out of JS-only clients.
 
-Proceed only for an unmet need. Skip any step whose failure cannot occur on the chosen path.
+## Only when a caller needs more
 
-- [ ] **Solve one concrete call.** Edits: caller adapter and checked spans. Reuse the Rust declaration. Preserve wire format and synchronous behavior. Catch ABI drift before dispatch. Vary empty, exact and short output. Reject unsafe spans, invalid lengths and truncated text.
-- [ ] **Prove reuse on the other calls.** Edits: reply handling, selection and host tests. Hold capacity fixed and change whether execution committed. Check the decision with controlled facts and ordinary inputs. Reenter before copy or fail allocation. Reject a repeated effect, swapped reply or leaked storage. Share only the decision that survived all cases.
-- [ ] **Package only the shared part.** Edits: Cargo feature, TS subpath and package checks. Replace empty test lanes with [meaningful checks](docs/boundary.md#verification) at first export. Try ordinary and invalid callers against packed types and runtime behavior. Compare unused, isolated and combined imports for size and initialization.
+These are separate implementation scopes. None blocks a synchronous byte reply. Apply the [extraction rule](AGENTS.md) independently. Keep parked and legacy paths on hold.
 
-## Defaults and adoption
-
-- [ ] **Choose by delivered cost.** Edits: caller comparisons and [measurements](docs/measurements.md). Reject incomplete or wrong results before ranking. Compare automatic dispatch to the cheapest equivalent call. Include the [private build](docs/boundary.md#optional-release-privacy) when requested.
-- [ ] **Remove duplicate mechanics.** Edits: manifests and consumer adapters. Install exact artifacts from isolated local registries. Verify parity, recovery and cost with native available and unavailable before removing copies. Preserve development-only and legacy restrictions.
-
-## Conditional work
-
-Bring a capability into its first justified call. Apply the same proof before sharing it.
-
-- [ ] **Binding.** Edits: host adapters and diagnostics. Distinguish [denial, absence and stale files](docs/measurements.md#runtime-permissions) by cause and safe next action. Check automatic recovery, restored access, shared opens, isolated stub refusal and close during open. Reject forbidden probes and repeated checks of stable facts.
+- [ ] **Binding and recovery.** Edits: host adapters and diagnostics. Derive bindings from Rust and reject ABI drift before dispatch. Distinguish [denial, absence and stale files](docs/measurements.md#runtime-permissions). Exercise recovery, restored access, shared opens, stub refusal and close during open. Reject forbidden probes and repeated checks of stable facts.
 - [ ] **State and lifetime.** Edits: handles and storage. Reject stale or foreign handles even when [IDs collide](docs/measurements.md#binding-identity). Exhaust slots without evicting live owners. Fail transfer, close during use and interrupt cleanup. Reopen twice after forced death where resources survive.
-- [ ] **Values, text and trees.** Edits: representation adapters. Compare existing arrays, columns, direct values, text and trees in both directions. Check [fidelity](docs/boundary.md#preserve-the-answer) against original documents and [counterexamples](docs/measurements.md#counterexamples-to-check-before-reusing-a-benchmark).
+- [ ] **Structured values.** Edits: representation adapters. Preserve [fidelity](docs/boundary.md#preserve-the-answer) in each required direction, including for direct writers and JS → Rust tape. Reject loss against original documents and [counterexamples](docs/measurements.md#counterexamples-to-check-before-reusing-a-benchmark).
 - [ ] **Async and Rust requests to JS.** Edits: delivery and cancellation. Saturate byte and item limits. Race pause, abort, reentry, listener registration, wake disarm, iterator return and late replies. Catch lost progress, duplicate settlement and premature reuse.
-- [ ] **Other routes and targets.** Edits: adapters and builds. Compare JS → Rust tape, direct writers, Wasm, Windows and Linux x64 against concrete needs. Deno last, with FFI and addon access allowed and denied.
+- [ ] **Additional targets or private releases.** Edits: adapters, features and builds. Exercise required Windows, Linux x64 or Wasm artifacts on target. Deno last, with FFI and addon access allowed and denied. For [private builds](docs/boundary.md#optional-release-privacy), catch a planted disclosure and check failure messages on every eligible route.
