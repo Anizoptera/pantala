@@ -100,7 +100,7 @@ Deliver the result of the requested call. [Three development calls](measurements
 | Producer | Delivery contract |
 |---|---|
 | Stateful batch | A bound for one successful batch cannot cover arbitrary replies. Refuse competing batches at the [shared dispatcher](measurements.md#complete-replies). On overflow collect on the same thread. Never repeat the batch. |
-| State update | Check failure before collection. A previous result can survive a failed call. Collect the owner's exact reply once. Return only arguments the compiler marks mutable. Validate the entire reply and every destination before updating original objects in place. Rewriting inputs can throw after committing state or invalidate references on a read. |
+| State update | Check failure before collection. A previous result can survive a failed call. Collect the owner's exact reply once. Return only arguments the compiler marks mutable. For fixed records, validate all changed fields before writing any. Mutability of a parameter gives no authority to delete caller fields, replace nested stores or write unchanged read-only fields. |
 | Live text | Zero is empty. On overflow, moving the assembled string into a pending reply saves a second traversal at the cost of retaining it. Repeat a read only with the same snapshot guaranteed. Preserve any promised prefix for existing readers. |
 
 Interpret status per entry point before doing size arithmetic. A legacy writer can report refusal and failed execution with the same code. In that case the effect is unknown. Never infer a safe retry from the code alone. Match both owner and announced byte count before accepting a fixed reply. A failed diagnostic read must preserve the original failure without recursively requesting another diagnostic.
