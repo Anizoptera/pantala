@@ -4,7 +4,9 @@ Deliver the library through real Bun and Node callers. Preserve their answers, e
 
 The [caller contract](HLD.md) sets the limits. Improve each consumer independently. Generalize its policies wherever possible and leave only unique choices in the application. Keep parked and legacy paths on hold.
 
-## First batch — let the library choose the next usable binding
+## First batch — recover through the next usable binding and keep the accepting owner
+
+Start with real calls. Interrupt argument preparation, acceptance and release. A successful answer can hide a second submission or use of the wrong owner. Count native entries and releases, then check the next call. Fix reachable ownership failures alongside adoption.
 
 - [ ] **Adopt one typed operation for opening a permitted binding.** Edits: library, exports and [independent file loader, process binding and schema reader](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation). Replace their decisions to continue or stop after a failed open with the [packed implementation](docs/boundary.md#what-to-share). Preserve synchronous and asynchronous opens. Reject a wrapper that only iterates or duplicates dependency state.
 
@@ -12,7 +14,7 @@ The [caller contract](HLD.md) sets the limits. Improve each consumer independent
 
   Replay the [schema failures](docs/measurements.md#shared-dependencies) with addons disabled. Require direct FFI when only the value bridge is missing and no direct open when the shared runtime denies access. Exhaust each caller's permitted routes. Preserve each route's cause without counting a shared failure twice. Check cleanup and the next effect on every path.
 
-  Verify the following in every affected consumer in this batch. Fix reachable defects even where ownership stays local. Judge [safe retry](docs/boundary.md#when-another-attempt-is-safe) and [cleanup](docs/boundary.md#who-cleans-up) separately. Local fixes alone leave adoption open.
+  Verify the following in every affected consumer, including local owners. Judge [safe retry](docs/boundary.md#when-another-attempt-is-safe) and [cleanup](docs/boundary.md#who-cleans-up) separately. Local fixes alone leave adoption open.
 
   - [ ] **Binding compatibility.** Edits: Rust declarations, generated bindings and host adapters. Derive bindings from Rust and reject ABI drift and stubs before dispatch. Distinguish denial, absence and stale files. Keep permitted paths that still work.
   - [ ] **Acceptance and handoff.** Edits: submission, delivery and cancellation. Refuse before acceptance, cancel between attempts and interrupt delivery after acceptance. Recover only when permitted. Never replay an uncertain effect. Release each reply and any unclaimed handle through its owner.
