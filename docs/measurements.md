@@ -721,6 +721,10 @@ Reset both tables. Create through the first binding, another open of the first, 
 
 This deliberate switch tests ownership. The ordinary loader selects at open. With both files available it chose FFI on Bun and Node-API on Node. Removing the preferred file selected the other route and preserved a conversion and a domain error. Forcing the missing route failed. Removing both produced an aggregate of two failures.
 
+**Packed selector, macOS arm64, 2026-12-12.** Bun 1.4.5 and Node 26.15.0 recovered through the remaining file, then used the preferred file again on the next open after restoration. With older binaries exposing the same conversion names, each forced open refused the incompatible batch protocol. With one old file and one current file, automatic open delivered an empty batch through the current file on both hosts and Deno 2.9.9. Separately, changing a Rust argument from `u32` to `usize` under the same name failed compilation against the generated signature.
+
+**Reentrant close.** Closing during input allocation consumed a generator ID before dispatch was guarded. With the guard the next create kept that ID. In the frame reader on Bun, closing during output preparation reached an intercepted native call for both rows and selection. Resolving the handle after preparation rejected both reads with zero entries. The interception prevented an actual stale pointer dereference.
+
 **Effects before dispatch.** On the same hosts, stringify `{ get first() { return ++reads }, second: 1n }` starting at zero. Both threw `TypeError` before dispatch. A fallback reading `first` got 2. Spreading once and using the copy for both steps gave 1 with one getter call. This control only covers these fields. A spread can itself observe extra properties and change identity.
 
 ### Runtime permissions
@@ -763,6 +767,8 @@ Count opens at the library and shim, then follow the first operation through rel
 | Node, addons and FFI disabled, or permissions denying both | One FFI lookup, both causes and no raw bootstrap. With addons working, the default path made no FFI lookup. |
 
 With the Bun production constant set and the shim missing, direct reads succeeded and value calls failed without loading the development addon. This checks selection with the development binary. Combined production artifact (not run).
+
+**Packed selector on the same platform.** On Node 26.15.0, disabling addons and omitting the value bridge still delivered two route lists through direct FFI. Adding `--no-experimental-ffi` yielded both causes with one FFI lookup across the two reads. With a missing registration symbol, throwing after each real library close previously hid the symbol failure and skipped the second close. Rollback now reports the symbol and both close errors in order. On Bun 1.4.5 two metadata reads succeeded without the value shim.
 
 **Configuration refusal.** On the same Bun host, three separate parsers shared one Wasm loader. Turning built-in parsers off refused that setting. Turning them back on previously repeated the refusal without opening. The final parser now opens the same engine and parses `{"x":7}` correctly. An injected failed close after rejection preserved both failures. Closing during a failed Wasm load started no fallback, compared with one before.
 
