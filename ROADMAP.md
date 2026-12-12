@@ -8,7 +8,16 @@ The [caller contract](HLD.md) sets the limits. The [design](docs/boundary.md) pr
 
 Keep development calls synchronous and wire compatible. Preserve transport policy and legacy prefixes. No production dependency or public Rust export. Use one native build. Check the [original bytes](docs/measurements.md#complete-replies) and the next call after each failure.
 
-- [ ] **Present once and read the same frame.** Edits: frame producer and driver. Start with [reads between input and render](docs/measurements.md#complete-replies). Keep the capture returned by presentation. Require one paint, no extra paint on text or color reads and a fresh next frame. Check dimensions across resize. Force growth and change the view between writes in both directions. Require the original rows. Try combining text at ordinary capacity separately.
+### One frame per presentation
+
+Use the [driver failures](docs/measurements.md#complete-replies) together. The view owns the last successful capture. An unfinished read owns its reply.
+
+- [ ] **Stop reads from painting.** Edits: native frame producer and driver. Keep the capture returned on open and each successful render. With a key or press pending, require the old rows and colors, then the new values after render. Count one paint per presentation and none per read.
+- [ ] **Preserve cells across resize.** Edits: both drivers. Read before and after rendering each resize, shrinking and growing. Require the previous cells and dimensions until presentation succeeds, then the new ones. Reject missing cells even when the row count matches.
+- [ ] **Finish the original frame.** Edits: frame delivery and driver. Force growth and present shorter and longer views during collection. Require the original rows without repainting. Discard an interrupted reply and read the next frame. Try combining text at ordinary capacity separately.
+
+### Other replies
+
 - [ ] **Keep the original selection.** Edits: selection producer and driver. Start with the [observed overflow](docs/measurements.md#complete-replies). Assemble once. Keep the bytes with the [call owner](docs/boundary.md#who-owns-a-pending-reply) until copy or discard. Clear, expand and substitute equal-length text during collection. Require the original bytes, including empty success. Abandon collection and prove the next selection works.
 - [ ] **Reject incomplete reads.** Edits: local text reader. Check [final counts and encoding](docs/boundary.md#validate-the-final-write) before slicing. Force a second short write with a valid prefix, then corrupt a complete payload. Neither may reach the caller as text.
 - [ ] **Preserve the initial failure.** Edits: diagnostics and open failure path. Fail the diagnostic itself. Require the original operation and failure, no recursive lookup and an independent next error.
