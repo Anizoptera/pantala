@@ -10,6 +10,8 @@ Before importing a consumer, follow any build it starts to the owning guide and 
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, existing facilities and narrower results before adding a part. Name the unmet promise and the earliest observation that would overturn the choice. Restructure separately only to clear a specific obstacle.
 
+**Before claiming parity**, test the [caller’s retained state](docs/boundary.md#synchronous-utf-8-replies) across a real write, a refused write and the next call. Equal JSON hides replaced objects.
+
 **Keep policy out of adapters.** Run the same selection and recovery rules headlessly and through the ordinary call. Change one deciding fact, break the preferred path and check what actually ran. A forced route bypasses the decision. Never probe a path the application forbids.
 
 **Before retry or fallback**, trace effects from the first input read. A short buffer alone cannot authorize replay. Separate execution from collection. Never replay an uncertain effect. Reserve capacity for promised recovery within the original budget.

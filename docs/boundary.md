@@ -95,24 +95,26 @@ If calls can overlap, use call-owned storage or an owner-bound identity for each
 
 ### Synchronous UTF-8 replies
 
-Deliver the result of the requested call. [Three development calls](measurements.md#complete-replies) use two byte readers. Even perfect decoding accepts an equal-length reply from a different call. Keep execution and recovery with the operation. Direct host strings bypass byte handling.
+Each [producer](measurements.md#complete-replies) owns execution and recovery. No decoder can detect a different call's valid reply of equal length. Direct host strings bypass byte handling.
 
 | Producer | Delivery contract |
 |---|---|
 | Stateful batch | A bound for one successful batch cannot cover arbitrary replies. Refuse competing batches at the [shared dispatcher](measurements.md#complete-replies). On overflow collect on the same thread. Never repeat the batch. |
-| State update | Check failure before collection. A previous result can survive a failed call. Collect the owner's exact reply once. Return only arguments the compiler marks mutable. For fixed records, validate all changed fields before writing any. Mutability of a parameter gives no authority to delete caller fields, replace nested stores or write unchanged read-only fields. |
+| State update | Reject malformed input before dispatch. Check failure before collection. Only the matching ticket on the issuing thread can collect the exact reply or discard it. A legacy last-result slot can survive failure and cannot authorize writeback. |
 | Live text | Zero is empty. On overflow, moving the assembled string into a pending reply saves a second traversal at the cost of retaining it. Repeat a read only with the same snapshot guaranteed. Preserve any promised prefix for existing readers. |
 
 Interpret status per entry point before doing size arithmetic. A legacy writer can report refusal and failed execution with the same code. In that case the effect is unknown. Never infer a safe retry from the code alone. Match both owner and announced byte count before accepting a fixed reply. A failed diagnostic read must preserve the original failure without recursively requesting another diagnostic.
 
+For fixed records the compiler identifies mutable arguments. The caller owns the original objects. Stage only changed fields, then apply them after every destination passes. Preserve nested stores, unrelated read-only fields and data outside the compiled schema. Arrays replaced as values have different identity rules. [A blocked multi-field change](measurements.md#complete-replies) can be atomic even when the original function partially writes before throwing.
+
 ### Validate the final write
 
-The shared candidate is a stateless TypeScript operation over the destination and final byte count. Return the string or a typed failure distinguishing storage, count and encoding. The call owner adds effect status and the safe next action. Preserve each existing caller's error convention.
+Validate the destination and final byte count where their meaning is known. A shared TypeScript operation must be stateless and return the string or a typed failure distinguishing storage, count and encoding. The call owner adds effect status and the safe next action. Preserve each existing caller's error convention.
 
 - Require an exclusive, live `Uint8Array` on fixed, unshared storage. Even for zero bytes, check the view kind and backing store with built-in accessors. Detached input can decode as empty. Never trust a caller's overrides of buffer, offset, length or slicing.
 - Require a nonnegative safe integer within **that view**. Decode an exact fit directly. For a shorter write, use the actual buffer and offset to view just the written bytes. Use a non-streaming UTF-8 `TextDecoder` with `fatal: true` and `ignoreBOM: true`.
 
-Only share checks that both readers still need. A private destination kept live and exclusive by construction needs no repeated storage checks. Always validate the writer's count. If the remaining common operation is already a platform decode, use it directly. No decoder can certify that a writer initialized the bytes or reported the entire answer.
+Private destinations kept live and exclusive by construction need no repeated storage checks. Always validate the writer's count. If only platform decoding is common, use it directly. No decoder can certify that a writer initialized the bytes or reported the entire answer.
 
 ## Preserve the answer
 
@@ -154,5 +156,7 @@ Keep the cheapest reliable check that catches a material failure other guarantee
 Measure the whole lane. Allow 8–15× headroom on CI. Benchmarks, release checks and deep studies stay separate. They cannot substitute for routine proof. Never cut fidelity or cleanup to meet a budget. A timeout protects against a hang. Only the result, event or drain establishes readiness.
 
 Use the compiler for type promises, real hosts for behavior and packed consumers for the shipped API. Exercise malformed inputs and lifecycle sequences at the unsafe boundary. Use fuzzing, Miri where applicable and release panic settings for their distinct failure modes.
+
+For in-place updates, compare the original and bridged operations through a held reference. Include a caller-only field and an unrelated read-only field. Block a later change and check the entire state and next call. Corrupt a byte inside a valid string so replacement decoding would still parse. Report intentional differences on failure separately from success parity.
 
 For [performance decisions](measurements.md), locate avoidable work across both sides first. Compare first useful and final latency, stalls, throughput, CPU work, copies, peak and retained memory, startup and shipped size where they can change the choice. Include selection, probes, scheduling, adaptation and cleanup.
