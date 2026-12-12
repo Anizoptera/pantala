@@ -4,7 +4,9 @@ Deliver the library through real Bun and Node callers. Preserve their answers, e
 
 The [caller contract](HLD.md) sets the limits. Improve each consumer independently. Generalize its policies wherever possible and leave only unique choices in the application. Keep parked and legacy paths on hold.
 
-## Remaining capabilities
+## Choose the next delivery
+
+Resolve caller failures before expanding capabilities. Keep application-only defects with their owner and separate their verdict from the library’s. Rank the work below by what live callers can delete. Name those calls before changing a tool or adapter.
 
 For each, start with ordinary calls through the [packed library](docs/boundary.md#what-to-share). Vary [binding availability](docs/measurements.md#shared-dependencies) and permission independently. Interrupt preparation, [acceptance](docs/boundary.md#when-another-attempt-is-safe) and [release](docs/boundary.md#who-cleans-up). Count native entries, releases and the next effect. A correct answer can hide replay or a leaked handle.
 

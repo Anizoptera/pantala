@@ -4,7 +4,7 @@ Read `HLD.md` before design. Keep only the maintainer's rulings and main parts t
 
 **Before choosing or recommending work, read the current work order at the repository root. Lead with library adoption.** Name the typed operation, the independent callers and which fallback decisions the library takes over. Rewrite a delivery task if it can pass without those callers using the packed implementation.
 
-**Resolve risks inside that delivery.** Assume the proposed helper works. If an ordinary call can still lose the answer or repeat an effect, fix the deciding code first. Cover the full handle lifetime in every affected consumer. Check the next effect. Distinguish injected failures from reachable defects. Finish local repairs even if nothing generalizes. If a design fails, keep the need open unless evidence rules it out too.
+**Resolve risks inside that delivery.** Start a quality pass with the last unresolved caller failure. Reproduce it before polishing tools or adding another capability. Trace it to the deciding code. Fix losses, replay and handle lifetime across affected consumers, including local repairs that do not generalize. Check the next effect. Distinguish injected failures from reachable defects. If a design fails, keep the need open unless evidence rules it out too.
 
 **Before ranking shared work, check each candidate** (`.private/consumers.md` where available) against its ordinary entry point and current permissions. Search beyond familiar loaders for the same decision. Use prospective and parked paths to challenge the design. Neither authorizes integration or counts as a live use.
 
@@ -44,6 +44,6 @@ For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real wr
 - **Measuring live JS memory: `heapStats().heapSize + extraMemorySize` after `Bun.gc(true)`, retention as growth over many kept items; never `bun:jsc` `memoryUsage().current`,** which misread live objects here.
 - **Before using a benchmark, run `git check-attr deprecated -- <file>` on driver and cases.** Read the warnings in `docs/measurements.md`. Prove the final report rejects a missing route and a wrong answer of the right type. Keep `bench/` byte-identical for reproduction. Never ship a probe or rank a broken case. A changed program needs a new study and replacement figures.
 - **Before exposing a primitive**, check real client code against the packed API for inference, JS misuse, tree-shaking and size. Keep non-obvious constraints, alternatives and reasons inside the implementation they govern.
-- **Before adding a check**, name the material defect existing guarantees miss. Keep it only if it reliably distinguishes that defect from valid changes within the [feedback limits](docs/boundary.md#verification). Observe completion directly. A delay proves nothing.
+- **Before adding, changing or removing a check**, name the material defect it catches beyond existing guarantees. Keep it only if it distinguishes that defect from valid changes within the [feedback limits](docs/boundary.md#verification). Preserve automatic discovery even when a suite is empty. Observe completion directly. A delay or a passing retry cannot establish correctness.
 - **No exception or panic crosses the boundary;** `unsafe` stays in one audited module.
 - Toolchain versions come only from `.tool-versions` and `rust-toolchain.toml`.
