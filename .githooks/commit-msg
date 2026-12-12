@@ -1,0 +1,2 @@
+#!/bin/sh
+exec bun scripts/leak-check.ts --message "$1"

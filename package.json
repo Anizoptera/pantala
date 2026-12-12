@@ -9,7 +9,9 @@
   "sideEffects": false,
   "exports": {},
   "scripts": {
-    "check": "oxlint && oxfmt --check && bun check --no-script && bun test",
+    "prepare": "git config core.hooksPath .githooks",
+    "check": "oxlint && oxfmt --check && bun check --no-script && bun test --pass-with-no-tests && bun run check:rust",
+    "check:rust": "cd rust && cargo clippy --all-features -- -D warnings && cargo test --all-features",
     "fmt": "oxfmt"
   },
   "devDependencies": {

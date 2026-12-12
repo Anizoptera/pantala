@@ -1,0 +1,15 @@
+[package]
+name = "treex"
+version = "0.0.0"
+edition = "2024"
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+# preserve_order: keys keep document order, as JSON.parse gives them; float_roundtrip: floats read back bit-exact.
+serde = "1"  # serde::de::IgnoredAny for the allocation-free scan (`rs_scan`)
+sonic-rs = "0.5"  # SIMD parser with an arena tree: does a faster parse make text -> tape beat handing over the text?
+serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip"] }
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

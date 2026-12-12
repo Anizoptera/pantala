@@ -1,2 +1,8 @@
 #!/bin/sh
+# Prepare, then check: format the staged TS/JSON files (a clear right answer, so fixed rather than refused)
+# and re-stage them whole, then refuse private tokens (no right answer a hook can choose).
+files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.ts' '*.json')
+if [ -n "$files" ]; then
+  echo "$files" | xargs bunx oxfmt && echo "$files" | xargs git add -- || exit 1
+fi
 exec bun scripts/leak-check.ts
