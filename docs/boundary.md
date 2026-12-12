@@ -128,6 +128,7 @@ Private destinations kept live and exclusive by construction need no repeated st
 - **Text.** Use explicit lengths for embedded NUL. Keep raw UTF-16 when lone surrogates matter. For valid UTF-8 count one UTF-16 unit per lead byte plus one per four-byte sequence. Slice bytes by byte offsets and JS strings by code units. Preserve leading U+FEFF. A small slice can retain the whole pool.
 - **Trees.** Compare existing text, a tree walk and direct construction from the same producer state. Validate tags, bounds, depth and full consumption. Preserve key indices independently of JS enumeration order. Define own data properties even for `__proto__`. See [counterexamples](measurements.md#counterexamples-to-check-before-reusing-a-benchmark).
 - **Handles.** Expose opaque IDs with explicit close and disposal. Validate exact integer representation, owner, kind, slot, occupancy and generation before access. Grow within limits or report exhaustion. Invalidate on close, reclaim after last use and retire before generation wrap.
+- **Dispatch.** A handle checked at method entry can expire before native code runs. Reject implicit coercion, including in error messages. Validate primitive types and ranges before narrowing. Finish any caller-controlled work before acquiring the live handle. If a callback can close it during use, revoke new access immediately and defer reclamation until the last use ends. Repeated disposal must never release the same allocation twice.
 
 ## Who cleans up
 
