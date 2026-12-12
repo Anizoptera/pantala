@@ -12,6 +12,18 @@ Maintain that decision here when callers can remove it without losing a capabili
 
 Shared delivery means independent consumers use the packed implementation in place of their copies. Check the ordinary call, failure, cleanup and next effect in each. A local improvement stands on its own even if the shared design fails that comparison.
 
+### When a fallback loop earns a shared implementation
+
+For each [observed refusal](measurements.md#shared-dependencies), ask which other open it rules out and for how long.
+
+| Caller | What decides the next open |
+|---|---|
+| Independent files, asynchronous open | Try the other permitted file. Start fresh on the next open because access can return. |
+| Process binding, synchronous open | Resolve the common file once. Share the value bridge outcome across its factories. A factory failure leaves other factories eligible. |
+| Schema reader over that binding | Keep direct FFI after a bridge failure. Skip it after a shared runtime refusal. Keep submission outside this choice. |
+
+An ordered list of open functions can move the loop but leaves those decisions in the callers. Adding dependency labels would restate the process loader's ownership, and the independent files need no such labels. Keep the branches local until independent callers can delete the same exclusion or recovery rule. A transport name alone cannot identify a dependency.
+
 ## Who decides what
 
 The application supplies domain implementations and sets engine, delivery and release policy. The roles below can share a function. Split them only where the decisions vary independently.
