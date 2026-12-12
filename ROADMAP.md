@@ -2,11 +2,11 @@
 
 Deliver the library through real Bun and Node callers. Preserve their answers, effects and cleanup at minimum total cost.
 
-The [caller contract](HLD.md) sets the limits. Each application keeps its engine policy. Improve each consumer independently and maintain reusable fallback decisions here. Keep parked and legacy paths on hold.
+The [caller contract](HLD.md) sets the limits. Improve each consumer independently. Generalize its policies wherever possible and leave only unique choices in the application. Keep parked and legacy paths on hold.
 
-## First batch — replace duplicated fallback in real callers
+## First batch — put reusable fallback policy in the library
 
-- [ ] **Adopt a typed fallback operation.** Edits: library, exports and independent callers. Replace the same decision in [qualifying callers](docs/boundary.md#what-to-share) with the packed implementation. Through each ordinary call, disable the preferred route, then all routes. Require the best permitted answer or accurate failure causes, correct cleanup and the expected next effect.
+- [ ] **Adopt a typed fallback operation.** Edits: library, exports and independent callers. Vary route permissions, preference and failure lifetime separately. Replace the decisions those inputs control in [qualifying callers](docs/boundary.md#what-to-share) with the packed implementation. Through each ordinary call, disable the preferred route, then all routes. Require the best permitted answer or accurate failure causes, correct cleanup and the expected next effect.
 
   At the [independent file loader, process binding and schema reader](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation), try replacing the decision to continue or stop after a failed open. Reuse the [observed failures](docs/measurements.md#shared-dependencies). Reject a wrapper that only iterates or duplicates dependency state. Compare [safe retry](docs/boundary.md#when-another-attempt-is-safe) and [cleanup](docs/boundary.md#who-cleans-up) independently. Local fixes alone leave adoption open.
 
