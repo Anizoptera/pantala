@@ -4,7 +4,7 @@ Use only the mechanisms the [caller contract](../HLD.md) requires. The designs b
 
 ## What to share
 
-Trace nested calls to the code that actually chooses. A schema reader can call a loader that already tries both transports. Counting the reader as another copy of that choice overstates reuse. Retrying through it may repeat the same failed open.
+Before proposing an export, trace success, failure and cleanup in at least three live uses across two independent consumers. Count each existing decision once. A schema reader can call a loader that already tries both transports. Counting the reader again overstates reuse. Retrying through it may repeat the same failed open.
 
 Hold each caller's preferences fixed and vary which dependencies work. Callers may delegate the same decision about which routes remain usable while keeping their own order, cache lifetime and warnings. Compare the resulting calls with the simplest local implementations, including any new configuration or error translation.
 
@@ -92,10 +92,11 @@ The adapter reports what happened. The call owner applies the selection policy t
 
 | What the caller can establish | Allowed recovery |
 |---|---|
-| No effect and input still available | Unwind partial setup and try another eligible path. |
+| No effect, input still available and no work pending | Unwind partial setup. Try another permitted route only if the call is still active and the remaining budget covers it. |
 | Input consumed, operation unstarted | Continue with the captured input or stop. Never read the source twice. |
+| Accepted work, reply pending or retained | Await the accepting owner, collect its reply or request cancellation through it. Missing delivery alone never permits another submission. |
 | Pure attempt ended, unchanged input, no published result | Resize, change representation or retry within bounds. A read of live state needs the same snapshot if the original answer is promised. |
-| Accepted work, committed state or delivered prefix | Await the owner, resume from acknowledged progress or deliver the retained result. Never repeat the effect. |
+| Committed state or delivered prefix | Resume from acknowledged progress or deliver the retained result. If neither is possible, report what committed and what was lost. Never repeat the effect. |
 | Outcome unknown after disconnect or panic | Reconcile against a surviving record that ties the operation ID to this input and effect. A key alone proves nothing. Otherwise return outcome unknown. |
 
 Catch Rust unwinds inside exports and worker jobs and poison affected state. [Unwind recovery](https://doc.rust-lang.org/std/panic/fn.catch_unwind.html) (read 2026-12-12) cannot contain aborts or native faults. Use process isolation when survival is required.
@@ -166,7 +167,9 @@ Private destinations kept live and exclusive by construction need no repeated st
 
 One call owns all attempts and child work. Only its owner settles it, once while the environment lives. Keep synchronous ownership local. Admission reserves capacity. Acceptance makes the executor responsible for finishing or stopping. Commitment makes an effect or output count even if the reply is lost. Cancellation before dispatch prevents it. After dispatch, request a stop and account for work already accepted.
 
-Releasing reply bytes can leave a returned resource alive. When one receipt identifies both, track who owes each release. The call owns the resource until the caller can use and dispose of it. If decoding or wrapper construction fails, release the unclaimed resource through its owner. A finalizer cannot rescue a wrapper that never registered.
+**A receipt can identify both a temporary reply and a longer-lived resource.** Keep the receipt with the accepting binding. The call releases the reply after its last read. For a returned resource, the call also owns cleanup until a usable handle takes over. Keep decoding and wrapper construction inside that ownership window. A finalizer cannot rescue a wrapper that never registered.
+
+Interrupt that handoff. Require release of the unclaimed resource and the reply exactly once, even on cancellation. Check both errors if cleanup fails. On success, use the handle after reply release and verify its eventual disposal. A value-only result exercises no transfer of ownership.
 
 For pending work track reservations, published ranges, cancellation and outstanding access separately from the caller's outcome. Bound waiting, active and unread work by bytes and count. Reject impossible admissions. Cancellation and shutdown must still work with a full queue.
 

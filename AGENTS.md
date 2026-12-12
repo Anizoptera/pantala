@@ -8,7 +8,7 @@ Read `HLD.md` before design. Keep only the maintainer's rulings and main parts t
 
 **Before ranking shared work, check each candidate** (`.private/consumers.md` where available) against its ordinary entry point and current permissions. Search beyond familiar loaders for the same decision. Use prospective and parked paths to challenge the design. Neither authorizes integration or counts as a live use.
 
-**Before proposing an export, trace what callers can delete.** Follow success, failure and cleanup in at least three live uses across two independent consumers. Count transports once per call and follow nested loaders to the actual decision so shared code counts once. Apply [the adoption criteria](docs/boundary.md#what-to-share).
+**Before proposing an export, trace what callers can delete.** Apply [the adoption criteria](docs/boundary.md#what-to-share) to the code that decides. Multiple operations or transports behind one decision count once.
 
 Before importing a consumer, follow its build to the owning guide and launcher environment. The wrong library can mimic ABI drift. Before declaring a blocker, trace the selected artifact’s features, link inputs and runtime loads. A launcher may also build an independent component. Preserve provenance and freshness checks. When inputs change concurrently, launch prepared cases on build success. Never count a stale refusal as a carrier failure.
 
@@ -26,7 +26,9 @@ For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real wr
 
 **Passing a native handle?** [Prepare inputs before lookup](docs/boundary.md#preserve-the-answer). Interrupt preparation and each yield with close. Count native entries because even a failed call can touch freed memory.
 
-**Before freeing storage**, establish who can still access it. Never free live storage. For [returned resources](docs/boundary.md#who-cleans-up), interrupt delivery before the caller takes ownership. Check release of the reply and the resource separately. Account for owner death without a final callback. For release builds check what the shipped interface and failures reveal.
+**Returning a handle?** Interrupt [handoff](docs/boundary.md#who-cleans-up) before the caller owns it. Check reply and resource release separately. On success use the handle after reply cleanup. A value-only call misses both failures.
+
+**Before freeing storage**, establish who can still access it. Never free live storage. Account for owner death without a final callback. For release builds check what the shipped interface and failures reveal.
 
 ## Rules
 
