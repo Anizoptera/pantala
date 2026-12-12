@@ -105,7 +105,9 @@ Each [producer](measurements.md#complete-replies) owns execution and recovery. N
 
 Interpret status per entry point before doing size arithmetic. A legacy writer can report refusal and failed execution with the same code. In that case the effect is unknown. Never infer a safe retry from the code alone. Match both owner and announced byte count before accepting a fixed reply. A failed diagnostic read must preserve the original failure without recursively requesting another diagnostic.
 
-For fixed records the compiler identifies mutable arguments. The caller owns the original objects. Stage only changed fields, then apply them after every destination passes. Preserve nested stores, unrelated read-only fields and data outside the compiled schema. Arrays replaced as values have different identity rules. [A blocked multi-field change](measurements.md#complete-replies) can be atomic even when the original function partially writes before throwing.
+For fixed records the compiler identifies mutable arguments. The caller owns the original objects. Compare only what the producer can change. An unsigned integer has one zero. A list of strings has length and ordered elements. Treating a lost sign or an omitted array annotation as a change can erase caller data or reject a legal update.
+
+Stage changed fields and apply them only after every destination passes. Preserve nested stores and unrelated read-only fields. Replace a value list only when its contents change. A snapshot cannot tell whether the producer assigned an equal list. [A blocked multi-field change](measurements.md#complete-replies) can be atomic even when the original function partially writes before throwing.
 
 ### Validate the final write
 
