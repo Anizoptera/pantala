@@ -6,7 +6,7 @@ The [caller contract](HLD.md) sets the limits. The [design](docs/boundary.md) pr
 
 ## Share only a check that survives the local fixes
 
-Compare batch delivery with the [single reader for state and oversized text](docs/measurements.md#complete-replies) at the final write. Count each implementation once. Keep presentation, selection, diagnostics, ownership and recovery local. Apply the [extraction rule](AGENTS.md) before either task. Stop if only platform decoding remains or sharing adds work to private exact buffers.
+- [ ] **Decide whether to share anything.** Compare batch delivery with the [single reader for state and oversized text](docs/measurements.md#complete-replies). Count each implementation once. Trace invalid JS inputs through preparation, native entry and cleanup. Keep presentation, selection, diagnostics, handle lifetime and recovery local. Apply the [extraction rule](AGENTS.md). Name the checks each caller can delete. Drop both tasks below if only platform decoding remains or sharing adds work to private exact buffers.
 
 - [ ] **Decode the final write.** Edits: TS reader and host tests. On Bun and Node distinguish empty from detached, a valid subview from an overrun into adjacent bytes and malformed UTF-8 from intact BOM, NUL and non-BMP text. Reject invalid counts even if slicing would succeed.
 - [ ] **Integrate the local pack.** Edits: TS subpath, development manifests and package checks. Install the exact artifact in each qualifying consumer. Verify packed types, invalid JS calls, import isolation, size and ordinary dispatch with native available and unavailable. Replace duplicate final reads only after equivalent complete calls pass the [verification rules](docs/boundary.md#verification). Keep native code out of JS-only clients.
