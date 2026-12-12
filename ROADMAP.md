@@ -4,14 +4,6 @@ Deliver the same answer, effects and cleanup at minimum total cost on Bun and No
 
 The [caller contract](HLD.md) sets the limits. Each application keeps its engine policy. Improve each consumer independently and maintain reusable fallback decisions here. Keep parked and legacy paths on hold.
 
-## Next — recover a call without repeating it or losing its handle
-
-Compare the decisions each caller can delete under the [adoption criteria](docs/boundary.md#what-to-share). Contrast [opening another route](docs/measurements.md#shared-dependencies), [collecting retained bytes](docs/measurements.md#complete-replies) and taking ownership of a handle. Exercise the first two tasks together on a call that returns a handle.
-
-- [ ] **Expose lost ownership.** Edits: consumer bindings and resource owners. Interrupt [handoff](docs/boundary.md#who-cleans-up) before wrapper registration. Verify both releases, both causes if cleanup fails and continued use after successful delivery. Separate injected faults from reachable failures. Fix leaks or premature release at the owner.
-- [ ] **Prevent replay and lost recovery.** Edits: call owners and adapters. Vary refusal, acceptance, uncertainty and cancellation on the same operation. Check input consumption, [allowed retries](docs/boundary.md#when-another-attempt-is-safe), one settlement and the next effect.
-- [ ] **Replace repeated decisions.** Edits: shared implementation, exports and adopting callers where justified. Keep differing eligibility rules local. Prove packed adoption removes branches without losing behavior. Otherwise identify the missing use or conflicting promise and retain the unmet need.
-
 ## Remaining capabilities
 
 Apply the [adoption criteria](docs/boundary.md#what-to-share) to each capability. Existing binding and lifetime guarantees apply to every call.
@@ -22,3 +14,7 @@ Apply the [adoption criteria](docs/boundary.md#what-to-share) to each capability
 - [ ] **Async and Rust requests to JS.** Edits: delivery and cancellation. Saturate byte and item limits. Race pause, abort, reentry, listener registration, wake disarm, iterator return and late replies. Catch lost progress, duplicate settlement and premature reuse.
 - [ ] **Additional targets.** Edits: adapters and builds. Exercise required Windows, Linux x64 or Wasm artifacts on target. Deno last, with FFI and addon access allowed and denied.
 - [ ] **[Private releases](docs/boundary.md#optional-release-privacy).** Edits: exports, diagnostics and packaging. Catch a planted disclosure and preserve actionable failures on every eligible route.
+
+## Shared recovery
+
+- [ ] **Replace repeated decisions when independent callers qualify.** Edits: shared implementation, exports and adopting callers. The [session handoff](docs/measurements.md#session-handoff) has one submission owner. [Collecting retained bytes](docs/boundary.md#synchronous-utf-8-replies) cannot authorize another submission. Reopen when callers can remove the same decision about [eligible routes](docs/measurements.md#shared-dependencies), [retry](docs/boundary.md#when-another-attempt-is-safe) or [cleanup](docs/boundary.md#who-cleans-up). Require [packed adoption](docs/boundary.md#what-to-share) with each caller's promises intact.
