@@ -37,6 +37,7 @@ Figures and their scope: `docs/measurements.md`. Codegen and stub refusal are bu
    | Bun | `bun:ffi` (1–2 ns per call; works under `--no-addons`) | napi where it measured faster (long non-ASCII strings in; an object holding one long string) or carries what FFI cannot (`NaN`, `-0`, `BigInt`, `Map`, typed arrays, lone surrogates inside objects) | nothing; costs a 21 ns call floor |
    | Node | napi | `node:ffi` (present in Node 26.13.1, experimental; speed not run) | per-value JS object building |
    | Bun `--no-addons` | FFI only | none | JS object building; napi-only values |
+   | Deno (last target: almost no demand) | `Deno.dlopen` (present in Deno 2.9.8 with `Deno.UnsafeCallback`; needs `--allow-ffi`; speed not run) | napi, if Deno loads the addon (unverified) | not run |
    | any | WASM `(not run; candidate)` | — | native threads, the doorbell, host memory sharing (not run) |
 
    `cc()` is never a rung: it compiles for 7.6–9.7 ms per process. The loader reports the rung it took.

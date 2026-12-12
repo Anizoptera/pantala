@@ -34,4 +34,5 @@ Order: intake first, because P3 (build only with two consumers) can drop primiti
 
 ## Later (unmeasured)
 
+- Deno support, last of all hosts because it has almost no demand: `Deno.dlopen` and napi rungs, measured like Bun's.
 - JS → Rust tape; `node:ffi` against napi in Node; WASM rung; a zero-copy writer; Windows and Linux x64 builds; fuzz and Miri lanes, required before release.
