@@ -4,22 +4,47 @@ Deliver the answer a JavaScript or Rust caller needs with the least total work o
 
 ## Who decides what
 
-The application owns the meaning of the call, allowed engines and permissions, acceptable losses, delivery requirements and release policy. It supplies domain implementations, including any local alternative. The TypeScript package and Rust crate own automatic route selection, conversion, dispatch, failure containment and resource lifetimes. They must preserve useful host capabilities even when other hosts lack them.
+The application defines the answer, permitted effects, allowed engines, delivery, acceptable losses and release policy. It supplies domain implementations, including any local alternative. The boundary chooses how to deliver that answer. Retain richer capabilities wherever they fit.
 
-- **P1 Measured choice.** A performance default needs [evidence](docs/measurements.md) for the public operation, host, version and input class. Package rankings (not run).
-- **P2 One primitive, one import.** Each primitive has one Cargo feature and one TS subpath. Unused features must cost no shipped code or initialization. Keep layout and span checks usable under `no_std`. Allocation and host integration are optional.
+| Authority | Owns | Must stay outside |
+|---|---|---|
+| Operation declaration | Types, effects, ownership, replay and delivery promises | Runtime detection and route order |
+| Selection policy | Which complete paths qualify, their order and the next legal action given observed facts | I/O, native calls and UI state |
+| Host adapter | Probe, bind, invoke, observe and release its resources | Choosing a substitute or retrying the operation |
+| Call owner | Admission, remaining budget, progress, cancellation, commitment and settlement across attempts | Redefining success or weakening policy |
+
+Use the same decision function with controlled facts and in the host. Direct dispatch must need no registry, scheduler or heap allocation of its own. UI clients render outcomes without starting work during rendering.
+
+- **P1 Measured choice.** A performance default needs [evidence](docs/measurements.md) for the public operation, host, version and input class. Count work the answer actually requires before tuning the gap. A faster crossing can still lose to one fewer pass.
+- **P2 One primitive, one import.** Each boundary primitive has one Cargo feature and one TS subpath. Keep private helpers with their users. Never create an empty counterpart. Unused features must cost no shipped code or initialization. Keep layout and span checks usable under `no_std`. Allocation and host integration are optional.
 - **P3 Two consumers.** Extract a primitive when two independent callers need the same contract. Identify which code each could delete. Two transports of one call count once. Need alone does not establish adoption.
 - **P4 Errors as values.** Contain throws and unwinds on the side where they arise. Only typed outcomes may cross the boundary.
 - **P5 Unsafe concentrated.** Keep all `unsafe` in one audited module behind safe functions.
+
+## What callers see
+
+Name operations for the caller's job. For example, `metadataSupport(id)` and `encode(text)` take only the domain input. Derive representation, size, transport and cleanup. Preserve synchronous calls even after asynchronous open. Expose sessions only for continuity or explicit ownership.
+
+Use Rust `Result` and an inferred TS union `{ ok: true, value: T } | { ok: false, error: E }` for fallible calls. Validate untrusted values at entry. Branch on stable tags across realms. Errors carry the cause, effect status and safe next action. A valid negative answer is success. Never turn unavailable transport into empty data or offer retry on uncertain commitment.
+
+Keep pointers and forced routes private. Expert controls may narrow authority or request richer delivery. Name irreversible effects explicitly, support preview where meaningful and require explicit commitment. Adapt existing callers without breaking promises. Provide migration before changing observable types, timing guarantees, order, errors, ownership or defaults.
 
 ## How a call chooses its path
 
 Start with what the producer already has and what the caller will actually use. A local answer can avoid dispatch. Computing a count at the source can avoid moving a tree. Batching saves crossings but may delay the first useful answer. Compare complete calls, including any work displaced to later reads.
 
-1. **Generate only reachable paths.** Declare the operation once in Rust, including direction, effects, ownership, delivery and replay rules. Derive typed adapters, ABI version, target layout (offsets, widths and alignment), symbols and statuses. Each candidate pairs a compatible implementation, representation, transport, execution and delivery method with its dependencies. Share dependency checks across branches. Ranking the transport first can discard the only path with the right result or lifetime.
-2. **Bind lazily.** Filter by application policy, including disclosure, before loading or probing anything. Verify the actual binary, layout, permissions, imports and dynamic lookups. An exported stub can abort. Isolate uncertain probes. Each environment owns its bindings, callbacks and outstanding calls. Share concurrent initialization. Cache stable successes and failures only for the same environment, runtime, artifact generation and policy. A late initializer cannot publish into a closed or replaced binding.
-3. **Choose per call.** Filter by required semantics and live owner. Use cheap facts such as existing form, size, destination capacity and queue pressure to select a measured branch. Precompute invariant decisions. With one eligible path, dispatch directly. Outside measured classes keep a validated compatible path without claiming it is fastest. Charge selection, scans, probes, scheduling and any live feedback to the result.
-4. **Adapt on failure.** Apply the recovery rules below before switching. Release only resources no longer in use. Exclude the failed dependency at its actual scope and choose again among remaining legal combinations. A missing addon can leave standalone FFI usable. A corrupt binary rules out both bindings to it. Reconsider temporary failures when capacity returns and cached capabilities when their inputs change. Bound retries and never cycle. Return a typed reason if no path qualifies.
+1. **Generate reachable paths.** Derive typed adapters, ABI version, target layout (offsets, widths and alignment), symbols and statuses from the owning Rust declaration. Reuse existing generated contracts. For each direction emit only compatible combinations of implementation, representation, transport, execution and delivery. Each names its dependencies and guarantees. Ranking transports in isolation can discard the only viable combination.
+2. **Check the whole path.** Apply application limits, including disclosure, before probes or loads. Match each step's output and lifetime to the next step's requirements through disposal. Preserve capacity and input needed for promised recovery before an irreversible step. Reject infeasible paths before consuming input. [Module presence, permission and successful binding are separate facts](docs/measurements.md#runtime-permissions).
+3. **Choose at the earliest sufficient point.** Eliminate impossible branches at build time. Bind invariant choices once. Use cheap call facts such as existing form, size, destination capacity and queue pressure only where they can change the decision. Follow required priorities. Within delegated choices use measured rankings or a validated compatible path outside measured classes. Dispatch directly with one eligible path.
+4. **Recover within the same call.** Apply the rules below. Exclude only the failed dependency at its actual scope. A missing addon can leave standalone FFI usable. A stale shared library invalidates both bindings to it. Try each eligible alternative once per unchanged state. Further attempts require progress and remaining budget. Return a typed reason on exhaustion.
+
+## Binding and execution
+
+At open, the selector takes permitted candidates in priority order, their dependencies and observed outcomes. It requests a check or an open, selects a verified binding by identity or returns a typed failure. Only the adapter creates the binding. Check each shared dependency once per valid observation. Keep file resolution, warning policy and cache lifetime with the consumer. A small ladder can compile to branches.
+
+Each environment owns its bindings and callbacks. An open moves from idle to opening, then ready or failed. Verify the actual binary, layout, permissions, imports and dynamic lookups before publishing a binding. Isolate uncertain probes. An exported stub can abort. Share compatible opens. One waiter leaving cannot cancel work another needs. A synchronous caller must never wait on its own event loop.
+
+Scope cached facts to the environment, runtime, artifact generation and policy. Temporary pressure expires with its cause. Invalidate on replacement or close. Release late opens without publishing them. Prefer memory only. Persist nothing unless an explicit need outweighs invalidation, privacy and recovery costs.
 
 Bun FFI, Node-API, enabled Node FFI, Deno FFI, Wasm, a local implementation and an isolated process are candidates where available. Host names alone decide nothing. A shim needing an addon fails an addon ban.
 
@@ -27,7 +52,9 @@ Bun FFI, Node-API, enabled Node FFI, Deno FFI, Wasm, a local implementation and 
 
 **Rust asking JS for a value needs a return path.** Call directly only on an allowed thread in the owning environment. Otherwise use a request and matched reply if asynchronous delivery is allowed. A one-way wake cannot supply a synchronous answer. Never hold a lock or exclusive borrow across reentrant JS, or block the thread needed to deliver the reply.
 
-Preserve synchronous results where promised. Move long work off the JS thread when the contract permits. Compare time to first and final answer, stalls, throughput, copies, peak and retained memory, startup and shipped size against the caller's priorities. Report any permitted loss. Never silently weaken a requirement to keep a route alive.
+Move long work off the JS thread. If a synchronous promise makes that infeasible, change the contract explicitly before offering that path. Batch related I/O, fuse passes and share equivalent work only when effects, isolation and cancellation permit. Charge selection, scans, probes, scheduling and feedback to the complete call. Compare first useful and final answers, stalls, throughput, copies, peak and retained memory, startup and shipped size against caller priorities. Report permitted losses. Never silently weaken a requirement.
+
+All branches share limits on attempts, work, live resources and any caller deadline. Race or combine results only with defined acceptance, aggregation, conflict resolution and commit authority. Never race uncoordinated mutations. Cancel and drain losing work, including late replies.
 
 ## When another attempt is safe
 
@@ -57,11 +84,13 @@ Catch Rust unwinds inside exports and worker jobs and poison affected state. [Un
 
 ## Who cleans up
 
-One call owns all its attempts and child work. Only that owner settles the call, once while the environment lives. Keep synchronous ownership local. For pending work track reservations, published ranges, cancellation and outstanding access separately from the caller's outcome. Reserve capacity before admission. Bound waiting, active and unread work by bytes and count. Reject impossible admissions. Cancellation and shutdown must still work with a full queue.
+One call owns all attempts and child work. Only its owner settles it, once while the environment lives. Keep synchronous ownership local. Admission reserves capacity. Acceptance makes the executor responsible for finishing or stopping. Commitment makes an effect or output count even if the reply is lost. Cancellation before dispatch prevents it. After dispatch, request a stop and account for work already accepted.
 
-Publish before notifying. A wake can cover many ranges. When disarming a coalesced wake, recheck for work published during the drain. Report a prefix only for ordered completion. Where pause is supported, stop new work without spinning or blocking cancellation.
+For pending work track reservations, published ranges, cancellation and outstanding access separately from the caller's outcome. Bound waiting, active and unread work by bytes and count. Reject impossible admissions. Cancellation and shutdown must still work with a full queue.
 
-Close the abort registration race, propagate cancellation to children, remove listeners on settlement and discard abandoned results. Release capacity only after consumption or discard and the last writer's acknowledgement. Keep the host alive through delivery and the library loaded through the last deallocation.
+Publish useful, independently valid results as soon as the contract allows. Distinguish provisional progress from committed output. Report a prefix only for ordered completion. Notify after publication. One wake can cover many ranges. Recheck for work when disarming it. Pause must stop new work without spinning or blocking cancellation.
+
+Close the abort registration race, propagate cancellation to children, remove listeners on settlement and discard abandoned results. Return a worker slot when execution ends. Reuse output storage only after consumption or discard and the last access ends. Keep the host alive through delivery and the library loaded through the last deallocation.
 
 On close, stop admission, cancel or drain, prevent late JS access, join without blocking a thread needed for progress and release once. Preserve cleanup failures alongside the operation outcome. The application owns signal policy. [Node exit handlers](https://nodejs.org/api/process.html#event-exit) (read 2026-12-12) are synchronous. Forced death can skip every callback.
 

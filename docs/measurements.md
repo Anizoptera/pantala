@@ -671,6 +671,27 @@ This deliberate switch tests ownership. The ordinary loader selects at open. Wit
 
 **Effects before dispatch.** On the same hosts, stringify `{ get first() { return ++reads }, second: 1n }` starting at zero. Both threw `TypeError` before dispatch. A fallback reading `first` got 2. Spreading once and using the copy for both steps gave 1 with one getter call. This control only covers these fields. A spread can itself observe extra properties and change identity.
 
+### Runtime permissions
+
+Module discovery alone can pick an unusable fallback. With both files from [the binding probe](#binding-identity) present, open automatically, then force each route independently as a control. Check a known conversion, a domain error, repeated close and rejection after close. Two fresh processes per setting agreed on macOS arm64 with empty `NODE_OPTIONS`, 2026-12-12.
+
+| Runtime and switches | Automatic choice | Forced controls |
+|---|---|---|
+| Bun 1.4.5, default | FFI | Both worked |
+| Bun, `--no-addons` | FFI | Addon disabled |
+| Node 26.13.1, default | Node-API | Both worked |
+| Node, `--no-addons` | FFI | Addon disabled |
+| Node, `--no-experimental-ffi` | Node-API | FFI module absent |
+| Node, both disable switches | Both failures | Addon disabled, FFI module absent |
+| Node, `--permission` | Both failures | Addon disabled, FFI access denied |
+| Same, `--allow-ffi` | FFI | Addon disabled |
+| Same, `--allow-addons` instead | Node-API | FFI access denied |
+| Same, both grants | Node-API | Both worked |
+
+Permission runs allowed file reads for the script and libraries. With FFI denied, `process.getBuiltinModule("node:ffi")` still returned an object. The attempted operation reported `ERR_ACCESS_DENIED`. Disabling the module returned `undefined`. Adding `--experimental-ffi` changed neither the default nor the addons-disabled result on this build. Check the [Node CLI](https://nodejs.org/api/cli.html#--allow-ffi) and [FFI build requirements](https://nodejs.org/api/ffi.html) for the target (read 2026-12-12). These probes exercise a standalone FFI route. A route using an addon shim has another dependency.
+
+**Shared failure.** In a separate synchronous consumer, the recorded lockfile was newer than its library. On both hosts, two fresh processes each requested metadata for a known, unknown and known key. Each process threw the same stale-input error object on all three attempts. This tests refusal and reuse. Healthy dispatch through that build and the proposed package (not run).
+
 ## Rerunning
 
 `bench/` holds:
