@@ -114,12 +114,14 @@ Stage changed fields and apply them only after every destination passes. Preserv
 
 ### Validate the final write
 
-Validate the destination and final byte count where their meaning is known. A shared TypeScript operation must be stateless and return the string or a typed failure distinguishing storage, count and encoding. The call owner adds effect status and the safe next action. Preserve each existing caller's error convention.
+Validate the destination and final byte count where their meaning is known. Keep storage, count and encoding failures distinct. The call owner adds effect status and the safe next action. Preserve each existing caller's error convention.
+
+Keep exact collection local when one writer retains a reusable buffer and reports bytes released on discard while another consumes a ticket and reports zero. A shared decoder removes neither protocol. A shared collector would need both adapters to supply their own copy, discard and failure rules. Reconsider when callers can delete those rules together.
 
 - Require an exclusive, live `Uint8Array` on fixed, unshared storage. Even for zero bytes, check the view kind and backing store with built-in accessors. Detached input can decode as empty. Never trust a caller's overrides of buffer, offset, length or slicing.
 - Require a nonnegative safe integer within **that view**. Decode an exact fit directly. For a shorter write, use the actual buffer and offset to view just the written bytes. Use a non-streaming UTF-8 `TextDecoder` with `fatal: true` and `ignoreBOM: true`.
 
-Private destinations kept live and exclusive by construction need no repeated storage checks. Always validate the writer's count. If only platform decoding is common, use it directly. No decoder can certify that a writer initialized the bytes or reported the entire answer.
+Private destinations kept live and exclusive by construction need no repeated storage checks. Before native copy, check that the destination actually holds the promised bytes. Validate the returned count before decoding. Use platform decoding directly when that is all callers share. No decoder can certify that a writer initialized the bytes or reported the entire answer.
 
 ## Preserve the answer
 

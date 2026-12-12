@@ -4,13 +4,6 @@ Deliver the same answer, effects and cleanup at minimum total cost on Bun and No
 
 The [caller contract](HLD.md) sets the limits. The [design](docs/boundary.md) proposes mechanisms within them. Each application keeps its engine policy.
 
-## Share only a check that survives the local fixes
-
-- [ ] **Decide whether to share anything.** Compare batch delivery with the [single reader for state and oversized text](docs/measurements.md#complete-replies). Count each implementation once. Trace invalid JS inputs through preparation, native entry and cleanup. Keep presentation, selection, diagnostics, handle lifetime and recovery local. Apply the [extraction rule](AGENTS.md). Name the checks each caller can delete. Drop both tasks below if only platform decoding remains or sharing adds work to private exact buffers.
-
-- [ ] **Decode the final write.** Edits: TS reader and host tests. On Bun and Node distinguish empty from detached, a valid subview from an overrun into adjacent bytes and malformed UTF-8 from intact BOM, NUL and non-BMP text. Reject invalid counts even if slicing would succeed.
-- [ ] **Integrate the local pack.** Edits: TS subpath, development manifests and package checks. Install the exact artifact in each qualifying consumer. Verify packed types, invalid JS calls, import isolation, size and ordinary dispatch with native available and unavailable. Replace duplicate final reads only after equivalent complete calls pass the [verification rules](docs/boundary.md#verification). Keep native code out of JS-only clients.
-
 ## Only when a caller needs more
 
 Add only the capability the caller needs. Keep parked and legacy paths on hold. Existing binding and lifetime guarantees still apply to every call.

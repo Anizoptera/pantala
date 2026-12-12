@@ -658,6 +658,10 @@ In isolation, assignment to `__proto__` on `{}` with an object value changed its
 
 ### Complete replies
 
+**Admission (macOS arm64, Bun 1.4.5 and Node 26.15.0, 2026-12-12).** Substitute an object with a length getter and string conversion for the UUID or a one-create batch. Before primitive validation, Bun FFI ran both conversions and the next create returned 1. Bun Node-API inspected the getter and reported uncertain execution for the rejected batch. With validation, both hosts on preferred and fallback routes rejected both objects without invoking either hook. The next create returned 0.
+
+**Capacity before copy (debug Bun FFI, same host).** Inject a destination one byte short for a held frame. Intercept the copy before native entry. The unchecked reader offered 1118 bytes of capacity for 1117 bytes of storage. Checking the destination first prevented the copy, discarded once and allowed the next frame read. This required replacing the allocator in isolation.
+
 Count dispatches separately from copies. For the capacity comparisons in the table, two fresh processes per case agreed on macOS arm64, Bun 1.4.5 and, for the generator, Node 26.13.1 (2026-12-12). The decoder controls also ran on both hosts. Counters at the JS call sites observed calls into exports. Destination contents and the Rust writers establish what was copied. Neither measures host internals or ranks speed.
 
 | Synchronous call | Ordinary path | What changed with capacity |
