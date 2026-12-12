@@ -748,7 +748,23 @@ On that Node build, disabling addons and disabling FFI together yielded `ERR_DLO
 
 **Process-owned binding.** In a separate consumer, the lockfile was newer than its library. The public metadata call threw the same stale-input error object for known, unknown and known keys within each process. This held in two fresh processes per host in the original permission study and one per host in the recovery study. Bundling the metadata adapter without its library in the latter gave one repeated missing-file error instead. Neither refusal is a metadata answer.
 
-After rebuilding the independent development addon, fresh processes on both recovery hosts returned the expected known group, unavailable groups with unchecked labels and no recorded fields for the unknown key, then the known answer again. Node with addons disabled returned the same answers via FFI with one fallback warning. On Bun, disabling addons blocked both routes because FFI also loads a shim. Omitting only that shim beside the same library in an isolated adapter bundle exercised Node-API fallback with one warning. Both hosts retained both causes across repeated calls when both routes failed. These results cover development bindings. Combined production build and proposed shared package (not run).
+After rebuilding the independent development addon, fresh processes on both recovery hosts returned the expected known group, unavailable groups with unchecked labels and no recorded fields for the unknown key, then the known answer again. Node with addons disabled returned the same answers via FFI with one fallback warning. On Bun, disabling addons blocked both routes because FFI also loads a shim. Omitting only that shim beside the same library in an isolated adapter bundle exercised Node-API fallback with one warning. Both hosts retained both causes across repeated calls when both routes failed. These results cover development bindings.
+
+### Shared dependencies
+
+Count opens at the library and shim, then follow the first operation through release. On macOS arm64 with Bun 1.4.5 and Node 26.13.1 (2026-12-12), isolated bundles used one development library. Each process requested the route list twice, alternated a process ancestry read and a fresh job authority twice, then requested known, unknown and known metadata.
+
+| Condition | Observed outcome |
+|---|---|
+| Missing library, either host | One search and the same error on every call. Previously the schema loader reported that one failure twice. |
+| Bun, value shim missing | Rust opened and closed once instead of five times after the shim failed. One addon fallback warning. The route list, ancestry presence, active job count and metadata matched the intact layout. |
+| Bun, addons disabled | Both value paths failed. Direct FFI delivered both route lists. |
+| Node, addons disabled and value bridge missing | The host binding failed. Direct FFI still loaded the schema, submitted twice and released both receipts. |
+| Node, addons and FFI disabled, or permissions denying both | One FFI lookup, both causes and no raw bootstrap. With addons working, the default path made no FFI lookup. |
+
+With the Bun production constant set and the shim missing, direct reads succeeded and value calls failed without loading the development addon. This checks selection with the development binary. Combined production artifact (not run).
+
+**Configuration refusal.** On the same Bun host, three separate parsers shared one Wasm loader. Turning built-in parsers off refused that setting. Turning them back on previously repeated the refusal without opening. The final parser now opens the same engine and parses `{"x":7}` correctly. An injected failed close after rejection preserved both failures. Closing during a failed Wasm load started no fallback, compared with one before.
 
 ## Rerunning
 
