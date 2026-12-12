@@ -26,6 +26,8 @@ An ordered list of open functions leaves these decisions with the callers. A tra
 
 Separate eligibility from [safe recovery](#when-another-attempt-is-safe). The loader supplies the next permitted binding. The adapter reports refusal, acceptance or uncertainty. The call owner holds the remaining budget and keeps any receipt with the binding that accepted it. Only that owner can authorize another attempt. Different loaders can share this decision even when their orders and cache lifetimes differ. Share it only where callers can delete the corresponding branches.
 
+For example, the [session handoff](measurements.md#session-handoff) can try another path after explicit refusal. Its different handles and transports share one submission decision. A [batch or frame with retained bytes](#synchronous-utf-8-replies) has already run. Collecting or discarding it adds no second retry decision. Compare cleanup independently by tracing who owns the result and who releases an unclaimed resource.
+
 ## Who decides what
 
 The application supplies domain implementations and sets engine, delivery and release policy. The roles below can share a function. Split them only where the decisions vary independently.
@@ -196,6 +198,8 @@ Derive opaque operation IDs and minimal exports from the same declaration when r
 Keep the cheapest reliable check that catches a material failure other guarantees miss. Use independent expected answers and observable effects. A refactor preserving the contract should pass unchanged. Delete redundant checks. Replace a flaky or slow check if it alone catches a real loss.
 
 Test automatic selection separately from forced routes. Trace the artifact, how it opened, which binding accepted each input and who delivered the first settled answer. A method can exist on multiple bridges and a submission can be refused. Disable the preferred route, then all eligible routes. The ordinary call may recover. A forced comparison must reject substitution. Check both causes on exhaustion, cleanup and the next effect.
+
+For native notifications, deliver a wake during registration, a duplicate and another after release. Count native reads and releases per accepted receipt. A settled promise hides late access. Separately make the status read throw and supply an unknown status with valid bytes. Require rejection through the call, one cleanup and no replay in both cases.
 
 For buffer reuse, require fresh bytes in the original storage. A copy can preserve the answer and bypass constructor counts. Vary spare capacity while keeping the delivered range fixed. Trigger interruptions at the pending reply, since an allocation size alone cannot identify its owner or prove dispatch.
 

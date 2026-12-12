@@ -4,17 +4,19 @@ Read `HLD.md` before design. Keep only the maintainer's rulings and main parts t
 
 **Order work by what can still go wrong for the caller.** Assume the proposed helper is perfect. If the call can still lose the answer or repeat an effect, fix the owner of that decision first. Check the ordinary call and its next effect. Distinguish an injected interruption from a failure reachable in normal use.
 
-**Before choosing work, read the current work order at the repository root.** Name each consumer's improvement and the fallback decision it could delegate here. Fix local defects even if nothing generalizes. Never count a local fix or probe as shared delivery. When a helper fails, name the decision callers still make and keep that need open unless the evidence rules it out too.
+**Before choosing work, read the current work order at the repository root.** Name the caller's unmet promise and the fallback decision it could delegate. Fix local defects even if nothing generalizes. When a helper fails, keep the need open unless the evidence rules it out too.
 
 **Before ranking shared work, check each candidate** (`.private/consumers.md` where available) against its ordinary entry point and current permissions. Search beyond familiar loaders for the same decision. Use prospective and parked paths to challenge the design. Neither authorizes integration or counts as a live use.
 
-**Before proposing an export, trace what callers can delete.** Apply [the adoption criteria](docs/boundary.md#what-to-share) to the code that decides. Multiple operations or transports behind one decision count once.
+**At each consumer change and before proposing an export, trace what callers can delete.** Apply [the adoption criteria](docs/boundary.md#what-to-share) separately to route selection, retry and cleanup. Count one decision once across all its operations and transports. Replace qualifying copies together. Never count a local fix or probe as shared delivery. Revisit a rejected extraction when a use, failure or premise changes.
 
 Before importing a consumer, follow its build to the owning guide and launcher environment. The wrong library can mimic ABI drift. Before declaring a blocker, trace the selected artifact’s features, link inputs and runtime loads. A launcher may also build an independent component. Preserve provenance and freshness checks. When inputs change concurrently, launch prepared cases on build success. Never count a stale refusal as a carrier failure.
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, existing facilities and narrower results before adding a part. Name the unmet promise and the earliest observation that would overturn the choice. Restructure separately only to clear a specific obstacle.
 
-**Before claiming parity**, [trace each input from load through settlement](docs/boundary.md#verification). Disable one route, then all. Never credit a failed route for its fallback's answer. Count effects on ordinary reads and retries. For snapshots, change live input between publication and read. Require the old answer until the next publication, then the new one. Idle reads hide repeated execution.
+**Before claiming parity**, [trace each input from load through settlement](docs/boundary.md#verification). Give a forced comparison only its named route. Refuse it and require failure. Repeat through the ordinary call with one route disabled, then all. Credit only the route that delivered. Count effects on ordinary reads and retries.
+
+For snapshots, change live input between publication and read. Require the old answer until the next publication, then the new one. Idle reads hide repeated execution.
 
 For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real write, refusal and the next call. Include values normalized or omitted in transit. Equal JSON hides replaced objects. [Verify reuse](docs/boundary.md#verification) on the original storage before the next write.
 
@@ -27,6 +29,8 @@ For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real wr
 **Passing a native handle?** [Prepare inputs before lookup](docs/boundary.md#preserve-the-answer). Interrupt preparation and each yield with close. Count native entries because even a failed call can touch freed memory.
 
 **Returning a handle?** Interrupt [handoff](docs/boundary.md#who-cleans-up) before the caller owns it. Check reply and resource release separately. On success use the handle after reply cleanup. A value-only call misses both failures.
+
+**On a native wake, only a live call may collect.** [Interrupt registration and collection](docs/boundary.md#verification). A settled promise hides late reads.
 
 **Before freeing storage**, establish who can still access it. Never free live storage. Account for owner death without a final callback. For release builds check what the shipped interface and failures reveal.
 
