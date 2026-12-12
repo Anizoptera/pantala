@@ -613,6 +613,29 @@ dual:ffi-first | ffi wrote 42, napi read 42 | napi wrote 7, ffi read 7 | shared 
 dual:napi-first | ffi wrote 42, napi read 42 | napi wrote 7, ffi read 7 | shared true
 ```
 
+## Counterexamples to check before reusing a benchmark
+
+These are correctness probes on macOS arm64, Bun 1.4.5, 2026-12-12. The handle and tree cases use the unchanged benchmark libraries. The probes say nothing about the speed of a corrected implementation.
+
+**Pointer stability.** For each length from 1 through 2048 elements, construct a fresh `Uint8Array`, `Uint16Array`, `Uint32Array`, `Float64Array` or `BigUint64Array`. Compare two consecutive `bun:ffi` `ptr(view)` reads before and two after reading `view.buffer.byteLength`. Repeat with `void view.buffer` before the first pointer. Check the byte length and repeat each case twice. Never dereference the old address.
+
+For each type the pairs agreed internally. Across the first buffer access the address changed at lengths 1–1000 and stayed the same at 1001–2048. With the buffer accessed first it stayed the same throughout. Keeping the view alive did not prevent the change. This tests one operation on fresh arrays, without transfer, resize or concurrent access. The GC probe in `async/pin.ts` tests a different hazard. Test suggested by [OpenTUI's FFI guidance](https://github.com/anomalyco/opentui/blob/main/AGENTS.md) (read 2026-12-12).
+
+**Handle validity.** Run the release `design` library twice in fresh processes. Before any allocation, `slab_get(0)` returned 0. For `h = slab_new(42)`, both `h` and `h + 0.5` read 42. Fill the remaining slots with `slab_new(i)` for 1 ≤ i < 1024. The first handle still read 42. One more allocation `b = slab_new(88)` made it read NaN without a close. Closing `b` returned 0, reading it returned NaN and a second close returned −1. Yet reading `b + 1048576` after close returned 88. Both runs agreed. The benchmark casts to integer, cycles through slots and compares generations without checking occupancy.
+
+**Tree fidelity.** Build `trees` as below. Save `JSON.stringify(JSON.parse(input))` for each row as `<name>.json` and run `CELL=<route>:<name> bun bench/trees/trees.ts <built trees dir> <input dir>` twice in fresh processes. Read the final `ok` field even on exit 0. Both runs gave the same comparison against `JSON.stringify(JSON.parse(text))`.
+
+| Input | `plant` (delete first key) | `json_text` | `tape` | `tape_atom` | `napi` |
+|---|---|---|---|---|---|
+| `{"3":"\u0000","20":"ñ日😀","k":"a"}` | false | true | true | true | true |
+| `{"__proto__":{"k":1}}` | false | true | false | false | true |
+| `{"k":"\ufeffa","next":"b"}` | false | true | false | false | true |
+| `{"\ufeffa":1,"b":2}` | false | true | false | false | true |
+
+In isolation, assignment to `__proto__` on `{}` with an object value changed its prototype and created no own key. Defining a data property preserved both. Decoding UTF-8 for `"\ufeffa\0ñ日😀"` round-tripped only with `ignoreBOM: true` in the default vs explicit comparison. Losing the first code unit also shifts subsequent slices. Stringification alone misses prototype and signed-zero differences.
+
+**Stateful response growth.** A separate development bridge with existing release binaries returned consecutive generator IDs 0–31 and 32–63 for two batches of 32 creates. The first batch alone, encoded as a JSON array of `{value:{result:id}}`, exceeds the FFI wrapper's initial 256-byte destination. Calling after close failed. Two fresh processes per route agreed on Bun FFI, Bun Node-API, Node 26.13.1 Node-API and Node with `--experimental-ffi`. This checks observable results for those binaries. It establishes neither source provenance nor the native dispatch count. Package wrappers and interleaved calls (not run).
+
 ## Rerunning
 
 `bench/` holds:
