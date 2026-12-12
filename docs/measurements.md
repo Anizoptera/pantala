@@ -11,7 +11,7 @@ Unless specified otherwise, measured 2026-12-11 on Bun 1.4.5 (and Node 26.13.1 w
 
 ## Fixed-shape object (options)
 
-8 fields (4 numbers, 4 booleans; two runs): as a `#[repr(C)]` struct in a shared buffer 7–9 ns in and 10 ns out, against 754–759 ns and 98–101 ns as JSON. The napi walk (677–684 ns in) computes a different, unchecked checksum. Exclude it from this comparison.
+8 fields (4 numbers, 4 booleans; two runs): as a `#[repr(C)]` struct in a shared buffer 7–9 ns in and 10 ns out, against 754–759 ns and 98–101 ns as JSON. **@deprecated** The napi walk (677–684 ns in) computes a different, unchecked checksum. Exclude it from this comparison.
 
 ## Shape timings (median time per call)
 
@@ -102,7 +102,7 @@ Storage read with `require("bun:jsc").describe`. In a fresh script `Array.from({
 | `napi_create_bigint_int64` of 5 / 2^53 | 32.8 / 31.6 |
 | `Date` in: `napi_get_date_value` / FFI `f64` of `getTime()` | 29.2 / 1.8 |
 | `Date` out: `napi_create_date` / FFI `f64` then `new Date()` in JS | 34.1 / 10.2 |
-| `BigInt64Array` of 100, different work. napi sums signed elements and includes the type tag. FFI sums bytes and checks only the result type. | 47.4 / 39.2 |
+| **@deprecated** `BigInt64Array` of 100. napi sums signed elements and includes the type tag. FFI sums bytes and checks only the result type. | 47.4 / 39.2 |
 | `Map` of 100 number → number: `Float64Array.from(map.values())` + FFI / `[...map.values()]` + napi `get_element` each | 454.5 / 1040.1 |
 
 Not run: `napi_get_value_bigint_words` (BigInt wider than 64 bits), Node for any row here.
@@ -658,7 +658,7 @@ In isolation, assignment to `__proto__` on `{}` with an object value changed its
 
 ### Complete replies
 
-Count dispatches separately from copies. The same short buffer meant three different things in two development bridges. Two fresh processes per case agreed on macOS arm64, Bun 1.4.5 and, for the generator and decoder, Node 26.13.1 (2026-12-12). The counts cover calls into exports and writes to caller buffers. They exclude host internals and establish no timing rank.
+Count dispatches separately from copies. Two fresh processes per case agreed on macOS arm64, Bun 1.4.5 and, for the generator and decoder, Node 26.13.1 (2026-12-12). Counters at the JS call sites observed calls into exports. Destination contents and the Rust writers establish what was copied. Neither measures host internals or ranks speed.
 
 | Synchronous call | Ordinary path | What changed with capacity |
 |---|---|---|
@@ -668,7 +668,9 @@ Count dispatches separately from copies. The same short buffer meant three diffe
 
 **Generator.** Compare the release build below with and without counters around the native calls. Use automatic selection, forced Bun Node-API and forced Node FFI with `--experimental-ffi`. Check every ID from 0 through 96, a domain error, repeated close and refusal after close. The bound of 1345 uses the compact array of 32 `{value:{result:id}}` objects with up to 20 decimal digits per ID. It reserves extra space and applies only to that success shape. The general dispatcher accepts arbitrary batches. [Node-API string creation](https://nodejs.org/api/n-api.html#napi_create_string_utf8) copies UTF-8 input even though the caller needs no output buffer (read 2026-12-12).
 
-**Interrupt the first grow.** In isolated FFI processes, make the destination constructor throw at 759. A diagnostic call to the existing copy export with 758 left a filled buffer untouched. At 759 it returned IDs 0–31. A further copy returned zero and the next create got 32. Instead, force a nested create during allocation, through the same wrapper or a second open of the same file. It got 32, the outer copy returned zero and the next create got 33. These injected interruptions test the limit of immediate collection. Ordinary calls had no such interruption.
+**Allocation failure.** In isolated FFI processes, force the destination constructor to throw at 759. A diagnostic call to the existing copy export with 758 left a filled buffer untouched. At 759 it returned IDs 0–31. A further copy returned zero and the next create got 32. The diagnostic recovered a committed result the ordinary wrapper did not return.
+
+**Reentry.** The copy contract requires the same thread and no intervening request. Deliberately break that condition by forcing a nested create during allocation through the same wrapper or a second open of the same file. It got 32, the outer copy returned zero and the next create got 33. A wrapper alone cannot guarantee exclusivity. The ordinary runs showed no spontaneous reentry.
 
 **State and selection.** Use the debug Bun FFI drivers. Compare the reducer's result and both arguments to the JS implementation. Repeat the large selection on a fresh instance. Between reads, deliberately replace a reply with another of the same length. The 409-byte result changed from `a🙂` to `b🙂`. A malformed request then signaled failure while the previous reply remained readable. Replacing a 401-byte reply with 2799 bytes during forced growth returned 401 bytes of invalid JSON. Clearing selection between reads returned empty. Expanding it from 6 to 338 bytes returned just the first 6, indistinguishable from the original text. These are controlled interleavings, not observed races.
 
