@@ -23,7 +23,7 @@ Use Rust `Result` and an inferred TS union `{ ok: true, value: T } | { ok: false
 
 Keep pointers and forced routes private. Expert controls may narrow authority or request richer delivery. Name irreversible effects explicitly, support preview where meaningful and require explicit commitment. Treat types, order, timing guarantees, errors, ownership and defaults as observable.
 
-Give each boundary primitive one Cargo feature and one TS subpath. Unused features must ship no code and initialize nothing. Keep private helpers with their users. Never create an empty counterpart. Keep layout and span checks usable under `no_std` without allocation or a host.
+Give each primitive one TS subpath or Cargo feature on each side that needs it. Unused features must ship no code and initialize nothing. Keep private helpers with their users. Never create an empty counterpart. Keep Rust layout and span checks usable under `no_std` without allocation or a host.
 
 ## How a call chooses its path
 
@@ -83,7 +83,23 @@ The adapter translates the producer's contract and observed result into one tagg
 
 Check representability, units, capacity and limits before allocating or reading. A short write may leave a prefix or nothing. Never expose a prefix as a complete answer. A repeated short result must make bounded progress. Reject a changed length for a fixed reply. Decode only after validating the final write.
 
-Reserve before committing or retain the reply within a bound set at admission. Use local ownership for an exclusive synchronous call. If calls can overlap or reenter, give each outstanding reply its own identity tied to the owner. A last-reply slot can silently substitute another answer. A short copy preserves the reply. Release once after collection or discard. Discard abandoned replies on allocation failure, cancellation or close.
+Reserve before committing or retain the reply within a bound set at admission. A single slot works only if the producer excludes competing calls through every binding until collection or discard. A wrapper flag cannot protect a shared slot. Where overlap is required, give each outstanding reply its own identity tied to the owner. A short copy preserves the reply. Release once after collection or discard, including on allocation failure, cancellation or close.
+
+### Synchronous UTF-8 replies
+
+Share only the final check and decode in TypeScript. [Three calls](measurements.md#complete-replies) need it in two readers. Their producers disagree on empty success, failure codes, partial writes and whether a second call repeats work. A common retry loop would need to know all of that. Direct host strings skip this path.
+
+| Producer | Adapter decision before decoding |
+|---|---|
+| Stateful batch | Zero means failure. A known bound permits reservation if it fits the budget. The general batch has no such input. On overflow collect the held bytes on the same thread. Never repeat the request to recover. |
+| State update | Check failure before reading the slot. Allocate the announced size and collect once. Validate the entire reply before updating the caller's original arguments. A previous result can survive a failed call. |
+| Live text | Zero is empty. On overflow keep the assembled string for collection to avoid sorting and joining twice. Preserve any promised prefix for existing readers. A repeat read is valid only while the same snapshot is guaranteed. |
+
+For a fixed reply the adapter must match both owner and announced byte count. It must translate reserved values before any size arithmetic. A failed diagnostic read must preserve the original failure without recursively requesting another diagnostic.
+
+The proposed call inside either reader is `decodeUtf8Reply(destination, written)`. The adapter owns an exclusive, live, fixed `Uint8Array` and supplies the producer's final count. The decoder owns no reply state. Reject a non-integer, negative or unsafe count, an invalid view or a count beyond **that view** before taking a slice. Decode only the written range, directly on an exact fit. Use a non-streaming UTF-8 `TextDecoder` with `fatal: true` and `ignoreBOM: true`. Return the string or a typed failure distinguishing storage, count and encoding. The call owner adds effect status and the safe next action.
+
+This replaces each reader's final range handling and decoding. It cannot certify initialization, identity or completeness if a producer lies about an in-range count. Those guarantees belong at the writer. A caller with a verified host string or a byte-only result pays none of this cost.
 
 ## Preserve the answer
 
