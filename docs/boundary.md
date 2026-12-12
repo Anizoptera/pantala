@@ -4,7 +4,9 @@ Use only the mechanisms the [caller contract](../HLD.md) requires. The designs b
 
 ## What to share
 
-Compare what each caller would delete. If two loaders choose different routes, hold their preferences fixed and vary which dependencies work. Both may delegate the same decision about which routes remain usable while keeping their own order, cache lifetime and warnings.
+Trace nested calls to the code that actually chooses. A schema reader can call a loader that already tries both transports. Counting the reader as another copy of that choice overstates reuse. Retrying through it may repeat the same failed open.
+
+Hold each caller's preferences fixed and vary which dependencies work. Callers may delegate the same decision about which routes remain usable while keeping their own order, cache lifetime and warnings. Compare the resulting calls with the simplest local implementations, including any new configuration or error translation.
 
 Maintain that decision here when callers can remove it without losing a capability. Keep application-specific behavior local. Stop narrowing when only forwarding or a platform guarantee remains. Repetition alone never warrants an export.
 
@@ -47,6 +49,8 @@ Start with what the producer already has and what the caller will actually use. 
 At open, the selector takes permitted candidates in priority order, their dependencies and observed outcomes. It requests a check or an open, selects a verified binding by identity or returns a typed failure. Only the adapter creates the binding. Check each shared dependency once per valid observation. Keep file resolution, warning policy and cache lifetime with the consumer. A small ladder can compile to branches.
 
 Each environment owns its bindings and callbacks. An open moves from idle to opening, then ready or failed. Verify the actual binary, layout, permissions, imports and dynamic lookups before publishing a binding. Isolate uncertain probes. An exported stub can abort. Share compatible opens. One waiter leaving cannot cancel work another needs. A synchronous caller must never wait on its own event loop.
+
+For server reads, start at the requested data. Verify that Rust exposes the domain operation. A working codec proves only conversion. Keep server-only bindings out of client builds. A request can end before its worker finishes, so cancellation must release that request's resources without invalidating another request's work. Derive reuse from the actual worker lifetime.
 
 Scope cached facts to the environment, runtime, artifact generation and policy. A binding can open yet reject one configuration. That refusal says nothing about other configurations using the same loader. Release rejected candidates before fallback. If release fails, preserve both causes and stop unless independent recovery is safe.
 

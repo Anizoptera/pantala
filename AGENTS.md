@@ -4,9 +4,11 @@ Read `HLD.md` before design. Keep only the maintainer's rulings and main parts t
 
 **Order work by what can still go wrong for the caller.** Assume the proposed helper is perfect. If the call can still lose the answer or repeat an effect, fix the owner of that decision first. Check the ordinary call and its next effect. Distinguish an injected interruption from a failure reachable in normal use.
 
-**Before choosing work, read [the roadmap](ROADMAP.md).** Name the improvement for each affected consumer and the behavior this library can own. Fix local defects even if nothing generalizes. Never count a local fix or a probe as shared delivery.
+**Before choosing work, read the current work order.** Name the improvement for each affected consumer and what it could delegate here. Fix local defects even if nothing generalizes. Never count a local fix or a probe as shared delivery.
 
-**Before ranking shared work, check the candidate inventory** (`.private/consumers.md` where available) against current callers. Include parked designs as counterexamples without counting them as adopters or reopening them. Search beyond familiar loaders for the same decision. Trace success, failure and cleanup in at least three uses across two independent consumers before extraction. Count transports once per call and shared code once per implementation. Apply [the adoption criteria](docs/boundary.md#what-to-share).
+**Before ranking shared work, check each candidate** (`.private/consumers.md` where available) against its ordinary entry point and current permissions. Search beyond familiar loaders for the same decision. Use prospective and parked paths to challenge the design. Neither authorizes integration or counts as a live use.
+
+**Before proposing an export, trace what callers can delete.** Follow success, failure and cleanup in at least three live uses across two independent consumers. Count transports once per call and follow nested loaders to the actual decision so shared code counts once. Apply [the adoption criteria](docs/boundary.md#what-to-share).
 
 Before importing a consumer, follow its build to the owning guide and launcher environment. The wrong library can mimic ABI drift. Before declaring a blocker, trace the selected artifact’s features, link inputs and runtime loads. A launcher may also build an independent component. Keep freshness and provenance checks intact.
 

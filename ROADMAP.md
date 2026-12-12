@@ -4,14 +4,15 @@ Deliver the same answer, effects and cleanup at minimum total cost on Bun and No
 
 The [caller contract](HLD.md) sets the limits. The [design](docs/boundary.md) proposes mechanisms within them. Each application keeps its engine policy.
 
-## Next — open a usable binding
+## Next — choose a usable binding without repeating work
 
-Start with [existing recovery evidence](docs/measurements.md#runtime-permissions). A fallback can depend on the very addon that failed. A standalone route can still work.
+Start with [existing recovery evidence](docs/measurements.md#runtime-permissions). A fallback can depend on the very addon that failed. A standalone route can still work. Reuse matching results and run only missing or changed cases.
 
-- [ ] **Separate shared decisions from local fixes.** Edits: consumer loaders and diagnostics. Compare ordinary opens, forced routes and retries. Identify which dependency decisions callers can delete. Fix reachable defects without waiting for extraction. Reuse earlier runs where inputs and promises match.
-- [ ] **Deliver the common decision here.** Edits: TypeScript selection logic, package exports and consumer adapters. Use ordered permitted routes, their dependencies and observed failures. Break one dependency and then both routes. Preserve independent alternatives, both causes on exhaustion and each caller's retry policy. Verify [adoption](docs/boundary.md#what-to-share) on Bun and Node. If callers retain the same decisions, drop the wrapper and evaluate the next shared need.
+- [ ] **Trace automatic selection through the first operation.** Compare synchronous binding, schema initialization and asynchronous open. Break a shared dependency, an independent one and both routes. Observe which opens actually ran, cleanup and the next effect. Use forced routes only as controls. Check whether nested selection duplicates work or just delegates it.
+- [ ] **Fix reachable failures at their owner.** Edits: consumer loaders and diagnostics. Exclude forbidden probes and repeated checks of stable facts. Preserve independent alternatives, both causes on exhaustion and each caller's retry policy. Exercise restored access, shared opens and close during open where supported. Never retry an operation whose acceptance is uncertain.
+- [ ] **Share only the decision callers can remove.** Edits: TypeScript selection logic, package exports and consumer adapters if justified. Compare the simplest local calls with one decision over permitted routes, dependencies and observed failures. If the [extraction criteria](AGENTS.md) fail, keep local improvements and move to the next shared need. Otherwise replace the copies and verify [packed adoption](docs/boundary.md#what-to-share) on Bun and Node.
 
-Try supported → unsupported → supported settings across instances sharing a loader. Check that the original route runs again under unchanged conditions. A fallback can hide wrongful exclusion. Fail cleanup after rejection and check both causes. Include restored access, shared opens and close during open. Reject forbidden probes and repeated checks of stable facts.
+Challenge the design without reopening parked integrations. For configurable loaders, try supported → unsupported → supported across instances. Require the original route again under unchanged conditions, since fallback can hide wrongful exclusion. Fail cleanup after rejection and check both causes. For prospective server reads, distinguish request cancellation from worker shutdown before assuming binding reuse.
 
 ## Remaining capabilities
 
