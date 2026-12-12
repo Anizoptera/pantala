@@ -1,6 +1,6 @@
 # native-boundary
 
-`native-boundary` aims to deliver a typed answer across JavaScript and Rust with the least work on both sides.
+`native-boundary` aims to deliver a typed answer across JavaScript and Rust with the least work on both sides. Improve each application's calls and maintain [reusable behavior](docs/boundary.md#what-to-share) here so applications can retire their own copies.
 
 The [caller contract](HLD.md) covers automatic selection, recovery and cleanup. The [boundary design](docs/boundary.md) describes how to preserve those promises on Bun and Node. There are no usable package exports yet.
 

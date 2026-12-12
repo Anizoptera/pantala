@@ -2,6 +2,14 @@
 
 Use only the mechanisms the [caller contract](../HLD.md) requires. The designs below are proposals.
 
+## What to share
+
+Compare what each caller would delete. If two loaders choose different routes, hold their preferences fixed and vary which dependencies work. Both may delegate the same decision about which routes remain usable while keeping their own order, cache lifetime and warnings.
+
+Maintain that decision here when callers can remove it without losing a capability. Keep application-specific behavior local. Stop narrowing when only forwarding or a platform guarantee remains. Repetition alone never warrants an export.
+
+Shared delivery means independent consumers use the packed implementation in place of their copies. Check the ordinary call, failure, cleanup and next effect in each. A local improvement stands on its own even if the shared design fails that comparison.
+
 ## Who decides what
 
 The application supplies domain implementations and sets engine, delivery and release policy. The roles below can share a function. Split them only where the decisions vary independently.
