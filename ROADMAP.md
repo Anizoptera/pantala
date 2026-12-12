@@ -4,16 +4,18 @@ Deliver the same answer, effects and cleanup at minimum total cost on Bun and No
 
 The [caller contract](HLD.md) sets the limits. The [design](docs/boundary.md) proposes mechanisms within them. Each application keeps its engine policy.
 
-## Protect selected text and the reads that share its adapter
+## Preserve the first answer before sharing a reader
 
-Keep the development calls synchronous and wire compatible. Preserve transport policy and legacy prefix behavior. No production dependency or public Rust export. Use one native build for both tasks.
+Keep development calls synchronous and wire compatible. Preserve transport policy and legacy prefixes. No production dependency or public Rust export. Use one native build. Check the [original bytes](docs/measurements.md#complete-replies) and the next call after each failure.
 
 - [ ] **Keep the original selection.** Edits: selection producer and driver. Start with the [observed overflow](docs/measurements.md#complete-replies). Assemble once. Keep the bytes with the [call owner](docs/boundary.md#who-owns-a-pending-reply) until copy or discard. Clear, expand and substitute equal-length text during collection. Require the original bytes, including empty success. Abandon collection and prove the next selection works.
-- [ ] **Reject incomplete reads without losing the original error.** Edits: shared text reader and diagnostics. Check [final counts and encoding](docs/boundary.md#validate-the-final-write) before slicing. Force a second short write and a failed diagnostic. Reject the valid-looking prefix, report the original failure without requesting another diagnostic and verify the next frame and error independently.
+- [ ] **Keep the first frame.** Edits: frame producer and driver. Force growth and change the view between writes in both directions. Require one paint, the original rows and a fresh next frame. Try combining text at ordinary capacity separately.
+- [ ] **Reject incomplete reads.** Edits: local text reader. Check [final counts and encoding](docs/boundary.md#validate-the-final-write) before slicing. Force a second short write with a valid prefix, then corrupt a complete payload. Neither may reach the caller as text.
+- [ ] **Preserve the initial failure.** Edits: diagnostics and open failure path. Fail the diagnostic itself. Require the original operation and failure, no recursive lookup and an independent next error.
 
 ## Share only a check that survives the local fixes
 
-Compare batch, state and selection at their actual final writes. Exclude operation-specific status, ownership and recovery. Apply the [extraction rule](AGENTS.md) before either task. Stop if only platform decoding remains or if the proposed check adds work to private exact buffers.
+Compare batch, state, selection and frame at their final writes. Count a shared reader once. Exclude operation-specific status, ownership and recovery. Apply the [extraction rule](AGENTS.md) before either task. Stop if only platform decoding remains or sharing adds work to private exact buffers.
 
 - [ ] **Decode the final write.** Edits: TS reader and host tests. On Bun and Node distinguish empty from detached, a valid subview from an overrun into adjacent bytes and malformed UTF-8 from intact BOM, NUL and non-BMP text. Reject invalid counts even if slicing would succeed.
 - [ ] **Integrate the local pack.** Edits: TS subpath, development manifests and package checks. Install the exact artifact in each qualifying consumer. Verify packed types, invalid JS calls, import isolation, size and ordinary dispatch with native available and unavailable. Replace duplicate final reads only after equivalent complete calls pass the [verification rules](docs/boundary.md#verification). Keep native code out of JS-only clients.
