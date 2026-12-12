@@ -80,6 +80,10 @@ Each environment owns its bindings and callbacks. An open moves from idle to ope
 
 For straight C exports, generate only the host's selected symbols from their Rust signatures. Treat a byte buffer and an opaque pointer differently even when both fit in one word. Keep the generated table with the caller so ordinary builds need no source checkout of this library. A matching signature cannot prove ownership semantics. For replaceable files check the producer's protocol before dispatch. For a build tied to source load its reported artifact.
 
+Build the offline generator with `cargo build --locked --example ffi` in `rust/`. From the consumer root run the resulting `ffi` with the arguments in the generated TypeScript header. Repeat with `rust` in place of the host list for the matching compile checks. Format both outputs in the consumer and commit them together. Include the Rust checks where the selected functions are visible. Functions declared in `lib.rs` resolve from the crate root.
+
+Use this only for explicit unmangled C functions with fixed signatures. It reads source syntax before conditional compilation. A pointer to the named opaque type is a handle. Byte and word pointers are caller buffers. `node64` requires a 64-bit target. A changed signature must break the old Rust checks. Also open the built artifact on each host to catch missing symbols and mismatched permissions.
+
 Share compatible opens. Record the pending open before entering loader code so a reentrant close waits for cleanup. One waiter leaving cannot cancel work another needs. After a yield, dispatch only on the current eligible binding. Another waiter may already have retired the one that woke you. Once accepted, keep the receipt with its owner through cancellation, collection and release.
 
 For server reads, start at the requested data. Verify that Rust exposes the domain operation. A working codec proves only conversion. Keep server-only bindings out of client builds. A request can end before its worker finishes, so cancellation must release that request's resources without invalidating another request's work. Derive reuse from the actual worker lifetime.

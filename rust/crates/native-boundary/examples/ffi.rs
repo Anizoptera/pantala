@@ -1,11 +1,28 @@
-//! Emit TypeScript for selected, explicit Rust C exports. Run from the caller's root:
-//! ffi bun[,node64,deno] opaque_type_or_dash source.rs ... -- symbol ...
+//! Emit TypeScript or its Rust compile checks for explicit C exports. Run from the caller's root:
+//! ffi bun[,node64,deno]|rust opaque_type_or_dash source.rs ... -- symbol ...
 //! Keep the invocation in the output so the consumer needs no second manifest.
 use std::{collections::BTreeMap, env, fs};
 use syn::{FnArg, Item, ReturnType, Type};
 
 fn named(ty: &Type, name: &str) -> bool {
     matches!(ty, Type::Path(path) if path.path.is_ident(name))
+}
+
+// The consumer compiles these against its own source, even without the generator.
+// Resolve names in the including module so private exports can stay private.
+fn rust_type(ty: &Type) -> Result<String, String> {
+    match ty {
+        Type::Path(path) if let Some(id) = path.path.get_ident() => Ok(id.to_string()),
+        Type::Ptr(ptr) => {
+            let access = if matches!(ptr.mutability, syn::PointerMutability::Mut(_)) {
+                "mut"
+            } else {
+                "const"
+            };
+            Ok(format!("*{access} {}", rust_type(&ptr.elem)?))
+        }
+        _ => Err("Expected a primitive type or a raw pointer".into()),
+    }
 }
 
 fn abi(ty: &Type, opaque: &str, node: bool) -> Result<&'static str, String> {
@@ -71,7 +88,8 @@ fn main() -> Result<(), String> {
             {
                 return Err(format!("{name} must be a fixed, unmangled C function"));
             }
-            if exports.insert(name.clone(), f.sig).is_some() {
+            let root = std::path::Path::new(file).ends_with("lib.rs");
+            if exports.insert(name.clone(), (root, f.sig)).is_some() {
                 return Err(format!("Ambiguous declaration for {name}"));
             }
         }
@@ -82,37 +100,61 @@ fn main() -> Result<(), String> {
         args.join(" ")
     );
     for host in hosts.split(',') {
+        let rust = hosts == "rust";
         let (parameters, result) = match host {
+            "rust" if rust => ("", ""),
             "bun" => ("args", "returns"),
             "node64" => ("arguments", "return"),
             "deno" => ("parameters", "result"),
-            _ => return Err(format!("Unknown host {host}. Use bun, node64 or deno")),
+            _ => {
+                return Err(format!(
+                    "Unknown host {host}. Use bun, node64, deno or rust alone"
+                ));
+            }
         };
-        output.push_str(&format!(
-            "export function {host}Symbols() {{\n  return {{\n"
-        ));
+        if !rust {
+            output.push_str(&format!(
+                "export function {host}Symbols() {{\n  return {{\n"
+            ));
+        }
         for name in names {
-            let sig = exports
+            let (root, sig) = exports
                 .get(name)
                 .ok_or_else(|| format!("Missing C declaration for {name}"))?;
-            let ty = |t| abi(t, opaque, host == "node64").map_err(|e| format!("{name}: {e}"));
+            let ty = |t: &Type| {
+                let kind = abi(t, opaque, host == "node64").map_err(|e| format!("{name}: {e}"))?;
+                if rust {
+                    rust_type(t)
+                } else {
+                    Ok(format!("{kind:?}"))
+                }
+            };
             let mut types = Vec::new();
             for arg in &sig.inputs {
                 let FnArg::Typed(arg) = arg else {
                     return Err(format!("{name} has a receiver"));
                 };
-                types.push(format!("{:?}", ty(&arg.ty)?));
+                types.push(ty(&arg.ty)?);
             }
             let ReturnType::Type(_, ret) = &sig.output else {
                 return Err(format!("{name} needs a result"));
             };
-            output.push_str(&format!(
-                "    {name}: {{ {parameters}: [{}], {result}: {:?} }},\n",
-                types.join(", "),
-                ty(ret)?
-            ));
+            let args = types.join(", ");
+            let ret = ty(ret)?;
+            if rust {
+                let module = if *root { "crate::" } else { "" };
+                output.push_str(&format!(
+                    "const _: unsafe extern \"C\" fn({args}) -> {ret} = {module}{name};\n"
+                ));
+            } else {
+                output.push_str(&format!(
+                    "    {name}: {{ {parameters}: [{args}], {result}: {ret} }},\n"
+                ));
+            }
         }
-        output.push_str("  } as const\n}\n");
+        if !rust {
+            output.push_str("  } as const\n}\n");
+        }
     }
     print!("{output}");
     Ok(())
