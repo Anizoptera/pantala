@@ -10,5 +10,9 @@ license-file.workspace = true
 [features]
 default = []
 
+[dev-dependencies]
+# Parse declarations only in the offline binding generator. The library stays no_std.
+syn = { version = "3", default-features = false, features = ["full", "parsing"] }
+
 [lints]
 workspace = true
