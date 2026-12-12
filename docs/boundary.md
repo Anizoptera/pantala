@@ -78,6 +78,8 @@ For example, the application may specify a private search path and require one w
 
 Each environment owns its bindings and callbacks. An open moves from idle to opening, then ready or failed. Verify the actual binary, layout, permissions, imports and dynamic lookups before publishing a binding. Isolate uncertain probes. An exported stub can abort. A synchronous caller must never wait on its own event loop.
 
+For straight C exports, generate only the host's selected symbols from their Rust signatures. Treat a byte buffer and an opaque pointer differently even when both fit in one word. Keep the generated table with the caller so ordinary builds need no source checkout of this library. A matching signature cannot prove ownership semantics. For replaceable files check the producer's protocol before dispatch. For a build tied to source load its reported artifact.
+
 Share compatible opens. Record the pending open before entering loader code so a reentrant close waits for cleanup. One waiter leaving cannot cancel work another needs. After a yield, dispatch only on the current eligible binding. Another waiter may already have retired the one that woke you. Once accepted, keep the receipt with its owner through cancellation, collection and release.
 
 For server reads, start at the requested data. Verify that Rust exposes the domain operation. A working codec proves only conversion. Keep server-only bindings out of client builds. A request can end before its worker finishes, so cancellation must release that request's resources without invalidating another request's work. Derive reuse from the actual worker lifetime.
