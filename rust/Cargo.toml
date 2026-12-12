@@ -1,0 +1,13 @@
+[workspace]
+resolver = "3"
+members = ["crates/native-boundary"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.100"
+license-file = "../LICENSE"
+
+[workspace.lints.rust]
+# All unsafe code lives in one audited module (HLD P5), which allows it locally.
+unsafe_code = "deny"
+missing_docs = "warn"

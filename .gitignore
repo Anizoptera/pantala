@@ -1,0 +1,10 @@
+dist/
+node_modules/
+*.tgz
+*.tsbuildinfo
+rust/target/
+# Maintainer-private notes; never commit.
+.private/
+.DS_Store
+.env
+.env.*

@@ -1,0 +1,20 @@
+{
+  "name": "native-boundary",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Measured JS <-> Rust boundary primitives for Bun and Node",
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Anizoptera",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {},
+  "scripts": {
+    "check": "oxlint && oxfmt --check && bun check --no-script && bun test",
+    "fmt": "oxfmt"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "oxfmt": "^0.75.0",
+    "oxlint": "^1.90.0"
+  }
+}
