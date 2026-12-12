@@ -1,4 +1,9 @@
 # Mark the affected cases without changing the programs behind docs/measurements.md.
+bench/run.ts deprecated=coverage
+bench/bench.ts deprecated=input-checksum
+bench/struct.ts deprecated=napi-walk-comparison
+bench/matrix.ts deprecated=records-in:napi-walk,BigInt64Array:byte-sum
+bench/extra/x2.ts deprecated=fresh-pointer:f64
 bench/design/src/lib.rs deprecated=slab_*,locked_*
 bench/design/design.ts deprecated=handle:slab,handle:locked,handle:stale
 bench/objects/objects.ts deprecated=js_build:uni,js_tape:arbitrary-keys

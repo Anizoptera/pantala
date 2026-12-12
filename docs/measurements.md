@@ -9,13 +9,16 @@ Unless specified otherwise, measured 2026-12-11 on Bun 1.4.5 (and Node 26.13.1 w
 
 ## Fixed-shape object (options)
 
-8 fields (4 numbers, 4 booleans; two runs): as a `#[repr(C)]` struct in a shared buffer 7–9 ns in and 10 ns out, against 754–759 ns and 98–101 ns as JSON, and 677–684 ns in through a napi walk.
+8 fields (4 numbers, 4 booleans; two runs): as a `#[repr(C)]` struct in a shared buffer 7–9 ns in and 10 ns out, against 754–759 ns and 98–101 ns as JSON. The napi walk (677–684 ns in) computes a different, unchecked checksum. Exclude it from this comparison.
 
-## Fastest route per shape (median time per call)
+## Shape timings (median time per call)
+
+> [!CAUTION]
+> **@deprecated** `bench.ts` input verdicts. For expected checksum 1 the comparison rejected 2 but accepted both `NaN` and `undefined`. The output check compares JSON text, which discards distinctions such as signed zero. Use these timings to choose experiments only.
 
 JS → Rust:
 
-| Payload | Fastest | Others |
+| Payload | Lowest reported median | Other timings |
 |---|---|---|
 | Tiny object (106 B of JSON) | JSON (`encodeInto` a reused buffer, or a napi string arg), 724 ns | all routes within 1.08x |
 | 1000 tiny objects in one array | JSON (napi string arg 668 µs; FFI routes 1.04x) | napi walk 1.19–1.20x |
@@ -28,7 +31,7 @@ JS → Rust:
 
 Rust → JS:
 
-| Payload | Fastest | Others |
+| Payload | Lowest reported median | Other timings |
 |---|---|---|
 | Tiny object | JSON returned as `cstring` + `JSON.parse`, 226 ns | napi build 2.1x; `JSCallback` 4.1x |
 | 1000 tiny objects in one array | JSON as `cstring` or `toArrayBuffer` view + `JSON.parse`, 186–190 µs | napi build 2.4–2.6x |
@@ -97,7 +100,7 @@ Storage read with `require("bun:jsc").describe`. In a fresh script `Array.from({
 | `napi_create_bigint_int64` of 5 / 2^53 | 32.8 / 31.6 |
 | `Date` in: `napi_get_date_value` / FFI `f64` of `getTime()` | 29.2 / 1.8 |
 | `Date` out: `napi_create_date` / FFI `f64` then `new Date()` in JS | 34.1 / 10.2 |
-| `BigInt64Array` of 100: napi `napi_get_typedarray_info` / FFI `buffer` + `buffer_length` | 47.4 / 39.2 |
+| `BigInt64Array` of 100, different work. napi sums signed elements and includes the type tag. FFI sums bytes and checks only the result type. | 47.4 / 39.2 |
 | `Map` of 100 number → number: `Float64Array.from(map.values())` + FFI / `[...map.values()]` + napi `get_element` each | 454.5 / 1040.1 |
 
 Not run: `napi_get_value_bigint_words` (BigInt wider than 64 bits), Node for any row here.
@@ -148,10 +151,12 @@ A new string built by concatenation (a rope, never flattened) cost more again: 6
 
 ## Many records of one shape (1000 × `{ id: f64, score: f64, ok: bool }`)
 
-| Direction | Fastest | Others |
+| Direction | Reference workload | Other workloads |
 |---|---|---|
-| in | one typed array per field, already held: 576 ns | columns filled from objects per call 2.8x; `#[repr(C)]` struct array filled per call 3.6x; JSON 450x; napi walk 520x |
+| in | one typed array per field, already held: 576 ns | columns filled from objects per call 2.8x; `#[repr(C)]` struct array filled per call 3.6x; JSON 450x |
 | out | `#[repr(C)]` struct array, caller reads fields in place: 1.2 µs | read into JS objects 3.4x; JSON 53x; napi build creating a key string per property 140x (better napi styles: "Records out as JS objects") |
+
+**@deprecated** The generic napi input walk (520x) checks only the result type and computes a different checksum. The in-place output sums fields. The other outputs construct objects. Compare only from the same producer state to the same requested answer.
 
 Fill a struct array from JS with `DataView` setters at `i * size + offset` (24 bytes per record here: two `f64`, one `u8`, padding).
 
@@ -458,7 +463,7 @@ Timed, median of 5 rounds in one fresh process per cell:
 | Call | ns |
 |---|---|
 | fresh 32 B pointer from Rust each call, 4 `u8` reads: `read.u8` ×4 / `new DataView(toArrayBuffer(p, 0, 32))` / `new Uint8Array(toArrayBuffer(...))` | 30.5 / 82.7 / 84.0 |
-| same, one `f64`: `read.f64` / `new Float64Array(toArrayBuffer(...))[0]` | 17.7 / 83.2 |
+| same, one `f64`: `read.f64` / `new Float64Array(toArrayBuffer(...))[0]`. **@deprecated** Both checks accept any number including `NaN`. | 17.7 / 83.2 |
 | ASCII text out 16 B: `cstring` return / `new CString(p)` / `new CString(p, 0, n)` / `TextDecoder` over `toArrayBuffer(p, 0, n)` | 15.6 / 25.8 / 24.5 / 102.4 |
 | same, 1 KB | 68.6 / 86.6 / 67.4 / 161.2 |
 | same, 64 KB | 2729 / 2841 / 1852 / 3115 |
@@ -649,7 +654,22 @@ For each type the pairs agreed internally. Across the first buffer access the ad
 
 In isolation, assignment to `__proto__` on `{}` with an object value changed its prototype and created no own key. Defining a data property preserved both. Decoding UTF-8 for `"\ufeffa\0ñ日😀"` round-tripped only with `ignoreBOM: true` in the default vs explicit comparison. Losing the first code unit also shifts subsequent slices. Stringification alone misses prototype and signed-zero differences.
 
-**Stateful response growth.** A separate development bridge with existing release binaries returned consecutive generator IDs 0–31 and 32–63 for two batches of 32 creates. The first batch alone, encoded as a JSON array of `{value:{result:id}}`, exceeds the FFI wrapper's initial 256-byte destination. Calling after close failed. Two fresh processes per route agreed on Bun FFI, Bun Node-API, Node 26.13.1 Node-API and Node with `--experimental-ffi`. This checks observable results for those binaries. It establishes neither source provenance nor the native dispatch count. Package wrappers and interleaved calls (not run).
+**Stateful response growth.** A separate development bridge with existing release binaries returned consecutive generator IDs 0–31 and 32–63 for two batches of 32 creates. The first batch alone, encoded as a JSON array of `{value:{result:id}}`, exceeds the FFI wrapper's initial 256-byte destination. Calling after close failed. Two fresh processes per route agreed on Bun FFI, Bun Node-API, Node 26.13.1 Node-API and Node with `--experimental-ffi`. This checks observable results for those binaries. It establishes neither source provenance nor the native dispatch count. Package wrappers and reentry during a short copy (not run).
+
+### Binding identity
+
+A successful call can silently access the wrong state. In the development bridge above, open FFI and Node-API on one file via a symlink or on two separate files with identical bytes (SHA-256 prefix `9dbde8fa6430`). Test both orders on Bun 1.4.5 and Node 26.13.1 with `--experimental-ffi`, macOS arm64, 2026-12-12. Two fresh processes per combination agreed.
+
+Reset both tables. Create through the first binding, another open of the first, then the second. Close the extra open, create through first and second, reset first and create through second again. For a separate sequence check, reset both and create one generator through each. Generate twice using the first handle at the same timestamp with zero-filled draws. Change only the second call's binding.
+
+| Files | IDs in creation order | Both calls through first | Second call through other |
+|---|---|---|---|
+| One | 0, 1, 2, 3, 4, 0 | Sequence advanced | Sequence advanced |
+| Identical copies | 0, 1, 0, 2, 1, 2 | Sequence advanced | First value repeated |
+
+This deliberate switch tests ownership. The ordinary loader selects at open. With both files available it chose FFI on Bun and Node-API on Node. Removing the preferred file selected the other route and preserved a conversion and a domain error. Forcing the missing route failed. Removing both produced an aggregate of two failures.
+
+**Effects before dispatch.** On the same hosts, stringify `{ get first() { return ++reads }, second: 1n }` starting at zero. Both threw `TypeError` before dispatch. A fallback reading `first` got 2. Spreading once and using the copy for both steps gave 1 with one getter call. This control only covers these fields. A spread can itself observe extra properties and change identity.
 
 ## Rerunning
 
@@ -690,4 +710,6 @@ cargo rustc --release --lib --manifest-path <dir>/exit/Cargo.toml -- -C link-arg
 bun <dir>/exit/drive.ts <dir>/exit       # one JSON line per runtime × ending × repeat
 ```
 
-`run.ts` times every cell in its own fresh process: cells sharing one process charge each other's garbage collection (a 1 KB copy timed 21 µs beside 1 MB cells against 0.17 µs alone). Check the answer and expected cells separately. `bench.ts` exits 1 on a wrong answer, `matrix.ts` and `x2.ts` print the routes they left out. A cell whose run reads native-side state must restore it in its `setup`, because every other cell's check runs first in the same process.
+**@deprecated** Never infer coverage from `run.ts`. On child success it keeps only the last stdout line. A planted omission on stdout (`matrix.ts`) or stderr (`x2.ts`) produced the same table and exit 0 as the clean control. Compare expected route identities from before validation with actual results and reject missing, repeated or unexpected rows. Plant a wrong value of the right type and a missing result in each checker.
+
+Keep each timed cell in a fresh process. Cells sharing one process charge each other's garbage collection (a 1 KB copy timed 21 µs beside 1 MB cells against 0.17 µs alone). Restore native state in `setup` because every other cell's check runs first in the same process.
