@@ -658,7 +658,7 @@ In isolation, assignment to `__proto__` on `{}` with an object value changed its
 
 ### Complete replies
 
-Count dispatches separately from copies. Two fresh processes per case agreed on macOS arm64, Bun 1.4.5 and, for the generator and decoder, Node 26.13.1 (2026-12-12). Counters at the JS call sites observed calls into exports. Destination contents and the Rust writers establish what was copied. Neither measures host internals or ranks speed.
+Count dispatches separately from copies. For the capacity comparisons in the table, two fresh processes per case agreed on macOS arm64, Bun 1.4.5 and, for the generator, Node 26.13.1 (2026-12-12). The decoder controls also ran on both hosts. Counters at the JS call sites observed calls into exports. Destination contents and the Rust writers establish what was copied. Neither measures host internals or ranks speed.
 
 | Synchronous call | Ordinary path | What changed with capacity |
 |---|---|---|
