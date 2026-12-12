@@ -154,6 +154,8 @@ Derive opaque operation IDs and minimal exports from the same declaration when r
 
 Keep the cheapest reliable check that catches a material failure other guarantees miss. Use independent expected answers and observable effects. A refactor preserving the contract should pass unchanged. Delete redundant checks. Replace a flaky or slow check if it alone catches a real loss.
 
+For buffer reuse, require fresh bytes in the original storage. A copy can preserve the answer and bypass constructor counts. Vary spare capacity while keeping the delivered range fixed. Trigger interruptions at the pending reply, since an allocation size alone cannot identify its owner or prove dispatch.
+
 Compare what each implementation received, including intermediate events. Observe the first settled result after each action. An extra read, repaint or normalization can erase evidence of failure. Change one result to test the comparison. Suppress the same effect on both sides to test the independent expectation. Keep replay settings separate from routine coverage.
 
 | Local feedback | Target | Warn | Error |

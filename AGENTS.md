@@ -12,7 +12,7 @@ Before importing a consumer, follow any build it starts to the owning guide and 
 
 **Before claiming parity**, follow delivered inputs to each route’s first settled answer. Count effects on ordinary reads and retries. For snapshots, change live input between publication and read. Require the old answer until the next publication, then the new one. Idle reads hide repeated execution. [Break one route and then both](docs/boundary.md#verification).
 
-For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real write, refusal and the next call. Include values normalized or omitted in transit. Equal JSON hides replaced objects.
+For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real write, refusal and the next call. Include values normalized or omitted in transit. Equal JSON hides replaced objects. [Verify reuse](docs/boundary.md#verification) on the original storage before the next write.
 
 **Keep policy out of adapters.** Run the same selection and recovery rules headlessly and through the ordinary call. Change one deciding fact, break the preferred path and check what actually ran. A forced route bypasses the decision. Never probe a path the application forbids.
 
