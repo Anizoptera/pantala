@@ -8,7 +8,7 @@ The [caller contract](HLD.md) sets the limits. The [design](docs/boundary.md) pr
 
 Fix the state update first because it writes back to caller objects. Both [readers](docs/measurements.md#complete-replies) must enforce [ownership](docs/boundary.md#who-owns-a-pending-reply) and [final write checks](docs/boundary.md#validate-the-final-write) at the development entry point. Preserve synchronous behavior, wire compatibility and transport policy. These calls justify no production dependency or matching Rust export.
 
-- [ ] **Collect the state update once.** Edits: headless adapter and result storage. Match the JS result and update the original arguments in place from one execution. Fail after a success, replace the reply with one of equal length through another open and abandon a read. Reject stale or changed replies before any write. Check unchanged arguments on failure and the next update.
+- [ ] **Collect the state update once.** Edits: compiler bridge, headless adapter and result storage. Match JS from one execution. Update only mutable arguments in place. Check frozen inputs and identity on reads. Fail after success, attempt equal-length replacement through another open and abandon a read. Reject stale or changed replies before any write. Check unchanged arguments on failure and the next update.
 - [ ] **Keep the selected text stable.** Edits: selection producer and existing text reader. Assemble once on overflow. Clear, expand or replace the selection between reads. Require the original text. Reject a clipped or substituted answer. Preserve empty success, frame reads, bounded error reporting and cleanup on abandonment.
 
 ## Extract only what both readers can remove
