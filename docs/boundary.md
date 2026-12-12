@@ -9,7 +9,7 @@ The application supplies domain implementations and sets engine, delivery and re
 | Authority | Owns | Must stay outside |
 |---|---|---|
 | Operation declaration | Types, effects, ownership, replay and delivery promises | Runtime detection and route order |
-| Selection policy | Which complete paths qualify, their order and the next legal action given observed facts | I/O, native calls and UI state |
+| Selection policy | Which complete paths qualify, their order and permitted recovery given observed facts | I/O, native calls and UI state |
 | Host adapter | Probe, bind, invoke, observe and release its resources | Choosing a substitute or retrying the operation |
 | Call owner | Admission, remaining budget, progress, cancellation, commitment and settlement across attempts | Redefining success or weakening policy |
 
@@ -58,7 +58,7 @@ All branches share limits on attempts, work, live resources and any caller deadl
 
 Count effects from the first observation. Selection must not invoke getters, advance iterators or detach buffers to discover a cheaper path. When conversion needs those actions, consume once in the promised order. Continue from captured values only if they preserve semantics. A getter that throws is a caller failure.
 
-Each adapter reports what it can prove as a tagged outcome carrying usable input, a pending owner, a completed result or uncertainty. Only the call owner may authorize another attempt. Domain errors, caller failures, cancellation and close stop admission and retries even for pure work. Finish cleanup and report any committed or uncertain effects. Cancellation cannot undo them.
+The adapter reports what happened. The call owner applies the selection policy to those facts and the remaining budget. Only the owner may start another attempt. Domain errors, caller failures, cancellation and close stop admission and retries even for pure work. Finish cleanup and report any committed or uncertain effects. Cancellation cannot undo them.
 
 | What the caller can establish | Allowed recovery |
 |---|---|
@@ -72,7 +72,7 @@ Catch Rust unwinds inside exports and worker jobs and poison affected state. [Un
 
 ## Deliver a complete byte reply
 
-The adapter translates the producer's contract and observed result into one tagged outcome. A length alone cannot establish whether work ran. An ambiguous result preserves uncertainty.
+Keep the effect and the reply separate. A mutation can commit before allocation, copying, decoding or delivery fails. A byte count alone cannot establish commitment. The adapter translates the producer's contract and observed result into one of the following outcomes, using the existing return convention where it distinguishes them.
 
 | Outcome | What the call owner may do |
 |---|---|
@@ -83,26 +83,36 @@ The adapter translates the producer's contract and observed result into one tagg
 
 Check representability, units, capacity and limits before allocating or reading. A short write may leave a prefix or nothing. Never expose a prefix as a complete answer. A repeated short result must make bounded progress. Reject a changed length for a fixed reply. Decode only after validating the final write.
 
-Reserve before committing or retain the reply within a bound set at admission. A single slot works only if the producer excludes competing calls through every binding until collection or discard. A wrapper flag cannot protect a shared slot. Where overlap is required, give each outstanding reply its own identity tied to the owner. A short copy preserves the reply. Release once after collection or discard, including on allocation failure, cancellation or close.
+### Who owns a pending reply
+
+Direct return or a proven output bound can eliminate pending state. Count the cost of reserving unused space. When delivery depends on retaining the result, reserve enough capacity before commitment. Reject before dispatch if promised recovery cannot fit.
+
+The producer alone holds the finished bytes. Derive their size from that storage. The call owner keeps the binding and the announced size until collection or discard. A short copy leaves the reply held. A complete copy transfers responsibility for the bytes to the caller. Discard on allocation failure, cancellation or close. Release once after the last access. Report a lost reply with the known effect or explicit uncertainty, even when cleanup also fails.
+
+For immediate collection use one empty or occupied slot only while the whole interval excludes competing access through **all** bindings. Keep the library alive through cleanup. A per-wrapper flag misses a second open. Never wait for a reentrant caller on the same thread.
+
+If calls can overlap, use call-owned storage or an owner-bound identity for each pending reply. Only the matching call may collect or discard it. Never let a late cleanup clear a newer result. Preserve existing symbols and semantics. When an old interface cannot express ownership or discard, use a compatible separate entry point or exclude that route for calls needing the guarantee.
 
 ### Synchronous UTF-8 replies
 
-Share only the final check and decode in TypeScript. [Three calls](measurements.md#complete-replies) need it in two readers. Their producers disagree on empty success, failure codes, partial writes and whether a second call repeats work. A common retry loop would need to know all of that. Direct host strings skip this path.
+Deliver the result of the requested call. [Three development calls](measurements.md#complete-replies) use two byte readers. Even perfect decoding accepts an equal-length reply from a different call. Keep execution and recovery with the operation. Direct host strings bypass byte handling.
 
-| Producer | Adapter decision before decoding |
+| Producer | Delivery contract |
 |---|---|
-| Stateful batch | Zero means failure. A known bound permits reservation if it fits the budget. The general batch has no such input. On overflow collect the held bytes on the same thread. Never repeat the request to recover. |
-| State update | Check failure before reading the slot. Allocate the announced size and collect once. Validate the entire reply before updating the caller's original arguments. A previous result can survive a failed call. |
-| Live text | Zero is empty. On overflow keep the assembled string for collection to avoid sorting and joining twice. Preserve any promised prefix for existing readers. A repeat read is valid only while the same snapshot is guaranteed. |
+| Stateful batch | Zero means failure. A size bound for one successful batch does not cover arbitrary results or errors. On overflow collect the held bytes on the same thread before any competing request. Never repeat the batch. |
+| State update | Check failure before reading the slot. A previous result can survive a failed call. Collect the announced size once. Decode and validate the result and all changed arguments before updating the original objects in place. |
+| Live text | Zero is empty. On overflow, moving the assembled string into a pending reply saves a second traversal at the cost of retaining it. Repeat a read only with the same snapshot guaranteed. Preserve any promised prefix for existing readers. |
 
 For a fixed reply the adapter must match both owner and announced byte count. It must translate reserved values before any size arithmetic. A failed diagnostic read must preserve the original failure without recursively requesting another diagnostic.
 
-The proposed call inside either reader is `decodeUtf8Reply(destination, written)`. The adapter owns the destination and supplies the producer's final count. The decoder owns no reply state. Return the string or a typed failure distinguishing storage, count and encoding. The call owner adds effect status and the safe next action.
+### Validate the final write
+
+The shared candidate is a stateless TypeScript operation over the destination and final byte count. Return the string or a typed failure distinguishing storage, count and encoding. The call owner adds effect status and the safe next action. Preserve each existing caller's error convention.
 
 - Require an exclusive, live `Uint8Array` on fixed, unshared storage. Even for zero bytes, check the view kind and backing store with built-in accessors. Detached input can decode as empty. Never trust a caller's overrides of buffer, offset, length or slicing.
 - Require a nonnegative safe integer within **that view**. Decode an exact fit directly. For a shorter write, use the actual buffer and offset to view just the written bytes. Use a non-streaming UTF-8 `TextDecoder` with `fatal: true` and `ignoreBOM: true`.
 
-This replaces each reader's final range handling and decoding. It cannot certify initialization, identity or completeness if a producer lies about an in-range count. Those guarantees belong at the writer. A caller with a verified host string or a byte-only result pays none of this cost.
+Only share checks that both readers still need. A private destination kept live and exclusive by construction needs no repeated storage checks. Always validate the writer's count. If the remaining common operation is already a platform decode, use it directly. No decoder can certify that a writer initialized the bytes or reported the entire answer.
 
 ## Preserve the answer
 
