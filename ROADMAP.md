@@ -4,10 +4,6 @@ Deliver the same answer, effects and cleanup at minimum total cost on Bun and No
 
 The [caller contract](HLD.md) sets the limits. The [design](docs/boundary.md) proposes mechanisms within them. Each application keeps its engine policy.
 
-## Verify shared dispatch
-
-- [ ] **Exercise the competing transport.** Edits: development loader and host probe. During FFI growth, call Node-API on the same library and on an independent copy. Require refusal before dispatch only for the shared owner. Check the original IDs and each owner's next ID. A generic delivery failure must fail this check.
-
 ## Protect the caller's answer
 
 Fix the state update first because it writes back to caller objects. Both [readers](docs/measurements.md#complete-replies) must enforce [ownership](docs/boundary.md#who-owns-a-pending-reply) and [final write checks](docs/boundary.md#validate-the-final-write) at the development entry point. Preserve synchronous behavior, wire compatibility and transport policy. These calls justify no production dependency or matching Rust export.
