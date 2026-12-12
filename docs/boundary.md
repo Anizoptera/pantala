@@ -166,6 +166,8 @@ Private destinations kept live and exclusive by construction need no repeated st
 
 One call owns all attempts and child work. Only its owner settles it, once while the environment lives. Keep synchronous ownership local. Admission reserves capacity. Acceptance makes the executor responsible for finishing or stopping. Commitment makes an effect or output count even if the reply is lost. Cancellation before dispatch prevents it. After dispatch, request a stop and account for work already accepted.
 
+Releasing reply bytes can leave a returned resource alive. When one receipt identifies both, track who owes each release. The call owns the resource until the caller can use and dispose of it. If decoding or wrapper construction fails, release the unclaimed resource through its owner. A finalizer cannot rescue a wrapper that never registered.
+
 For pending work track reservations, published ranges, cancellation and outstanding access separately from the caller's outcome. Bound waiting, active and unread work by bytes and count. Reject impossible admissions. Cancellation and shutdown must still work with a full queue.
 
 Publish useful, independently valid results as soon as the contract allows. Distinguish provisional progress from committed output. Report a prefix only for ordered completion. Notify after publication. One wake can cover many ranges. Recheck for work when disarming it. Pause must stop new work without spinning or blocking cancellation.

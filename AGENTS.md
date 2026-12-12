@@ -26,7 +26,7 @@ For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real wr
 
 **Passing a native handle?** [Prepare inputs before lookup](docs/boundary.md#preserve-the-answer). Interrupt preparation and each yield with close. Count native entries because even a failed call can touch freed memory.
 
-**Before freeing storage**, establish who can still access it. Never free live storage. Account for owner death without a final callback. For release builds check what the shipped interface and failures reveal.
+**Before freeing storage**, establish who can still access it. Never free live storage. For [returned resources](docs/boundary.md#who-cleans-up), interrupt delivery before the caller takes ownership. Check release of the reply and the resource separately. Account for owner death without a final callback. For release builds check what the shipped interface and failures reveal.
 
 ## Rules
 
