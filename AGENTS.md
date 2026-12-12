@@ -2,15 +2,15 @@
 
 Read `HLD.md` before design. Keep only the maintainer's rulings and main parts there. For mechanisms read `docs/boundary.md`. A proposal cannot create a product requirement.
 
-**Before choosing or recommending work, read the current work order at the repository root. Lead with library adoption.** Name the typed operation, the independent callers that would use it and the fallback decisions they could delete. If every task could pass with those callers still using their copies, rewrite the batch.
+**Before choosing or recommending work, read the current work order at the repository root. Lead with library adoption.** Name the typed operation, the independent callers and which fallback decisions the library takes over. Rewrite a delivery task if it can pass without those callers using the packed implementation.
 
 **Resolve risks inside that delivery.** Assume the proposed helper works. If an ordinary call can still lose the answer or repeat an effect, fix the deciding code first. Cover the full handle lifetime in every affected consumer. Check the next effect. Distinguish injected failures from reachable defects. Finish local repairs even if nothing generalizes. If a design fails, keep the need open unless evidence rules it out too.
 
 **Before ranking shared work, check each candidate** (`.private/consumers.md` where available) against its ordinary entry point and current permissions. Search beyond familiar loaders for the same decision. Use prospective and parked paths to challenge the design. Neither authorizes integration or counts as a live use.
 
-**Before leaving policy in a consumer, name what only that application can decide.** Vary its requirements and move the reusable decision and failure handling into the library. One current user does not make a rule unique.
+**Before leaving policy in a consumer, name what only that application can decide.** Vary its constraints. Generalize the rule and its failure cases even when only one caller needs a variant. A new export needs [separate evidence](docs/boundary.md#what-to-share).
 
-**At each consumer change and before proposing an export, trace what callers can delete.** Apply [the adoption criteria](docs/boundary.md#what-to-share) separately to route selection, retry and cleanup. Count one decision once across all its operations and transports. Replace qualifying copies together. Never count a local fix or probe as shared delivery. Revisit a rejected extraction when a use, failure or premise changes.
+**At each consumer change and before proposing an export, trace what callers can delete** from selection, retry and cleanup separately. Count each decision once across operations and transports. Replace qualifying copies together. Never count a local fix or probe as shared delivery. Revisit a rejected extraction when a use, failure or premise changes.
 
 Before importing a consumer, follow its build to the owning guide and launcher environment. The wrong library can mimic ABI drift. Before declaring a blocker, trace the selected artifact’s features, link inputs and runtime loads. A launcher may also build an independent component. Preserve provenance and freshness checks. When inputs change concurrently, launch prepared cases on build success. Never count a stale refusal as a carrier failure.
 

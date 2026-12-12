@@ -4,13 +4,13 @@ Use only the mechanisms the [caller contract](../HLD.md) requires. The designs b
 
 ## What to share
 
-Start with the scenario even if only one application needs it today. Vary one requirement at a time. If changing a permission, preference or lifetime changes only an input, keep the decision and its failure handling in the library. Leave the application only the choices that require its domain knowledge. Use the existing operation when it can express the need.
+**Who owns the rule?** Start with a concrete need, even in one application. Vary a permission, preference or lifetime. If the same decision still works with different facts, implement it and its failure cases once in the library. Leave only the choices that require application knowledge. Derive what the library can observe. Ask callers only for constraints it cannot infer.
 
 Then hold the requirements fixed and vary which dependencies work. Preserve every capability the caller can offer under the same conditions. Compare the resulting calls with the simplest local implementations, including any new configuration or error translation. Reject a design that makes callers reimplement the decision in callbacks.
 
-Before proposing a new export, trace success, failure and cleanup in at least three live uses across two independent consumers. Count each decision once. A schema reader calling a loader adds no second copy of the loader's choice. Retrying through it may repeat the same failed open. Stop narrowing when only forwarding or a platform guarantee remains. Repetition alone never warrants an export.
+**Does it need a new primitive?** Use an existing operation first. A variant of a shared rule belongs with that rule even if only one caller exercises it. Before extracting a new primitive or proposing an export, trace the same need through success, failure and cleanup in at least three live uses across two independent consumers. Count a decision once across transports and wrappers. A schema reader calling a loader adds no second copy of the loader's choice. Retrying through it may repeat the same failed open. Repetition alone never warrants an export. Stop when only forwarding or a platform guarantee remains.
 
-Shared delivery means independent consumers use the packed implementation in place of their copies. Follow each ordinary call into the package. Disable its preferred path and check the answer, effects, cleanup and next call. A local repair can stand on its own, but leaves the shared capability undelivered.
+**Did callers adopt it?** Follow independent consumers' ordinary calls into the packed implementation. Remove their copies of the decision. Disable the preferred path and check the answer, effects, cleanup and next call. A local repair alone leaves shared delivery open.
 
 Include every affected consumer's [handle lifetime](#who-cleans-up) in that comparison, even where disposal stays local. A shared selector can choose a compatible library for a new call and still invalidate a live handle by moving it to another instance. Preserve access through different transports when they demonstrably share the same state and lifetime.
 
@@ -24,7 +24,9 @@ For each [observed refusal](measurements.md#shared-dependencies), ask which othe
 | Process binding, synchronous open | Resolve the common file once. Share the value bridge outcome across its factories. A factory failure leaves other factories eligible. |
 | Schema reader over that binding | Keep direct FFI after a bridge failure. Skip it after a shared runtime refusal. Keep submission outside this choice. |
 
-An ordered list of open functions leaves these decisions with the callers. A transport name cannot identify a dependency. Keep dependency facts with the loader that observes them. Duplicating them in a second graph risks skipping a usable route or reopening one that failed.
+Keep dependency facts with the loader that observes them. A failure rules out only paths that require the failed dependency, and only while that observation holds. A transport name cannot identify a dependency. Duplicating the facts in a second graph risks skipping a usable route or reopening one that failed.
+
+Change only which dependency failed for the schema reader. The library must decide whether to try direct FFI from the loader's observations. An iterator that asks the application whether to continue leaves the rule in the application.
 
 Separate eligibility from [safe recovery](#when-another-attempt-is-safe). The loader supplies the next permitted binding. The adapter reports refusal, acceptance or uncertainty. The call owner holds the remaining budget and keeps any receipt with the binding that accepted it. Only that owner can authorize another attempt. Different loaders can share this decision even when their orders and cache lifetimes differ. Share it only where callers can delete the corresponding branches.
 
