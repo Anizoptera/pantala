@@ -8,4 +8,4 @@ bench/design/src/lib.rs deprecated=slab_*,locked_*
 bench/design/design.ts deprecated=handle:slab,handle:locked,handle:stale
 bench/objects/objects.ts deprecated=js_build:uni,js_tape:arbitrary-keys
 bench/objects/retain.ts deprecated=objectKey:arbitrary-keys
-bench/trees/trees.ts deprecated=walk:general-input
+bench/trees/trees.ts deprecated=walk:general-input:tape,tape_atom,tape_text,tape_sonic,walk_only
