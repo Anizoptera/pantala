@@ -5,7 +5,8 @@ edition.workspace = true
 rust-version.workspace = true
 license-file.workspace = true
 
-# Add each feature with its TS subpath. An empty switch advertises support to Cargo callers.
+# An empty feature promises Rust support that callers cannot use.
+# Add each feature with its implementation and a TS subpath when both sides need it.
 [features]
 default = []
 
