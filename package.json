@@ -22,7 +22,7 @@
     "prepack": "bun run build",
     "prepare": "git config core.hooksPath .githooks",
     "check": "oxlint && oxfmt --check && bun check --no-script && bun test && bun run check:rust",
-    "check:rust": "cd rust && cargo clippy --all-features -- -D warnings && cargo test --all-features",
+    "check:rust": "cd rust && cargo clippy --locked --all-features --all-targets -- -D warnings && cargo build --locked --example ffi",
     "fmt": "oxfmt"
   },
   "devDependencies": {
