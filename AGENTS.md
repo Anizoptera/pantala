@@ -22,7 +22,7 @@ For snapshots, change live input between publication and read. Require the old a
 
 For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real write, refusal and the next call. Include values normalized or omitted in transit. Equal JSON hides replaced objects. [Verify reuse](docs/boundary.md#verification) on the original storage before the next write.
 
-**Keep policy out of adapters.** Run the same selection and recovery rules headlessly and through the ordinary call. Change one deciding fact, break the preferred path and check what actually ran. A forced route bypasses the decision. Never probe a path the application forbids.
+**Keep policy out of adapters.** Run the same selection and recovery rules headlessly and through the ordinary call. Change one deciding fact, break the preferred path and check what actually ran. Forced routes bypass selection. [Count attempts](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation) even on failure. Never probe a path the application forbids.
 
 **Before retry or fallback**, trace effects from the first input read. Cancel inside input conversion and between attempts. Count submissions because a cancelled answer can hide an accepted call. A short buffer alone cannot authorize replay. Separate execution from collection. Never replay an uncertain effect. Reserve capacity for promised recovery within the original budget.
 

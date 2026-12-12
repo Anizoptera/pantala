@@ -18,7 +18,9 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 For binding construction, pass an ordered pair of permitted routes or a single forced route and the adapter that opens one. Keep synchronous and asynchronous opens explicit. A synchronous caller must never mistake a pending open for a binding. Only include a second route when construction failure leaves no accepted work and permits another attempt.
 
-The selector retains the first failure only through recovery. A successful fallback carries that cause for diagnostics. If the second route depends on a failed prerequisite, reuse the loader's observed failure without another open. Preserve independent causes in attempt order. A nested loader reporting the same failure already accounts for it. Never infer shared failure from matching error messages.
+Read the array’s own route slots once before opening anything. Reject missing or unreadable slots before calling the adapter. Iteration, inherited properties and changes during an open cannot authorize another attempt.
+
+A successful fallback carries the first failure for diagnostics. If the second route depends on a failed prerequisite, reuse the loader's observed failure without another open. Preserve independent causes in attempt order. A nested loader reporting the same failure already accounts for it. Never infer shared failure from matching error messages.
 
 The caller owns the selected binding. A session must stop admitting work when close starts, including close during argument preparation. Keep the reference alive through admitted calls and release it once after shutdown. Waiting for all reads before requesting shutdown can deadlock a read that needs shutdown to wake it.
 
