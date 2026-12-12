@@ -18,7 +18,8 @@ Start with real calls. Interrupt argument preparation, acceptance and release. A
 
   - [ ] **Binding compatibility.** Edits: Rust declarations, generated bindings and host adapters. Derive bindings from Rust and reject ABI drift and stubs before dispatch. Distinguish denial, absence and stale files. Keep permitted paths that still work.
   - [ ] **Acceptance and handoff.** Edits: submission, delivery and cancellation. Refuse before acceptance, cancel between attempts and interrupt delivery after acceptance. Recover only when permitted. Never replay an uncertain effect. Release each reply and any unclaimed handle through its owner.
-  - [ ] **Handle lifetime.** Edits: handles and storage. Trace reachable owner changes before adding guards. Reject stale or foreign handles even when [IDs collide](docs/measurements.md#binding-identity). Exhaust slots without evicting live owners. Close during use and again after release. Stop new calls, drain or cancel accepted work and preserve cleanup failures. Reopen twice after forced death where resources survive.
+  - [ ] **Handle lifetime.** Edits: handles and storage. Trace reachable owner changes before adding guards. Reject stale or foreign handles even when [IDs collide](docs/measurements.md#binding-identity). Exhaust slots without evicting live owners. Close during use and again after release. Stop new calls, drain or cancel accepted work and preserve cleanup failures.
+  - [ ] **Worker death.** Edits: process-wide native slots and teardown diagnostic. Two successive workers left readable sessions. Bind each slot to the admitting host. Kill and reopen twice. Require stale keys, rejected late results and an unaffected sibling.
 
 ## Other capabilities
 
