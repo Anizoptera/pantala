@@ -5,13 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 license-file.workspace = true
 
-# One feature per primitive (HLD P2); none is on by default.
+# Add each feature with its TS subpath. An empty switch advertises support to Cargo callers.
 [features]
 default = []
-strings = []
-records = []
-trees = []
-async-completion = []
 
 [lints]
 workspace = true

@@ -1,2 +1,3 @@
-//! Measured JS <-> Rust boundary primitives. Each primitive is its own cargo feature; see `HLD.md`.
+//! Shared primitives for calls between JavaScript and Rust.
+// Keep host dependencies optional so layout and span checks can run without a runtime.
 #![no_std]

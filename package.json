@@ -2,7 +2,7 @@
   "name": "native-boundary",
   "version": "0.0.0",
   "private": true,
-  "description": "Measured JS <-> Rust boundary primitives for Bun and Node",
+  "description": "Adaptive boundary primitives for calls between JavaScript and Rust",
   "license": "SEE LICENSE IN LICENSE",
   "author": "Anizoptera",
   "type": "module",
