@@ -3,13 +3,15 @@ import { openBinding, openBindingAsync } from "./open";
 
 test("a forced route cannot acquire a fallback through iteration", async () => {
   const only: [string] = ["only"];
+  const attempts: string[] = [];
   Object.defineProperty(only, Symbol.iterator, { value: () => ["only", "other"].values() });
   const refuse = (route: string) => {
-    if (route === "only") throw new Error("unavailable");
-    return route;
+    attempts.push(route);
+    throw new Error("unavailable");
   };
   expect(openBinding(only, refuse).ok).toBe(false);
   expect((await openBindingAsync(only, async (route) => refuse(route))).ok).toBe(false);
+  expect(attempts).toEqual(["only", "only"]);
 });
 
 test("a missing bridge leaves direct access usable, a shared refusal prevents another open", () => {
