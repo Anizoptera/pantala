@@ -1,8 +1,8 @@
 # native-boundary
 
-Measured primitives for moving data and work between JavaScript (Bun, Node) and Rust: transport selection with fallbacks, strings, records, trees, async completion and memory ownership.
+Give a JavaScript or Rust caller the answer it needs with as little work as possible on both sides. The same typed call should automatically use the best available combination of transport, representation and execution for its runtime, recover where safe and release what it owns.
 
-Status: design only; nothing is implemented yet. See `HLD.md` and `ROADMAP.md`.
+The [design](HLD.md) covers a TypeScript package and Rust crate. Bun and Node are the initial hosts. There are no usable package exports yet. The [measurements](docs/measurements.md) cover experiments, including known failures. Track implementation in the [roadmap](ROADMAP.md).
 
 ## License
 

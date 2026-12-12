@@ -1,8 +1,11 @@
 # JS ↔ native boundary: measurements behind `HLD.md`
 
-Snapshot of the raw tables taken when this project was created; the programs are in `bench/`. Read it to check a figure or to rerun after a Bun upgrade or on another platform. Decisions live in `HLD.md`.
+Use these results to reproduce the programs in `bench/` or choose candidates to compare on the caller's full path. [HLD.md](../HLD.md) defines the selection contract.
 
-Measured 2026-12-11 on Bun 1.4.5 (and Node 26.13.1 where named), macOS arm64, Rust `serde_json` 1 (`preserve_order`, `float_roundtrip`): every cell in its own fresh process, wall time on a loaded host, median of 5 rounds. Rerun `bench/` on another Bun version or platform before trusting any ratio under about 1.2x.
+> [!CAUTION]
+> Reproduction only. Check [counterexamples](#counterexamples-to-check-before-reusing-a-benchmark) before using any ranking. A printed failure, skipped cell or missing answer invalidates that comparison even on exit 0.
+
+Unless specified otherwise, measured 2026-12-11 on Bun 1.4.5 (and Node 26.13.1 where named), macOS arm64, Rust `serde_json` 1 (`preserve_order`, `float_roundtrip`): wall time on a loaded host, median of 5 rounds. Rerun `bench/` on another Bun version or platform before extrapolating. Check process isolation per harness.
 
 ## Fixed-shape object (options)
 
@@ -43,7 +46,7 @@ Rust → JS:
 | `i8` `u8` `i16` `u16` `i32` `f32` `f64` `bool` `char`, no args, 8 × `f64` args | 1–2 ns | per argument count and type: the next section |
 | `u32` | 4 ns | |
 | `i64_fast` / `u64_fast` when the value fits a JS number | 5 ns | returns a number; a BigInt when it does not fit (15 ns) |
-| `i64` / `u64` | 7–8 ns for values inside ±2^31, 14–16 ns from 2^31 up | always a BigInt in and out; prefer the `_fast` form |
+| `i64` / `u64` | 7–8 ns for values inside ±2^31, 14–16 ns from 2^31 up | always a BigInt in and out |
 | any JS value through a napi module function | 21 ns | the napi call floor |
 
 ## Argument count and mixed types (`extra/x2.ts` group 6; Bun 1.4.5, macOS arm64; median of 5 rounds, one fresh process per cell, round range in brackets)
@@ -154,6 +157,9 @@ Fill a struct array from JS with `DataView` setters at `i * size + offset` (24 b
 
 ## Records out as JS objects (`objects/objects.ts`; Bun 1.4.5, macOS arm64)
 
+> [!CAUTION]
+> **@deprecated** `js_build:uni` slices non-ASCII text by byte offset. Keep this wrong-answer control out of rankings. Neither `js_tape` nor `retain.ts`’s `objectKey` handles arbitrary keys safely. Assignment to `__proto__` can lose an own key. Default UTF-8 decoding can remove a leading U+FEFF.
+
 Rust holds N records; JS needs an array of N plain objects. `num3` = `{a, b, c}` numbers; `mix` adds `s`, 8 ASCII chars, unique per record; `rep` adds `s` from 16 distinct values. Rust holds the text in a table built once, as a real producer would. Every cell runs in a fresh process, up to 2000 rounds in 150 ms; the whole matrix ran twice, run 2 in reverse order. Each cell checks field sums, the key list and two strings (128 of 128 ok); a planted wrong key list printed `ok false` in both runs. Cells: ns per record, median/mean, run 1 ; run 2. The mean sat 1–3 ns above the median and never changed the ranking.
 
 | shape:N | JSON via FFI | napi, key string per property | napi, `set_named_property` | napi, keys once + `set_property` | napi, keys once + `create_object_with_properties` | FFI typed arrays + JS loop (one decode + `slice`) |
@@ -228,7 +234,7 @@ Ways to make `s`, correct and not (same runs and format):
 | uni:1000 | 16.0/18.9 WRONG ; 16.1/19.8 WRONG | 19.0/22.3 ; 19.3/23.0 | 23.3/27.2 ; 23.1/26.9 | 26.7/30.9 ; 26.5/30.7 | 46.0/49.9 ; 45.7/48.8 | - | 56.6/63.6 ; 58.3/65.2 |
 | uni:100000 | 16.8/18.1 WRONG ; 16.9/18.3 WRONG (122 B) | 20.1/22.1 ; 19.8/20.6 (132 B) | 22.2/23.7 ; 22.9/24.2 (132 B) | 27.4/29.0 ; 27.3/28.4 (132 B) | 47.4/48.2 ; 46.7/48.0 (116 B) | - | 60.5/63.9 ; 59.1/61.9 (116 B) |
 
-Byte offsets are right only while every byte decodes to one JS unit: for any other text, `slice` cuts wrong strings (a probe slicing "café" by byte offsets returned "café日"). Correct for any text: Rust counts UTF-16 units per string while copying (one per lead byte, two for a 4-byte lead), costing 1.7–2.3 ns per record on ASCII (`mix`, against byte offsets). A JS-side check (decoded length equals byte length only when every byte became one unit) keeps ASCII at byte-offset speed and costs 26.5–27.4 ns per record on `uni`; when Rust can count, counting there is faster for non-ASCII text (19.0–20.1).
+Byte offsets are right only while every byte decodes to one JS unit: for any other text, `slice` cuts wrong strings (a probe slicing "café" by byte offsets returned "café日"). For valid UTF-8 decoded without dropping leading U+FEFF, Rust counts UTF-16 units per string while copying (one per lead byte, two for a 4-byte lead), costing 1.7–2.3 ns per record on ASCII (`mix`, against byte offsets). A JS-side check (decoded length equals byte length only when every byte became one unit) keeps ASCII at byte-offset speed and costs 26.5–27.4 ns per record on `uni`; when Rust can count, counting there is faster for non-ASCII text (19.0–20.1).
 
 A string made by `slice` keeps its whole parent text alive (`objects/retain.ts`: one kept 8-character slice from each of 20 parents of 8M characters grew allocator memory 13, 67, 136 MB after 1, 10, 20 kept; using the slice as an object key, or decoding its UTF-8 again, kept it at 5–6 MB; `concat("")` and `toWellFormed()` did not detach it). A slice also costs 16 B more per record live than a separately decoded string (104 against 88 B for `mix`, 132 against 116 B for `uni`). `JSON.parse` held repeated short values at 72 B per record (`rep`), the same as numbers only: it shared the 16 distinct strings; every other route made one string per record (104 B).
 
@@ -238,9 +244,12 @@ libuv crash stub (cells `uv:ok`, `uv:stub` in `design/design.ts`, exports `uvok`
 
 Linux exports (official `bun-linux-aarch64.zip` for 1.4.5, read with macOS `nm -D --defined-only` on the ELF file, version suffixes such as `@@BUN_1.2` stripped): the same 161 napi/node_api and 316 libuv names as macOS; C++ 208 against macOS 204, where four functions differ only in mangling (`long` vs `long long`, `std::` vs `std::__1`) and Linux adds constructor variants (`HandleScope`, `EscapableHandleScopeBase`, `HeapObjectStatistics`), `Object::GetAlignedPointerFromInternalField` and `Function::NewInstance(Local<Context>)`, while macOS alone exports `JSC::CallFrame::describeFrame`. Linux x64 and musl builds not read.
 
-Exports Bun 1.4.5 offers native code (`dyld_info -exports` on the binary; full classified list in `native-api-symbols.md`): `napi_*` and `node_api_*` (161, including `node_api_create_object_with_properties` and `node_api_create_property_key_latin1/utf8/utf16`), libuv (316), a V8 API shim (`v8::Object::New(Isolate*)`, `Object::Set`, `Array::New(Isolate*, Local<Value>*, size_t)`, no batch object constructor), and from JavaScriptCore only `JSC::CallFrame::describeFrame`. `nm -gU` printed one symbol for the same binary: read exports with `dyld_info`.
+Exports Bun 1.4.5 offers native code (`dyld_info -exports` on the binary; generate the classification with `bench/exports/gen.ts` as below): `napi_*` and `node_api_*` (161, including `node_api_create_object_with_properties` and `node_api_create_property_key_latin1/utf8/utf16`), libuv (316), a V8 API shim (`v8::Object::New(Isolate*)`, `Object::Set`, `Array::New(Isolate*, Local<Value>*, size_t)`, no batch object constructor), and from JavaScriptCore only `JSC::CallFrame::describeFrame`. `nm -gU` printed one symbol for the same binary: read exports with `dyld_info`.
 
 ## Whole real documents out (`trees/trees.ts`; Bun 1.4.5, macOS arm64)
+
+> [!CAUTION]
+> **@deprecated** `walk` as a general decoder. Both `tape` and `tape_atom` lose own `__proto__` properties and leading U+FEFF in key or value pools. Timings cover the listed documents only. No ranking for a corrected walker.
 
 Rust holds one whole real-world document (simdjson's example set: deep and wide, many distinct and integer-like keys, number-heavy, string-heavy, non-ASCII), parsed once into `serde_json::Value` with document key order; JS needs the same value. Routes: `json_tree` Rust serialises its tree per call, `cstring` return, `JSON.parse`; `json_text` Rust hands over JSON text it already holds, same path without serialising; `parse_only` `JSON.parse` of the text already in JS (no boundary; the floor of any JSON route); `napi` builds the value (each distinct key once per call, `node_api_create_object_with_properties` per object, `napi_create_string_utf8`); `tape` the generic tape (`trees/src/lib.rs` `tape_out`: u32 ops, tags for number, string, object, array, true, false, null; key names in their own text, once per call; string offsets in UTF-16 units) walked by JS with key strings cut by `slice`; `tape_atom` the same with each key made a property-key string once per call (`Object.keys({[k]: 0})[0]`; one object holding all keys reorders integer-like keys and returned wrong values on `citm_catalog` and `gsoc-2018`). Fresh process per cell, two runs (run 2 reversed), 5–500 rounds in 300 ms; each cell compares `JSON.stringify` of its result with that of `JSON.parse` of the file: 132 of 132 `ok true`, a planted missing member `ok false` in both runs. Cells: µs per document, median run 1 ; run 2, then live KB the result holds (JSC `heapStats` heap + extra memory after a full collection, run 2). Study wall time 33.9 s.
 
@@ -330,28 +339,28 @@ The same with sonic-rs 0.5 (SIMD parse, arena tree; `ROUTES=json_text,tape_sonic
 
 Batching tiny objects into one call saves little: per object, 724 ns alone against 668 ns inside a 1000-object array (JS → Rust), 226 ns against 186 ns (Rust → JS). The time goes into serialising or walking the value, not the call: a plain `dlopen` call costs 1–2 ns and a napi module call 21 ns (Scalars).
 
-## Routes never faster than the best one
+## Routes that did not lead on the tested shapes
 
 - **`JSCallback` once per node** (Rust calls JS to build the value): 2–42x slower than the best route, except on the two long strings, where it ties napi.
 - **A hand-written tagged binary format** with a `DataView` encoder or decoder in JS: ties JSON at best (tiny object, 1000 records in); beats JSON only on number arrays, where typed arrays are 7.5–23x faster still.
 
 ## Async completion routes
 
-Decision table, all routes (Bun unless marked; "Use when" is the guide's rule for each row):
+Bun unless marked. Compare like delivery contracts. These timings omit the cost of choosing a route and recovering from failure.
 
-| Route | Latency p50 (parked worker) | Per job, 100 000 in flight | Use when |
+| Route | Latency p50 (parked worker) | Per job, 100 000 in flight | Scope or trade-off |
 |---|---|---|---|
-| bulk over napi: input and output arrays, one threadsafe function per batch | Bun 1.1–5.8 µs, Node 3.1–3.7 µs | 0.5–1.13 ns | default in Bun and Node whenever jobs can be grouped |
+| bulk over napi: input and output arrays, one threadsafe function per batch | Bun 1.1–5.8 µs, Node 3.1–3.7 µs | 0.5–1.13 ns | grouped jobs, amortized per job |
 | bulk over `dlopen`, threadsafe `JSCallback` per batch | 1.1–1.5 µs | 0.5–1.6 ns | `--no-addons` |
 | threadsafe `JSCallback` doorbell + `dlopen` drain | 7.2 µs (1.0–2.3 µs spin-then-park) | 158 ns | Bun: one promise per job |
-| napi threadsafe function doorbell + `dlopen` drain | 7.2 µs | 157 ns | never: ties the row above and adds napi |
-| napi threadsafe function, one promise per job | 7.3 µs (Node 5.0 µs) | 187 ns (Node 393 ns) | each job needs its own promise and its result is a string (Node 540–567 ns against 673–722 ns through the doorbell); simplest code |
+| napi threadsafe function doorbell + `dlopen` drain | 7.2 µs | 157 ns | similar to the row above, needs napi |
+| napi threadsafe function, one promise per job | 7.3 µs (Node 5.0 µs) | 187 ns (Node 393 ns) | each job needs its own promise and its result is a string (Node 540–567 ns against 673–722 ns through the doorbell) |
 | napi threadsafe function doorbell + napi drain | 7.4 µs (Node 4.7 µs) | 221 ns (Node 335–416 ns) | Node: numbers and objects (objects 441–465 ns against 639–654 ns through a promise per job) |
 | napi `async_work`, one promise per job | 8.3 µs (Node 5.6 µs) | 866 ns (Node 1418 ns) | when the library has no worker thread of its own: it runs on the runtime's thread pool, at 3.6–4.6x the per-job cost of a threadsafe function promise |
-| polling with `setImmediate` + drain | 2.2 µs (Node 14.7 µs) | 160 ns | not as default: it keeps the event loop busy while jobs are pending (CPU not measured), for latency no better than spin-then-park (2.2 against 1.0–2.3 µs) |
-| pipe doorbell (Rust writes a byte; Bun `Bun.file(fd).stream()`, Node `net.Socket({ fd })`) + drain | 18 µs (Node 8.4 µs) | 159 ns | never in Bun (2.5x the latency); in Node, no gain over the threadsafe function |
-| waiter `Worker` blocked in an FFI wait, `Atomics.notify` → main `Atomics.waitAsync` + drain | 9.0 µs | 158 ns | never: one extra hop, nothing gained |
-| `Worker` that makes the synchronous call and `postMessage`s back | 9.0 µs | 450 ns | only for C code you cannot change to submit/complete |
+| polling with `setImmediate` + drain | 2.2 µs (Node 14.7 µs) | 160 ns | it keeps the event loop busy while jobs are pending (CPU not measured), for latency no better than spin-then-park (2.2 against 1.0–2.3 µs) |
+| pipe doorbell (Rust writes a byte; Bun `Bun.file(fd).stream()`, Node `net.Socket({ fd })`) + drain | 18 µs (Node 8.4 µs) | 159 ns | higher latency than the threadsafe callback in Bun and threadsafe function in Node |
+| waiter `Worker` blocked in an FFI wait, `Atomics.notify` → main `Atomics.waitAsync` + drain | 9.0 µs | 158 ns | extra worker hop |
+| `Worker` that makes the synchronous call and `postMessage`s back | 9.0 µs | 450 ns | can wrap a synchronous interface |
 
 One persistent Rust worker thread; JS submits `(id, x)` with a synchronous call, the worker returns `x + 1`, JS resolves one promise per job. `lat`: 2000 sequential awaited jobs (after 200 warm-up), p50/p99 per job. `thr`: 100 000 jobs in flight, wall time per job. `stress`: 1 000 000 jobs in waves of 100 000, each result checked; RSS growth over the run (in-flight bookkeeping, not a leak test). Three fresh processes per cell (median shown), one for stress. Every cell: 0 wrong, 0 duplicate, 0 left pending.
 
@@ -373,7 +382,7 @@ One persistent Rust worker thread; JS submits `(id, x)` with a synchronous call,
 
 - Submitting 1000 jobs per `dlopen` call (`batch`) instead of one: 179–191 ns per job on every drain route, against 157–160 ns: no gain.
 - Floors: Rust thread → Rust thread round trip through `std::sync::mpsc` 4.2 µs (park and wake); one `setImmediate` yield in Bun 332 ns.
-- Spin-then-park worker on the default route (one run each): spin 10 µs → 1.5 / 13.9 µs, 167 ns; 50 µs → 1.0 / 5.0 µs, 154 ns; 200 µs → 1.0 / 5.5 µs, 146 ns. CPU in the idle second after the last job: parked 2 ms, spin 50 µs then park 2 ms, spin forever 1004 ms.
+- Spin-then-park worker on the per-job doorbell route (one run each): spin 10 µs → 1.5 / 13.9 µs, 167 ns; 50 µs → 1.0 / 5.0 µs, 154 ns; 200 µs → 1.0 / 5.5 µs, 146 ns. CPU in the idle second after the last job: parked 2 ms, spin 50 µs then park 2 ms, spin forever 1004 ms.
 
 Bulk route (`bulk.ts`): 1 000 000 inputs in one `Float64Array`, Rust writes `x + 1` into a JS-owned output array and rings one threadsafe `JSCallback` per batch; spin-then-park worker. Three fresh processes each, all 1 000 000 results checked, 0 wrong: batch 1000 → 1.16, 1.59, 1.15 ns per job; batch 100 000 → 0.59, 0.53, 0.56 ns; batch of one, 2000 sequential → p50 1.50, 1.17, 1.08 µs, p99 11.1, 11.3, 6.0 µs.
 
@@ -386,6 +395,9 @@ String results in bulk (`s.ts`, napi; 100 batches × 1000 strings of 1 KB, three
 Cancellation (`s.ts`, `CASE=cancel`): one 10 000 000-job napi bulk batch, `cancel(1)` right after submit, flag checked every 1024 jobs. Bun: 1 completion, 0 done (3 of 3). Node: 1 completion, done 0, 1024, 0. Finished prefix correct and the first unfinished slot untouched in all six.
 
 `Worker.terminate()` 20 ms after a worker submitted a napi bulk batch that sleeps 200 ms before writing (`ASYNCX_BULK_SLEEP_MS=200`): exit 0, 10 of 10, Bun and Node.
+
+> [!WARNING]
+> Keeping a JS reference proves neither fixed storage nor exclusive use. Reading `.buffer` changed live views' addresses on the same Bun version. The GC experiment below does not authorize asynchronous writes.
 
 `ptr()` stability (`pin.ts`): a typed array of 8 B, 64 B, 1 KB and 1 MB, pointer taken once, then 50 × (2000 allocations of the same size + `Bun.gc(true)`): `ptr()` returned the same address and Rust read JS's later writes through the old pointer, every size, 3 of 3 runs.
 
@@ -429,8 +441,8 @@ Number-only routes build the string by `TextDecoder("latin1")` over a view of Ru
 | `process.dlopen` of one path in main and `Worker` | same static address, different `napi_env` |
 | Main and `Worker` each call `init()`, which stores napi tsfns in process-wide statics; main then awaits a promise | never resolved in 2 s, 3 of 3 |
 | 300 ms job, nothing else alive, Bun: threadsafe `JSCallback` / unreferenced tsfn / referenced tsfn | exit before delivery / exit before delivery / delivered (3 of 3 each); Node: unreferenced exits, referenced delivers |
-| Node, napi threadsafe function left referenced after the last batch | the process never exits (killed by `timeout` at 120 s) |
-| SIGTERM listener: `cancel(1)` on a running 10 000 000-job napi bulk batch (`ASYNCX_BULK_SLEEP_MS=300`), await its completion, exit (`shutdown.ts`, `CASE=drain`) | completion received (`done` 0) in 5 of 5 per runtime, after 554–559 ms (Bun) and 551–559 ms (Node); exit 0. These runs slept the 300 ms test delay twice, because the probe also slept on its empty start-up batch (2 × 300 − 50 = 550; at 100 and 200 ms the waits were 154–158 and 354–359 ms); without that, 249–254 ms (Open questions closed) |
+| Node, napi threadsafe function left referenced after the last batch | still running when killed by `timeout` at 120 s. No exit time established |
+| SIGTERM listener: `cancel(1)` on a running 10 000 000-job napi bulk batch (`ASYNCX_BULK_SLEEP_MS=300`), await its completion, exit (`shutdown.ts`, `CASE=drain`) | completion received (`done` 0) in 5 of 5 per runtime, after 554–559 ms (Bun) and 551–559 ms (Node); exit 0. These runs slept the 300 ms test delay twice, because the probe also slept on its empty start-up batch (2 × 300 − 50 = 550; at 100 and 200 ms the waits were 154–158 and 354–359 ms); without that, 249–254 ms (Additional observations) |
 | Worker handshake: the worker stops and joins its flooding Rust thread (`flood_stop`), `close()`s the threadsafe `JSCallback`, replies; main then terminates (`CASE=handshake`, Bun) | exit 0, 10 of 10; the no-handshake control (`edge.ts` `terminate-worker-during-flood`) in the same build: SIGSEGV, 10 of 10 |
 | `close()` on the only `dlopen` handle 50 ms into a 300 ms threadsafe `JSCallback` flood (`lib-close-during-thread`) | exit 0, 5 of 5; 84–98 k calls before close, 509–520 k after |
 | `close()`, then a call through the closed handle (`call-after-close`) | returned the right value, 5 of 5 (the Rust library stays mapped; see next row) |
@@ -483,7 +495,7 @@ Outcomes (`edges2.ts`, 2 runs, identical except RSS):
 | `read.i64` / `read.u64` / `read.ptr` | `bigint` / `bigint` / `number` |
 | 20 000 `JSCallback`s dropped, 2 full GCs: closed / not closed | RSS +1.4 and +0.5 MB / +2.3 and +2.3 MB |
 
-## Open questions closed (Bun 1.4.5 / Node 26.13.1, macOS arm64)
+## Additional observations (Bun 1.4.5 / Node 26.13.1, macOS arm64)
 
 FFI cells (`extra/x2.ts` group 8; median of 5 rounds, one fresh process per cell; ns):
 
@@ -563,6 +575,9 @@ One run of the `async/` probes in an OrbStack VM (Linux 7.2, aarch64, 14 CPUs), 
 - Corner cases: plain `JSCallback` from a Rust thread hangs 10 of 10; `Worker.terminate()` during a threadsafe flood SIGSEGV 10 of 10; `close()` during flood, `process.exit()` during flood, napi env on a Rust thread: exit 0, 10 of 10 each. Held 1 MB buffer after GC: Rust's sum 1 048 576 → 0. `Atomics.waitAsync` on a native store: timed out at 500 ms with the slot at 1. One library instance for main and `Worker`; napi gives each its own env. Uncaught panic printed `Aborted` (exit status not captured). JS throw in a synchronous callback reached the JS caller. tsfn in a static across two envs: main promise never resolved, 3 of 3. 300 ms job: threadsafe `JSCallback` lost the result, referenced tsfn delivered, 3 of 3 each. `Worker.terminate()` during a napi bulk batch: exit 0, 3 of 3. `ptr()` address unchanged through GC at every size, 3 of 3.
 
 ## API design probes (`design/design.ts`; Bun 1.4.5, macOS arm64; one fresh process per cell, two full runs, raw lines)
+
+> [!CAUTION]
+> **@deprecated** `slab_*` and `locked_*` as handle implementations. Both truncate fractional IDs in `unpack`. The unlocked slab also accepts unoccupied slots and can overwrite live ones. These timings exclude the missing checks. The batch probe uses one global cancel flag and callback, so it cannot establish isolation between concurrent calls.
 
 Handles are called through a JS class method on 64 live objects (4 000 000 calls × 5 rounds, median). Batches run 1 000 000 jobs on a Rust thread writing into a JS-owned `Float64Array`, ringing a threadsafe `JSCallback` per chunk and at the end; every result is checked. Cancel runs 1 µs jobs and calls `cancel()` 50 ms in, while the JS thread awaits. A first run typed the raw-pointer handle as `usize`, which crosses as a `BigInt`: 3.45 ns per call, discarded; the runs below type it `ptr`.
 
@@ -645,7 +660,7 @@ In isolation, assignment to `__proto__` on `{}` with an object value changed its
 - `extra/`: a second library (`src/lib.rs`), `x2.ts` (remaining scalar types, byte-pointer passing, output ownership, struct reading, callbacks), `f2.ts` (deallocator, threadsafe callback, blocking, `Worker`) and `flags.ts` (run under `--no-ffi-cc`, `--no-addons`, and as a `bun build --compile` executable);
 - `async/`: the async library (`src/lib.rs`: one worker thread, every completion route, the corner-case exports), `async.ts` (routes × `lat`/`thr`/`batch`/`stress`; env `ROUTE`, `MODE`, `ASYNCX_RESULT` 0/1/2 for number/1 KB string/object, `ASYNCX_SPIN=1` or `ASYNCX_SPIN_US=<µs>` for the worker kind), `drive.ts` (every route × mode × runtime in fresh processes), `edge.ts` (corner cases, env `CASE`), `life.ts` (process lifetime with a pending job, Bun and Node), `idle.ts` (idle CPU per worker kind), `bulk.ts` (array-in, array-out route; env `B` batch size), `probe2.ts` (per-env handles in statics, slow-job lifetime; env `CASE`), `bulkn.ts` (bulk over napi, Bun and Node; env `B`), `pin.ts` (`ptr()` address stability under GC), `s.ts` (bulk string results, cancellation, terminate during a bulk batch; env `CASE`), `shutdown.ts` (async drain in a SIGTERM listener, Worker stop-join-close handshake; env `CASE`);
 - `exit/`: the process-end probe (`src/lib.rs` arms every cleanup hook; `exit.mjs` ends one process one way, Bun or Node; `drive.ts` runs every runtime × ending in fresh processes);
-- `design/`: the API-shape probes (`src/lib.rs`: raw-pointer and generation-checked handles, a chunked-doorbell batch with a cancel flag; `design.ts` runs every cell in a fresh process; also the dual `dlopen` + `process.dlopen` probe);
+- `design/`: the API-shape probes (`src/lib.rs`: raw-pointer and broken slab handles, a chunked-doorbell batch with a cancel flag; `design.ts` runs every cell in a fresh process; also the dual `dlopen` + `process.dlopen` probe);
 - `objects/`: records out as JS objects (`src/lib.rs`: JSON text, four napi build styles, typed arrays for a JS loop, a generic tape; `objects.ts` runs every cell in a fresh process and compares each whole output with a JS reference; `retain.ts` measures what a kept `slice` keeps alive);
 - `exports/gen.ts`: writes `native-api-symbols.md` from a Bun executable and a Bun source checkout at the matching `bun-v<version>` tag (`bun exports/gen.ts "$(asdf which bun)" <checkout> > ../native-api-symbols.md`); it refuses a tag that does not match the binary;
 - `run.ts`: the driver.
@@ -675,4 +690,4 @@ cargo rustc --release --lib --manifest-path <dir>/exit/Cargo.toml -- -C link-arg
 bun <dir>/exit/drive.ts <dir>/exit       # one JSON line per runtime × ending × repeat
 ```
 
-`run.ts` times every cell in its own fresh process: cells sharing one process charge each other's garbage collection (a 1 KB copy timed 21 µs beside 1 MB cells against 0.17 µs alone). Each harness checks every route's answer before timing; `bench.ts` exits 1 on a wrong answer, `matrix.ts` and `x2.ts` print the routes they left out. A cell whose run reads native-side state must restore it in its `setup`, because every other cell's check runs first in the same process.
+`run.ts` times every cell in its own fresh process: cells sharing one process charge each other's garbage collection (a 1 KB copy timed 21 µs beside 1 MB cells against 0.17 µs alone). Check the answer and expected cells separately. `bench.ts` exits 1 on a wrong answer, `matrix.ts` and `x2.ts` print the routes they left out. A cell whose run reads native-side state must restore it in its `setup`, because every other cell's check runs first in the same process.
