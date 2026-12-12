@@ -766,6 +766,16 @@ With the Bun production constant set and the shim missing, direct reads succeede
 
 **Configuration refusal.** On the same Bun host, three separate parsers shared one Wasm loader. Turning built-in parsers off refused that setting. Turning them back on previously repeated the refusal without opening. The final parser now opens the same engine and parses `{"x":7}` correctly. An injected failed close after rejection preserved both failures. Closing during a failed Wasm load started no fallback, compared with one before.
 
+### Session handoff
+
+Count accepted calls between two known receipts in an isolated process. A rejected promise alone hid a submission. These observations use a local development library on macOS arm64 (2026-12-12), opening real sessions without sending a turn.
+
+- **Bun 1.4.5, value path.** Cancelling inside an input getter or on an injected refusal previously admitted one call each. Both now admit zero. An injected empty receipt stops with unknown outcome. An explicit zero without cancellation admits one call through direct FFI, with one input read.
+- **After acceptance.** Interrupt delivery on the same Bun path by cancelling after the read, throwing at wrapper registration or throwing after reply release. Each ran both releases once and a subsequent native read rejected the abandoned key as stale. Injecting a second error after reference release preserved both errors in order.
+- **Direct FFI, Bun 1.4.5 and Node 26.15.0.** With fallback disabled, the registration interruption left a stale key, cancellation in the getter admitted zero calls and a subsequent session delivered measurements and closed.
+
+The injected errors exercise cleanup paths. They do not establish that ordinary registration fails or that a native release which itself fails frees anything.
+
 ## Rerunning
 
 `bench/` holds:
