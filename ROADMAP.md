@@ -6,7 +6,7 @@ The [caller contract](HLD.md) sets the limits. Each application keeps its engine
 
 ## Next — recover a call without repeating it or losing its handle
 
-Start with a resource the native side retains for its caller. Compare independent callers against the [adoption criteria](docs/boundary.md#what-to-share) before building. Reuse [loader](docs/measurements.md#shared-dependencies) and [retained reply](docs/measurements.md#complete-replies) evidence where it applies.
+Compare the decisions each caller can delete under the [adoption criteria](docs/boundary.md#what-to-share). Contrast [opening another route](docs/measurements.md#shared-dependencies), [collecting retained bytes](docs/measurements.md#complete-replies) and taking ownership of a handle. Exercise the first two tasks together on a call that returns a handle.
 
 - [ ] **Expose lost ownership.** Edits: consumer bindings and resource owners. Interrupt [handoff](docs/boundary.md#who-cleans-up) before wrapper registration. Verify both releases, both causes if cleanup fails and continued use after successful delivery. Separate injected faults from reachable failures. Fix leaks or premature release at the owner.
 - [ ] **Prevent replay and lost recovery.** Edits: call owners and adapters. Vary refusal, acceptance, uncertainty and cancellation on the same operation. Check input consumption, [allowed retries](docs/boundary.md#when-another-attempt-is-safe), one settlement and the next effect.
