@@ -4,12 +4,13 @@ Deliver the same answer, effects and cleanup at minimum total cost on Bun and No
 
 The [caller contract](HLD.md) sets the limits. Each application keeps its engine policy. Improve each consumer independently and maintain reusable fallback decisions here. Keep parked and legacy paths on hold.
 
-## Next — carry one call from submission to handoff
+## Next — recover a call without repeating it or losing its handle
 
-Compare what each caller can delegate before building. Reuse [loader](docs/measurements.md#shared-dependencies) and [retained reply](docs/measurements.md#complete-replies) evidence. Several operations using one transfer count once.
+Start with a resource the native side retains for its caller. Compare independent callers against the [adoption criteria](docs/boundary.md#what-to-share) before building. Reuse [loader](docs/measurements.md#shared-dependencies) and [retained reply](docs/measurements.md#complete-replies) evidence where it applies.
 
-- [ ] **Break delivery after acceptance.** Edits: affected consumer call owners and adapters. Start with a call returning a resource. Interrupt [handoff](docs/boundary.md#who-cleans-up) between native retention and caller ownership. Compare refusal, uncertain acceptance and cancellation. Verify input consumption, permitted fallback, one settlement, separate result and resource cleanup, both errors on cleanup failure and the next effect. Fix replay, leaks or lost recovery at their owner.
-- [ ] **Share the decision callers can remove.** Edits: boundary implementation, exports and adopting callers where justified. Find where [safe recovery](docs/boundary.md#when-another-attempt-is-safe) repeats. Keep eligibility local where it differs. Before exporting, require three live uses across two independent consumers and verify [packed adoption](docs/boundary.md#what-to-share). If reuse falls short, name the missing use or conflicting promise and keep any unmet need visible.
+- [ ] **Expose lost ownership.** Edits: consumer bindings and resource owners. Interrupt [handoff](docs/boundary.md#who-cleans-up) before wrapper registration. Verify both releases, both causes if cleanup fails and continued use after successful delivery. Separate injected faults from reachable failures. Fix leaks or premature release at the owner.
+- [ ] **Prevent replay and lost recovery.** Edits: call owners and adapters. Vary refusal, acceptance, uncertainty and cancellation on the same operation. Check input consumption, [allowed retries](docs/boundary.md#when-another-attempt-is-safe), one settlement and the next effect.
+- [ ] **Replace repeated decisions.** Edits: shared implementation, exports and adopting callers where justified. Keep differing eligibility rules local. Prove packed adoption removes branches without losing behavior. Otherwise identify the missing use or conflicting promise and retain the unmet need.
 
 ## Remaining capabilities
 
