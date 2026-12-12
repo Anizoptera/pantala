@@ -4,11 +4,11 @@ Deliver the same answer, effects and cleanup at minimum total cost on Bun and No
 
 The [caller contract](HLD.md) sets the limits. Each application keeps its engine policy. Improve each consumer independently and maintain reusable fallback decisions here. Keep parked and legacy paths on hold.
 
-## Next — decide when a call may try another route
+## Next — carry one call from submission to handoff
 
-Start at the first operation after binding. Reuse [known loader outcomes](docs/measurements.md#shared-dependencies). An available alternative matters only if the caller can still use it safely.
+Compare what each caller can delegate before building. Reuse [loader](docs/measurements.md#shared-dependencies) and [retained reply](docs/measurements.md#complete-replies) evidence. Several operations using one transfer count once.
 
-- [ ] **Separate refusal from lost delivery.** Edits: affected consumer call owners and adapters. Compare a refused submission, an accepted call with interrupted delivery and an unknown outcome. Check input consumption, settlement, cleanup and the next effect. Fix any replay or lost recovery at its owner.
+- [ ] **Break delivery after acceptance.** Edits: affected consumer call owners and adapters. Start with a call returning a resource. Interrupt [handoff](docs/boundary.md#who-cleans-up) between native retention and caller ownership. Compare refusal, uncertain acceptance and cancellation. Verify input consumption, permitted fallback, one settlement, separate result and resource cleanup, both errors on cleanup failure and the next effect. Fix replay, leaks or lost recovery at their owner.
 - [ ] **Share the decision callers can remove.** Edits: boundary implementation, exports and adopting callers where justified. Find where [safe recovery](docs/boundary.md#when-another-attempt-is-safe) repeats. Keep eligibility local where it differs. Before exporting, require three live uses across two independent consumers and verify [packed adoption](docs/boundary.md#what-to-share). If reuse falls short, name the missing use or conflicting promise and keep any unmet need visible.
 
 ## Remaining capabilities
