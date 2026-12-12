@@ -58,7 +58,20 @@ fn main() -> Result<(), String> {
     if names.is_empty() {
         return Err("Select at least one callable symbol".into());
     }
+    // Keep request order for emission. One slot per symbol distinguishes
+    // missing declarations from multiple definitions across source files.
     let mut exports = BTreeMap::new();
+    for name in names {
+        if exports.insert(name.as_str(), None).is_some() {
+            return Err(format!("Select symbol {name} only once"));
+        }
+    }
+    let mut selected = std::collections::BTreeSet::new();
+    for host in hosts.split(',') {
+        if !selected.insert(host) {
+            return Err(format!("Select host {host} only once"));
+        }
+    }
     for file in &inputs[..split] {
         let source = fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
         for item in syn::parse_file(&source)
@@ -67,9 +80,9 @@ fn main() -> Result<(), String> {
         {
             let Item::Fn(f) = item else { continue };
             let name = f.sig.ident.to_string();
-            if !names.contains(&name) {
+            let Some(slot) = exports.get_mut(name.as_str()) else {
                 continue;
-            }
+            };
             let exported = f.attrs.iter().any(|a| {
                 a.path().is_ident("no_mangle")
                     || (a.path().is_ident("unsafe")
@@ -89,7 +102,7 @@ fn main() -> Result<(), String> {
                 return Err(format!("{name} must be a fixed, unmangled C function"));
             }
             let root = std::path::Path::new(file).ends_with("lib.rs");
-            if exports.insert(name.clone(), (root, f.sig)).is_some() {
+            if slot.replace((root, f.sig)).is_some() {
                 return Err(format!("Ambiguous declaration for {name}"));
             }
         }
@@ -119,7 +132,8 @@ fn main() -> Result<(), String> {
         }
         for name in names {
             let (root, sig) = exports
-                .get(name)
+                .get(name.as_str())
+                .and_then(Option::as_ref)
                 .ok_or_else(|| format!("Missing C declaration for {name}"))?;
             let ty = |t: &Type| {
                 let kind = abi(t, opaque, host == "node64").map_err(|e| format!("{name}: {e}"))?;
