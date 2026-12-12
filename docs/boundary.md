@@ -60,7 +60,9 @@ Start with what the producer already has and what the caller will actually use. 
 
 At open, the selector takes permitted candidates in priority order, their dependencies and observed outcomes. It requests a check or an open, selects a verified binding by identity or returns a typed failure. Only the adapter creates the binding. Check each shared dependency once per valid observation. Keep file resolution, warning policy and cache lifetime with the consumer. A small ladder can compile to branches.
 
-Each environment owns its bindings and callbacks. An open moves from idle to opening, then ready or failed. Verify the actual binary, layout, permissions, imports and dynamic lookups before publishing a binding. Isolate uncertain probes. An exported stub can abort. Share compatible opens. One waiter leaving cannot cancel work another needs. A synchronous caller must never wait on its own event loop.
+Each environment owns its bindings and callbacks. An open moves from idle to opening, then ready or failed. Verify the actual binary, layout, permissions, imports and dynamic lookups before publishing a binding. Isolate uncertain probes. An exported stub can abort. A synchronous caller must never wait on its own event loop.
+
+Share compatible opens. Record the pending open before entering loader code so a reentrant close waits for cleanup. One waiter leaving cannot cancel work another needs. After a yield, dispatch only on the current eligible binding. Another waiter may already have retired the one that woke you. Once accepted, keep the receipt with its owner through cancellation, collection and release.
 
 For server reads, start at the requested data. Verify that Rust exposes the domain operation. A working codec proves only conversion. Keep server-only bindings out of client builds. A request can end before its worker finishes, so cancellation must release that request's resources without invalidating another request's work. Derive reuse from the actual worker lifetime.
 
