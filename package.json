@@ -26,9 +26,9 @@
     "fmt": "oxfmt"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.4",
-    "oxfmt": "^0.75.0",
-    "oxlint": "^1.90.0",
-    "typescript": "^7.0.2"
+    "@types/bun": "^1.4.5",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "typescript": "^7.1.2"
   }
 }
