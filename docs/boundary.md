@@ -208,7 +208,9 @@ Classify each selected signature once. Keep the Rust spelling and scope, ordered
 
 **One owner per shared open.** Mark the shared open pending before checking dependencies or entering a loader. Keep it pending across attempts. On [synchronous reentry](measurements.md#construction-and-generated-bindings), fail the nested call without fallback. A pending open has no outcome yet and cannot certify clean refusal. Only the current open can publish or clear its slot. A late completion releases its own acquisition. Reentrant close starts shutdown and returns the pending close without blocking the loader.
 
-For shareable bindings the owner receives the binding once. Compatible async callers wait for access, each with its own cancellation. Leaving cannot cancel another waiter's work or release its binding. After a yield, check eligibility again before dispatch. Once accepted, keep the receipt on its original owner through cancellation, collection and release.
+Share only compatible opens. The owner receives the binding once. Each waiter keeps its own permissions, deadline and cancellation. Recheck eligibility before handoff and after a yield before dispatch. A waiter cannot borrow another's permissions or cancel its work. Once accepted, keep the receipt on its original owner through cancellation, collection and release.
+
+The last waiter leaving ends demand from those callers. Only an independently authorized owner, such as a process cache, can still accept the result. Otherwise stop new attempts, request cancellation where supported and release any late acquisition once. Keep cleanup failures with the open's owner even when nobody awaits the answer.
 
 For server reads, start at the requested data. Verify that Rust exposes the domain operation. A working codec proves only conversion. Keep server-only bindings out of client builds. A request can end before its worker finishes, so cancellation must release that request's resources without invalidating another request's work. Derive reuse from the actual worker lifetime.
 
@@ -415,7 +417,9 @@ Direct symbols can preserve fast typed calls. Opaque names still reveal arity, l
 
 ## Verification
 
-Trace each [caller requirement](../HLD.md) to an installed client that would expose its loss. Check independent uses separately, then exercise their promised combinations. A working declaration and a working binding can disagree about the same field. Verify installed use and deletion separately. Generated tables, local patches, unused exports and hidden fallbacks cannot prove adoption.
+Trace each [caller requirement](../HLD.md) to an installed client that would expose its loss. Check independent uses and their promised combinations. A declaration and binding can disagree about the same field. Verify installed use and deletion separately. Generated tables, local patches, unused exports and hidden fallbacks cannot prove adoption.
+
+Distinguish what triggers a fault from what happens afterwards. An [injected close failure](measurements.md#construction-and-generated-bindings) can expose a forbidden retry. To claim an ordinary call leaks or repeats a write, reproduce the trigger without substitution and observe ownership or the write at the producer. Keep the recovery check even when only injection reaches the fault.
 
 Before adding, changing or removing a check, name the caller failure other checks miss. Keep the cheapest reliable check that catches it within the feedback limits below. Derive expected answers and effects independently. Allow valid refactors. Replace a slow or flaky check before dropping its unique coverage. Remove duplicates.
 
@@ -435,7 +439,9 @@ For a stateful batch, repeat with identical binaries backed by separate tables. 
 
 **Recovery.** Fail setup at startup and on first use after discovery. Fail close after both successful and failed schema reads. Require zero alternate opens and submissions after failed cleanup. Repeat setup failure with clean refusal and require delivery through an eligible alternate in the same call. Check both outcomes through the same cache. Force a single inner route with a working outer alternative. After a [startup write followed by a trap](measurements.md#wasm-ownership-and-initialization), check the changed byte, original cause and zero alternate opens.
 
-**Shared open.** Reenter the same synchronous open from its loader. Require nested failure with zero nested entries. Force one route and require one entry on success or failure. With a working alternate, require a second entry only after clean refusal by the outer attempt. Repeat without reentry. Each cache hit must return the outer outcome. For a shared async open, cancel one waiter and use the binding from the other. Replace a pending open, complete the old one last and verify both release and the next cache hit.
+**Shared open.** On a cold eligible route with satisfied prerequisites, force one loader and require one entry on success or failure. Reenter from that loader and require nested failure with zero nested entries. In automatic mode allow the working alternate only after clean refusal by the outer attempt. Repeat without reentry. Check the cached outcome. A blocked route or cache hit must add no loader entries.
+
+For a shared async open, cancel one waiter and use the binding from the other. Repeat with permission revoked instead of cancellation. Only the eligible waiter gets access. Cancel the last waiter in a separate run and finish acquisition late. Check who can still claim the binding and who releases it. Replace a pending open, finish the old one last and verify both release and the next cache hit.
 
 **Attempt history.** Reuse the same cause across a blocked route, a failed check and a failed open. Check route labels and order against actual entries. A blocked route never entered its loader. [Keep its cause as a separate step](measurements.md#construction-and-generated-bindings) even when the first loader reported the same dependency. With nested errors, require the original references in order and zero getter reads. Dropping a cause also avoids reading it.
 

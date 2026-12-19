@@ -21,7 +21,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **In plans and summaries, put the installed result above its steps.** List independent starts separately per package. Fix caller failures before extracting working code. Migrate incompatible callers together per installation. Judge each operation separately.
 
-**Reproduce that delivery's last unresolved caller failure first.** It outranks tooling, new features and hypothetical misuse. Separate injected faults from reachable failures. Fix shared and local causes. Check for loss, replay and invalid handles through the next call. A failed design alone cannot disprove the need.
+**Reproduce the delivery's last caller failure before polishing tools or adding features.** Name the trigger and effect. [Injected faults](docs/boundary.md#verification) prove handling, never ordinary reachability. Fix shared and local causes. Check loss, replay and invalid handles through the next call. A failed design alone cannot disprove the need.
 
 [Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Replace every qualifying copy. Reconsider when a use, failure or premise changes.
 
@@ -35,7 +35,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 ## Calls and recovery
 
-**Changing async submission, cancellation or close?** Interrupt [handoff before the receipt returns](docs/boundary.md#closing-with-work-in-flight). Hold shutdown and the last use in turn. Require evidence from the owner before release. A cancelled wait or stale handle can hide live work.
+**Changing async submission, cancellation or close?** Interrupt [handoff before receipt](docs/boundary.md#closing-with-work-in-flight). For shared work cancel one waiter, then the last. Hold shutdown and last use in turn. Require owner evidence before release. A cancelled wait or stale handle can hide live work.
 
 **Changing a copy, collector or stream?** [Separate writes from release](docs/boundary.md#validate-the-final-write). Break each output in turn. Check every destination and who can still collect. [Lose a delivery](docs/boundary.md#delivery-and-observation) and check the next read. Observation alone cannot acknowledge consumption.
 
