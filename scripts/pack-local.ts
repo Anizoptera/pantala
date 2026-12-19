@@ -11,6 +11,8 @@ const directory = await mkdtemp(join(tmpdir(), "native-boundary-pack-"));
 try {
   const output = process.argv[2] ?? process.cwd();
   await mkdir(join(directory, "dist"));
+  // The export map is sufficient only while each entry is self-contained.
+  // It omits private modules imported by the JS or its declarations.
   const files = ["LICENSE", ...Object.values(entries).flatMap((entry) => Object.values(entry))];
   await Promise.all([
     Bun.write(

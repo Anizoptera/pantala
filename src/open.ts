@@ -1,5 +1,6 @@
-// A second route is authority to retry construction only. Never pass an operation
-// that may have submitted work or left a partially acquired resource behind.
+// Never submit work inside a loader. Permit a second route only if every
+// failure leaves no pending cleanup or uncertain effect. A registered host
+// stays with the runtime even if a factory fails.
 type Routes<R> = readonly [R] | readonly [R, R];
 type Failure = { readonly ok: false; readonly error: Error };
 type Opened<T> = { readonly ok: true; readonly value: T; readonly recoveredFrom?: Error } | Failure;
@@ -7,8 +8,8 @@ type Opened<T> = { readonly ok: true; readonly value: T; readonly recoveredFrom?
 function permitted<R>(
   routes: Routes<R>,
 ): { ok: true; preferred: R; alternate: R | undefined } | Failure {
-  // Neither iteration nor inheritance grants permission. Always write both
-  // slots so even a forced open cannot inherit an alternate from the host.
+  // Only the array's own slots grant permission. A custom iterator can invent
+  // another route. Write alternate even when absent to block inherited values.
   try {
     const length = Array.isArray(routes) ? routes.length : 0;
     if ((length !== 1 && length !== 2) || !Object.hasOwn(routes, 0)) return invalid();
@@ -34,10 +35,12 @@ function invalid(): Failure {
 }
 
 function asError(cause: unknown): Error {
+  // Even instanceof can run a proxy's getPrototypeOf trap. Catching a throw
+  // keeps the original cause but cannot undo the trap's effects.
   try {
     if (cause instanceof Error) return cause;
   } catch {
-    // A revoked proxy cannot expose its prototype. Keep it as evidence without coercion.
+    // Keep a revoked proxy as the cause without coercing it.
   }
   return new Error(typeof cause === "string" ? cause : "Binding open failed", { cause });
 }
@@ -54,6 +57,8 @@ function accountsFor(error: Error, failure: Error): boolean {
 }
 
 function exhausted(first: Error, second: Error): Failure {
+  // The second error can come from the dependency check before a second open.
+  // Two opens can also throw the same object. Only loader entry proves an attempt.
   if (accountsFor(first, second)) return { ok: false, error: first };
   if (accountsFor(second, first)) return { ok: false, error: second };
   return {
@@ -69,8 +74,8 @@ export function openBinding<R extends NonNullable<unknown>, T>(
   open: (route: R) => T & (T extends PromiseLike<unknown> ? never : T),
   failedDependency?: (route: R) => Error | undefined,
 ): Opened<T> {
-  // This constraint cannot protect JavaScript or a loader widened to unknown.
-  // A returned promise passes straight through as a successful value.
+  // The type constraint disappears in JS and accepts unknown. A pending promise
+  // can pass as a binding. Reading an arbitrary then getter can run caller code.
   const plan = permitted(routes);
   if (!plan.ok) return plan;
   const { preferred, alternate } = plan;
@@ -82,8 +87,8 @@ export function openBinding<R extends NonNullable<unknown>, T>(
   }
   if (alternate === undefined) return { ok: false, error: first };
   try {
-    // The first open can reveal a missing prerequisite. Reporting it through
-    // exhausted loses whether the check failed or the alternate was entered.
+    // The first open may reveal a missing prerequisite. Check it before
+    // entering the alternate. A throw alone cannot prove cleanup succeeded.
     const unavailable = failedDependency?.(alternate);
     if (unavailable) return exhausted(first, unavailable);
     return { ok: true, value: open(alternate), recoveredFrom: first };
@@ -96,9 +101,9 @@ export async function openBindingAsync<R extends NonNullable<unknown>, T>(
   routes: Routes<R>,
   open: (route: R) => Promise<T>,
 ): Promise<Opened<T>> {
-  // Snapshot authority before yielding. Starting both opens would acquire an unwanted owner.
-  // As in the synchronous path, rejection cannot distinguish a failed close
-  // from a clean refusal. Only loaders guaranteeing rollback can use two routes.
+  // Capture permitted routes before yielding. Parallel opens could acquire both.
+  // A rejection can hide failed cleanup. Only loaders that guarantee rollback
+  // can safely use two routes.
   const plan = permitted(routes);
   if (!plan.ok) return plan;
   const { preferred, alternate } = plan;

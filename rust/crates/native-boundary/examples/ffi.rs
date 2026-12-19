@@ -32,9 +32,9 @@ fn abi(ty: &Type, opaque: &str, node: bool) -> Result<&'static str, String> {
     if named(ty, "u32") {
         return Ok(if node { "uint32" } else { "u32" });
     }
-    // Never treat an unknown pointer as a buffer. Its bounds and owner are unknown.
-    // This mapping lacks direction and the full host identity. Bun rejects
-    // buffer results. Deno requires "pointer" for opaque handles in both positions.
+    // Never infer a buffer from a pointer alone. Its type gives no bounds or owner.
+    // This mapping conflates arguments with results and Bun with Deno. Bun rejects
+    // buffer results. Deno needs "pointer" for opaque arguments and results.
     if let Type::Ptr(ptr) = ty {
         if named(&ptr.elem, opaque) {
             return Ok("ptr");
@@ -164,8 +164,8 @@ fn main() -> Result<(), String> {
                     "const _: unsafe extern \"C\" fn({args}) -> {ret} = {module}{name};\n"
                 ));
             } else {
-                // A literal __proto__ sets the prototype and loses the selected
-                // symbol. Do not rely on successful generation as proof of coverage.
+                // A literal __proto__ sets the prototype. The module can load
+                // even though the returned table has no own key for that symbol.
                 output.push_str(&format!(
                     "    {name}: {{ {parameters}: [{args}], {result}: {ret} }},\n"
                 ));
