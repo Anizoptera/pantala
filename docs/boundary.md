@@ -481,7 +481,7 @@ For native notifications, deliver a wake during registration, a duplicate and an
 
 **Snapshots.** Change live input between publication and read. Expect the previous answer until the next publication, then the new one. Idle reads hide repeated execution.
 
-**State updates.** Hold a nested reference across a real change. Check the update through that reference and preserve caller-only fields. Lock an unchanged field, then a field that must change alongside another. Require success first and no partial writes on refusal. Include [values normalized or omitted in transit](measurements.md#complete-replies). Equal JSON can hide a replaced object. Check the next mutation after failed delivery.
+**In-place state updates.** Compare both implementations through a held nested reference across a write, refusal and next mutation. Equal JSON hides object replacement. Preserve caller-only fields and include [values normalized or omitted in transit](measurements.md#complete-replies). Lock an unchanged field, then one that must change alongside another. Require success first and no partial writes on refusal. Corrupt a string byte where replacement decoding would still parse. Compare the entire state and report intentional failure differences separately.
 
 **Live delivery.** Publish once during subscription. Require the change in the initial value or a later update. Stall an ordered reader past retention and require an explicit gap. Where snapshot recovery is offered, restore from a fresh snapshot with the gap visible. Withdraw permission and require no snapshot or silent resumption. Separately replace the producer at the same position and reject the old cursor. End one wait and finish another. Hold a cancellable call open and verify the stop reaches its owner before that call returns.
 
@@ -504,8 +504,6 @@ Measure the whole lane. Allow 8–15× headroom on CI. Benchmarks, release check
 
 Use the compiler for type promises and real hosts for behavior. Exercise malformed inputs and lifecycle sequences at the unsafe boundary. Use fuzzing, Miri where applicable and release panic settings for their distinct failure modes.
 
-**In-place updates.** Compare a real write, a refusal and the next call through a held reference in both implementations. Equal JSON can hide object replacement. Include fields normalized or omitted in transit, a caller-only field and an unrelated read-only field. Block a later change and check the entire state. Corrupt a string byte so replacement decoding would still parse. Report intentional differences on failure separately from successful results.
-
 For [performance decisions](measurements.md), locate avoidable work across both sides first. Compare [release exposure](#release-exposure), first useful and final latency, stalls, throughput, CPU work, copies, peak and retained memory, startup and shipped size where they can change the choice. Include selection, probes, scheduling, adaptation and cleanup.
 
 ### Package adoption
@@ -513,6 +511,8 @@ For [performance decisions](measurements.md), locate avoidable work across both 
 Before importing a consumer, read its build guide and use its launcher environment. Trace features, link inputs and runtime loads. A launcher may also build an independent component. The wrong library can mimic ABI drift. Keep provenance and freshness checks. If inputs change concurrently, run prepared cases as soon as the build succeeds. A stale build refusal says nothing about the transport.
 
 Derive local and release packages from the same manifest and compiled output. Include reachable modules, declarations, licenses and required metadata. An export map lists entry points and can miss their imports. Exclude repository tooling, install hooks and private material. Check every exposed subpath and Cargo feature from outside the checkout. Install type-only output without a JS runtime dependency. Build the Rust core without host or generator dependencies.
+
+**Separate production from development recovery.** Where production permits only one path, exercise its actual binary with every alternate absent. An automatic development call can succeed through an alternate even when production cannot start. Check the production result and shipped dependencies independently of recovery on development hosts.
 
 **Build once per distinct input set.** Compile package entries and generator inputs into empty output. Pack the emitted JS and declarations together. Copying only entry files loses private imports. Reusing an old output directory can ship removed modules. Load the installed files directly on each host and compile an external client against the declarations. A bundler can resolve imports that the host rejects.
 

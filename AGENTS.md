@@ -29,7 +29,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before blocking work on a proposal, remove it from the caller's path.** Trace [build inputs through installation and failure](docs/boundary.md#package-adoption), including generated and embedded copies. Use existing permissions and no unapproved exports. Schedule surviving work independently.
 
-**Queue only decided work.** [Trace each promise and combination](docs/boundary.md#verification) through installed use to the next read. Name the task building each required behavior, its callers, edits, decisions removed and expected outcomes. A check alone delivers nothing. Prove shared use and deletion separately. Keep owners, writers and expiry in design, evidence in measurements.
+**Before queuing work, separate building from checking.** Trace each [promise, failure response and combination](docs/boundary.md#verification) through the tasks delivering it to installed callers and the next read. A check alone delivers nothing. Name edits, decisions removed and outcomes. Test each link, adoption and deletion separately. Queue only decided work. Keep owners, writers and expiry in design, evidence in measurements.
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, reuse and a narrower result before adding a part. Restructure separately only to remove a specific obstacle. State the earliest result that would support or overturn the choice. Keep the constraint, alternatives and reason beside the deciding code.
 

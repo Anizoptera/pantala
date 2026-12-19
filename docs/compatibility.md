@@ -21,6 +21,12 @@ Link the wire type and native signature at the operation. A Rust string can cros
 
 Start from requested declarations and operations and follow only their references. Declarations alone need no loader. Bindings alone need no separate declaration export. A foreign function needs no Rust derive.
 
+**Join at the operation, before emitting host code.** The Rust exporter supplies the requested wire definitions and target signatures. The binding generator resolves references from each implementation to those definitions, the producer's result rules and the application's permitted constructors. Foreign declarations supply signatures directly. An open-only factory needs no wire definitions. A runtime descriptor supplies only facts unknown at generation and undergoes the same checks before binding.
+
+Keep references local to one build and target. Resolve by defining identity, never by position across builds. Reject missing, ambiguous or incompatible references before publication. Generate checks and calls together. A second handwritten host table can drift.
+
+**Use the producer's target configuration.** A [source scan](boundary.md#generating-bindings) can miss a macro export or include a disabled symbol. Emit signature facts alongside the selected definitions, compile the checks in the producer's scope and verify symbols against the resulting binary. A build host's layout cannot stand in for the target's.
+
 For Rust values, both outputs reference the same [declaration by type, specialization and wire direction](#rust-to-typescript) within one export configuration. Choose direction by who writes the value. Rust decodes arguments and encodes results when JS calls Rust. Rust encodes arguments and decodes results when it calls JS. A field skipped only on serialization exposes a reversed mapping.
 
 | Stored once | Contents |
