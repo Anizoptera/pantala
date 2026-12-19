@@ -12,9 +12,14 @@ Test [replacement](../HLD.md) in a client that installed the package. This is a 
 |---|---|---|
 | Rust values in TypeScript | The compiled Rust type, its codec in each direction and explicit overrides | Input and output types, imports and any requested runtime values |
 | A native call | The exported signature or a foreign declaration, target ABI and ownership contract | Typed arguments and result, host descriptors, layout checks and any required shim |
+| Safe recovery | The producer's protocol for accepting work, interpreting results and releasing resources | Which calls may follow each outcome and which owner must make them |
 | A usable binding | The operation's effects and permissions plus the actual loaded artifact | A [permitted path](boundary.md#how-a-call-chooses-its-path) pinned to its owner through release |
 
 Link the wire type and native signature at the operation. One Rust string can become a JSON field, a byte span or a terminated pointer. A TS spelling cannot supply a length, allocator or lifetime. A foreign library may have no Rust source at all. For Rust producers derive ABI versions, offsets, widths, alignment, symbols and statuses from the target build and its declarations.
+
+**Proposed operation model.** Each implementation references its input and result types and the functions that perform each step. For each outcome, link the producer's status or count rule to the [effect, remaining ownership and permitted next step](boundary.md#when-another-attempt-is-safe). A direct value needs no receipt. A held reply needs the matching collector and discard rule. Require explicit mappings for facts absent from the source, including foreign protocols. Never infer them from a function name.
+
+Compile these links into the callable binding. Do not ship a second registry for the caller to interpret. [Identical signatures and counts](measurements.md#complete-replies) can require different collectors. Hold the signature fixed, change the protocol, then check the next call and which bytes remain owned.
 
 Generate standalone declarations for type-only clients. For a public vocabulary needed at runtime, emit the values once and derive the union from them. Apply [release exposure](boundary.md#release-exposure) to generated files too. A native call need not export its internal schema to JS. Import shared host support only where needed. Bundle it only where users of the same native state still share its owner. Keep generation and host dependencies out of the [allocation-free core](boundary.md#what-callers-see).
 
@@ -32,7 +37,9 @@ Expose the trait and derive through one Rust dependency. Keep the macro implemen
 
 Derives supply structured declarations with references to those indices. Preserve explicit TypeScript fragments from manual implementations and overrides with their declared dependencies. Never reconstruct imports by parsing rendered text. Resolve names, package imports and destinations from their declared bases. Reject conflicting definitions before writing. A [process-local list of written names](https://github.com/Aleph-Alpha/ts-rs/blob/7182ad8/ts-rs/src/export.rs) cannot coordinate writers across processes.
 
-Migrate one connected set of declarations at a time. Keep a single writer per output tree. If another generator still owns dependent types, import the migrated type at the package boundary. Never ask two different Rust traits to traverse each other's dependencies implicitly. Compare the clean tree with the shipped tree and compile independently required imports. Identical incomplete trees can both omit a public root.
+Migrate one connected set of declarations at a time. Keep one writer per output tree. An old root can still export a migrated child recursively. Where the old writer cannot import that child, generate only the missing runtime values in a separate module. Check them against the existing type in both directions. Move type ownership with the connected set. Never require either Rust trait to traverse the other's dependencies.
+
+Compare clean and shipped trees and compile independently required imports. Identical incomplete trees can both omit a public root. For a finite vocabulary preserve promised iteration order separately from membership. A union cannot express order, and two equivalent unions can both omit the same value.
 
 Make wire policy explicit per declaration or export. [Cargo can combine features](https://doc.rust-lang.org/cargo/reference/features.html#feature-unification) (read 2026-12-19). An unrelated crate enabling Serde support must never change a sibling's contract. Keep compatibility settings available without silently inferring custom codecs. Require a mapping where inference cannot establish the shape.
 

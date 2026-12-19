@@ -1,6 +1,6 @@
 # native-boundary
 
-Define each operation once. Generate its types and bindings so projects can share loading, retry and cleanup rules across runtimes.
+Define each operation once. Generate its types and bindings so projects can share loading, retry and cleanup rules across runtimes. The producer defines what a result means. Identical signatures can require different recovery.
 
 The Rust crate must fully replace `ts-rs`. A project that needs only types must get standalone TypeScript declarations without a runtime dependency.
 
@@ -9,7 +9,7 @@ The TypeScript package shares runtime support across projects. Support calls in 
 ## What callers get
 
 - Give callers one typed operation per job. Prevent misuse with types. Ask only for facts the library cannot derive. Errors must say what took effect, what remains uncertain and what the caller can safely do.
-- Choose the best permitted path automatically for each call. Combine capabilities to preserve the richest behavior the runtime allows. A fallback must keep every guarantee and disclose any permitted loss.
+- Choose the best permitted path automatically for each call. Combine capabilities to preserve the richest behavior the runtime allows. Adapt to the input and available resources. A fallback must keep every guarantee and disclose any permitted loss.
 - Keep the event loop responsive. Deliver useful progress as soon as possible. Let callers cancel long work. Never claim completion early, replay an uncertain effect or put user data at risk. Release resources safely even if a caller disappears.
 - Pay only for what the call needs. Look for order-of-magnitude gains by eliminating crossings, conversions and repeated work. Keep a direct call direct. Count startup, delivery, recovery, cleanup and what stays resident. Never buy speed with weaker guarantees.
 - Keep consumer TypeScript simple. Minimize what JS and the native binary reveal together. Include exposure in design, tests and benchmarks. Optimize speed and resource use per call by default. Only an explicit consumer choice can trade efficiency for less exposure. Enforce those limits during selection and fallback. Native code cannot guarantee secrecy inside the process.

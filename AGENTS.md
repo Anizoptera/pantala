@@ -6,7 +6,7 @@ Correct the contract before scheduling work or changing code. Label proposals. I
 |---|---|
 | Make a design choice | Read [HLD](HLD.md). Keep only product rulings and main parts there. Put ownership and recovery in [the design](docs/boundary.md#state-and-lifetime). |
 | Import or migrate a consumer | [Package adoption](docs/boundary.md#package-adoption). Check the launcher and loaded artifact. A wrong binary can mimic ABI drift. |
-| Generate or replace bindings | [Compatibility](docs/compatibility.md). Follow each required root or symbol through target selection, emitted code and installed use. Separate coverage, adoption and dependency removal. |
+| Generate or replace bindings | [Compatibility](docs/compatibility.md). Trace each required root, type or symbol through target selection, emitted code and installed use. For recovery, test [identical signatures with different protocols](docs/compatibility.md#one-owner-per-fact). Separate coverage, adoption and dependency removal. |
 | Design, test or measure a binding | [Release exposure](docs/boundary.md#release-exposure). Even unused fallbacks can reveal details. Trading efficiency for less exposure requires opt-in. |
 | Expose an API | Verify inference, JS misuse, tree-shaking and size in real clients. Keep [README](README.md) accurate for installed users. |
 
@@ -24,7 +24,7 @@ Trace the installed call from input through release. For opening, acceptance and
 
 ## Calls and recovery
 
-**Keep policy out of adapters.** Never probe a forbidden route. Before claiming parity, run the [checks for selection, snapshots, in-place changes, reuse and native wakes](docs/boundary.md#verification) that apply. Forced calls bypass selection.
+**Keep policy out of adapters.** Never probe a forbidden route. Prove [automatic selection](docs/boundary.md#how-a-call-chooses-its-path) by changing one deciding fact on the ordinary call. Forced calls bypass selection. Before claiming parity, [check](docs/boundary.md#verification) affected snapshots, in-place changes, reuse and native wakes.
 
 **Before retry or fallback**, trace effects from the first input read. Count actual [opens](docs/boundary.md#opening-a-binding), submissions and releases even on cancellation. Nested errors cannot prove attempts. [Separate execution from collection](docs/boundary.md#when-another-attempt-is-safe). A short buffer never authorizes replay. Never repeat an uncertain effect. Reserve recovery capacity within the original budget.
 

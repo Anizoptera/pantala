@@ -676,6 +676,8 @@ In isolation, assignment to `__proto__` on `{}` with an object value changed its
 
 ### Complete replies
 
+**Same signatures, different ownership (macOS arm64, Bun 1.4.5 and Node 26.15.1, 2026-12-19).** Two batch entry points in one development library took the same arguments. Both returned 2 for `[]` with one byte of capacity and left the destination unchanged. Their collectors also had identical signatures. With three bytes available, the legacy collector wrote `[]`, left the third byte intact and consumed the reply. The exact collector returned zero and wrote nothing. A subsequent two-byte copy returned zero for the legacy call and delivered `[]` for the exact call. Two trials per route in one process per host. No timing comparison.
+
 **Admission (macOS arm64, Bun 1.4.5 and Node 26.15.0, 2026-12-12).** Substitute an object with a length getter and string conversion for the UUID or a one-create batch. Before primitive validation, Bun FFI ran both conversions and the next create returned 1. Bun Node-API inspected the getter and reported uncertain execution for the rejected batch. With validation, both hosts on preferred and fallback routes rejected both objects without invoking either hook. The next create returned 0.
 
 **Capacity before copy (debug Bun FFI, same host).** Inject a destination one byte short for a held frame. Intercept the copy before native entry. The unchecked reader offered 1118 bytes of capacity for 1117 bytes of storage. Checking the destination first prevented the copy, discarded once and allowed the next frame read. This required replacing the allocator in isolation.
