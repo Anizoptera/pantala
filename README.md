@@ -20,7 +20,7 @@ function connect(load: (route: "preferred" | "alternate") => { close(): void }) 
 
 Close the returned binding after its last use. A successful fallback includes `recoveredFrom`. Record the route at loader entry if you need diagnostics. [Failure handling](docs/measurements.md#construction-and-generated-bindings) can run user code on thrown objects, reverse nested errors or hide a cause. An error array cannot identify the attempts.
 
-The optional third argument to `openBinding` reports an observed [dependency failure](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation) for the alternate, or `undefined` if none is known. Never wrap submission in an open. A lost answer can hide accepted work.
+The optional third argument to `openBinding` reports a known [dependency failure](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation) for the alternate, or `undefined`. Record this check separately. A blocked route, a throwing check and a failed alternate can produce the same error summary. Never wrap submission in an open. A lost answer can hide accepted work.
 
 Use `bench/` only to reproduce [measurements](docs/measurements.md). Check [known wrong answers](docs/measurements.md#counterexamples-to-check-before-reusing-a-benchmark) and `git check-attr deprecated -- <file>` before reusing a result. A successful benchmark can silently omit failed cases.
 

@@ -16,11 +16,11 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 ### When a fallback loop earns a shared implementation
 
-For binding construction, pass an ordered pair of permitted routes or a single forced route and the adapter that opens one. Keep synchronous and asynchronous opens explicit. Never submit the operation during construction. A fallback can repeat construction only after a clean refusal.
+The [installed helpers](../README.md) accept one forced route or an ordered pair. This bounds that API only. Keep synchronous and asynchronous opens explicit. Never submit work during construction. Repeat construction only after a clean refusal.
 
 Read the array’s own route slots once before opening anything. Reject missing or unreadable slots before calling the adapter. Iteration, inherited properties and changes during an open cannot authorize another attempt.
 
-**Proposed construction contract.** The selector snapshots the permitted routes. Both entry points use the same decision. Record each attempt at entry with its route and finish it with one outcome. A skipped route references the failed prerequisite separately. Only the adapter that owns acquisition can certify a clean refusal.
+**Proposed construction contract.** Both entry points use the same decision. The selector snapshots permitted routes by stable identity. Record a blocked route with its failed prerequisite. If checking the prerequisite itself throws, stop and identify the check. Neither case entered that loader. Record an attempt only at entry and finish it with one outcome. Only the acquiring adapter can certify clean refusal.
 
 | Adapter outcome | Selector action |
 |---|---|
@@ -30,9 +30,9 @@ Read the array’s own route slots once before opening anything. Reject missing 
 
 Stop on an unclassified throw, rejection or invalid outcome. A loader may translate a throw to refusal only on an exit that guarantees no outstanding acquisition or uncertain effect. A failed operation on an already owned host can leave that host usable. Never unload an owner still registered with the runtime.
 
-Require an immediate, library-created outcome for synchronous opens. Keep the binding inside it. Validate the outcome by identity without reading `then` on arbitrary objects. A bare promise is invalid. The asynchronous entry awaits the outcome. The adapter owns any late settlement and disposal until handoff. The selector cannot release a resource hidden in an invalid return value.
+Require an immediate outcome for synchronous opens. Only the adapter creates the binding. Give it library constructors tied to that attempt. Accept their result once by identity. Reject a bare promise or a result from another attempt. Await only asynchronous opens. Validate the binding against the operation before handoff. A wrapper alone cannot prove readiness. Never read arbitrary `then` properties to guess. The adapter owns late settlement and disposal until handoff.
 
-Derive route labels and `recoveredFrom` from the attempts. For two failed attempts, create a fresh aggregate with both causes in entry order, even if identical or nested. A skipped prerequisite adds no attempt. Keep causes opaque. Never traverse a thrown object's prototype, coerce it or inspect its `errors` to decide recovery. [One attempt and two can return the same error](measurements.md#construction-and-generated-bindings).
+Return the selected route and any recovery history, or the failed step and its history. Derive labels and `recoveredFrom` from these records. For multiple failed attempts, preserve each cause in entry order in a fresh aggregate, even if identical or nested. Keep causes opaque. Never traverse a thrown object's prototype, coerce it or inspect its `errors`. [The same errors can hide different histories](measurements.md#construction-and-generated-bindings).
 
 The caller owns the selected binding. A session must stop admitting work when close starts, including close during argument preparation. Keep the reference alive through admitted calls and release it once after shutdown. Waiting for all reads before requesting shutdown can deadlock a read that needs shutdown to wake it.
 
@@ -46,11 +46,7 @@ For each [observed refusal](measurements.md#shared-dependencies), ask which othe
 
 Keep dependency facts with the loader that observes them. A failure rules out only paths that require the failed dependency, and only while that observation holds. A transport name cannot identify a dependency. Duplicating the facts in a second graph risks skipping a usable route or reopening one that failed.
 
-Change only which dependency failed for the schema reader. The library must decide whether to try direct FFI from the loader's observations. An iterator that asks the application whether to continue leaves the rule in the application.
-
-Separate eligibility from [safe recovery](#when-another-attempt-is-safe). The loader supplies the next permitted binding. The adapter reports refusal, acceptance or uncertainty. The call owner holds the remaining budget and keeps any receipt with the binding that accepted it. Only that owner can authorize another attempt. Different loaders can share this decision even when their orders and cache lifetimes differ. Share it only where callers can delete the corresponding branches.
-
-For example, the [session handoff](measurements.md#session-handoff) can try another path after explicit refusal. Its different handles and transports share one submission decision. A [batch or frame with retained bytes](#synchronous-utf-8-replies) has already run. Collecting or discarding it adds no second retry decision. Compare cleanup independently by tracing who owns the result and who releases an unclaimed resource.
+Change only which dependency failed for the schema reader. The library must choose whether to try direct FFI. A callback that asks the application to decide merely moves the loop. A successful schema read permits no inference about which path will [accept work](#what-survives-a-decision).
 
 ## Who decides what
 
@@ -64,6 +60,19 @@ The application supplies domain implementations and constraints on engines, deli
 | Call owner | Admission, remaining budget, progress, cancellation, commitment and settlement across attempts | Redefining success or weakening policy |
 
 Direct dispatch needs no registry, scheduler or heap allocation of its own. UI clients render outcomes without starting work during rendering.
+
+### What survives a decision
+
+Proposed storage follows the lifetime of the fact. Omit fields settled by construction. A direct, synchronous call can keep the entire decision in local variables.
+
+| Lifetime | Owner and minimum state | What ends it |
+|---|---|---|
+| Generated operation | The generator links the [contract](compatibility.md#one-owner-per-fact) to eligible implementations, their prerequisite references and legal alternatives. Emit direct calls or branches for static choices. | A different target, contract or release selection |
+| Open binding | The loader owns one instance and its prepared calls. Index observations by the dependency and scope that made them true. Share the pending open across compatible waiters. | Invalidation stops new use. Existing claims drain on their original owner. |
+| Pending call | The call owner keeps prepared inputs, remaining budget, cancellation, progress and the current [effect status](#when-another-attempt-is-safe). Retain failed steps only for recovery or diagnostics. | Settlement ends delivery. Work and cleanup may outlive it. |
+| Accepted work | The accepting binding and receipt identify the only place to collect or cancel. Track temporary reply and any transferable handle as separate claims. | Each claim ends by confirmed consumption, release or transfer. Isolate uncertain claims. |
+
+For a session read, the adapter translates the wire receipt once. Explicit refusal permits [recovery](#when-another-attempt-is-safe). A valid acceptance pins the owner. A throw during invocation or malformed receipt leaves acceptance unknown. Stop. Only the library chooses another path. A retained batch or frame is already executed and can only be collected or discarded.
 
 ## What callers see
 
@@ -86,7 +95,9 @@ Start with what the producer already has and what the caller will actually use. 
 
 ## Binding and execution
 
-At open, the selector takes permitted candidates in priority order, their dependencies and observed outcomes. It requests a check or an open, selects a verified binding by identity or returns a typed failure. Only the adapter creates the binding. Check each shared dependency once per valid observation. A small ladder can compile to branches.
+Check each prerequisite once per valid observation. A failed dependency removes all paths that require it, leaving independent paths intact. Generate branches for fixed alternatives. For runtime definitions, keep ordered candidates with references to shared prerequisites. Advance past ineligible or refused candidates without restarting discovery. Never multiply unrelated choices into a table of every combination.
+
+Generate a direct call where only one choice survives. Otherwise specialize at open, leaving only decisions that depend on the input or live pressure. Keep a working fixed route outside measured classes. Change a choice only for new work. Compare [adaptation costs](measurements.md#avoidable-work) before adding live sampling.
 
 For example, the application may specify a private search path and require one warning per process. The adapter opens the file and emits the warning. The library can reuse the resolution, suppress duplicate warnings and expire a refusal when its scope ends. A new open may retry an inaccessible file even while a process-wide warning stays suppressed.
 
@@ -100,7 +111,7 @@ Build the offline generator with `cargo build --locked --example ffi` in `rust/`
 
 Use only top-level, explicitly unmangled, fixed C signatures. The parser sees source before conditional compilation or macro expansion. `node64` requires a 64-bit target. Check signature drift at compile time, then open the actual artifact under each host's permissions. Check the producer protocol for replaceable files. A type match proves neither symbol availability nor ownership.
 
-Require one own property per selected symbol. Map types by host and direction. An opaque handle can be returned. A caller buffer argument supplies storage. A returned byte or word pointer alone gives neither bounds nor release authority. [Generation can succeed with unusable output](measurements.md#construction-and-generated-bindings). Exclude unbounded buffer returns, `__proto__` and Deno opaque pointers from existing generated tables. Deno requires `pointer` where the generator emits `ptr`.
+Require one own property per selected symbol. Map types by host and direction. A returned byte or word pointer alone gives neither bounds nor release authority. [Generation can succeed with unusable output](measurements.md#construction-and-generated-bindings). Exclude unbounded buffer returns, Rust raw identifiers, `__proto__` and Deno opaque pointers from the existing generator. Deno requires `pointer` where the generator emits `ptr`.
 
 ### Execution and lifetime
 
@@ -191,7 +202,7 @@ Stage changed fields and apply them only after every destination passes. Preserv
 
 Validate the destination and final byte count where their meaning is known. Keep storage, count and encoding failures distinct. The call owner adds effect status and the safe next action. Preserve each existing caller's error convention.
 
-**Proposed exact copy.** Rust borrows the producer's immutable byte slices and pairs each with a destination pointer and capacity. Validate every pair before writing any byte, including the optional cursor. Reject mismatched lengths and null nonempty destinations. Skip empty spans. Keep this operation allocation-free under `no_std`. One audited unsafe boundary requires live, writable, disjoint storage for the whole copy. Length checks cannot establish those facts.
+**Proposed exact copy.** Pair each immutable source slice with its destination. Check all lengths and reject null nonempty destinations before any write, including the optional cursor. Skip empty spans. Use borrowed destinations when valid mutable slices already exist. For raw destinations keep the caller's obligation explicit at the audited unsafe entry. Storage must be live, writable and disjoint from sources and other destinations through the copy. A length check cannot make a pointer safe. Write directly into uninitialized output without reading it. Keep the operation allocation-free under `no_std`.
 
 The producer checks the owner and ticket before copy and decides when to retire the reply. A failed check leaves all destinations and the claim intact. A successful copy can consume a ticket or leave a receipt requiring separate release. Legacy prefix writers retain their own contract. A zero capacity discard is an explicit protocol action, distinct from copying an empty value.
 
@@ -287,8 +298,8 @@ For [performance decisions](measurements.md), locate avoidable work across both 
 
 ### Package adoption
 
-Derive the local and release packages from the same manifest and compiled output. Include reachable modules, declarations, licenses and required metadata. An export map lists entry points and can miss their imports. Exclude repository tooling, install hooks and private material. Check every exposed subpath and Cargo feature from outside the checkout.
+Derive local and release packages from the same manifest and compiled output. Include reachable modules, declarations, licenses and required metadata. An export map lists entry points and can miss their imports. Exclude repository tooling, install hooks and private material. Check every exposed subpath and Cargo feature from outside the checkout. Install type-only output without a JS runtime dependency. Build the Rust core without host or generator dependencies.
 
 Install the exact candidate through an isolated local registry in each affected consumer. Verify resolution to those bytes, run the ordinary operation and check the resulting artifacts. Disable the shared path and require the affected operation to detect its loss. A source alias or a leftover vendored copy can make a broken archive look usable.
 
-Check inference, rejected client types, plain JavaScript misuse, unused imports, shipped size and Rust builds with default features disabled. Exercise the automated migration for breaking public changes against existing clients. Package checks grant no publishing authority.
+Check inference, rejected client types, plain JavaScript misuse, unused imports, shipped size and Rust builds with default features disabled. Run compatible old and new clients against both artifact generations. Reject incompatible pairs before effects. Exercise automated migration for breaking public changes. Package checks grant no publishing authority.

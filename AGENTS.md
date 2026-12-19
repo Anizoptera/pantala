@@ -4,7 +4,7 @@ Read [HLD.md](HLD.md) before design. Keep only the maintainer's rulings and main
 
 **Before choosing work, read [ROADMAP.md](ROADMAP.md).** Take the first eligible delivery. Fix failures on ordinary calls before hypothetical misuse. A hold blocks only the affected integration. Never make one package wait for unrelated coverage in another.
 
-**Before queuing work, remove the package from the proposed result.** If the task still passes, fold it into the delivery it enables. Name the call, the decision its users delete and the effect that exposes a bypass. For compatibility require a working installed client. Resolve scope, design and order first. Keep only edits and acceptance in the roadmap.
+**Before queuing work, trace the installed client from input through release.** For each decision name what callers delete, where the [deciding fact lives](docs/boundary.md#what-survives-a-decision) and what fails if the package is bypassed. Check opening, acceptance and delivery separately. Fold work that passes without the package into the delivery it enables. Settle design and order first. Keep only edits and acceptance in the roadmap.
 
 **Resolve risks inside that delivery.** Start a quality pass with the last unresolved caller failure. Reproduce it before polishing tools or adding another capability. Trace it to the deciding code. Fix losses, replay and handle lifetime across affected consumers, including local repairs that do not generalize. Check the next effect. Distinguish injected failures from reachable defects. If a design fails, keep the need open unless evidence rules it out too.
 
@@ -16,7 +16,7 @@ Before importing a consumer, follow its build to the owning guide and launcher e
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, existing facilities and narrower results before adding a part. Name the unmet promise and the earliest observation that would overturn the choice. Restructure separately only to clear a specific obstacle.
 
-**Before generating or replacing bindings**, read [compatibility](docs/compatibility.md). Trace the declaration through the installed client. A clean export can omit a root. A matching signature can hide a missing symbol. Separate feature coverage, adoption and dependency removal.
+**Before generating or replacing bindings**, read [compatibility](docs/compatibility.md). Follow each required root or symbol through target selection, emitted syntax and installed use. A matching signature can hide a missing export. Separate feature coverage, adoption and dependency removal.
 
 **Before designing, testing or benchmarking a binding**, check [what JS and the binary reveal together](docs/boundary.md#release-exposure). An unused fallback can disclose the whole interface. Keep TS small. Trade efficiency for lower exposure only by opt-in.
 
@@ -26,7 +26,7 @@ For snapshots, change live input between publication and read. Require the old a
 
 For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real write, refusal and the next call. Include values normalized or omitted in transit. Equal JSON hides replaced objects. [Verify reuse](docs/boundary.md#verification) on the original storage before the next write.
 
-**Keep policy out of adapters.** Run the same selection and recovery rules headlessly and through the ordinary call. Change one deciding fact, break the preferred path and check what actually ran. Forced routes bypass selection. [Count attempts](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation) even on failure. Never probe a path the application forbids.
+**Keep policy out of adapters.** Run selection and recovery headlessly and through the ordinary call. Forced routes bypass selection. Break the preferred path. Distinguish a [blocked path, failed check and attempted open](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation). Never probe a forbidden path. Before tuning dispatch, [count avoidable work](docs/measurements.md#avoidable-work).
 
 **Before retry or fallback**, trace effects from the first input read. Break acquisition and rollback separately. Count actual attempts, submissions and releases even on cancellation. Never infer them from nested errors. Cancel inside conversion and between attempts. Separate execution from collection. A short buffer cannot authorize replay. Never replay an uncertain effect. Reserve recovery capacity within the original budget.
 

@@ -9,6 +9,12 @@ Compare from identical producer state. Include the incumbent, equivalent local o
 
 Unless specified otherwise, measured 2026-12-11 on Bun 1.4.5 (and Node 26.13.1 where named), macOS arm64, Rust `serde_json` 1 (`preserve_order`, `float_roundtrip`): wall time on a loaded host, median of 5 rounds. Rerun `bench/` on another Bun version or platform before extrapolating. Check process isolation per harness.
 
+## Avoidable work
+
+Start at the answer the caller consumes. Count crossings, passes, allocations, copies, wakeups and bytes kept alive. Separate what the contract requires from what the chosen representation requires. A full snapshot must materialize the requested output. A count can often stay at the producer. A borrowed view can eliminate a copy while retaining an entire allocation. A measured best time is no physical lower bound.
+
+Compare automatic selection with the best eligible fixed path on fresh inputs. Include the cost of deciding, cache misses, transitions under pressure, tail latency under contention and recovery after pressure drops. Keep inputs and promised effects equal. Discard a shortcut that changes the answer or leaves extra work for the caller. Report trade-offs where no path wins across [all relevant costs](boundary.md#verification).
+
 ## Release exposure
 
 For each binding benchmark, identify the paired native and JS artifacts once per build. Compare the same operation with the [exposure option](boundary.md#release-exposure) off and on. Hold inputs, permissions and promised results fixed. Include automatic selection, forced paths and failure. Report which internal names, operation links, signatures and layouts remain observable on each side and together, alongside [cost](boundary.md#verification) and any lost routes. A smaller package or fewer symbols alone cannot establish less exposure. Mark missing comparisons unmeasured. Historical timings below do not compare this option.
@@ -771,6 +777,10 @@ At `d85ab93` (2026-12-19), the installed `native-boundary/open` JavaScript and d
 - Throw A, then an aggregate containing B followed by A. Both entries return the second error with B first. A getter for `errors` ran once per open. Returning an object whose `includes` reports true hid A entirely. Throwing the same error twice returned it once. Independent plain errors stayed ordered.
 
 At `7048ecb` on the same host versions (2026-12-19), two consumer installations matched the local JS and declarations. In each, forcing one route to throw an aggregate and permitting two routes that threw its first cause then that aggregate returned the identical error object. Throwing an error proxy on a forced synchronous route triggered its prototype trap. Both entry points opened the alternate after an injected close failure as well as after clean refusal. These are selector observations with controlled loaders.
+
+At `1aa5efc` (2026-12-19), on the same hosts and installations, fail the first loader with A. Return B from the dependency check, throw B there, or throw B inside the alternate. All three produced the same summary and ordered causes. Only the last entered the alternate. Counting errors as attempts fails even without nesting.
+
+**@deprecated** Raw identifier input to the local offline generator. With an explicit unmangled C function taking and returning `u32`, selecting `read_word` generated parseable TS. Selecting `r#type` emitted an invalid unquoted key. Selecting `type` instead reported a missing declaration. Bun's TS parser checked the generated text on the same host. No compiled symbol was tested.
 
 A three-byte subview of a 64-byte buffer reported 42 after shadowing `byteLength` on the view. The intrinsic typed array getter still returned three on both hosts. This distinguishes [three possible lengths](compatibility.md#foreign-calls) without passing invalid lengths to native code. It establishes no reachability through a caller that allocates its own private views.
 
