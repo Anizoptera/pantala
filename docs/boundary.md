@@ -177,7 +177,7 @@ Temporary pressure expires with its cause. Invalidate on replacement or close. R
 
 Bun FFI, Node-API, enabled Node FFI, Deno FFI, Wasm, a local implementation and an isolated process are candidates where available. Host names alone decide nothing. A shim needing an addon fails an addon ban.
 
-Check [handle arguments](#handle-arguments) before switching routes. Keep collection and disposal with the accepting owner.
+Check [state shared across calls](#handle-arguments) before ranking routes. Keep collection and disposal with the accepting owner.
 
 **Rust asking JS for a value needs a return path.** Call directly only on an allowed thread in the owning environment. Otherwise use a request and matched reply if asynchronous delivery is allowed. A one-way wake cannot supply a synchronous answer. Never hold a lock or exclusive borrow across reentrant JS, or block the thread needed to deliver the reply.
 
@@ -197,7 +197,9 @@ All branches share limits on attempts, work, live resources and any caller deadl
 
 Allow another transport only if it reaches the same live table under compatible lifetime rules. Establish that at binding time through common registration or an identity the producer issues per live table. Otherwise keep the owners separate. Never test identity by trying a live key.
 
-Before ranking routes, exclude any that cannot use **all** input handles. A stream and its previous entry can come from different calls. If none qualify, stop before invocation. Leave valid inputs with their owners. A confirmed transfer changes the owner. Skip this check for calls without handle arguments.
+Before ranking routes, exclude any that cannot use **all** input handles. A stream and its previous entry can come from different calls. If none qualify, stop before invocation. Leave valid inputs with their owners. A confirmed transfer changes the owner.
+
+**Check implicit state too.** Even [creating objects without passing a key](measurements.md#binding-identity) can advance a shared sequence. Store one owner per shared table on the binding. All operations that use that table must keep reaching it across calls. Collecting a reply does not end this obligation. Treat an opaque batch as a whole. Never parse it to guess whether switching is safe. Independent operations remain free to switch.
 
 After [input preparation](#preserve-the-answer) and before each invocation, check liveness and hold each resource through its last use. Pass raw keys only to the selected adapter. Keep the owner through shutdown too. Closing admission must still let the owner stop and release the resource.
 
@@ -353,9 +355,11 @@ Before adding, changing or removing a check, name the caller failure other check
 
 **Selection.** Run the same policy alone and through the ordinary call. Trace the loaded artifact, opens, accepted submissions, delivery and releases per input. Force one route and make it refuse. The call must fail. With automatic selection disable the preferred route, then all eligible routes. Check every cause on exhaustion, cleanup and the next call. Credit only the route that delivered.
 
-**Adaptation.** Keep both routes available. Change an input or resource condition that should change the choice, then restore it. Check dispatch on each call and finish earlier work on its original owner. Repeat with an irrelevant change. A fixed preference can pass every outage test.
+**Adaptation.** With two eligible routes, change a deciding input or resource limit, then restore it. Check dispatch on each call and finish earlier work on its original owner. Repeat with an irrelevant change. A fixed preference can pass every outage test.
 
-**Recovery.** Fail setup at startup and on first use after discovery. Fail close after both successful and failed schema reads. Repeat with clean rollback and through the same cache. Require zero alternate opens and submissions after failed cleanup. Only clean refusal permits fallback.
+For a stateful batch, repeat with identical binaries backed by separate tables. Create objects across calls without passing a key. Require one sequence on the original table and no change on the other. Losing access to the table must stop the call. A fresh binding with no prior state can still choose independently.
+
+**Recovery.** Fail setup at startup and on first use after discovery. Fail close after both successful and failed schema reads. Require zero alternate opens and submissions after failed cleanup. Repeat with clean rollback. Only a clean refusal permits fallback. With that refusal and a working eligible alternate, require delivery in the same call. Check both outcomes through the same cache.
 
 **Attempt history.** Reuse the same cause across a blocked route, a failed check and a failed open. Repeat with nested causes. Check route labels and order against actual entries. A blocked route never entered its loader. [Keep its cause as a separate step](measurements.md#construction-and-generated-bindings) even when the first loader reported the same dependency.
 

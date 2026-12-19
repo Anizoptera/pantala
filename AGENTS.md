@@ -32,9 +32,9 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 
 **Changing a copy or collector?** [Separate writes from release](docs/boundary.md#validate-the-final-write). Break each output in turn. Check every destination and who can still collect.
 
-**Reopening or switching routes?** Before dispatch, including shutdown, verify [the binding's schema](docs/compatibility.md#foreign-calls) and [access to every input handle](docs/boundary.md#handle-arguments). The right command can still hit the wrong object.
+**Reopening or switching routes?** Before dispatch, including shutdown, verify [access to all state, even without handle arguments](docs/boundary.md#handle-arguments), and [the receiving binding's schema](docs/compatibility.md#foreign-calls). Vary command and reply codes separately.
 
-**Keep policy out of adapters.** Never probe a forbidden route. Prove [automatic selection](docs/boundary.md#how-a-call-chooses-its-path) by changing one deciding fact on the ordinary call. Forced calls bypass selection. Before claiming parity, [check](docs/boundary.md#verification) affected snapshots, in-place changes, reuse and native wakes.
+**Keep policy out of adapters.** Never probe a forbidden route. Vary one deciding fact on the ordinary call. Test [when selection must change and when it must stay put](docs/boundary.md#verification). Forced calls bypass selection. Before claiming parity, check affected snapshots, in-place changes, reuse and native wakes.
 
 **Before changing a loader, binding cache, retry, fallback or warning**, read [opening a binding](docs/boundary.md#opening-a-binding). Trace effects from the first input read through promise resolution and handoff. Test [failed cleanup and warning reentry](docs/boundary.md#verification) at startup and first use. Count opens, submissions and releases even on cancellation. Errors cannot prove attempts. [Separate execution from collection](docs/boundary.md#when-another-attempt-is-safe). A short buffer never authorizes replay. Never repeat an uncertain effect. Reserve recovery capacity within the original budget.
 

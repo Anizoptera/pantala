@@ -23,7 +23,7 @@ The generator starts from the requested public types and operations. Follow only
 
 | Stored once | Contents |
 |---|---|
-| Public operation | Input and output types, promised effects, delivery, ownership and permitted losses. |
+| Public operation | Input and output types, promised effects, delivery, ownership and permitted losses. Name any [state shared across calls](boundary.md#handle-arguments), including tables used without an explicit key. |
 | Implementation of that operation | Required capabilities and a first step. Each step links a symbol to its target signature, argument sources and producer protocol. |
 | Target signature | Calling convention, ordered ABI parameter types and result layout. |
 | Argument or result mapping | Source or destination, conversion and lifetime. A span links its pointer, count and unit. A [handle](boundary.md#handle-arguments) names its kind and which resource table must resolve it. |
@@ -76,7 +76,11 @@ Check required roles and protocol version before preparing calls. Finding a symb
 
 **Bind the schema to the instance.** Keep the operation name until route selection. The binding owns its operation numbers, signatures, status codes and layouts. Read them through a fixed interface on that instance. After a reopen or route switch, verify compatibility there before using any descriptor. A path can name a different binary. Matching symbols can still [select the wrong operation](measurements.md#construction-and-generated-bindings).
 
-For a session with a fixed schema, reject incompatible routes before dispatch. Compare the fields the call needs, including reply decoding. An unused optional symbol can differ. Keep the accepting binding through release. Test a changed number with identical symbols after reopening and after refusal in each direction. Require zero calls with the stale number.
+Prepare the command and its reply decoder together. The binding maps each operation name to its local number, argument layout and decoder. The receipt keeps that binding through release. Translate status codes there so the caller never compares a reply with another binding's numbers.
+
+Compare the fields the call needs, including reply layout. Reject incompatible contracts before dispatch. An unused optional symbol can differ. Accept renumbering only where the protocol permits remapping by name.
+
+On reopen and after refusal in either direction, keep symbols fixed. Change only the command number. Then restore it and swap value and failure codes. Use [the same valid payload for both](measurements.md#construction-and-generated-bindings). Require zero calls on incompatibility. Otherwise check the command received, the outcome delivered and one release per reply by the accepting binding.
 
 Distinguish a scalar size from a count tied to a particular pointer. Record the argument it measures and the unit. Derive a byte count from the [actual view](measurements.md#construction-and-generated-bindings), including its offset and bounds. Check explicit prefix lengths separately. Never infer these relationships from `usize`, parameter order or a host's type names. Derive the TS tuple, result, host tables and signature checks from this same description.
 

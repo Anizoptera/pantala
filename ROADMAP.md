@@ -1,10 +1,10 @@
 # Roadmap
 
-Generate [standalone TypeScript declarations from Rust](HLD.md) without a runtime dependency. Support typed calls from JavaScript to native code and back, including libraries without Rust source.
+[Replace `ts-rs`](HLD.md) with a Rust generator for standalone TypeScript declarations. Type-only clients need no runtime dependency. Support typed calls from JavaScript to native code and back, including libraries without Rust source.
 
 Generate each call from [one operation definition](docs/compatibility.md#proposed-operation-model). Applications set permissions, allowed effects and acceptable losses. Producers define what each result means. Move [selection, retry and cleanup](docs/boundary.md#state-and-lifetime) into the [installed packages](docs/boundary.md#package-adoption). Delete each caller's copy. Verify which code ran. A fallback can hide a missing package.
 
-**Proposed order.** Stop [retry after failed cleanup](docs/measurements.md#construction-and-generated-bindings) first. A second open can hide a live resource. Start with the sync callers. They share an installation and the schema reader supplies session dispatch. File conversion upgrades independently.
+**Proposed order.** Stop [retry after failed cleanup](docs/measurements.md#construction-and-generated-bindings) first. A second open can hide a live resource. Start with the sync callers sharing one installation. Then bind session commands and replies together. A stale decoder can turn failure into an empty catalog. File conversion upgrades independently.
 
 Take the first ready delivery per package. Rust exact copy can ship alongside the loaders. Type generation needs neither. Bindings need no `ts-rs` migration. A hold blocks only the affected integration.
 
@@ -17,11 +17,22 @@ Take the first ready delivery per package. Rust exact copy can ship alongside th
 Both [loaders](docs/boundary.md#opening-a-binding) must capture routes without getters, record each outcome and retry only after clean refusal. Automate migration of imports, callbacks, derived types and refusal tests. Flag uncertain cleanup. Retire each old export with its replacement. Rebuild embedded clients. Incompatible pairs must fail before loader entry.
 
 - [ ] Migrate metadata, service factories and schema reads to installed `acquireBinding`. Let the library decide whether a failed open permits fallback. After failed cleanup at startup or first use, require **zero alternate opens or submissions**, including on cache hits. Keep both causes through nested opens.
-  - Publish before warning. Verify [history, reentry and delivery](docs/boundary.md#verification) through the first catalog request.
+  - Publish before warning. Verify [history, reentry and delivery](docs/boundary.md#verification) through the first catalog request. With clean refusal and an eligible alternate, require recovery in that call.
   - Replace the dependency callback with shared observations. Reject malformed checks. Preserve independent factories and direct schema access after clean bridge refusal. Block both FFI paths after runtime denial.
   - Edits: `src/open.ts`, tests, manifest, build inputs, `scripts/pack-local.ts`, consumer dependencies, loaders, factories, caches, schema reader and first-use setup.
 
-- [ ] Migrate file conversion to installed `acquireBindingAsync`. Use its retry decision and route history instead of labeling failures by position. Fail ABI validation and close together. Require both causes under one route and no second open. After a clean refusal, restore access and retry on the next call. Verify [handoff](docs/boundary.md#package-adoption) and synchronous conversion after open. Edits: `src/open.ts`, tests, package files, converter dependency and loader.
+- [ ] Migrate file conversion to installed `acquireBindingAsync`. Use its retry decision and route history instead of labeling failures by position. Fail ABI validation and close together. Require both causes under one route and no second open. With clean refusal, convert through the alternate. Restore access and require the preferred route on the next open. Verify [handoff](docs/boundary.md#package-adoption) and synchronous conversion after open. Edits: `src/open.ts`, tests, package files, converter dependency and loader.
+
+## Session calls — use the right object and never replay accepted work
+
+- [ ] Resolve the catalog operation by name on the installed binding that will run it. Use [its command number and reply decoder](docs/compatibility.md#foreign-calls) instead of reusing the schema from discovery. Include target-specific macro exports.
+  - On reopen and fallback in both directions, vary command numbers and [reply codes](docs/measurements.md#construction-and-generated-bindings) separately. Reject incompatible bindings before dispatch. With compatible bindings, distinguish an empty catalog from a failure carrying the same bytes.
+  - Edits: schema producer, reader, dynamic binding and session adapter.
+- [ ] After safe sync opens and schema verification, replace the session adapter's retry loop with [installed submission policy](docs/boundary.md#when-another-attempt-is-safe).
+  - Keep the owner with [every handle argument](docs/boundary.md#handle-arguments) from creation through shutdown. With identical schemas and keys, recover after explicit refusal on shared state. Require zero submissions to unrelated tables. Include a stream and its previous entry.
+  - Stop on cancellation, thrown invocation or invalid receipt. Collect and release through the accepting owner. Deliver the last pending read before worker exit. Verify shutdown and reference release separately.
+
+Edits: TS selection, session adapter, handle creation and native table registration.
 
 ## Rust — copy a complete reply or write nothing
 
@@ -33,27 +44,18 @@ Ship [allocation-free exact copy](docs/boundary.md#validate-the-final-write) wit
 
 Edits: Rust crate, tests, each adopting writer and its manifest.
 
-## Session calls — use the right object and never replay accepted work
-
-- [ ] Bind the [schema to the opened instance](docs/compatibility.md#foreign-calls), including target-specific macro exports. Resolve the catalog operation by name in the installed binding. Change only its number on reopen and on fallback in each direction. Reject incompatible bindings before dispatch. Verify delivery on a compatible binding. Edits: schema producer, reader, dynamic binding and session adapter.
-- [ ] After safe sync opens and schema verification, replace the session adapter's retry loop with [installed submission policy](docs/boundary.md#when-another-attempt-is-safe).
-  - Keep the owner with [every handle argument](docs/boundary.md#handle-arguments) from creation through shutdown. With identical schemas and keys, recover after explicit refusal on shared state. Require zero submissions to unrelated tables. Include a stream and its previous entry.
-  - Stop on cancellation, thrown invocation or invalid receipt. Collect and release through the accepting owner. Deliver the last pending read before worker exit. Verify shutdown and reference release separately.
-
-Edits: TS selection, session adapter, handle creation and native table registration.
-
 ## Both packages — generate batch and frame calls
 
 Generate host tables, Rust checks and typed calls from the [operation model](docs/compatibility.md#proposed-operation-model). Check [keys and mappings](docs/compatibility.md#foreign-calls). Verify sliced views and scalar sizes at the callee. Block dispatch on wrong counts or missing roles.
 
 Use [one private collector](docs/boundary.md#validate-the-final-write) with each producer's exact-copy protocol. Existing compatible writers need no ABI change. Interrupt allocation, copy and decoding. For each caller verify its discard result, release, both causes on cleanup failure, buffer reuse, competing opens and the next operation.
 
-- [ ] Replace the handwritten batch call, length conversions and collection through both installed packages. Share opening across selectable routes. Force overflow on [identical signatures with different copy rules](docs/measurements.md#complete-replies). Deliver the original bytes without replay.
+- [ ] Replace the handwritten batch call, length conversions and collection through both installed packages. Share opening across selectable routes. Keep [one state owner across batches](docs/boundary.md#handle-arguments). Force overflow on [identical signatures with different copy rules](docs/measurements.md#complete-replies). Deliver the original bytes without replay.
 - [ ] Replace handwritten frame calls, length conversions and collection through both installed packages. Keep fixed calls direct. Change the frame during overflow. Deliver the original bytes without repainting.
 
 Edits: `rust/crates/native-boundary/examples/ffi.rs`, packaged generator, TS reply handling, adapters and bindings.
 
-### Session receipts
+## Session receipts
 
 - [ ] Replace the session adapter's receipt loop with the installed collector on the accepting binding. Interrupt copy, decoding and [handle transfer](docs/boundary.md#who-cleans-up). Release the reply and any unclaimed handle once. Preserve both failures if cleanup fails. Use a delivered handle after reply release. Edits: TS collector, session adapter and handle registration.
 
@@ -68,14 +70,16 @@ Edits: `rust/crates/native-boundary/examples/ffi.rs`, packaged generator, TS rep
 
 ## Batch calls — adapt within the release limits
 
-- [ ] With two working batch routes, replace fixed preference in the installed batch call with [automatic selection](docs/boundary.md#how-a-call-chooses-its-path). Require [adaptation with both paths available](docs/boundary.md#verification), then remove a prerequisite. Compare dispatch, recovery and [total work](docs/measurements.md#avoidable-work) with forced calls. Omit unused routes from single-path builds. Edits: generator and binding adapters.
+- [ ] Replace fixed preference with [automatic selection](docs/boundary.md#how-a-call-chooses-its-path) in the installed batch call. With two eligible routes to the same table, require [adaptation](docs/boundary.md#verification), then remove a prerequisite.
+  - With separate tables, require [one sequence across calls](docs/measurements.md#binding-identity) even without handle arguments. Stop if neither route reaches the original state.
+  - Compare dispatch, recovery and [total work](docs/measurements.md#avoidable-work) with forced calls. Omit unused routes from single-path builds. Edits: generator and binding adapters.
 - [ ] Offer a narrower native interface for the same installed batch call. Compare [what JS and the binary reveal together](docs/boundary.md#release-exposure) with the option off and on. Reject builds where another operation or fallback exposes a withheld detail. Report the cost and any lost routes. Edits: release generator, adapters and binding benchmarks.
 
 ## Foreign calls and callbacks
 
 Reuse the target signature model without requiring Rust source. Cover [`ffi-rs` and each host's full interface](docs/compatibility.md#foreign-calls) through installed calls. Start with Bun, then Node.js.
 
-- [ ] Read a directory using both compiled and runtime declarations. Exercise one-shot and prepared calls, invalidated entries, early close, missing symbols and bad arguments. Edits: signature generation, runtime descriptors and adapters.
+- [ ] Read a directory through installed bindings from header, compiled and runtime declarations. Exercise one-shot and prepared calls, invalidated entries, early close, missing symbols and bad arguments. Edits: signature generation, runtime descriptors and adapters.
 - [ ] Support aggregates, out parameters and borrowed storage. Verify layout, visible mutations and exactly one release under reentry and close. Edits: target layouts, marshalling and memory owners.
 - [ ] Support notifications, callbacks with synchronous results and [asynchronous Rust requests to JS](docs/boundary.md#execution-and-lifetime). Bound queues. Test reentry, interruption, late replies and owner death. Check native error state on the calling thread for direct and worker calls. Edits: callbacks, worker dispatch and completion.
 - [ ] Deliver the first usable result before completion where promised. Pause the reader at capacity. Require bounded queues, cancellation while full and [cleanup on owner death](docs/boundary.md#who-cleans-up). Edits: stream producer, wake and drain adapters.
