@@ -106,6 +106,8 @@ After possible growth, including reentry, recreate views from the current buffer
 
 **Before instantiation**, verify the module's required imports, exports and signatures against the target declarations. Grant only permitted imports. Include access to shared storage in that decision. Check protocol compatibility before dispatch. Apply [open failure rules](boundary.md#opening-a-binding) even when no instance returns.
 
+For a batch with both implementations, generate both bindings from one operation in an installed test client. Run the [create sequence](measurements.md#binding-identity) through each. Require an actual Wasm export to notify a host import. Check [ownership, growth, recovery](boundary.md#verification) and the next ID. This proves generation. Adoption requires a permitted caller to remove local code or gain a previously unavailable call.
+
 ## Proof of coverage
 
 Cross the foreign calls above with the host's public interfaces. Include [Bun](https://bun.com/docs/runtime/ffi) function pointers, linked symbols, view lengths and runtime C compilation, [Node](https://nodejs.org/api/ffi.html) callback liveness, memory access and executable-memory restrictions, and [Deno](https://docs.deno.com/runtime/fundamentals/ffi/) structs, callbacks and permissions (read 2026-12-19). Track runtime, execution target, OS, architecture, ABI and permitted dependencies separately.

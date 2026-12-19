@@ -12,12 +12,12 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 | Generate or replace bindings | [Trace required roots, types and symbols](docs/compatibility.md#proof-of-coverage) through target selection, generation and installed use. Vary [types behind names](docs/boundary.md#generating-bindings) and [protocols behind signatures](docs/compatibility.md#one-owner-per-fact). Separate [coverage, adoption and removal](docs/compatibility.md). |
 | Design, test or measure a binding | [Release exposure](docs/boundary.md#release-exposure). Even unused fallbacks can reveal details. Trading efficiency for less exposure requires opt-in. |
 | Change an API or callback | Test [installed clients](docs/boundary.md#package-adoption) in both upgrade orders. Rebuild embedded copies. Reject incompatible pairs before loader entry. Check inference, JS misuse, tree-shaking and size. Document shipped behavior in [README](README.md). |
-| Change a contract, test, check or defect marker | Apply [verification](docs/boundary.md#verification). A passing test may require the bug. Remove that assertion, keep independent controls and mark missing guarantees. |
-| Benchmark, measure memory, cite figures or change defaults | Apply [methods and exclusions](docs/measurements.md). Cite figures only from there. Preserve `bench/` byte for byte. [Count avoidable work](docs/measurements.md#avoidable-work) before tuning. |
+| Change a contract, test, check or defect marker | Apply [verification](docs/boundary.md#verification). Separate current behavior from replacement guarantees. Keep controls, remove assertions that require a bug and mark missing guarantees. |
+| Benchmark, measure memory, cite figures or change defaults | Apply [methods and exclusions](docs/measurements.md) before using [benchmark tables](docs/benchmarks.md). Cite figures only from those sources. Preserve `bench/` byte for byte. [Count avoidable work](docs/measurements.md#avoidable-work) before tuning. |
 
 ## Choose work by adoption
 
-**Before choosing or reporting priorities**, check the order at the repo root, real entry points and permissions (`.private/consumers.md` if present). Search beyond familiar loaders. Future or paused uses can challenge a design. They grant no permission or adoption credit.
+**Before choosing or reporting priorities**, read the roadmap at the repository root. Check actual entry points and permissions (`.private/consumers.md` if present). Search beyond familiar loaders. Future or paused uses can challenge a design. They grant no permission or adoption credit.
 
 **Take the first ready delivery per package.** Share the implementation. Give independent upgrades separate tasks and verdicts so one blocked caller cannot stall the others. Migrate all callers that share an incompatible upgrade together.
 
@@ -25,9 +25,9 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 
 [Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Replace every qualifying copy. Reconsider when a use, failure or premise changes.
 
-**Before adding or ranking work**, trace the installed call from input through release and warnings. Separate observed failures from working rules worth sharing. Resolve design choices first. Record who stores each fact, who can change it and when it expires. Keep evidence in measurements. Queue only implementation, dependencies and proof at the caller.
+**Before ranking work**, trace the installed call from input through release and warnings. Separate defects from working rules worth sharing. Hold the visible result fixed and vary the fact that must change the decision. If the interface hides it, fix the contract first.
 
-**Read each adoption task alone.** Name callers, edits and decisions removed. Put prerequisites before the result that needs them. Require installed success and failure. Reject proof a local patch, unused export or silent fallback could pass.
+**Queue only decided work.** Record who stores and changes each fact and when it expires in the design. Keep evidence in measurements. Read each delivery alone. Name callers, prerequisites, edits and decisions removed. Put prerequisites first. Require installed success and failure. A local patch, unused export or silent fallback cannot prove adoption.
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, reuse and a narrower result before adding a part. Restructure separately only to remove a specific obstacle. State the earliest result that would support or overturn the choice. Keep the constraint, alternatives and reason beside the deciding code.
 

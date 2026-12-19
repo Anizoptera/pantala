@@ -2,6 +2,6 @@
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "proseWrap": "preserve",
   // Markdown is not formatted: oxfmt's bundled Prettier pads every table cell to its column width.
-  // bench/ stays byte-identical to the programs behind docs/measurements.md.
+  // bench/ stays byte-identical to the programs behind docs/benchmarks.md.
   "ignorePatterns": ["**/*.md", "bench/**"]
 }

@@ -1,12 +1,14 @@
 # Scope warnings to the observed cases. Unlisted cases have no verdict here.
 src/open.ts deprecated=routes:accessor,sync:promise,async:handoff-retry,rollback:retry,initialization:retry,nested:order,nested:accessor,attempts:identity,attempts:prerequisite,dependency:nested-cause,dependency:falsy,thrown:prototype
 rust/crates/native-boundary/examples/ffi.rs deprecated=key:__proto__,key:raw-identifier,buffer:result,deno:opaque
-# Preserve the programs behind docs/measurements.md byte for byte.
+# Preserve the programs behind docs/benchmarks.md byte for byte.
 bench/run.ts deprecated=coverage
 bench/bench.ts deprecated=input-checksum
 bench/struct.ts deprecated=napi-walk-comparison
 bench/matrix.ts deprecated=records-in:napi-walk,BigInt64Array:byte-sum
 bench/extra/x2.ts deprecated=fresh-pointer:f64
+bench/extra/mv.ts deprecated=saved-pointer:unchecked-read
+bench/async/drive.ts deprecated=coverage
 bench/design/src/lib.rs deprecated=slab_*,locked_*,run:storage
 bench/design/design.ts deprecated=handle:slab,handle:locked,handle:stale,chunk:storage,cancel:storage
 bench/async/src/lib.rs deprecated=submit_bulk:storage,m_bulk:storage,m_strings:byte-storage,bulk:global-cancel
@@ -15,5 +17,5 @@ bench/async/bulkn.ts deprecated=bulk:storage
 bench/async/s.ts deprecated=strings-bytes:storage,strings-bytes-lazy:storage,cancel:storage,terminate:storage
 bench/async/shutdown.ts deprecated=drain:storage,napi-handshake:storage,napi-noshake:storage
 bench/objects/objects.ts deprecated=js_build:uni,js_tape:arbitrary-keys
-bench/objects/retain.ts deprecated=objectKey:arbitrary-keys
+bench/objects/retain.ts deprecated=live-memory,objectKey:arbitrary-keys,encodeDecode:round-trip
 bench/trees/trees.ts deprecated=walk:general-input:tape,tape_atom,tape_text,tape_sonic,walk_only

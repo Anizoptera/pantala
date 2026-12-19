@@ -19,9 +19,9 @@ Generate declarations and callable bindings independently. When a Rust producer 
 ## Who decides
 
 - **Application.** Define the answer, allowed effects, permissions and acceptable losses. Keep only decisions that need application knowledge. Fix caller-specific problems there.
-- **Producer.** Define what each result means. Identical signatures can require different recovery.
+- **Producer.** Define what each result means, including which effects occurred and who still owns resources. Identical signatures can require different recovery.
 - **Runtime.** Determine which capabilities are available.
-- **Library.** Generate and bind calls. Choose a route, decide when to retry or stop, and keep each handle with its owner through release. Share rules and failure handling even when only one caller needs a variant.
+- **Library.** Generate and bind calls. Choose among permitted routes. Retry only when the producer's contract and the observed outcome allow it. Keep each handle with its owner through release. Share rules and failure handling even when only one caller needs a variant.
 
 When goals conflict, truth comes first, then limiting harm, keeping promises, ease of use and breadth. Judge the API by what callers gain for the effort it costs them. Implementation convenience has no weight in that choice.
 

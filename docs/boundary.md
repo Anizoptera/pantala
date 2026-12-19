@@ -16,7 +16,7 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 ## Opening a binding
 
-**Installed API.** The [current helpers](../README.md#when-fallback-is-safe) accept one route or an ordered pair. The sync helper treats any return as success. The async helper does the same for any fulfilled promise. Both can retry after failed cleanup.
+**Why the callback matters.** A loader can throw [the same error](measurements.md#construction-and-generated-bindings) before acquisition or after a lasting write. The first case can permit fallback. The second must stop. The [current helpers](../README.md#when-fallback-is-safe) receive no distinguishing fact. A new error class or a longer list of known failures cannot supply it.
 
 **Proposed contract.** Use `acquireBinding` and `acquireBindingAsync` on `native-boundary/open`. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). A static named import makes a missing export fail before loader entry.
 
@@ -29,7 +29,7 @@ const opened = acquireBinding(routes, (route, attempt) => {
 });
 ```
 
-Each route has a stable label and references its shared prerequisites. Use the [owner's cached outcome](#binding-and-execution) directly. No entry means untested. A current refusal blocks only dependent routes. A failed or malformed check stops selection. An optional error callback loses this distinction and [can admit an invalid result](measurements.md#construction-and-generated-bindings).
+Each route has a stable label and references its shared prerequisites. Use [the dependency owner's outcome](#binding-and-execution) directly. An empty entry means untested. A current refusal blocks only dependent routes. A failed or malformed check stops selection. An optional error callback [loses the distinction](measurements.md#construction-and-generated-bindings) between a skipped route and a failed open.
 
 Only a clean refusal from the acquiring adapter permits another open. Never submit work inside a loader.
 
@@ -41,7 +41,7 @@ Count effects from initialization itself. A [Wasm module can write imported memo
 
 Before opening anything, capture the ordered route identities once from own data properties. Reject missing, unreadable or accessor slots without calling getters. [Reading the first getter can replace the second route](measurements.md#construction-and-generated-bindings). Ignore iterators, inherited values and subsequent changes. Proxies can intercept descriptor reads. If the route list is untrusted, check its identities against the application's permissions before any probe.
 
-Record one event per visited route, in order. Only **Entered** counts as a loader invocation.
+**The selector owns one ordered history per open.** Append a step with the route label before calling out. Store causes by reference, even if identical or nested. Only **Entered** counts as a loader invocation.
 
 - **Blocked.** Record the failed prerequisite. Skip only routes that require it.
 - **Check failed.** Record the check and cause. Stop.
@@ -54,7 +54,7 @@ Record one event per visited route, in order. Only **Entered** counts as a loade
 | Clean refusal with a cause, no release still owed by the attempt, no uncertain effect and no change that makes retry unsafe | Try the next eligible route while active. Keep the refusal for diagnostics. |
 | Failed with a cause and any rollback errors | Stop. Keep every cause, including when the alternate would work. |
 
-Stop on an unclassified throw, rejection or invalid outcome. A loader can report a throw as a refusal only if it guarantees the conditions above. A failed factory can leave its host usable. Never unload an owner still registered with the runtime.
+Stop on an unclassified throw, rejection or invalid outcome. Only the acquiring adapter can certify clean refusal. If it cannot account for initialization effects or release, it must report failure.
 
 **Keep the outcome through nested opens.** The dependency owner caches the pending attempt [before calling the loader](#execution-and-lifetime). Only that attempt can replace its entry with the outcome. Caching only the return value lets [a nested open publish a second binding](measurements.md#construction-and-generated-bindings). The acquiring adapter reports cleanup once. Outer selectors use that outcome, even when setup runs on [first submission](measurements.md#construction-and-generated-bindings). Neither a missing value nor an error proves clean refusal.
 
@@ -81,7 +81,7 @@ The adapter owns each acquisition until the selector records it through `ready`.
 
 The adapter must check native release status and throw on failure. Require `undefined` on sync return or after awaiting async release. Otherwise stop and report uncertain cleanup. If a sync callback returns a promise, capture any later rejection too. Never repeat release to check whether it finished.
 
-Return the selected route or failed step with its history. Keep stable route labels and causes in the history. Leave live bindings and loader closures with their owners. Derive `recoveredFrom` from the history. For multiple failed attempts, preserve each cause in entry order in a fresh aggregate, even if identical or nested. [The same errors can hide different histories](measurements.md#construction-and-generated-bindings).
+Return the selected route or failed step with its history. Leave bindings and loader closures with their owners. Derive `recoveredFrom` from the recorded steps. For multiple failures, build a fresh aggregate in step order. Keep cleanup errors under the step that caused them. [Two causes can belong to one open](measurements.md#construction-and-generated-bindings).
 
 **Publish before warning.** Store the complete outcome and mark any one-time warning as issued before calling the reporter. A [warning can reenter the caller](measurements.md#construction-and-generated-bindings) or throw. Neither may lose the binding, restart selection or block delivery.
 
@@ -362,7 +362,9 @@ Direct symbols can preserve fast typed calls. Opaque names still reveal arity, l
 
 Before adding, changing or removing a check, name the caller failure other checks miss. Keep the cheapest reliable check that catches it within the feedback limits below. Derive expected answers and effects independently. Allow valid refactors. Replace a slow or flaky check before dropping its unique coverage. Remove duplicates.
 
-**Known defects.** Check that a correct implementation could pass the existing tests. For example, requiring a getter's error also requires executing that getter. Assert refusal and zero loader entries independently of the getter. Mark only affected cases in `.gitattributes`. For Bun, assert the missing guarantee in `test.todo` and keep a passing control. Run `bun test --todo <file>` and inspect each mismatch. An unrelated throw can satisfy `test.failing`. Remove each marker only when the fix passes its check.
+**Known defects.** A correct implementation must be able to pass. Requiring a getter's error forces that getter to run. Check refusal, reads and loader entries separately. Mark only affected cases in `.gitattributes`. For Bun use `test.todo` with a passing control. Run `bun test --todo <file>` and inspect the mismatch. An unrelated throw can satisfy `test.failing`. Remove each marker only when its check passes.
+
+**Changing the callback contract.** Preserve checks on effects, results and release. Replace fixtures that encode the old signal. On the first route, pass the same error to `refused` in one run and throw it in another. Require delivery through an eligible alternate only after refusal. Two identical throws would force the selector to guess.
 
 **Selection.** Run the same policy alone and through the ordinary call. Trace the loaded artifact, opens, accepted submissions, delivery and releases per input. Force one route and make it refuse. The call must fail. With automatic selection disable the preferred route, then all eligible routes. Check every cause on exhaustion, cleanup and the next call. Credit only the route that delivered.
 
