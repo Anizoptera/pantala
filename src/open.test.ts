@@ -47,28 +47,40 @@ test("a clean refusal cannot replace the permitted fallback during an async open
   expect(result.ok && result.recoveredFrom?.cause).toBe(opaque.proxy);
 });
 
-test("a missing bridge leaves direct access usable, a shared refusal prevents another open", () => {
-  const bridge = new Error("unavailable");
-  const nested = new AggregateError([new Error("addon"), bridge]);
-  for (const blocked of [false, true]) {
-    const attempts: string[] = [];
+for (const check of ["available", "blocked", "throws"] as const) {
+  test(`direct access after bridge refusal — dependency check: ${check}`, () => {
+    // A shared failure can already be nested in the bridge error. Only entry
+    // proves which loader ran. A thrown check is a separate failure.
+    const dependency = new Error("unavailable");
+    const bridge = new AggregateError([new Error("addon"), dependency]);
+    const checkFailure = new Error("unavailable");
+    const events: string[] = [];
     const result = openBinding(
       ["values", "direct"],
       (route) => {
-        attempts.push(route);
-        if (route === "values") throw nested;
+        events.push(route);
+        if (route === "values") throw bridge;
         return { route };
       },
-      () => (blocked ? bridge : undefined),
+      (route) => {
+        events.push(`check ${route}`);
+        if (check === "throws") throw checkFailure;
+        return check === "blocked" ? dependency : undefined;
+      },
     );
-    expect(attempts).toEqual(blocked ? ["values"] : ["values", "direct"]);
-    if (blocked) {
-      expect(!result.ok && result.error).toBe(nested);
-    } else {
-      expect(result.ok && result.recoveredFrom).toBe(nested);
+    if (check === "available") {
+      expect(events).toEqual(["values", "check direct", "direct"]);
+      expect(result.ok && result.value.route).toBe("direct");
+      expect(result.ok && result.recoveredFrom).toBe(bridge);
+      return;
     }
-  }
-});
+    expect(events).toEqual(["values", "check direct"]);
+    if (!result.ok && check === "blocked" && result.error === bridge) return;
+    if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost causes");
+    expect(result.error.errors[0]).toBe(bridge);
+    expect(result.error.errors[1]).toBe(check === "throws" ? checkFailure : dependency);
+  });
+}
 
 for (const kind of ["nested", "identical"] as const) {
   test.todo(`two clean refusals keep both attempts in order with ${kind} causes`, () => {
