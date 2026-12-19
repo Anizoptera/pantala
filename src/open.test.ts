@@ -34,7 +34,7 @@ test("inherited or unreadable slots refuse the entire open before acquisition", 
 
 for (const mode of ["sync", "async"] as const) {
   for (const slot of [0, 1]) {
-    test.todo(`${mode} open rejects a getter in slot ${slot} before either loader runs`, async () => {
+    test(`${mode} open rejects a getter in slot ${slot} before either loader runs`, async () => {
       const routes: [string, string] = ["first", "allowed"];
       let reads = 0;
       Object.defineProperty(routes, slot, {
@@ -104,56 +104,35 @@ for (const check of ["available", "blocked", "throws", "blocked by nested cause"
     }
     expect(events).toEqual(["values", "check direct"]);
     if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost causes");
-    // Both representations retain the dependency. The separate check below
-    // requires the bridge failure to survive as a step in its own right.
-    if (check === "blocked by nested cause") {
-      expect(result.error.errors).toContain(dependency);
-      return;
-    }
+    // A nested dependency is still a separate decision after bridge refusal.
     expect(result.error.errors).toHaveLength(2);
     expect(result.error.errors[0]).toBe(bridge);
     expect(result.error.errors[1]).toBe(check === "throws" ? checkFailure : dependency);
   });
 }
 
-test.todo("a blocked route keeps its own cause even when the bridge reported it too", () => {
-  const dependency = new Error("unavailable");
-  const bridge = new AggregateError([new Error("addon"), dependency]);
-  const result = openBinding(
-    ["values", "direct"],
-    (route) => {
-      if (route === "direct") return route;
-      throw bridge;
-    },
-    () => dependency,
-  );
-  if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost causes");
-  expect(result.error.errors).toHaveLength(2);
-  expect(result.error.errors[0]).toBe(bridge);
-  expect(result.error.errors[1]).toBe(dependency);
-});
-
-test.todo("a malformed dependency check cannot authorize the alternate", () => {
-  const events: string[] = [];
-  const result = openBinding(
-    ["first", "alternate"],
-    (route) => {
-      events.push(route);
-      if (route === "first") throw new Error("unavailable");
-      return route;
-    },
-    // @ts-expect-error JS can return false despite the Error | undefined contract.
-    () => {
-      events.push("check");
-      return false;
-    },
-  );
-  expect(events).toEqual(["first", "check"]);
-  expect(result.ok).toBe(false);
+test("only undefined from a dependency check authorizes the alternate", () => {
+  for (const invalid of [false, null, 0, NaN, "", {}, Promise.resolve()]) {
+    const attempts: string[] = [];
+    const result = openBinding(
+      ["first", "alternate"],
+      (route) => {
+        attempts.push(route);
+        if (route === "first") throw new Error("unavailable");
+        return route;
+      },
+      // @ts-expect-error JS callers can return a malformed verdict.
+      () => invalid,
+    );
+    expect(attempts).toEqual(["first"]);
+    if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost check");
+    expect(result.error.errors[1]).toBeInstanceOf(TypeError);
+    expect(result.error.errors[1].cause).toBe(invalid);
+  }
 });
 
 for (const kind of ["nested", "identical"] as const) {
-  test.todo(`two clean refusals keep both attempts in order with ${kind} causes`, () => {
+  test(`two clean refusals keep both attempts in order with ${kind} causes`, () => {
     const first = new Error("first");
     const second = kind === "identical" ? first : new AggregateError([new Error("other"), first]);
     const attempts: string[] = [];
@@ -218,7 +197,7 @@ test.todo("a rejection during async handoff cannot authorize a second acquisitio
   expect(!result.ok && result.error).toBe(failure);
 });
 
-test.todo("failure reporting must not execute a loader's aggregate accessors", () => {
+test("failure reporting must not execute a loader's aggregate accessors", () => {
   const nested = new AggregateError([]);
   let reads = 0;
   Object.defineProperty(nested, "errors", {
@@ -237,7 +216,7 @@ test.todo("failure reporting must not execute a loader's aggregate accessors", (
   expect(reads).toBe(0);
 });
 
-test.todo("report a thrown value without inspecting its prototype", () => {
+test("report a thrown value without inspecting its prototype", () => {
   let reads = 0;
   const cause = new Proxy(
     {},
@@ -290,9 +269,26 @@ for (const mode of ["sync", "async"] as const) {
   test.todo(`${mode} Wasm startup trap after a write must stop fallback`, () =>
     checkStartupTrap(["wasm", "alternate"]));
 
+  // The legacy callback reports both outcomes by throwing. Only the adapter
+  // knows which one is clean. The replacement must signal that case explicitly.
+  const acquisition = new Error("ABI mismatch");
+  const cleanup = new Error("close failed");
+  const cause = new AggregateError([acquisition, cleanup], "Unavailable", { cause: cleanup });
+  const routes = ["first", "alternate"] as const;
+  test(`${mode} clean refusal permits recovery even with a nested cause`, async () => {
+    function load(route: string) {
+      if (route === "first") throw cause;
+      return route;
+    }
+    const result =
+      mode === "sync"
+        ? openBinding(routes, load)
+        : await openBindingAsync(routes, async (route) => load(route));
+    expect(result.ok && result.value).toBe("alternate");
+    expect(result.ok && result.recoveredFrom).toBe(cause);
+  });
+
   test.todo(`${mode} open stops after failed rollback even when the alternate works`, async () => {
-    const acquisition = new Error("ABI mismatch");
-    const cleanup = new Error("close failed");
     const attempts: string[] = [];
     const owners = new Set<string>();
     let closes = 0;
@@ -308,11 +304,11 @@ for (const mode of ["sync", "async"] as const) {
       try {
         close(route);
       } catch (failure) {
-        throw new AggregateError([acquisition, failure], "Rollback failed", { cause: failure });
+        if (failure !== cleanup) throw failure;
+        throw cause;
       }
       throw acquisition;
     }
-    const routes = ["first", "alternate"] as const;
     const result =
       mode === "sync"
         ? openBinding(routes, load)

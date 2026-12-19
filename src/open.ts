@@ -6,20 +6,25 @@ type Routes<R> = readonly [R] | readonly [R, R];
 type Failure = { readonly ok: false; readonly error: Error };
 type Opened<T> = { readonly ok: true; readonly value: T; readonly recoveredFrom?: Error } | Failure;
 
+function routeAt<R>(routes: Routes<R>, index: number): R | undefined {
+  // hasOwn followed by routes[index] can still run a getter that swaps the
+  // alternate. The descriptor gives us both presence and the captured value.
+  const slot = Object.getOwnPropertyDescriptor(routes, index);
+  return slot && Object.hasOwn(slot, "value") ? slot.value : undefined;
+}
+
 function permitted<R>(
   routes: Routes<R>,
 ): { ok: true; preferred: R; alternate: R | undefined } | Failure {
-  // A custom iterator can add a forbidden route. Read only the array's own
-  // entries. They must be plain values because a getter can swap the alternate.
-  // Set a missing alternate to undefined so the prototype cannot supply one.
+  // A custom iterator or an inherited alternate can add a forbidden route.
   try {
-    const length = Array.isArray(routes) ? routes.length : 0;
-    if ((length !== 1 && length !== 2) || !Object.hasOwn(routes, 0)) return invalid();
-    const preferred = routes[0];
+    if (!Array.isArray(routes)) return invalid();
+    const length = Object.getOwnPropertyDescriptor(routes, "length")?.value;
+    if (length !== 1 && length !== 2) return invalid();
+    const preferred = routeAt(routes, 0);
     if (preferred == null) return invalid();
     if (length === 1) return { ok: true, preferred, alternate: undefined };
-    if (!Object.hasOwn(routes, 1)) return invalid();
-    const alternate = routes[1];
+    const alternate = routeAt(routes, 1);
     if (alternate == null || Object.is(preferred, alternate)) return invalid();
     return { ok: true, preferred, alternate };
   } catch (cause) {
@@ -31,42 +36,26 @@ function invalid(): Failure {
   return {
     ok: false,
     error: new TypeError(
-      "Pass one permitted binding route or two distinct routes in preference order.",
+      "Pass a plain array of one or two distinct permitted routes in preference order. Use values, not getters.",
     ),
   };
 }
 
+// instanceof can execute a proxy trap. On hosts without the intrinsic,
+// keep the value as an opaque cause instead of probing it.
+const { isError } = Error as ErrorConstructor & { isError?: (value: unknown) => value is Error };
+
 function asError(cause: unknown): Error {
-  // Even instanceof can run a proxy's getPrototypeOf trap. Catching a throw
-  // keeps the original cause but cannot undo the trap's effects.
-  try {
-    if (cause instanceof Error) return cause;
-  } catch {
-    // Keep a revoked proxy as the cause without coercing it.
-  }
+  if (isError?.(cause)) return cause;
   return new Error(typeof cause === "string" ? cause : "Binding open failed", { cause });
 }
 
-/** @deprecated Record attempts at loader entry. Error identity and nesting cannot recover them. */
-function accountsFor(error: Error, failure: Error): boolean {
-  if (error === failure) return true;
-  try {
-    return error instanceof AggregateError && error.errors.includes(failure);
-  } catch {
-    // The accessor can already have run user code before throwing.
-    return false;
-  }
-}
-
-/** @deprecated Keep each failed step even when its cause appears inside an earlier error. */
 function exhausted(first: Error, second: Error): Failure {
-  // The second error can come from the dependency check before a second open.
-  // Two opens can also throw the same object. Only loader entry proves an attempt.
-  if (accountsFor(first, second)) return { ok: false, error: first };
-  if (accountsFor(second, first)) return { ok: false, error: second };
+  // A dependency check can fail before the second open. Keep one cause per
+  // failed step. Inspecting nested errors can run getters and erase repeats.
   return {
     ok: false,
-    error: new AggregateError([first, second], "Neither permitted binding could open", {
+    error: new AggregateError([first, second], "Binding unavailable. Check both causes.", {
       cause: first,
     }),
   };
@@ -90,11 +79,19 @@ export function openBinding<R extends NonNullable<unknown>, T>(
   }
   if (alternate === undefined) return { ok: false, error: first };
   try {
-    // The first open can expose a shared failure. Only undefined should let
-    // the alternate run. This truthiness check also admits false from JS.
-    // Neither the check nor the first throw establishes clean rollback.
-    const unavailable = failedDependency?.(alternate);
-    if (unavailable) return exhausted(first, unavailable);
+    // JS can supply a malformed check or a falsy verdict. Neither grants
+    // permission. Even a valid check says nothing about rollback.
+    if (failedDependency !== undefined) {
+      const reason: unknown = failedDependency(alternate);
+      if (reason !== undefined) {
+        const failure = isError?.(reason)
+          ? reason
+          : new TypeError("Return an Error or undefined from the dependency check.", {
+              cause: reason,
+            });
+        return exhausted(first, failure);
+      }
+    }
     return { ok: true, value: open(alternate), recoveredFrom: first };
   } catch (cause) {
     return exhausted(first, asError(cause));

@@ -11,7 +11,7 @@ Neither package replaces `ts-rs` or provides a general foreign function interfac
 - **Ready binding** — use `openBinding`. JavaScript and broad types such as `unknown` can bypass the type check. A pending promise then counts as success.
 - **Promise** — use `openBindingAsync`. If the binding might have a `then` property, return `{ binding }` where you create it. A promise can read `then` and [trigger fallback](docs/measurements.md#construction-and-generated-bindings) before the helper receives the binding.
 
-Pass a plain array of permitted routes. A getter can replace the next route during validation.
+Pass a plain array of permitted routes. Both helpers reject missing, inherited or accessor slots before opening. Supply trusted arrays. A proxy can intercept descriptor reads.
 
 ```ts
 import { openBinding } from "native-boundary/open";
@@ -35,15 +35,15 @@ The helpers keep no cache. If callers share a binding, mark the open pending bef
 
 You own the returned binding. Keep reporting failures from interrupting delivery. Use known route names. Reading the first error's message through `result.recoveredFrom` can run loader code and throw.
 
-The optional third argument to `openBinding` checks the alternate's dependencies after the first open fails. Return an `Error` to block the alternate or `undefined` to allow it. Keep this check synchronous. In JS, [even `false` allows the open](docs/measurements.md#construction-and-generated-bindings). A promise becomes a failure cause.
+The optional third argument to `openBinding` checks the alternate's dependencies after the first open fails. Return an `Error` to block the alternate. Only `undefined` allows it. Keep this check synchronous. The helper does not await a promise.
 
-Record the check and each loader entry separately. Never label routes by error position. The same error can mean a blocked route, a failed check or a failed open. [Error handling](docs/measurements.md#construction-and-generated-bindings) can invoke accessors, reverse nested errors or hide a failed step.
+If both steps fail, `error.errors` on the returned `AggregateError` keeps both causes in order, even when identical or nested. Record loader entries separately. The second cause can come from the dependency check before the alternate runs. [Older copies](docs/measurements.md#construction-and-generated-bindings) can drop repeated causes or allow fallback on `false`.
 
 ## Local use
 
 Run `bun run pack:local` with an absolute output directory. Install the archive or unpack it unchanged as a file dependency. This keeps build tools and Git hooks out of the consumer. Rebuild any bundle that embeds the loader. Updating the dependency leaves the old code in that bundle.
 
-Use `bench/` only to reproduce [measurements](docs/measurements.md). Follow the exclusions there before reusing a result. A benchmark can omit failed cases and still exit successfully.
+Check the [excluded cases](docs/measurements.md) before [reproducing a benchmark](docs/benchmarks.md#rerunning). A driver can omit failed cases and still exit successfully.
 
 ## License
 
