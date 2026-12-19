@@ -16,19 +16,22 @@ Applications set permissions, allowed effects and acceptable losses. Producers d
 
 ## TypeScript — stop unsafe fallback in both installations
 
-Ship one [selector](docs/boundary.md#opening-a-binding) with the first adopting installation. Reuse route validation. Record actual attempts and their cleanup failures in order. Return the decision to the outer caller so it never guesses from an error or its position.
+### First adopting installation
 
-Automate migration of imports, callbacks, derived types and refusal tests. Flag unproven rollback instead of translating a throw to a refusal. Retire only the replaced export. Rebuild embedded clients. Incompatible pairs must fail before loader entry. Use the inferred binding in an installed client. Reject a bare return and a mismatched attempt result before handoff.
+- [ ] **Replace exception-based retries** with one [selector](docs/boundary.md#opening-a-binding) in the first ready migration below. Reuse route validation. Keep one pending outcome per attempt and one ordered history per open. Return ready, refused or failed to the parent. The second installation must reuse this policy.
+  - Pass the same error before acquisition and after a [startup write](docs/measurements.md#wasm-ownership-and-initialization). Only explicit clean refusal allows the outer loader to retry. Check attempts and cleanup causes even when the answer matches.
+  - Interrupt [handoff](docs/boundary.md#package-adoption). Reject bare returns and mismatched outcomes. Release each unclaimed binding once. Failed cleanup stops fallback.
+  - Edits: `src/open.ts`, loader tests, package exports and the adopting callers below.
 
-For both loaders, [verify recovery and attempt history](docs/boundary.md#verification). Use the same error for a clean refusal and an uncertain failure. Only the refusal permits fallback. A [nested startup write](docs/measurements.md#wasm-ownership-and-initialization) must stop the outer retry. Interrupt [handoff](docs/boundary.md#package-adoption) at each step. Release each unclaimed binding once and stop on failed cleanup.
+For each installation, run those cases through its [installed entry](docs/boundary.md#verification). Automate migration of imports, callbacks, derived types and refusal tests. Flag uncertain rollback. Retire only the replaced export. Rebuild embedded clients. Use the inferred binding in a client. Incompatible pairs must fail before loader entry.
 
 ### Sync installation
 
 Migrate these callers together to installed `acquireBinding` and shared submission policy. Startup alone misses retries during callback setup.
 
 - [ ] **Metadata.** Cache the pending open before loading. Reject promises and sync reentry. Publish before warning. A throwing or reentrant reporter must preserve the [answer](docs/measurements.md#runtime-permissions) without another open.
-- [ ] **Service factories.** Replace dependency callbacks with [shared observations](docs/boundary.md#opening-a-binding). Reject malformed checks. Keep direct calls working and other factories usable after a clean factory refusal.
-- [ ] **Schema.** Keep direct FFI after clean bridge refusal. Block both FFI paths after runtime denial. Fail cleanup after successful and failed reads and on first use. Preserve every cause. Require zero alternate opens or submissions, even on cache hits.
+- [ ] **Service factories.** Keep direct and selected calls working. Reuse the [shared host](docs/measurements.md#shared-dependencies) without sharing fresh owners. Refuse one factory cleanly and use another. Fail after native publication but before handoff. Require zero replacement constructors and check the next lookup.
+- [ ] **Schema.** Replace the dependency callback with [shared observations](docs/boundary.md#opening-a-binding). Stop on malformed checks. Keep direct FFI after clean bridge refusal. Block both FFI paths after runtime denial. Fail cleanup after successful and failed reads and on first use. Preserve every cause. Require zero alternate opens or submissions after failed cleanup, even on cache hits.
 - [ ] Keep [every handle owner](docs/boundary.md#handle-arguments) through shutdown. With identical schemas and keys, change only the owner of a stream's previous entry. Require recovery on shared state after refusal and zero submissions to unrelated tables.
 - [ ] **Prepare by name on the [dispatch binding](docs/compatibility.md#foreign-calls).** Include target-specific macro exports. On reopen and fallback both ways, vary version, command and [reply codes](docs/measurements.md#construction-and-generated-bindings) separately. Require zero incompatible submissions. Verify the command received and distinguish failure from an empty catalog with identical bytes.
 - [ ] **Admission.** Reserve the [pending call](docs/boundary.md#state-and-lifetime) before dispatch. Close between submission and receipt. Require zero replacement attempts and [no early release](docs/boundary.md#closing-with-work-in-flight). Never retry cancellation, thrown invocation or invalid receipt.

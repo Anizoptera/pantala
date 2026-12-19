@@ -35,6 +35,10 @@ Only a clean refusal from the acquiring adapter permits another open. Never subm
 
 **Own each resource as soon as acquisition succeeds.** Before the next fallible step, keep the resource and its release action together. A local variable suffices for one handle. Transfer responsibility at registration or handoff. A failed factory must leave a registered host with the runtime.
 
+**Sharing a host does not make its results shareable.** A factory can lend a cached service or create an independent owner on each call. End a borrow without closing the service. Keep a fresh acquisition with its attempt until handoff. Never cache it as the host's result or unload a shared host to undo one failed factory.
+
+Construction itself can [change shared state](measurements.md#shared-dependencies) before a wrapper exists. A native constructor can replace a process reference and then fail to return a usable object. Dropping the new object need not restore the old reference. Without proof of safe rollback, stop even when another route could construct the same type.
+
 On failure, release dependents before their owners. If a callback might still run, keep its library alive. Finish independent releases even if one fails. Return every cleanup failure with the original cause. A failed close after a successful schema read also stops selection.
 
 Count effects from initialization itself. A [Wasm module can write imported memory before its start function traps](measurements.md#wasm-ownership-and-initialization), even without a host callback. Check for lasting changes as well as leaked resources. Closing a binding cannot undo a published write.
@@ -471,5 +475,7 @@ When an export breaks compatibility, migrate its callers together wherever they 
 **Check the code that ships.** For external imports, change the runtime package. For embedded imports, rebuild each bundle against the candidate. Keep the old bundle as a control. [It can still run the old loader](measurements.md#construction-and-generated-bindings) after the installed package changes. Count loader entries in the shipped client. Package checks grant no publishing authority.
 
 **Loader clients.** Exercise the [opening contract](#opening-a-binding) through file conversion, metadata, service factories, schema reads and the first catalog request. Distinguish a [known or unknown metadata key](measurements.md#runtime-permissions) from an unavailable binding. Keep direct factory calls and synchronous calls after async open. Force refusal, exhaust eligible routes, then restore access. Check recovery after the refusal expires. Count forbidden opens even when the answer is correct.
+
+Where a host supports independent owners, close one and use another and the borrowed service. Contrast refusal before construction with failure after publication. Check which owner the next lookup reaches and count constructors. A failed wrapper alone cannot show whether construction ran twice.
 
 **Handoff.** Check inferred binding methods in sync and async clients. Reject bare returns and visible async cleanup in sync loaders. Repeat in JS and with widened types. Close during open. Require one release per unclaimed acquisition, no read of the binding's `then` property and continued use of delivered bindings.

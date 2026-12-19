@@ -306,6 +306,8 @@ In the same revision, synchronous `load` passes the address of Rust's zero-sized
 
 ### Shared dependencies
 
+**Factory ownership ([Beacon](#lifecycle-sources), source read 2026-12-19).** One host caches a service it lends. A different factory on that host creates a new job owner per call and publishes a weak reference before completing the wrapper. A later error could leave the previous reference displaced. This [recovery risk](boundary.md#opening-a-binding) follows from source order. No wrapper failure was observed.
+
 Count opens at the library and shim, then follow the first operation through release. On macOS arm64 with Bun 1.4.5 and Node 26.13.1 (2026-12-12), isolated bundles used one development library. Each process requested the route list twice, alternated a process ancestry read and a fresh job authority twice, then requested known, unknown and known metadata.
 
 | Condition | Observed outcome |
