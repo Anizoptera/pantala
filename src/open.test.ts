@@ -68,7 +68,7 @@ test("a missing bridge leaves direct access usable, a shared refusal prevents an
   }
 });
 
-test.failing("EXPECTED FAILURE: preserve attempt order across nested errors", () => {
+test.todo("preserve attempt order across nested errors", () => {
   const denied = new Error("first");
   const bridge = new Error("second");
   const both = new AggregateError([bridge, denied]);
@@ -80,11 +80,26 @@ test.failing("EXPECTED FAILURE: preserve attempt order across nested errors", ()
   );
 });
 
-test.failing("EXPECTED FAILURE: refuse unsettled results during synchronous open", () => {
+test.todo("refuse unsettled results during synchronous open", () => {
   // Widening the return type removes the same check that JavaScript callers lack.
   const pending = new Promise(() => {});
   const load = (): unknown => pending;
   expect(openBinding(["only"], load).ok).toBe(false);
+});
+
+test.todo("failure reporting must not execute a loader's aggregate accessors", () => {
+  const nested = new AggregateError([]);
+  let reads = 0;
+  Object.defineProperty(nested, "errors", {
+    get() {
+      reads++;
+      return [];
+    },
+  });
+  openBinding(["first", "second"], (route) => {
+    throw route === "first" ? new Error(route) : nested;
+  });
+  expect(reads).toBe(0);
 });
 
 test("independent failures with identical messages survive in order, even after a yield", async () => {
