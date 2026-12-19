@@ -1,6 +1,8 @@
 # native-boundary
 
-Move reusable decisions into the library so callers can delete their copies. Fix guidance and contracts before plans, then code. Label proposals. Report surprises to the user and fix the guidance that missed them.
+Move reusable decisions into the library so callers can delete their copies. Fix instructions and contracts before plans, then code. Label proposals. Report surprises to the user and fix the guide that missed them.
+
+**Every tracked file and commit message is public.** Keep private names, local paths, machine details and personal data in ignored `.private/`. Register private names in `.private/leak-tokens`. Review the commit for details no token covers.
 
 | Before you | Read and apply |
 |---|---|
@@ -22,9 +24,9 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 
 [Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Replace every qualifying copy. Reconsider when a use, failure or premise changes.
 
-**Before adding or ranking work**, trace installed calls from input through release, including warnings. Separate defects from working rules callers can share. Resolve design choices first. Put ownership in the design and evidence in measurements. Queue only implementation, its dependencies and proof at the caller.
+**Before adding or ranking work**, trace the installed call from input through release and warnings. Separate observed failures from working rules worth sharing. Resolve design choices first. Record who stores each fact, who can change it and when it expires. Keep evidence in measurements. Queue only implementation, dependencies and proof at the caller.
 
-**Read each adoption task alone.** If a local fix, unused export or silent fallback could pass, rewrite it. Name the callers and which decisions they delete at open, acceptance or delivery. Require migration, failure checks and proof the installed package ran in the same task.
+**Read each adoption task alone.** Name the callers, dependencies, edits and local decisions removed. Require migration and proof the installed code ran through success and failure. Rewrite any task a local patch, unused export or silent fallback could pass.
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, reuse and a narrower result before adding a part. Restructure separately only to remove a specific obstacle. State the earliest result that would support or overturn the choice. Keep the constraint, alternatives and reason beside the deciding code.
 
@@ -42,7 +44,6 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 
 ## Rules
 
-- **Every tracked file is public.** Keep private names, local paths, machine details and personal data in ignored `.private/`. Add private names to `.private/leak-tokens`.
 - **Run `bun run check` alone.** Never pipe it. Only its direct exit status counts. Name empty suites. Keep automatic test discovery even when Rust has no tests. Test generated bindings in installed consumers.
 - Observe completion directly. A delay or a passing retry cannot establish correctness.
 - **No exception or panic crosses the boundary.** Keep `unsafe` in one audited module.

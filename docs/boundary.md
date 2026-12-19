@@ -29,7 +29,7 @@ const opened = acquireBinding(routes, (route, attempt) => {
 });
 ```
 
-Each route has a stable label and references any shared prerequisites. Read the [owner's cached outcome](#binding-and-execution) directly. No entry means untested. A current refusal blocks dependent routes. A failed or malformed check stops selection. Drop the optional error callback. [A falsy value can otherwise authorize an open](measurements.md#construction-and-generated-bindings).
+Each route has a stable label and references its shared prerequisites. Use the [owner's cached outcome](#binding-and-execution) directly. No entry means untested. A current refusal blocks only dependent routes. A failed or malformed check stops selection. An optional error callback loses this distinction and [can admit an invalid result](measurements.md#construction-and-generated-bindings).
 
 Only a clean refusal from the acquiring adapter permits another open. Never submit work inside a loader.
 
@@ -81,7 +81,9 @@ Return the selected route or failed step with its history. Keep stable route lab
 
 Format warnings from trusted route labels, failure codes and remedies. Keep original causes for inspection. Never read their properties, traverse prototypes or coerce them.
 
-**Migrate loaders and imports together.** Reject bare binding returns in typed clients and unrecognized results at runtime. Keep direct factory signatures independent of the selector. Automate changes to imports, aliases and derived callback types using TypeScript symbol references. Flag exits where cleanup is uncertain. Treating every caught error as a refusal would allow retries after failed cleanup.
+**Migrate by installation.** Replace an export and all its callers together. Preserve unrelated exports until their own replacement. Keep direct factory signatures independent of the selector. Reject bare binding returns in typed clients and unrecognized results at runtime.
+
+Use TypeScript symbol references to migrate imports, aliases and derived callback types. A migration can rewrite a proven clean refusal. It must flag uncertain cleanup. Turning every throw into a refusal permits retry after failed cleanup.
 
 The caller owns the selected binding. A session must stop admitting work when close starts, including close during argument preparation. Keep the reference alive through admitted calls and release it once after shutdown. Waiting for all reads before requesting shutdown can deadlock a read that needs shutdown to wake it.
 
@@ -282,9 +284,9 @@ The producer checks ownership and interprets discard **before** calling exact co
 | Ticket for a specific thread and slot | Consume and return the copied byte count | Zero capacity discards the matching ticket and returns zero. |
 | Receipt with payload and optional cursor | Return success and retain the reply. Empty output is valid. | Release separately, even after copy failure. |
 
-**Proposed collection.** Use one private collector in generated batch and frame calls. Both consume the reply on successful copy. A session receipt still needs release. Matching length checks alone cannot justify a public ticket API.
+**Proposed collection.** For a held reply, the adapter gives the private collector a claim on a slot, ticket or receipt. Keep the claim with its issuing binding, announced lengths and release rule until settlement. Direct writes need no collector.
 
-Keep the owner, announced lengths and release obligation together. Check destinations before entering native code. The adapter reports whether the copy succeeded and what the caller still owns.
+Check destinations before entering native code. The adapter reports copy success and remaining ownership separately. Batch and frame copies consume the reply. A session receipt still needs release. Matching length checks alone cannot justify a public ticket API.
 
 | Ownership after the attempt | Action before settlement |
 |---|---|
@@ -355,7 +357,9 @@ Before adding, changing or removing a check, name the caller failure other check
 
 **Selection.** Run the same policy alone and through the ordinary call. Trace the loaded artifact, opens, accepted submissions, delivery and releases per input. Force one route and make it refuse. The call must fail. With automatic selection disable the preferred route, then all eligible routes. Check every cause on exhaustion, cleanup and the next call. Credit only the route that delivered.
 
-**Adaptation.** With two eligible routes, change a deciding input or resource limit, then restore it. Check dispatch on each call and finish earlier work on its original owner. Repeat with an irrelevant change. A fixed preference can pass every outage test.
+**Adaptation.** With two eligible routes to the same state, reverse a caller priority that selects between them, then restore it. Require dispatch to follow that priority and ignore an unrelated change. Finish earlier work on its original owner. This proves selection even when neither route fails.
+
+Test automatic ranking separately. Vary the input or resource limit across a [measured change in preference](measurements.md#avoidable-work). If the same route wins throughout, keep it. A switch alone proves no benefit. Remove a prerequisite separately to test recovery.
 
 For a stateful batch, repeat with identical binaries backed by separate tables. Create objects across calls without passing a key. Require one sequence on the original table and no change on the other. Losing access to the table must stop the call. A fresh binding with no prior state can still choose independently.
 
