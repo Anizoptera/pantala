@@ -6,7 +6,7 @@ Neither package replaces `ts-rs` or provides a general foreign function interfac
 
 ## Open a binding
 
-Use `openBindingAsync` if the loader returns a promise. Use `openBinding` only when the loader returns a ready binding synchronously. JavaScript and broad TypeScript return types can let a pending promise through as a success.
+Use `openBindingAsync` for a loader that returns a promise. Use `openBinding` only for a loader that returns a ready binding immediately. With JavaScript or a broad return type such as `unknown`, the synchronous helper can report success with a pending promise.
 
 ```ts
 import { openBinding } from "native-boundary/open";
@@ -18,13 +18,17 @@ function connect(load: (route: "preferred") => { close(): void }) {
 }
 ```
 
-Close the binding after its last use. Never submit the operation inside the loader. If the reply is lost, a retry can repeat [its effects](HLD.md).
+Close the binding after its last use. Keep the operation outside the loader. If the reply is lost, retrying the loader can [repeat the operation](docs/boundary.md#when-another-attempt-is-safe).
+
+## When fallback is safe
 
 **Use one route to prevent retries.** Both helpers can retry after failed cleanup. Pass two distinct permitted routes in preference order only if the first loader guarantees complete cleanup and safe retry on every failure.
 
-On successful fallback you own the binding. `recoveredFrom` holds the first error. Use known route names for warnings. Reading `recoveredFrom.message` can run loader code and throw before you pass the binding on.
+After fallback succeeds, you own the binding. The result holds the first error in `recoveredFrom`. Use known route names for warnings. Reading `result.recoveredFrom.message` can run loader code and throw before you return the binding.
 
-The optional third argument to `openBinding` checks the alternate's [dependencies](docs/boundary.md#opening-a-binding). Return an error to block it or `undefined` to allow it. Record the check and each loader entry separately. The same error can mean a blocked route, a failed check or a failed open. [Error handling](docs/measurements.md#construction-and-generated-bindings) can invoke accessors, reverse nested errors or hide a cause.
+The optional third argument to `openBinding` checks the alternate's dependencies after the first open fails. Return an error to block the alternate or `undefined` to allow it.
+
+Record the check and each loader entry separately. The same error can mean a blocked route, a failed check or a failed open. [Error handling](docs/measurements.md#construction-and-generated-bindings) can invoke accessors, reverse nested errors or hide a cause.
 
 ## Local use
 

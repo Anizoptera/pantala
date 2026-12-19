@@ -1,6 +1,6 @@
 # JS ↔ native boundary measurements
 
-Use these results to reproduce the programs in `bench/` or choose candidates for a [complete call comparison](boundary.md#verification).
+Use these results to reproduce `bench/` or choose candidates. A default needs a [public call measurement](boundary.md#verification) from selection through cleanup for the stated host, version and input class. Mark unmeasured choices `(not run)`.
 
 > [!CAUTION]
 > Keep `bench/` byte-identical for reproduction. Never ship a probe. Before using a result, run `git check-attr deprecated -- <file>` on the driver and cases. Read the [counterexamples](#counterexamples-to-check-before-reusing-a-benchmark). Exclude broken cases. A changed program needs a new study and new figures.
@@ -21,7 +21,9 @@ Compare automatic selection with the best eligible fixed path on fresh inputs. I
 
 ## Release exposure
 
-For each binding benchmark, identify the paired native and JS artifacts once per build. Compare the same operation with the [exposure option](boundary.md#release-exposure) off and on. Hold inputs, permissions and promised results fixed. Include automatic selection, forced paths and failure. Report which internal names, operation links, signatures and layouts remain observable on each side and together, alongside [cost](boundary.md#verification) and any lost routes. A smaller package or fewer symbols alone cannot establish less exposure. Mark missing comparisons unmeasured. Historical timings below do not compare this option.
+Identify the JS and native artifacts for each build. Benchmark the same call with the [exposure option](boundary.md#release-exposure) off and on. Hold inputs, permissions and promised results fixed. Include automatic selection, forced paths and failure.
+
+Report [cost](boundary.md#verification), lost routes and which names, operation links, signatures and layouts each artifact reveals alone and together. Fewer symbols or bytes alone cannot prove less exposure. The timings below omit this comparison.
 
 **Control, macOS arm64, 2026-12-19.** In one release-profile development bridge, all four names in the generated FFI table occurred in the native bytes and external definitions. Bun 1.4.5 bound all four and read the ABI. The binary also exported two other C operations and the addon registration function. The byte-identical addon exposed two callable properties and an ABI constant on Bun and Node 26.15.1. Those property names were absent from the external definitions. Both addons reported the same ABI and evaluated an empty batch. Checking either table alone misses part of the interface. This is a visibility check on a development artifact. No exposure or performance gain measured.
 
@@ -776,17 +778,17 @@ After rebuilding the independent development addon, fresh processes on both reco
 
 ### Construction and generated bindings
 
-At `d85ab93` (2026-12-19), the installed `native-boundary/open` JavaScript and declarations matched the local build byte for byte. Two runs each on Bun 1.4.5 and Node 26.15.1 gave the same results with injected loaders.
+**Loader failures.** Injected loaders on Bun 1.4.5 and Node 26.15.1 (2026-12-19) isolate how the helpers handle errors. They cannot establish a native leak. At `d85ab93`, the installed `native-boundary/open` JS and declarations matched the local build byte for byte. Two runs per host agreed.
 
 - Return an unresolved promise to `openBinding`. Before resolution it reports success with that exact promise. The async entry delivers its resolved value.
-- Force a refusal and only one route runs. Permit both and either entry tries the alternate even when the first throws an aggregate containing acquisition and close failures. This establishes a missing distinction in the API, not a native leak.
+- With one permitted route, refusal stops the open. With two, both helpers try the alternate even when the first throws an aggregate containing acquisition and close failures.
 - Throw A, then an aggregate containing B followed by A. Both entries return the second error with B first. A getter for `errors` ran once per open. Returning an object whose `includes` reports true hid A entirely. Throwing the same error twice returned it once. Independent plain errors stayed ordered.
 
-At `7048ecb` on the same host versions (2026-12-19), two consumer installations matched the local JS and declarations. In each, forcing one route to throw an aggregate and permitting two routes that threw its first cause then that aggregate returned the identical error object. Throwing an error proxy on a forced synchronous route triggered its prototype trap. Both entry points opened the alternate after an injected close failure as well as after clean refusal. These are selector observations with controlled loaders.
+**Error identity.** At `7048ecb`, two consumer installations matched the local JS and declarations. Throwing an aggregate on one forced route returned the same object as throwing its first cause on one route and the aggregate on the next. Both helpers retried after clean refusal and after injected close failure. Throwing an error proxy on a forced synchronous route triggered its prototype trap.
 
-At `1aa5efc` (2026-12-19), on the same hosts and installations, fail the first loader with A. Return B from the dependency check, throw B there, or throw B inside the alternate. All three produced the same summary and ordered causes. Only the last entered the alternate. Counting errors as attempts fails even without nesting.
+**Attempt count.** At `1aa5efc` on the same hosts and installations, the first loader threw A. Returning B from the dependency check, throwing B there and throwing B inside the alternate produced the same summary and ordered causes. Only the last entered the alternate.
 
-**Warning after recovery (2026-12-19).** On Bun 1.4.5 and Node 26.15.1 the local JS matched both installed copies. With injected loaders, both helpers returned the alternate and the first error untouched. Reading `recoveredFrom.message` before returning the value ran a throwing getter once and prevented delivery. An ordinary message or skipping the read delivered the value. One run per case and host. This isolates the caller's formatting step. No native resource or warning sink was involved.
+**Warning after recovery.** Both installed copies matched the local JS. Both helpers returned the alternate and the original error. Reading `recoveredFrom.message` ran a throwing getter once and prevented delivery. An ordinary message or skipping the read allowed delivery. One run per case and host, with no native resource or warning sink.
 
 **@deprecated** Raw identifier input to the local offline generator. With an explicit unmangled C function taking and returning `u32`, selecting `read_word` generated parseable TS. Selecting `r#type` emitted an invalid unquoted key. Selecting `type` instead reported a missing declaration. Bun's TS parser checked the generated text on the same host. No compiled symbol was tested.
 

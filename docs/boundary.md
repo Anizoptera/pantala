@@ -14,29 +14,31 @@ Keep the requirements fixed and disable one dependency. The shared call must sti
 
 Include every affected consumer's [handle lifetime](#who-cleans-up) in that comparison, even where disposal stays local. A shared selector can choose a compatible library for a new call and still invalidate a live handle by moving it to another instance. Preserve access through different transports when they demonstrably share the same state and lifetime.
 
-### Opening a binding
+## Opening a binding
 
-The [installed helpers](../README.md) accept one forced route or an ordered pair. This bounds that API only. Keep synchronous and asynchronous opens explicit. Never submit work during construction. Repeat construction only after a clean refusal.
+**Installed API.** [Both helpers](../README.md#when-fallback-is-safe) accept one route or an ordered pair. This limit applies only to these helpers. Both can retry after failed cleanup.
 
-Read the array’s own route slots once before opening anything. Reject missing or unreadable slots before calling the adapter. Iteration, inherited properties and changes during an open cannot authorize another attempt.
+**Proposed contract.** Keep synchronous and asynchronous opens separate. Both may retry only after the acquiring adapter confirms a clean refusal. Never submit work while opening a binding.
 
-**Proposed construction contract.** Both entry points use the same decision. The selector snapshots permitted routes by stable identity. For each visited route it records one of three events in order.
+Before opening anything, the selector reads the array's own route slots once and saves each permitted route by stable identity. Reject missing or unreadable slots. A custom iterator, inherited property or later change cannot grant permission.
+
+Record one event per visited route, in order. Only **Entered** counts as an open.
 
 - **Blocked.** Record the failed prerequisite. Skip only routes that require it.
-- **Check failed.** Record the check and cause. Stop. Neither this nor a blocked route counts as an open.
-- **Entered.** Record the route before calling the adapter. Attach its outcome and any rollback failures to that entry. Only the acquiring adapter can certify clean refusal.
+- **Check failed.** Record the check and cause. Stop.
+- **Entered.** Record the route before calling the adapter. Attach its outcome and any rollback failures to that entry.
 
 | Adapter outcome | Selector action |
 |---|---|
 | Ready with a binding | Hand it to the caller once. Release it if the call closed before handoff. |
-| Refused with a cause and no outstanding acquisition | Try the next eligible route while active. Keep the refusal for diagnostics. |
+| Clean refusal with a cause, no outstanding acquisition and no uncertain effect | Try the next eligible route while active. Keep the refusal for diagnostics. |
 | Failed with a cause and any rollback errors | Stop. Keep every cause, including when the alternate would work. |
 
-Stop on an unclassified throw, rejection or invalid outcome. A loader may translate a throw to refusal only on an exit that guarantees no outstanding acquisition or uncertain effect. A failed operation on an already owned host can leave that host usable. Never unload an owner still registered with the runtime.
+Stop on an unclassified throw, rejection or invalid outcome. A loader can report a throw as a refusal only if it guarantees the conditions above. A failed factory can leave its host usable. Never unload an owner still registered with the runtime.
 
-Require an immediate outcome for synchronous opens. Give the adapter constructors tied to that attempt. Accept one result by identity. Reject a bare promise or another attempt's result. Await only asynchronous opens. The adapter must validate readiness for the operation before handing over a binding. Neither a wrapper nor a type constraint proves readiness. Never read arbitrary `then` properties to guess.
+**Validate the outcome.** Give the adapter constructors specific to each attempt. Accept one result by identity. Reject another attempt's result. A synchronous open must reject a promise immediately. Await only asynchronous opens. Never inspect arbitrary `then` properties. A getter can run caller code.
 
-Only the adapter creates the binding. It owns every acquisition until handoff. Closing or rejecting the attempt revokes handoff. The adapter must release any late binding once. The selector cannot safely await or release an arbitrary JS return value. A stale completion must never replace a newer binding.
+**Validate the binding.** Only the adapter creates it and checks readiness for the operation. Neither a wrapper nor a type constraint proves readiness. The adapter owns all acquisitions until handoff. Close or failure cancels handoff. The adapter must release any late binding once. The selector cannot safely await or release arbitrary JS values. A stale completion must never replace a newer binding.
 
 Return the selected route or failed step with its history. Derive labels and `recoveredFrom` from these records. For multiple failed attempts, preserve each cause in entry order in a fresh aggregate, even if identical or nested. [The same errors can hide different histories](measurements.md#construction-and-generated-bindings).
 
@@ -46,7 +48,7 @@ Return the selected route or failed step with its history. Derive labels and `re
 
 The caller owns the selected binding. A session must stop admitting work when close starts, including close during argument preparation. Keep the reference alive through admitted calls and release it once after shutdown. Waiting for all reads before requesting shutdown can deadlock a read that needs shutdown to wake it.
 
-For each [observed refusal](measurements.md#shared-dependencies), ask which other open it rules out and for how long.
+**Limit each refusal to the [failed dependency](measurements.md#shared-dependencies).** The loader records what failed and how long the observation holds. Skip only routes that still need that dependency. Transport names alone cannot tell which routes share it. A second copy of this information can skip a usable route or reopen a failed one.
 
 | Caller | What decides the next open |
 |---|---|
@@ -54,9 +56,7 @@ For each [observed refusal](measurements.md#shared-dependencies), ask which othe
 | Process binding, synchronous open | Resolve the common file once. Share the value bridge outcome across its factories. A factory failure leaves other factories eligible. |
 | Schema reader over that binding | Keep direct FFI after a bridge failure. Skip it after a shared runtime refusal. Keep submission outside this choice. |
 
-Keep dependency facts with the loader that observes them. A failure rules out only paths that require the failed dependency, and only while that observation holds. A transport name cannot identify a dependency. Duplicating the facts in a second graph risks skipping a usable route or reopening one that failed.
-
-For the schema reader, change only which dependency failed. The library must decide whether to try direct FFI. Reading the schema says nothing about which path will [accept work](#state-and-lifetime).
+For the schema reader, vary only the failed dependency and check whether the library tries direct FFI. A successful read does not tell which path will [accept work](#state-and-lifetime).
 
 ## Who decides what
 
@@ -283,7 +283,9 @@ Direct symbols can preserve fast typed calls. Opaque names still reveal arity, l
 
 ## Verification
 
-Keep the cheapest reliable check for each failure other checks miss. Use independent expected answers and observable effects. Valid refactors must still pass. Delete redundant checks. Replace a slow or flaky check if it alone catches a real loss.
+Before adding, changing or removing a check, name the caller failure other checks miss. Keep the cheapest reliable check that catches it within the feedback limits below. Derive expected answers and effects independently. Allow valid refactors. Replace a slow or flaky check before dropping its unique coverage. Remove duplicates.
+
+**Known defects.** Mark only affected cases in `.gitattributes`. For Bun, assert the missing guarantee in `test.todo` and keep a passing control. Run `bun test --todo <file>` and inspect each mismatch. An unrelated throw can satisfy `test.failing`. Remove each marker only when the fix passes its check.
 
 **Selection.** Run the same policy alone and through the ordinary call. Trace the loaded artifact, opens, accepted submissions, delivery and releases per input. Force one route and make it refuse. The call must fail. With automatic selection disable the preferred route, then all eligible routes. Check every cause on exhaustion, cleanup and the next call. Credit only the route that delivered.
 

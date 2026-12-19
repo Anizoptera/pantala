@@ -1,10 +1,10 @@
 # Binding compatibility
 
-Test [replacement](../HLD.md) in a client that installed the package. This is a proposed design. The [package guide](../README.md) lists current support.
+Test [replacement](../HLD.md) in a client using the installed package. The design below is proposed. See the [package guide](../README.md) for current support.
 
-- **Feature coverage.** The same job works with the packed replacement alone. A wrapper that calls the old library fails this check.
-- **Adoption.** The ordinary call uses the replacement. The caller's copy is gone. Other features can still depend on the old crate.
-- **Full removal.** Check resolved build and test dependencies for the selected package and features. Report that selection. Neither `ts-rs` nor its macros may remain, even as indirect dependencies.
+- **Feature coverage.** The replacement handles the job without calling the old library.
+- **Adoption.** The client's normal call uses the replacement and the local copy is gone. Other features may still use the old crate.
+- **Full removal.** Report the package and features checked. Their resolved build and test dependencies must exclude `ts-rs` and its macros, even indirectly.
 
 ## One owner per fact
 
@@ -15,7 +15,7 @@ Test [replacement](../HLD.md) in a client that installed the package. This is a 
 | Safe recovery | The producer's protocol for accepting work, interpreting results and releasing resources | Which calls may follow each outcome and which owner must make them |
 | A usable binding | The operation's effects and permissions plus the actual loaded artifact | A [permitted path](boundary.md#how-a-call-chooses-its-path) pinned to its owner through release |
 
-Link the wire type and native signature at the operation. One Rust string can become a JSON field, a byte span or a terminated pointer. A TS spelling cannot supply a length, allocator or lifetime. A foreign library may have no Rust source at all. For Rust producers derive ABI versions, offsets, widths, alignment, symbols and statuses from the target build and its declarations.
+Link the wire type and native signature at the operation. A Rust string can cross as a JSON field, a byte span or a pointer to a terminated string. Its TypeScript type cannot supply a length, allocator or lifetime. For Rust producers, derive ABI versions, offsets, widths, alignment, symbols and statuses from the target build and its declarations. Foreign libraries can lack Rust source entirely.
 
 **Proposed operation model.** Each implementation references its input and result types and the functions that perform each step. For each outcome, link the producer's status or count rule to the [effect, remaining ownership and permitted next step](boundary.md#when-another-attempt-is-safe). A direct value needs no receipt. A held reply needs the matching collector and discard rule. Require explicit mappings for facts absent from the source, including foreign protocols. Never infer them from a function name.
 
