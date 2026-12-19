@@ -6,9 +6,11 @@ Neither package replaces `ts-rs` or provides a general foreign function interfac
 
 ## Open a binding
 
-**Throw or reject on failure.** Both helpers treat a returned failure object as a binding.
+**Pass one route unless every failure of the first loader is safe to retry.** With two routes, either helper can open the alternate after a write or failed cleanup. The caller must establish [retry safety](#when-fallback-is-safe). TypeScript cannot check native effects.
 
-- **Ready binding** — use `openBinding`. A returned promise stops selection. The `TypeError` keeps the promise as its cause so you can await it and close any binding it acquired. Never retry while the outcome is unknown. The helper does not read `then` to detect custom thenables.
+Throw or reject on failure. Both helpers treat a returned failure object as a binding.
+
+- **Ready binding** — use `openBinding`. A returned promise stops selection. The `TypeError` keeps the promise as its cause. On the alternate, this error is the second cause in the aggregate. Await the promise and close any binding it acquired. Never retry while the outcome is unknown. The helper does not read `then` to detect custom thenables.
 - **Promise** — use `openBindingAsync`. If the binding might have a `then` property, return `{ binding }` where you create it. A promise can read `then` and [trigger fallback](docs/measurements.md#construction-and-generated-bindings) before the helper receives the binding.
 
 Pass a plain array of permitted routes. Both helpers reject missing, inherited or accessor slots before opening. Supply trusted arrays. A proxy can intercept descriptor reads.
@@ -27,9 +29,9 @@ Close the binding after its last use. Keep the operation outside the loader. If 
 
 ## When fallback is safe
 
-**One route stops this helper from retrying.** A nested loader or a later call can still retry. Both helpers can retry after failed cleanup. Pass two distinct permitted routes in preference order only if every failure of the first loader leaves no cleanup pending and retry is safe.
+**Check every retry, including outer loaders and later calls.** One route prevents retries only inside that helper. Supply a distinct permitted alternate only when the first loader always finishes cleanup on failure and leaves no uncertain or unsafe effect. Keep the preferred route first.
 
-The package has no built-in Wasm loader. If you instantiate a module yourself, a failed open can [change imported memory without calling the host](docs/measurements.md#wasm-ownership-and-initialization). Use one route if you cannot rule out such effects.
+The package has no built-in Wasm loader. Instantiation can [change imported memory before trapping](docs/measurements.md#wasm-ownership-and-initialization) without calling the host. If that write matters, stop fallback at every level.
 
 The helpers keep no cache. If callers share a binding, mark the open pending before entering the loader. Refuse synchronous reentry while pending. Store the outcome before issuing a warning. Otherwise a loader or warning handler can [open the same resource twice](docs/measurements.md#construction-and-generated-bindings).
 

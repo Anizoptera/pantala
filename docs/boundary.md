@@ -56,9 +56,9 @@ Before opening anything, capture the ordered route identities once from own data
 
 Stop on an unclassified throw, rejection or invalid outcome. Only the acquiring adapter can certify clean refusal. If it cannot account for initialization effects or release, it must report failure.
 
-**Keep the outcome through nested opens.** A [forced inner route](measurements.md#wasm-ownership-and-initialization) can still have an outer fallback. Link the parent step to the child's outcome, including on cache hits and [first submission](measurements.md#construction-and-generated-bindings). Keep cleanup failures on the step that incurred them.
+**Return a decision with the failure.** Even a [forced inner route](measurements.md#wasm-ownership-and-initialization) can have an outer fallback. The selector tags its result as ready, refused or failed. Report refusal only when every permitted route either lacks a known prerequisite or has a clean refusal, including reused results. Propagate failure immediately.
 
-After a nested open runs out of eligible routes, allow an independent alternative only if every entered or reused attempt refused cleanly and every blocked route has a known missing prerequisite. The parent must also account for its own effects and cleanup. Propagate a stop through every enclosing choice. Never reconstruct permission from an exception or an empty result.
+The parent uses that result directly, including on [first submission](measurements.md#construction-and-generated-bindings). After refusal, check the parent's own effects, cleanup, cancellation and budget before trying an independent alternative. Never infer permission from an exception, absent value or history length.
 
 Failed cleanup stops the current call. While ownership remains uncertain, isolate the affected resource. A cache hit must not turn that failure into permission to retry. An independent owner stays usable. Expire a clean refusal when its prerequisite changes.
 
@@ -83,7 +83,7 @@ The adapter owns each acquisition until the selector records it through `ready`.
 
 The adapter must check native release status and throw on failure. Require `undefined` on sync return or after awaiting async release. Otherwise stop and report uncertain cleanup. If a sync callback returns a promise, capture any later rejection too. Never repeat release to check whether it finished.
 
-Return the selected route or failed step with its history. Leave bindings and loader closures with their owners. Derive `recoveredFrom` from the recorded steps. For multiple failures, build a fresh aggregate in step order. Keep cleanup errors under the step that caused them. [Two causes can belong to one open](measurements.md#construction-and-generated-bindings).
+Return the selected route or failed step with its history. Leave bindings and loader closures with their owners. Derive `recoveredFrom` from the recorded steps. For multiple failures, build a fresh aggregate in step order. [Two causes can belong to one open](measurements.md#construction-and-generated-bindings). Include each attempted route and safe reason in the top-level message for clients that print only that message.
 
 **Publish before warning.** Store the complete outcome and mark any one-time warning as issued before calling the reporter. A [warning can reenter the caller](measurements.md#construction-and-generated-bindings) or throw. Neither may lose the binding, restart selection or block delivery.
 
@@ -384,7 +384,7 @@ For a stateful batch, repeat with identical binaries backed by separate tables. 
 
 **When an operation supports native and Wasm**, exercise each target alone and both together. Deny an import and require zero instantiations. Contrast clean refusal with [a trap after a host call or write](measurements.md#wasm-ownership-and-initialization). Check memory and alternate opens separately. Grow memory between producing and reading a range. Repeat with independent instances sharing only storage. Compare results, effects, release and the next call.
 
-**Recovery.** Fail setup at startup and on first use after discovery. Fail close after both successful and failed schema reads. Require zero alternate opens and submissions after failed cleanup. Repeat with clean rollback. Only a clean refusal permits fallback. With that refusal and a working eligible alternate, require delivery in the same call. Check both outcomes through the same cache.
+**Recovery.** Fail setup at startup and on first use after discovery. Fail close after both successful and failed schema reads. Require zero alternate opens and submissions after failed cleanup. Repeat setup failure with clean refusal and require delivery through an eligible alternate in the same call. Check both outcomes through the same cache. Force a single inner route with a working outer alternative. After a [startup write followed by a trap](measurements.md#wasm-ownership-and-initialization), check the changed byte, original cause and zero alternate opens.
 
 **Shared open.** Force one route. Reenter the same synchronous open from its loader, then let the outer attempt succeed or fail. Require refusal of the nested call, one loader entry and the outer outcome on the next cache hit. Repeat without reentry. For a shared async open, cancel one waiter and use the binding from the other. Replace a pending open, complete the old one last and verify both release and the next cache hit.
 
@@ -437,6 +437,6 @@ When an export breaks compatibility, migrate its callers together wherever they 
 
 **Check the code that ships.** For external imports, change the runtime package. For embedded imports, rebuild each bundle against the candidate. Keep the old bundle as a control. [It can still run the old loader](measurements.md#construction-and-generated-bindings) after the installed package changes. Count loader entries in the shipped client. Package checks grant no publishing authority.
 
-**Loader clients.** Exercise the [opening contract](#opening-a-binding) through file conversion, metadata, service factories, schema reads and the first catalog request. Keep direct factory calls and synchronous calls after async open. Force refusal, exhaust eligible routes, then restore access. Check recovery after the refusal expires. Count forbidden opens even when the answer is correct.
+**Loader clients.** Exercise the [opening contract](#opening-a-binding) through file conversion, metadata, service factories, schema reads and the first catalog request. Distinguish a [known or unknown metadata key](measurements.md#runtime-permissions) from an unavailable binding. Keep direct factory calls and synchronous calls after async open. Force refusal, exhaust eligible routes, then restore access. Check recovery after the refusal expires. Count forbidden opens even when the answer is correct.
 
 **Handoff.** Check inferred binding methods in sync and async clients. Reject bare returns and visible async cleanup in sync loaders. Repeat in JS and with widened types. Close during open. Require one release per unclaimed acquisition, no read of the binding's `then` property and continued use of delivered bindings.
