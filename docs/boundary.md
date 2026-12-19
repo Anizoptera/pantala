@@ -66,6 +66,8 @@ Stop on an unclassified throw, rejection or invalid outcome. Only the acquiring 
 
 The parent uses that result directly, including on [first submission](measurements.md#construction-and-generated-bindings). After refusal, check the parent's own effects, cleanup, cancellation and budget before trying an independent alternative. Never infer permission from an exception, absent value or history length.
 
+Keep [remaining alternatives](compatibility.md#proposed-operation-model) with the outer call across nested opens. Two branches can reach the same factory. Mark the attempt before entering it so the second branch cannot restart it after refusal. Distinguish factories by the acquisition they perform, even on a shared host. A fresh call gets its own choices, subject to still-valid cached outcomes.
+
 Failed cleanup stops the current call. While ownership remains uncertain, isolate the affected resource. A cache hit must not turn that failure into permission to retry. An independent owner stays usable. Expire a clean refusal when its prerequisite changes.
 
 **Check the result of each attempt.** The selector owns one pending outcome per loader entry. Exactly one of `ready(binding, release)`, `refused(cause)` or `failed(cause, cleanupErrors)` fills it and returns a fresh symbol. The loader returns that symbol. Matching it by identity rejects a promise from a sync loader without reading `then` or any tag.
@@ -506,7 +508,9 @@ Check type inference and require the compiler to reject invalid calls. Test plai
 
 When an export breaks compatibility, migrate its callers together wherever they share one installation. Independent installations can upgrade separately. Test automated migration. Run old and new clients against both package versions. Compatible pairs must give the usual result. Incompatible pairs must fail before any effect.
 
-**Check the code that ships.** For external imports, change the runtime package. For embedded imports, rebuild each bundle against the candidate. Keep the old bundle as a control. [It can still run the old loader](measurements.md#construction-and-generated-bindings) after the installed package changes. Count loader entries in the shipped client. Package checks grant no publishing authority.
+**Check the code that ships.** For external imports, change the runtime package. For generated clients, cross build inputs with generator versions and check the emitted support. A missing required generator must fail the build without replacing working output. A self-contained client must still run after removing its build tools.
+
+Rebuild embedded imports against the candidate. Keep the old bundle as a control. [It can still run the old loader](measurements.md#construction-and-generated-bindings) after the installed package changes. Count loader entries in each shipped client. A mixed bundle needs both build and runtime checks. Package checks grant no publishing authority.
 
 **Loader clients.** Exercise the [opening contract](#opening-a-binding) through file conversion, metadata, service factories, schema reads and the first catalog request. Distinguish a [known or unknown metadata key](measurements.md#runtime-permissions) from an unavailable binding. Keep direct factory calls and synchronous calls after async open. Force refusal, exhaust eligible routes, then restore access. Check recovery after the refusal expires. Count forbidden opens even when the answer is correct.
 
