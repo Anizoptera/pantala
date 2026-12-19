@@ -192,7 +192,8 @@ test("direct sync and wrapped async bindings never need a then lookup", async ()
   expect(reads).toBe(1);
 });
 
-test("failure reporting must not execute a loader's aggregate accessors", () => {
+test("failure reporting preserves both causes without reading aggregate accessors", () => {
+  const first = new Error("first");
   const nested = new AggregateError([]);
   let reads = 0;
   Object.defineProperty(nested, "errors", {
@@ -204,10 +205,13 @@ test("failure reporting must not execute a loader's aggregate accessors", () => 
   const attempts: string[] = [];
   const result = openBinding(["first", "second"], (route) => {
     attempts.push(route);
-    throw route === "first" ? new Error(route) : nested;
+    throw route === "first" ? first : nested;
   });
   expect(attempts).toEqual(["first", "second"]);
-  expect(result.ok).toBe(false);
+  // Dropping the opaque cause would also leave the getter untouched.
+  if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost failures");
+  expect(result.error.errors[0]).toBe(first);
+  expect(result.error.errors[1]).toBe(nested);
   expect(reads).toBe(0);
 });
 
