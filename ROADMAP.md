@@ -21,6 +21,7 @@ Applications set permissions, allowed effects and acceptable losses. Producers d
 - [ ] **Replace exception-based retries** with one [selector](docs/boundary.md#opening-a-binding) in the first ready migration below. Reuse route validation. Keep one pending outcome per attempt and one ordered history per open. Return ready, refused or failed to the parent. The second installation must reuse this policy.
   - Pass the same error before acquisition and after a [startup write](docs/measurements.md#wasm-ownership-and-initialization). Only explicit clean refusal allows the outer loader to retry. Check attempts and cleanup causes even when the answer matches.
   - Interrupt [handoff](docs/boundary.md#package-adoption). Reject bare returns and mismatched outcomes. Release each unclaimed binding once. Failed cleanup stops fallback.
+  - Keep original causes in the loader client. On forced failure, exhaustion and successful recovery, inspect [public errors and warnings](docs/boundary.md#release-exposure) directly. Require a safe next action without exposing the injected private cause.
   - Edits: `src/open.ts`, loader tests, package exports and the adopting callers below.
 
 For each installation, run those cases through its [installed entry](docs/boundary.md#verification). Automate migration of imports, callbacks, derived types and refusal tests. Flag uncertain rollback. Retire only the replaced export. Rebuild embedded clients. Use the inferred binding in a client. Incompatible pairs must fail before loader entry.
@@ -90,12 +91,13 @@ Edits: `rust/crates/native-boundary/examples/ffi.rs`, packaged generator, TS rep
 
 ## Batch calls — adapt within the release limits
 
-Both changes require only the installed batch call. Neither depends on frame generation.
+Per-call selection and reduced exposure can ship independently after the installed batch call. Neither needs frame generation.
 
-- [ ] Move [selection](docs/boundary.md#how-a-call-chooses-its-path) into the installed batch call. With two eligible routes to the same table, reverse and restore the application's required priority. Respect it in both orders.
+- [ ] **Prepare alternatives before synchronous dispatch.** During async open, bind the [required calls](docs/boundary.md#binding-and-execution) to their owners. A forced route must skip alternate setup. Fail the second acquisition after the first succeeds. On clean refusal keep a sufficient first route. On failure unwind both attempts without publishing a client. Edits: generated client, bridge loader and close.
+- [ ] **Select on each batch** in the installed library using those prepared calls. Open once with two eligible routes to the same table. Reverse and restore the application's required priority. Require synchronous dispatch to follow it without reopening. Revoke one route and require the other to deliver. Close and check each release.
   - [Rank only delegated choices](docs/boundary.md#verification). Switch where measured input or resource costs reverse the ranking. Keep a consistent winner. Test loss of a prerequisite separately.
   - With separate tables, require [one sequence across calls](docs/measurements.md#binding-identity) even without handle arguments. Stop if neither route reaches the original state.
-  - Compare dispatch, recovery and [total work](docs/measurements.md#avoidable-work) with forced calls. Omit unused routes from single-path builds. Edits: generator and binding adapters.
+  - Compare startup, retained memory, dispatch, recovery and [work through close](docs/measurements.md#avoidable-work) with forced calls. Omit unused routes from single-path builds. Edits: generator and binding adapters.
 - [ ] Offer a narrower native interface for the same installed batch call. Compare [what JS and the binary reveal together](docs/boundary.md#release-exposure) with the option off and on. Reject builds where another operation or fallback exposes a withheld detail. Report the cost and any lost routes. Edits: release generator, adapters and binding benchmarks.
 
 ## Foreign calls and callbacks

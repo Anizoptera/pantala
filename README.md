@@ -35,7 +35,7 @@ The package has no built-in Wasm loader. Instantiation can [change imported memo
 
 The helpers keep no cache. If callers share a binding, mark the open pending before entering the loader. Refuse synchronous reentry while pending. Store the outcome before issuing a warning. Otherwise a loader or warning handler can [open the same resource twice](docs/measurements.md#construction-and-generated-bindings).
 
-You own the returned binding. Keep reporting failures from interrupting delivery. Use known route names. Reading the first error's message through `result.recoveredFrom` can run loader code and throw.
+You own the returned binding. Keep reporting failures from interrupting delivery. Use known route names. Reading the first error's message through `result.recoveredFrom` can run loader code and throw. Treat the whole result as private diagnostics, even on recovery. For public reporting, [build a separate error](docs/boundary.md#release-exposure) without attaching the original.
 
 The optional third argument to `openBinding` checks the alternate's dependencies after the first open fails. Return an `Error` to block the alternate. Only `undefined` allows it. Keep this check synchronous. The helper does not await a promise.
 

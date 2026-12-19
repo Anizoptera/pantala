@@ -182,6 +182,8 @@ After rebuilding the independent development addon, fresh processes on both reco
 
 ### Construction and generated bindings
 
+**Reachable causes.** On Bun 1.4.5 (2026-12-19), both helpers in the local `native-boundary/open` build returned the injected first error by identity as `error` on a forced failure, as both `error.cause` and `error.errors[0]` on exhaustion, and as `recoveredFrom` on success through the alternate. JSON serialization of each result omitted the injected message. Checking only serialized output misses [what a JS client can read](boundary.md#release-exposure).
+
 **Same error, different effects.** With the packed helpers at `1318cc4` on Bun 1.4.5 and Node 26.15.1 (2026-12-19), throw one error object before changing a counter, then repeat with an increment before the throw. Both sync and async helpers returned the same error on a forced route. With two routes both delivered the alternate and retained that error in both cases. The counter distinguished the effects. The error could not.
 
 On those hosts, `Error.isError` recognized ordinary and aggregate errors. It rejected a forged prototype, an error proxy and a revoked proxy without triggering property or prototype traps. This permits preserving error identity without inspecting a loader's properties.

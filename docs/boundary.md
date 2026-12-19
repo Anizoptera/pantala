@@ -87,7 +87,7 @@ The adapter owns each acquisition until the selector records it through `ready`.
 
 The adapter must check native release status and throw on failure. Require `undefined` on sync return or after awaiting async release. Otherwise stop and report uncertain cleanup. If a sync callback returns a promise, capture any later rejection too. Never repeat release to check whether it finished.
 
-Return the selected route or failed step with its history. Leave bindings and loader closures with their owners. Derive `recoveredFrom` from the recorded steps. For multiple failures, build a fresh aggregate in step order. [Two causes can belong to one open](measurements.md#construction-and-generated-bindings). Include each attempted route and safe reason in the top-level message for clients that print only that message.
+Return the selected route or failed step with its history to the trusted loader client. Leave bindings and loader closures with their owners. Derive `recoveredFrom` from the recorded steps. For multiple failures, build a fresh aggregate in step order. [Two causes can belong to one open](measurements.md#construction-and-generated-bindings). Include each attempted route and safe reason in the top-level diagnostic for clients that print only that message. Apply [disclosure limits](#release-exposure) before reporting outside that client.
 
 **Publish before warning.** Store the complete outcome and mark any one-time warning as issued before calling the reporter. A [warning can reenter the caller](measurements.md#construction-and-generated-bindings) or throw. Neither may lose the binding, restart selection or block delivery.
 
@@ -149,7 +149,7 @@ The selected adapter translates the wire receipt once. Only explicit refusal can
 
 Start with client code. Name the domain action so every option preserves its meaning. Use distinct types for distinct actions instead of Boolean switches. Derive representation, size, transport and cleanup. Preserve promised synchronous calls even after asynchronous open. Expose sessions only for continuity or explicit ownership.
 
-Use Rust `Result` and an inferred TS union `{ ok: true, value: T } | { ok: false, error: E }` for fallible calls. Validate untrusted values at entry. Branch on stable tags across realms. Errors carry the cause, effect status and safe next action. A valid negative answer is success. Never turn unavailable transport into empty data or offer retry on uncertain commitment.
+Use Rust `Result` and an inferred TS union `{ ok: true, value: T } | { ok: false, error: E }` for fallible calls. Validate untrusted values at entry. Branch on stable tags across realms. Errors carry a [permitted reason](#release-exposure), effect status and safe next action. A valid negative answer is success. Never turn unavailable transport into empty data or offer retry on uncertain commitment.
 
 Keep pointers and transport choices out of domain calls. A loader can constrain construction to one permitted route. Expert controls may narrow authority or request richer delivery. Name irreversible effects explicitly, support preview where meaningful and require explicit commitment. Treat types, order, timing guarantees, errors, ownership and defaults as observable.
 
@@ -169,6 +169,12 @@ Start with what the producer already has and what the caller will actually use. 
 **Proposed selection structure.** Check each prerequisite once while the observation holds. Generate branches for known routes. For dynamic bindings, each ordered candidate references shared prerequisites and the [operation steps](compatibility.md#one-owner-per-fact) it implements. Keep recovery choices at the step that can refuse. A working schema reader need not accept a submission. A single ranking per library loses that distinction.
 
 Advance past refusals without restarting discovery. Never materialize every combination of independent choices. For example, two routes can share a library and only one requires an addon. Keep one observation per dependency. A failed addon removes one route. Replacing the library invalidates both prepared calls for new work. Existing receipts still belong to the old instance.
+
+**Separate open-time fallback from per-call choice.** [The first successful open](measurements.md#binding-identity) supplies one binding. For a fixed route, use its prepared call directly. When a synchronous operation needs alternatives that require async setup, finish that setup before publishing the client. Never block on an import or silently turn the call into a promise.
+
+The generated client holds references to that operation's [prepared calls](compatibility.md#foreign-calls). Each stays with its own binding. Recheck permission, liveness and [table access](#handle-arguments) before dispatch. Rank only usable choices. A route needing fresh async setup cannot rescue this synchronous call.
+
+Prepare extra routes only when selection or recovery can use them. A clean refusal removes that option. Publish only if the remaining routes meet the promise. On failed setup or abandoned publication, unwind owned acquisitions and end borrows. On close, stop new calls across all routes and release each acquisition once after its last use. Include unused preparation in startup and retention costs.
 
 Where the caller delegates, prefer a path that is no worse on any relevant measure and better on at least one. Keep slower paths for independent recovery. Resolve trade-offs such as latency versus retained memory by the caller's limits and priorities. Break ties in the validated compatible order. Live feedback may change future calls only. Include [observation and switching costs](measurements.md#avoidable-work) before adding live sampling.
 
@@ -395,7 +401,9 @@ Keep the consumer call small and typed. A one-line import can still ship an enti
 
 Direct symbols can preserve fast typed calls. Opaque names still reveal arity, layouts and call sites. When those matter, group calls behind a narrower native interface and keep dispatch and decoding there. Charge any extra crossings, copies and lost specialization. Preserve public names and required host entry points. Never promise secrecy from a process that can observe the call.
 
-**Inspect the shipped JS and binary together.** Check native exports and strings, live addon keys, Wasm imports, exports and embedded data, JS descriptors, declarations, source maps, lazy chunks and fallback errors independently of the generator. Plant a forbidden name on each side alone. Then split a recognizable operation across both. Detect each case, including after a forced failure. Keep private maps, paths, payloads and nested diagnostics out of public errors. Preserve error codes, effect status and safe next actions. [Compare exposure and cost together](measurements.md#release-exposure).
+**Keep raw causes with the trusted client.** Build public errors and warnings from permitted codes, reasons, effect status, uncertainty and safe next actions. Never attach a private history, map, path, payload or original exception. A safe message can still expose [nested errors](measurements.md#construction-and-generated-bindings). Check direct property access on failure and recovery, including non-enumerable properties.
+
+**Inspect the shipped JS and binary together.** Check native exports and strings, live addon keys, Wasm imports, exports and embedded data, JS descriptors, declarations, source maps, lazy chunks and fallback errors independently of the generator. Plant a forbidden name on each side alone. Then split a recognizable operation across both. Detect each case, including after a forced failure. [Compare exposure and cost together](measurements.md#release-exposure).
 
 ## Verification
 
@@ -407,7 +415,7 @@ Before adding, changing or removing a check, name the caller failure other check
 
 **Selection.** Run the same policy alone and through the ordinary call. Trace the loaded artifact, opens, accepted submissions, delivery and releases per input. Force one route and make it refuse. The call must fail. With automatic selection disable the preferred route, then all eligible routes. Check every cause on exhaustion, cleanup and the next call. Credit only the route that delivered.
 
-**Adaptation.** With two eligible routes to the same state, reverse a caller priority that selects between them, then restore it. Require dispatch to follow that priority and ignore an unrelated change. Finish earlier work on its original owner. This proves selection even when neither route fails.
+**Adaptation.** Open once with two eligible routes to the same state. Reverse a caller priority across ordinary calls, then restore it. Require dispatch to follow that priority without reopening and ignore an unrelated change. Finish earlier work on its original owner. Repeat with one forced route and require zero alternate setup. Changing the startup order alone tests only the loader.
 
 Test automatic ranking separately. Vary the input or resource limit across a [measured change in preference](measurements.md#avoidable-work). If the same route wins throughout, keep it. A switch alone proves no benefit. Remove a prerequisite separately to test recovery.
 
