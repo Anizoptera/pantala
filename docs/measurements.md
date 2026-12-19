@@ -186,6 +186,8 @@ After rebuilding the independent development addon, fresh processes on both reco
 
 On those hosts, `Error.isError` recognized ordinary and aggregate errors. It rejected a forged prototype, an error proxy and a revoked proxy without triggering property or prototype traps. This permits preserving error identity without inspecting a loader's properties.
 
+On both hosts and Deno 2.9.9, `isPromise` from `node:util/types` recognized a pending promise and a resolved promise from another JS context. A thenable, a proxy with throwing traps and a revoked proxy tested false without triggering the traps. This check can reject a promise returned through `unknown`. It cannot certify readiness.
+
 **Loader failures.** Injected loaders on Bun 1.4.5 and Node 26.15.1 (2026-12-19) isolate how the helpers handle errors. They cannot establish a native leak. At `d85ab93`, the installed `native-boundary/open` JS and declarations matched the local build byte for byte. Two runs per host agreed.
 
 - Return an unresolved promise to `openBinding`. Before resolution it reports success with that exact promise. The async entry delivers its resolved value.

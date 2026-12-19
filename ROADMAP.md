@@ -16,7 +16,7 @@ Applications set permissions, allowed effects and acceptable losses. Producers d
 
 ## TypeScript — open a usable binding or explain the failure
 
-Use one [selector](docs/boundary.md#opening-a-binding) for both loaders. Capture routes without getters. Record each step before calling out. With the same error, recover after explicit clean refusal and stop on a throw. Interrupt each step through handoff. Require release by the current owner or report uncertain cleanup.
+Use one [selector](docs/boundary.md#opening-a-binding) for both loaders. Reuse route validation. Record each step before calling out. With the same error, recover after explicit clean refusal and stop on a throw. Reject a promise from a sync loader. Interrupt each step through handoff. Require one release per unclaimed acquisition. Stop on failed release and report uncertain cleanup.
 
 Automate migration of imports, callbacks, derived types and refusal tests. Retire only the replaced export. Rebuild embedded clients. Incompatible pairs must fail before loader entry.
 

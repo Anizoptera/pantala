@@ -12,12 +12,12 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 | Generate or replace bindings | [Trace required roots, types and symbols](docs/compatibility.md#proof-of-coverage) through target selection, generation and installed use. Vary [types behind names](docs/boundary.md#generating-bindings) and [protocols behind signatures](docs/compatibility.md#one-owner-per-fact). Separate [coverage, adoption and removal](docs/compatibility.md). |
 | Design, test or measure a binding | [Release exposure](docs/boundary.md#release-exposure). Even unused fallbacks can reveal details. Trading efficiency for less exposure requires opt-in. |
 | Change an API or callback | Test [installed clients](docs/boundary.md#package-adoption) in both upgrade orders. Rebuild embedded copies. Reject incompatible pairs before loader entry. Check inference, JS misuse, tree-shaking and size. Document shipped behavior in [README](README.md). |
-| Change a contract, test, check or defect marker | Apply [verification](docs/boundary.md#verification). Separate current behavior from replacement guarantees. Keep controls, remove assertions that require a bug and mark missing guarantees. |
+| Change a contract, test, check or defect marker | Apply [verification](docs/boundary.md#verification). Keep checks that catch a distinct caller failure. Never demand different decisions from indistinguishable inputs. Mark missing guarantees. |
 | Benchmark, measure memory, cite figures or change defaults | Apply [methods and exclusions](docs/measurements.md) before using [benchmark tables](docs/benchmarks.md). Cite figures only from those sources. Preserve `bench/` byte for byte. [Count avoidable work](docs/measurements.md#avoidable-work) before tuning. |
 
 ## Choose work by adoption
 
-**Before choosing or reporting priorities**, read the roadmap at the repository root. Check actual entry points and permissions (`.private/consumers.md` if present). Search beyond familiar loaders. Future or paused uses can challenge a design. They grant no permission or adoption credit.
+**Before choosing or reporting priorities**, check [caller needs](HLD.md), actual entry points and permissions (`.private/consumers.md` if present). Search beyond familiar loaders. Future or paused uses can challenge a design. They grant no permission or adoption credit.
 
 **Take the first ready delivery per package.** Share the implementation. Give independent upgrades separate tasks and verdicts so one blocked caller cannot stall the others. Migrate all callers that share an incompatible upgrade together.
 
