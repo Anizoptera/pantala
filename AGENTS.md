@@ -19,7 +19,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before choosing or reporting priorities**, read the root work order. Check [caller needs](HLD.md), entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Future or paused uses inform design only. They grant no permission or adoption credit.
 
-**Lead plans and summaries with the installed result.** List independent starts per package. Withhold each caller in turn. Put shared work where either caller can start it. Fix caller failures before extracting working code. Migrate incompatible callers together per installation. Judge each operation separately.
+**Lead plans and summaries with the installed result.** Withhold each caller in turn, including its tests. List independent starts per package. Put shared inputs before either use and caller-specific checks with their caller. Fix failures before extracting working code. Migrate incompatible callers together per installation. Judge each operation separately.
 
 **Reproduce the delivery's last caller failure before polishing tools or adding features.** Name the trigger and effect. [Injected faults](docs/boundary.md#verification) prove handling, never ordinary reachability. Fix shared and local causes. Check loss, replay and invalid handles through the next call. A failed design alone cannot disprove the need.
 
@@ -41,7 +41,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Opening, reopening or switching routes?** Before dispatch, including shutdown, verify [state access even without handles](docs/boundary.md#handle-arguments) and [the receiving binding's schema](docs/compatibility.md#foreign-calls). Vary protocol, command and reply codes separately under identical symbols.
 
-**Keep policy out of adapters.** Never probe a forbidden route. [Vary one fact per call on one live client](docs/boundary.md#verification). Reopening tests startup. Forced calls bypass selection. Check [loss per answer](docs/boundary.md#how-a-call-chooses-its-path) independently of route changes. Verify affected snapshots, in-place changes, reuse and native wakes before claiming parity.
+**Keep policy out of adapters.** Never probe a forbidden route. [Vary one fact across ordinary calls on one live client](docs/boundary.md#verification). Reopening tests startup. Forced calls bypass selection. Check [loss per answer](docs/boundary.md#how-a-call-chooses-its-path) independently of route changes. Verify affected snapshots, in-place changes, reuse and native wakes before claiming parity.
 
 **Changing a loader, cache, retry, fallback or warning?** Read [opening a binding](docs/boundary.md#opening-a-binding). Trace input effects through promise resolution and handoff. At startup and first use, [fail cleanup and reenter from loaders and warnings](docs/boundary.md#verification) with a working alternate. Pending work cannot authorize retry. Count opens, submissions and releases even on cancellation. Errors cannot prove attempts. [Separate execution from collection](docs/boundary.md#when-another-attempt-is-safe). Never replay on a short buffer alone or repeat an uncertain effect. Reserve recovery capacity within the original budget.
 

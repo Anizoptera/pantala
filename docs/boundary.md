@@ -18,7 +18,7 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 **Why the callback matters.** A loader can throw [the same error](measurements.md#construction-and-generated-bindings) before acquisition or after a lasting write. The first case can permit fallback. The second must stop. The [current helpers](../README.md#when-fallback-is-safe) receive no distinguishing fact. A new error class or a longer list of known failures cannot supply it.
 
-**Proposed selector contract.** Generate each typed factory in the consumer build from its permitted routes and constructors. Callers import the factory. The [installed generator](#package-adoption) supplies the private selector. Keep live state with its actual owner across package copies.
+**Proposed selector contract.** Generate each typed factory from the consumer's permitted constructors and their [prerequisites](#binding-and-execution). Reference the same acquisition from every branch that uses it. Two constructors on one host can acquire different resources. The [installed generator](#package-adoption) checks those links and emits direct calls for fixed choices or private selection code for alternatives. Callers import the factory. Keep live state with its actual owner across package copies.
 
 **Optional public access.** Exposing the same selector as `acquireBinding` and `acquireBindingAsync` on `native-boundary/open` would let handwritten loaders use it directly. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). A static named import makes a missing export fail before loader entry.
 
@@ -441,7 +441,7 @@ Before adding, changing or removing a check, name the caller failure other check
 
 **When the interface hides the deciding fact**, keep the counterexample in [measurements](measurements.md#construction-and-generated-bindings) and test the safe use of the current API. Require the missing distinction on the replacement. For example, pass the same error to `refused` in one run and throw it in another. Require recovery only after refusal. Count effects, deliveries and releases independently.
 
-**Selection.** Run the same policy alone and through the ordinary call. Trace the loaded artifact, opens, accepted submissions, delivery and releases per input. Force one route and make it refuse. The call must fail. With automatic selection disable the preferred route, then all eligible routes. Check every cause on exhaustion, cleanup and the next call. Credit only the route that delivered.
+**Selection.** Run the same policy alone and through the ordinary call. Trace the loaded artifact, opens, accepted submissions, delivery and releases per input. Force one route and make it refuse. The call must fail. With automatic selection disable the preferred route, then all eligible routes. Check every cause on exhaustion, cleanup and the next call. Verify the order and number of actual entries even on success. A repeated open can return the same answer and cause. Credit only the route that delivered.
 
 **Adaptation.** Open once with two eligible routes to the same state. Reverse a caller priority across ordinary calls, then restore it. Require dispatch to follow that priority without reopening and ignore an unrelated change. Finish earlier work on its original owner. Repeat with one forced route and require zero alternate setup. Changing the startup order alone tests only the loader.
 
