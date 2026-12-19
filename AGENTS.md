@@ -12,7 +12,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 | Generate or replace bindings | [Trace required roots, types and symbols](docs/compatibility.md#proof-of-coverage) from target to installed use. [Interrupt publication](docs/boundary.md#package-adoption). Cross old and new wire readers and writers. Vary [types behind names](docs/boundary.md#generating-bindings) and [protocols behind signatures](docs/compatibility.md#one-owner-per-fact). Separate [coverage, adoption and removal](docs/compatibility.md). |
 | Design, generate, pack, test or measure bindings | Enforce [exposure limits](docs/boundary.md#release-exposure) before emission and across shipped artifacts, unused fallbacks and reachable errors. Only consumers can trade efficiency for less exposure. |
 | Change an API or callback | Test [installed clients](docs/boundary.md#package-adoption) in both upgrade orders. Compare rebuilt bundles with old controls. Reject incompatible package pairs before loader entry. Check inference, JS misuse, tree-shaking and size. For [callbacks](docs/boundary.md#native-calls-to-js), close during registration and return. Document shipped behavior in [README](README.md). |
-| Change a contract, test, check or defect marker | [Check results and forbidden effects per call](docs/boundary.md#verification). Distinguish failures at the first owner able to tell them apart. Never demand different decisions on identical evidence. Mark missing guarantees. |
+| Change a contract, test, check or defect marker | [Keep only checks that catch a distinct caller failure](docs/boundary.md#verification). Remove the required effect and require failure. Check forbidden effects per call. Distinguish failures where evidence first differs. Mark missing guarantees. |
 | Benchmark, measure memory, cite figures or change defaults | Apply [methods and exclusions](docs/measurements.md) before using [benchmark tables](docs/benchmarks.md). Cite figures only from those sources. Preserve `bench/` byte for byte. [Count avoidable work](docs/measurements.md#avoidable-work) before tuning. |
 
 ## Choose work by adoption
@@ -31,7 +31,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before queuing work**, trace each [promise and failure](docs/boundary.md#verification) through delivery and the next read. Queue decided changes with edits, decisions removed and outcomes. Attach checks to the change they judge. Verify each link, combination, adoption and deletion separately. Keep ownership, writers and expiry in design, evidence in measurements.
 
-**Write the ordinary call first.** Name the answer, effects and owner. Try deletion, reuse and a narrower result before adding a part. Restructure separately only to remove a specific obstacle. State the earliest result that would support or overturn the choice. Keep the constraint, alternatives and reason beside the deciding code.
+**Write the ordinary call first.** Name the answer, effects and owner. For each [public choice](docs/boundary.md#what-to-share), name what callers lose without it. Try deletion, reuse and a narrower result. Restructure separately only to remove a specific obstacle. State what would support or overturn the choice first. Keep constraints, alternatives and reasons beside the deciding code.
 
 ## Calls and recovery
 

@@ -449,7 +449,9 @@ Trace each [caller requirement](../HLD.md) to an installed client that would exp
 
 Distinguish what triggers a fault from what happens afterwards. An [injected close failure](measurements.md#construction-and-generated-bindings) can expose a forbidden retry. To claim an ordinary call leaks or repeats a write, reproduce the trigger without substitution and observe ownership or the write at the producer. Keep the recovery check even when only injection reaches the fault.
 
-Before adding, changing or removing a check, name the caller failure other checks miss. Keep the cheapest reliable check that catches it within the feedback limits below. Derive expected answers and effects independently. Allow valid refactors. Replace a slow or flaky check before dropping its unique coverage. Remove duplicates.
+Keep a check only if it catches a material failure other safeguards miss or locate too late, within the feedback limits below. Derive expectations from caller needs. Remove the promised effect and require failure. Keep valid refactors passing. Replace slow or flaky checks that provide unique evidence. Delete duplicates and checks of incidental structure.
+
+For generated compile checks, compile the same output against matching and incompatible producers. A matching build alone succeeds even with empty output. Change only the disputed type and require a type mismatch. A broken fixture or missing compiler proves nothing.
 
 **Known defects.** Mark only affected cases in `.gitattributes` until verified fixed. Keep a failing test only if a correct implementation of the current contract could pass it alongside its controls. Requiring a getter's error forces a forbidden read. Check refusal, reads and loader entries separately. In Bun use `test.todo` and inspect the mismatch with `bun test --todo <file>`. An unrelated throw can satisfy `test.failing`.
 

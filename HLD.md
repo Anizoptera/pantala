@@ -23,6 +23,8 @@ Generate declarations and callable bindings independently. When a Rust producer 
 - **Runtime.** Determine which capabilities are available.
 - **Library.** Generate and bind calls. Choose among permitted routes. Retry only when the producer's contract and the observed outcome allow it. Keep each handle with its owner through release. Share rules and failure handling even when only one caller needs a variant.
 
-When goals conflict, truth comes first, then limiting harm, keeping promises, ease of use and breadth. Judge the API by what callers gain for the effort it costs them. Implementation convenience has no weight in that choice.
+When goals conflict, truth comes first, then limiting harm, keeping promises, ease of use and breadth. Judge the API by what callers gain for the effort it costs them over its lifetime. Implementation convenience has no weight in that choice.
+
+Keep the simplest design that meets every requirement on success and failure. Each public choice must serve a caller need that would otherwise go unmet. Preserve required capabilities even without a current adopter. Give calls the least authority they need. Make effects repeatable without harm, previewable and reversible where possible.
 
 Proposals create no product requirements. Final package names, publication and deployment need separate approval.

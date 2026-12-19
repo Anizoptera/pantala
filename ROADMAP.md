@@ -11,13 +11,7 @@ Apply [caller guarantees](HLD.md#what-callers-get) and [decision rights](HLD.md#
 
 ## Derived work and dependencies
 
-| Decision | Data carried to the next step |
-|---|---|
-| [Generation](docs/compatibility.md#proposed-operation-model) | Index requested Rust definitions by type, direction and specialization within one configuration. Keep generic arguments on references. Link wire types to signatures, mappings and producer outcomes only for requested calls. Emit fixed decisions directly. Foreign calls need no Rust source. |
-| [Open](docs/boundary.md#state-and-lifetime) | The library tracks remaining choices per caller across nested opens. Share only compatible acquisitions and current observations. Each open records its attempts. Bind instance-specific codes, decoder and cleanup together. Keep each table's owner across calls, even without handle arguments. |
-| [Dispatch](docs/boundary.md#when-another-attempt-is-safe) | Check all owners and permissions before ranking. Keep direct calls local. For work that outlives dispatch, reserve one pending call across attempts. Match each receipt to its submission and track effects, delivery, transfer and release separately. |
-| [Delivery](docs/boundary.md#delivery-and-observation) | Keep the acknowledged position and pending event at the producer. A temporary reply owns neither. Separate a repeatable completion from any exclusive handle and its release obligation. |
-| [Job control](docs/boundary.md#who-decides-what) | Reuse the enclosing runtime's cancellation and capacity controls where they reach the executor. Report call outcomes to it. A binding cannot declare the whole job complete. |
+For each installed call, derive only the [operation data](docs/compatibility.md#proposed-operation-model) it needs. Keep fixed calls direct. Use the contracts for [state and lifetime](docs/boundary.md#state-and-lifetime), [retry](docs/boundary.md#when-another-attempt-is-safe), [delivery](docs/boundary.md#delivery-and-observation) and [job control](docs/boundary.md#who-decides-what) where they apply.
 
 ### Independent starts
 
@@ -57,8 +51,7 @@ Reuse one archive per set of build inputs. Apply each relevant step to each inst
 - Reach the same refusing factory through two branches of the installed client. Require one entry across both, then exhaust the distinct alternatives. A different eligible factory on the same host must still run.
 - Pass the same error before acquisition and after a [startup write](docs/measurements.md#wasm-ownership-and-initialization). Only explicit clean refusal allows the outer loader to retry. Check [attempts and original causes](docs/boundary.md#verification) even when the answer matches.
 - Keep each acquisition with its release action before checking it. Interrupt [handoff](docs/boundary.md#opening-a-binding) before and after the adapter reports ready. Reject bare, duplicate and foreign outcomes. Require zero reads of a binding's throwing `then` getter. Release unclaimed acquisitions once. Failed cleanup stops fallback.
-- Where opens are shared, [interrupt handoff](docs/boundary.md#verification) by cancellation and permission loss separately. Keep the other waiter usable. With no authorized owner left, require no fallback and one release of a late acquisition. Finish a replaced open last and require reuse of its replacement. Keep independent opens separate.
-- Where opens are shared, resume each [waiter](docs/boundary.md#execution-and-lifetime) from its own remaining choices. Remove the only caller allowed to retry before clean refusal. Without independent authority require zero alternate probes. Keep that caller and require recovery for it alone in either arrival order. Edits: shared open and waiter tests.
+- For shared opens, preserve [each waiter's remaining choices](docs/boundary.md#execution-and-lifetime). Run the [shared open cases](docs/boundary.md#verification) through the installation. Require no fallback without authority, one release of a late unclaimed acquisition and no interference with independent opens. Edits: shared open and waiter tests.
 - Check [installed exposure](docs/boundary.md#release-exposure) including unused fallbacks. Detect a planted detail in JS alone, native alone and split across both. Keep original causes in the trusted loader client. Inspect public errors and warnings on forced failure, exhaustion and recovery. Require a safe next action without revealing the private cause. Edits: release checks and diagnostics.
 
 ### Sync installation
@@ -146,7 +139,7 @@ Edits: Rust crate, tests, each adopting writer and its manifest.
 ## Both packages — generate calls that return bytes
 
 - [ ] **Generate a typed call through both installed packages** with the first ready caller below. Extend [symbol generation](docs/boundary.md#generating-bindings) to derive the call, host tables and Rust checks from [one operation](docs/compatibility.md#proposed-operation-model). Before emission reject conflicting result rules, missing releases and collectors on the wrong owner. An unknown runtime status must stop replay.
-  - [ ] Feed the installed generator from the producer's target build. Reuse the offline parser for explicit top-level C signatures only. Toggle a feature that replaces an export with a macro-generated one. Check both builds against the loaded symbols and reject stale signatures before use. Edits: producer exports, Rust checks and generator input.
+  - [ ] Feed the installed generator from the producer's target build. Reuse the offline parser for explicit top-level C signatures only. Toggle a feature that replaces an export with a macro-generated one. Check both builds against the loaded symbols. Change a type's width behind the same name and require the [generated check](docs/boundary.md#generating-bindings) to reject the stale signature before use. Edits: producer exports, Rust checks and generator input.
   - [ ] Apply the [cycle check](docs/compatibility.md#proposed-operation-model) to generated operation steps. Reject a retry that resets its own budget. Preserve bounded continuation after acknowledged progress.
   - [ ] At each adoption check [keys and mappings](docs/compatibility.md#foreign-calls), sliced views and scalar sizes at the callee. Block dispatch on wrong counts or missing roles. Use [shared collection](#typescript--collect-held-replies) only for held replies. Leave only input and the requested action at the call site. Delete local status decoding, length conversions and cleanup decisions.
 
