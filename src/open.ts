@@ -42,14 +42,13 @@ function asError(cause: unknown): Error {
   return new Error(typeof cause === "string" ? cause : "Binding open failed", { cause });
 }
 
+/** @deprecated Record attempts at loader entry. Error identity and nesting cannot recover them. */
 function accountsFor(error: Error, failure: Error): boolean {
-  // Equal messages can describe independent files. Aggregate membership can
-  // also be misleading: the later error may list an earlier failure last.
   if (error === failure) return true;
   try {
     return error instanceof AggregateError && error.errors.includes(failure);
   } catch {
-    // Inaccessible causes prove no overlap. Preserve both failures.
+    // The accessor can already have run user code before throwing.
     return false;
   }
 }

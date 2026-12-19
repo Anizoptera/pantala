@@ -32,7 +32,9 @@ test("inherited or unreadable slots refuse the entire open before acquisition", 
   expect(attempts).toEqual([]);
 });
 
-test("a rejection cannot replace the permitted fallback during an async open", async () => {
+// The current API signals even a clean refusal by throwing. These loaders know
+// they acquired nothing. An arbitrary throw gives no such assurance.
+test("a clean refusal cannot replace the permitted fallback during an async open", async () => {
   const routes: [string, string] = ["first", "second"];
   const opaque = Proxy.revocable({}, {});
   opaque.revoke();
@@ -68,23 +70,33 @@ test("a missing bridge leaves direct access usable, a shared refusal prevents an
   }
 });
 
-test.todo("preserve attempt order across nested errors", () => {
-  const denied = new Error("first");
-  const bridge = new Error("second");
-  const both = new AggregateError([bridge, denied]);
-  const result = openBinding(["raw", "wrapped"], (route) => {
-    throw route === "raw" ? denied : both;
+for (const kind of ["nested", "identical"] as const) {
+  test.todo(`two clean refusals keep both attempts in order with ${kind} causes`, () => {
+    const first = new Error("first");
+    const second = kind === "identical" ? first : new AggregateError([new Error("other"), first]);
+    const attempts: string[] = [];
+    const result = openBinding(["raw", "wrapped"], (route) => {
+      attempts.push(route);
+      throw route === "raw" ? first : second;
+    });
+    expect(attempts).toEqual(["raw", "wrapped"]);
+    if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost attempts");
+    expect(result.error.errors).toHaveLength(2);
+    expect(result.error.errors[0]).toBe(first);
+    expect(result.error.errors[1]).toBe(second);
   });
-  expect(!result.ok && result.error instanceof AggregateError && result.error.errors[0]).toBe(
-    denied,
-  );
-});
+}
 
 test.todo("refuse unsettled results during synchronous open", () => {
   // Widening the return type removes the same check that JavaScript callers lack.
   const pending = new Promise(() => {});
-  const load = (): unknown => pending;
-  expect(openBinding(["only"], load).ok).toBe(false);
+  const attempts: string[] = [];
+  const result = openBinding(["first", "alternate"], (route): unknown => {
+    attempts.push(route);
+    return pending;
+  });
+  expect(attempts).toEqual(["first"]);
+  expect(result.ok).toBe(false);
 });
 
 test.todo("failure reporting must not execute a loader's aggregate accessors", () => {
@@ -96,11 +108,70 @@ test.todo("failure reporting must not execute a loader's aggregate accessors", (
       return [];
     },
   });
-  openBinding(["first", "second"], (route) => {
+  const attempts: string[] = [];
+  const result = openBinding(["first", "second"], (route) => {
+    attempts.push(route);
     throw route === "first" ? new Error(route) : nested;
   });
+  expect(attempts).toEqual(["first", "second"]);
+  expect(result.ok).toBe(false);
   expect(reads).toBe(0);
 });
+
+test.todo("report a thrown value without inspecting its prototype", () => {
+  let reads = 0;
+  const cause = new Proxy(
+    {},
+    {
+      getPrototypeOf() {
+        reads++;
+        return null;
+      },
+    },
+  );
+  const result = openBinding(["only"], () => {
+    throw cause;
+  });
+  expect(!result.ok && result.error.cause).toBe(cause);
+  expect(reads).toBe(0);
+});
+
+for (const mode of ["sync", "async"] as const) {
+  test.todo(`${mode} open stops after failed rollback even when the alternate works`, async () => {
+    const acquisition = new Error("ABI mismatch");
+    const cleanup = new Error("close failed");
+    const attempts: string[] = [];
+    const owners = new Set<string>();
+    let closes = 0;
+    function close(route: string) {
+      closes++;
+      if (route === "first") throw cleanup;
+      owners.delete(route);
+    }
+    function load(route: string) {
+      attempts.push(route);
+      owners.add(route);
+      if (route === "alternate") return route;
+      try {
+        close(route);
+      } catch (failure) {
+        throw new AggregateError([acquisition, failure], "Rollback failed", { cause: failure });
+      }
+      throw acquisition;
+    }
+    const routes = ["first", "alternate"] as const;
+    const result =
+      mode === "sync"
+        ? openBinding(routes, load)
+        : await openBindingAsync(routes, async (route) => load(route));
+    expect(closes).toBe(1);
+    expect(attempts).toEqual(["first"]);
+    expect([...owners]).toEqual(["first"]);
+    if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost rollback");
+    expect(result.error.errors[0]).toBe(acquisition);
+    expect(result.error.errors[1]).toBe(cleanup);
+  });
+}
 
 test("independent failures with identical messages survive in order, even after a yield", async () => {
   const first = new Error("missing");
