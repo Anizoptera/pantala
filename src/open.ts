@@ -8,9 +8,9 @@ type Opened<T> = { readonly ok: true; readonly value: T; readonly recoveredFrom?
 function permitted<R>(
   routes: Routes<R>,
 ): { ok: true; preferred: R; alternate: R | undefined } | Failure {
-  // An iterator can invent routes. Own slots exclude inherited routes, but
-  // reading a getter can still replace the alternate. Use plain data slots.
-  // Write alternate even when absent to block inherited values.
+  // A custom iterator can add a forbidden route. Read only the array's own
+  // entries. They must be plain values because a getter can swap the alternate.
+  // Set a missing alternate to undefined so the prototype cannot supply one.
   try {
     const length = Array.isArray(routes) ? routes.length : 0;
     if ((length !== 1 && length !== 2) || !Object.hasOwn(routes, 0)) return invalid();
@@ -75,8 +75,8 @@ export function openBinding<R extends NonNullable<unknown>, T>(
   open: (route: R) => T & (T extends PromiseLike<unknown> ? never : T),
   failedDependency?: (route: R) => Error | undefined,
 ): Opened<T> {
-  // Every return counts as success, even a refusal object. The promise
-  // check is type-only and accepts unknown. Reading then can run caller code.
+  // Only a throw signals loader failure. Even a returned error counts as success.
+  // JS and `unknown` bypass the promise type check. Reading `then` can run user code.
   const plan = permitted(routes);
   if (!plan.ok) return plan;
   const { preferred, alternate } = plan;
@@ -102,10 +102,10 @@ export async function openBindingAsync<R extends NonNullable<unknown>, T>(
   routes: Routes<R>,
   open: (route: R) => Promise<T>,
 ): Promise<Opened<T>> {
-  // Capture routes before yielding. Parallel opens could acquire both.
-  // A fulfilled promise delivers its value as a binding, even a refusal object.
-  // A rejection can hide failed cleanup. Only loaders that guarantee rollback
-  // can safely use two routes.
+  // Capture routes before await. Parallel opens could acquire both bindings.
+  // Any resolved value counts as success, even an error object. Return
+  // { binding } at creation if reading `then` could throw and trigger fallback
+  // after acquisition. Two routes require safe rollback on every failure.
   const plan = permitted(routes);
   if (!plan.ok) return plan;
   const { preferred, alternate } = plan;
