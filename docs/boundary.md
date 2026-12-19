@@ -116,7 +116,7 @@ The application supplies domain implementations and constraints on engines, deli
 | Host adapter | Probe, bind, invoke, observe and release its resources | Choosing a substitute or retrying the operation |
 | Call owner | Admission to the binding, remaining budget, progress, cancellation and evidence of commitment and release across attempts | Redefining success or deciding the enclosing job's outcome |
 
-When a job runtime owns the work, it decides supervision, priority and job completion. The binding takes only the authority needed for this operation. Return evidence about this call to that runtime. Reuse its cancellation and capacity controls where they cover the actual work. A retry or callback does not need its own job just to keep a resource alive.
+When a [job runtime owns the work](measurements.md#lifecycle-sources), it decides supervision, priority and job completion. The binding takes only the authority needed for this operation. Return evidence about this call to that runtime. Reuse its cancellation and capacity controls where they cover the actual work. A retry or callback does not need its own job just to keep a resource alive.
 
 Direct dispatch needs no registry, scheduler or heap allocation of its own. UI clients render outcomes without starting work during rendering.
 
@@ -210,7 +210,7 @@ Batch related I/O, fuse passes and share equivalent work only when effects, isol
 
 **Narrow authority and limits on every branch.** A retry, callback or child can use only its delegated permissions and remaining time. Keep the earliest applicable deadline on the owner's monotonic clock. Admission, setup and waits all spend it. Across unrelated clocks pass only the remaining duration. Keep enforcing the original deadline because transit also takes time. Expiry requests cancellation. A checkpoint bound says nothing about when a blocked worker will run.
 
-Charge attempts and work against one budget. Reserve live items and bytes against shared capacity. Two children can each fit the limit and exceed it together. Return unused reservations on refusal. Charge accepted work until the corresponding use ends, even if a waiter leaves.
+Charge attempts and work against [one budget](measurements.md#lifecycle-sources). Reserve live items and bytes against shared capacity. Two children can each fit the limit and exceed it together. Return unused reservations on refusal. Charge accepted work until the corresponding use ends, even if a waiter leaves.
 
 Race or combine results only with defined acceptance, aggregation, conflict resolution and commit authority. Safe retry after refusal does not establish safe overlap. Never race uncoordinated mutations. Keep each outstanding attempt distinguishable until its last use. A winner, first error or abandoned wait leaves the owner responsible for draining the others, including late replies. Cancel losers. Transfer responsibility only when the successor accepts it.
 
@@ -218,7 +218,7 @@ Race or combine results only with defined acceptance, aggregation, conflict reso
 
 **Clean refusal says nothing about who can use a handle.** Check [schema compatibility](compatibility.md#foreign-calls) and access to each live input separately. A [matching key can name another object](measurements.md#binding-identity).
 
-**Proposed design.** Only the binding that acquires a resource can issue its handle. Keep the key and owner together behind the public wrapper. The owner keeps the creating binding alive and identifies its resource table, environment, generation and thread restrictions. A bare key cannot replace the wrapper.
+**Proposed design.** Only the binding that acquires a resource can issue its handle. Keep the key and owner together behind the public wrapper. The owner keeps the creating binding alive and identifies its [resource table](measurements.md#task-records-and-host-work), environment, generation and thread restrictions. A bare key cannot replace the wrapper.
 
 Allow another transport only if it reaches the same live table under compatible lifetime rules. Establish that at binding time through common registration or an identity the producer issues per live table. Otherwise keep the owners separate. Never test identity by trying a live key.
 
@@ -346,11 +346,11 @@ Decide what transfers from the operation and its result together. An empty reply
 
 ### Closing with work in flight
 
-**Proposed design.** Use the [pending call](#state-and-lifetime) itself to track unfinished work. Every producer adding work to the same queue must use the same admission check, including retries and reentrant calls. One bypass lets close miss work. Reserve the entry and bytes before another thread or callback can see the request. Serialize that reservation with closing admission. Bound waiting, active and unread work by bytes and count. Reject impossible admissions.
+**Proposed design.** Use the [pending call](#state-and-lifetime) itself to track unfinished work. Every producer adding work to the same queue must use the same admission check, including retries and reentrant calls. One bypass lets close miss work. [Reserve the entry and bytes](measurements.md#lifecycle-sources) before another thread or callback can see the request. Serialize that reservation with closing admission. Bound waiting, active and unread work by bytes and count. Reject impossible admissions.
 
 Keep the reservation until the accepting owner has recorded the work or refusal has undone setup. Transfer the charge with the work. An empty queue between dequeue and registration must never permit unload. If acceptance is unknown, isolate anything still reachable and [reconcile before reuse](#when-another-attempt-is-safe). Match each reply to its owner and a key safe against reuse.
 
-Keep facts separate in the entry where they can differ. Record what the executor confirms about acceptance, stop acknowledgement, outcome and last access. The binding tracks delivery and what it must still release or transfer. A stop request can cross a committed write. Preserve the request's cause, any producer or transport failure, effect status and cleanup failure together. Picking the most severe one can lose the fact that retry would repeat the write.
+Keep facts separate in the entry where they can differ. Record what the executor confirms about acceptance, stop acknowledgement, outcome and last access. The binding tracks delivery and what it must still release or transfer. A stop request can cross a committed write. Preserve the request's cause, any producer or transport failure, effect status and cleanup failure together. [Picking the most severe one](measurements.md#lifecycle-sources) can lose the fact that retry would repeat the write.
 
 A wake identifies work to check. Only a live call may read its result. Allow a wake during registration without retaining unmatched receipts. Keep fallible reads inside the call's cleanup path. Reject unknown completion states even when the bytes look valid. An accepted call with an unreadable outcome is unsafe to replay.
 
@@ -372,7 +372,7 @@ Keep a second owner live. From the survivor, check the lost owner's resources be
 
 ### Delivery and observation
 
-**Proposed design.** Generate only the delivery rules the operation promises. Reading the latest state, consuming an event and awaiting completion have different effects.
+**Proposed design.** Generate only the delivery rules the operation promises. Reading the latest state, consuming an event and awaiting completion have [different effects](measurements.md#lifecycle-sources).
 
 - **Acknowledged pull.** For one event in flight, the producer keeps the last acknowledged position and one immutable pending event with its cursor. Keep exclusive read access through publication. A pull from the old position returns the same event. Only the matching acknowledgement advances delivery. Reject foreign or invalid cursors without disturbing the pending event. Copying bytes, releasing the reply or inspecting history cannot acknowledge it.
 - **Live state.** Join the current value and later updates in one producer operation. A change between a separate read and subscribe can disappear. Return a coherent starting revision before callbacks run. Deliver later updates outside the lock. A latest-value reader can skip intermediate states. An ordered reader needs a position tied to the producer instance. On loss or replacement, report the gap. Replay only retained events or obtain a fresh snapshot where allowed. A snapshot cannot restore missing events.
