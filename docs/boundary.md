@@ -346,7 +346,7 @@ Decide what transfers from the operation and its result together. An empty reply
 
 ### Closing with work in flight
 
-**Proposed design.** Use the [pending call](#state-and-lifetime) itself to keep track of unfinished work. For a queued call reserve its entry and bytes before another thread or callback can see it. Serialize that reservation with closing admission. Bound waiting, active and unread work by bytes and count. Reject impossible admissions.
+**Proposed design.** Use the [pending call](#state-and-lifetime) itself to track unfinished work. Every producer adding work to the same queue must use the same admission check, including retries and reentrant calls. One bypass lets close miss work. Reserve the entry and bytes before another thread or callback can see the request. Serialize that reservation with closing admission. Bound waiting, active and unread work by bytes and count. Reject impossible admissions.
 
 Keep the reservation until the accepting owner has recorded the work or refusal has undone setup. Transfer the charge with the work. An empty queue between dequeue and registration must never permit unload. If acceptance is unknown, isolate anything still reachable and [reconcile before reuse](#when-another-attempt-is-safe). Match each reply to its owner and a key safe against reuse.
 
@@ -410,7 +410,7 @@ For a stateful batch, repeat with identical binaries backed by separate tables. 
 
 **Handle use.** Close during argument preparation and at each yield. Count native entries. A failed operation can still touch freed memory. For returned handles, interrupt [transfer to the caller](#who-cleans-up) instead.
 
-**Close under load.** Pause after submission becomes visible but before the receipt returns. Reenter close from cancellation. Require no new ordinary work and no early release. Resolve shutdown and the last use in both orders, including shutdown failure. Observe the actual last access and release independently. A sibling outside the closing scope must still work. With a full queue, stop one call and require terminal delivery or discard without waiting for a reader.
+**Close under load.** Through each route sharing the queue, pause after submission becomes visible but before the receipt returns. Reenter close from cancellation. Require no new ordinary work and no early release. Resolve shutdown and the last use in both orders, including shutdown failure. Observe the actual last access and release independently. A sibling outside the closing scope must still work. With a full queue, stop one call and require terminal delivery or discard without waiting for a reader.
 
 **Handle routing.** Use identical schemas and keys. Force refusal during creation, use and shutdown separately. With shared state, require permitted recovery. With separate tables, require zero submissions to the wrong table. Check reads, shutdown and release independently. Change only the owner of the second handle in a two-handle call. Checking the receiver alone must fail this test.
 
