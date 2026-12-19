@@ -80,6 +80,8 @@ fn main() -> Result<(), String> {
             .items
         {
             let Item::Fn(f) = item else { continue };
+            // This preserves Rust spelling. A raw identifier such as r#type
+            // cannot be reused verbatim as a symbol and a TS property key.
             let name = f.sig.ident.to_string();
             let Some(slot) = exports.get_mut(name.as_str()) else {
                 continue;

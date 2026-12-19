@@ -82,7 +82,8 @@ export function openBinding<R extends NonNullable<unknown>, T>(
   }
   if (alternate === undefined) return { ok: false, error: first };
   try {
-    // The first open can reveal a missing prerequisite of the second.
+    // The first open can reveal a missing prerequisite. Reporting it through
+    // exhausted loses whether the check failed or the alternate was entered.
     const unavailable = failedDependency?.(alternate);
     if (unavailable) return exhausted(first, unavailable);
     return { ok: true, value: open(alternate), recoveredFrom: first };
