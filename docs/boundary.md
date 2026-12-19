@@ -93,7 +93,7 @@ Return the selected route or failed step with its history to the trusted loader 
 
 Format warnings from trusted route labels, failure codes and remedies. Keep original causes for inspection. Never read their properties, traverse prototypes or coerce them.
 
-**Proposed migration by installation.** A new callback contract needs a distinct entry point because a legacy loader can accept a refusal as success. Keep direct factory signatures independent of the selector. Reject bare binding returns in typed clients and unrecognized results at runtime. Retire a public export only with a maintainer ruling and automated migration of all its callers in that installation.
+**Proposed migration by installation.** A new callback contract needs a distinct entry point because a legacy loader can accept a refusal as success. Keep direct factory signatures independent of the selector. Reject bare binding returns in typed clients and unrecognized results at runtime. Preserve existing exports for compatible callers. Migrating one installation cannot establish that other installations have stopped importing an export. Removal requires a separate maintainer ruling and automated migration for all affected callers.
 
 Use TypeScript symbol references to migrate imports, aliases and derived callback types together. Report unresolved uses by location and leave the installation unchanged if any remain. Rewrite a proven clean refusal. Flag uncertain cleanup. Turning every throw into a refusal permits retry after failed cleanup. Reapplying a successful migration must produce no edits.
 

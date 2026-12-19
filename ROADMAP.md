@@ -15,8 +15,7 @@ Preserve wire compatibility. Hide incidental details, honor observable behavior 
 
 ## Needs a ruling
 
-1. **Loader contract.** Proposed HLD addition — Offer distinct sync and async entry points that distinguish safe refusal from failure. An [old loader can accept a refusal as success](docs/boundary.md#opening-a-binding).
-   1. **Retirement (1a).** Proposed only with 1 — Remove each legacy entry point after automated migration of its callers. Otherwise keep it for compatible callers.
+1. **Public loaders.** Proposed HLD addition — Expose safe fallback directly to synchronous and asynchronous loader clients. The [existing helpers](docs/boundary.md#opening-a-binding) cannot distinguish clean refusal from failure after a write. Generated calls need this distinction regardless of public access.
 2. **Wasm.** Proposed HLD addition — Support optional WebAssembly bindings in both directions without adding code to native-only clients. This adds a supported target and its [memory and import obligations](docs/compatibility.md#wasm-bindings). Until ruled, use Wasm only to challenge the shared design.
 
 ## Derived work and dependencies
@@ -45,9 +44,13 @@ Start with [unsafe retries](README.md#when-fallback-is-safe). A second open can 
 
 ## TypeScript — stop unsafe fallback in both installations
 
-- [ ] **Reproduce each unsafe retry through its installed loader.** Interrupt after a write and during cleanup. Trace outer retries and the next call too. For existing helpers, allow a second route only if every first-route failure is safe. Preserve required recovery after clean refusal. If the helper cannot distinguish the two, keep that migration blocked on 1. Edits: loader callers and their tests.
+- [ ] **Reproduce each unsafe retry through its installed loader.** Interrupt after a write and during cleanup. Trace outer retries and the next call too. For existing helpers, allow a second route only if every first-route failure is safe. Preserve required recovery after clean refusal through the shared selector below. Edits: loader callers and their tests.
 
-### Shared work with the first adopting installation if 1 is approved
+### Shared work with the first adopting installation
+
+Use the selector inside generated calls. Only direct access to the new loader API depends on 1. Keep both existing exports working for compatible callers.
+
+- [ ] For adoption through generated factories, emit the first factory from the caller's permitted routes and existing constructors before migrating its imports. Share the installed selector without copying policy into generated output. Verify the factory alone can recover after refusal and stops after failed cleanup. Edits: factory generator, package build and installed client.
 
 - [ ] **Replace exception-based retries** with one [selector](docs/boundary.md#opening-a-binding) in the first ready migration below. Reuse route validation. Keep one pending outcome per attempt and one ordered history per open. Return ready, refused or failed to the parent. The second installation must reuse this policy.
   - [ ] Pass the same error before acquisition and after a [startup write](docs/measurements.md#wasm-ownership-and-initialization). Only explicit clean refusal allows the outer loader to retry. Check [attempts and original causes](docs/boundary.md#verification) even when the answer matches.
@@ -57,11 +60,11 @@ Start with [unsafe retries](README.md#when-fallback-is-safe). A second open can 
   Edits: `src/open.ts`, loader tests, package exports and the adopting callers below.
 
 - [ ] **Package the selector with its dependencies.** Build from public roots into fresh output and pack the [complete result](docs/boundary.md#package-adoption). Import every subpath directly and use its inferred binding outside the checkout. Verify a removed module stays absent. Edits: `tsconfig.build.json`, `package.json`, `scripts/pack-local.ts`.
-- [ ] **Automate migration per installation.** Rewrite imports, callbacks, derived types and refusal tests together. On uncertain rollback require a source location and no partial migration. Require no changes on a second run. Remove only the migrated export and only if 1a is approved. Rebuild embedded clients. Run the selector cases through each installed entry. Incompatible pairs must fail before loader entry. Edits: migration tool, exports and affected clients.
+- [ ] **Automate migration per installation.** Rewrite imports, callbacks, derived types and refusal tests together. On uncertain rollback require a source location and no partial migration. Require no changes on a second run. Rebuild embedded clients. Run the selector cases through each migrated entry. Old clients must still work with the new package. A missing new export must fail before loader entry. Edits: migration tool, exports and affected clients.
 
 ### Sync installation
 
-- [ ] If 1 is approved, migrate the sync callers together to installed `acquireBinding` and shared submission policy. Apply [shared open rules](docs/boundary.md#execution-and-lifetime) before loading a dependency. Reenter while pending with a working alternate. Require zero nested opens. Reenter from a warning after publication and require reuse.
+- [ ] Migrate sync callers together to shared selection and submission. Use installed `acquireBinding` if 1 is approved. Otherwise generate the typed factories with the selector inside. Apply [shared open rules](docs/boundary.md#execution-and-lifetime) before loading a dependency. Reenter while pending with a working alternate. Require zero nested opens. Reenter from a warning after publication and require reuse.
 
 - [ ] **Metadata.** Reject promises. With a throwing reporter, keep [known and unknown keys](docs/measurements.md#runtime-permissions) distinct from unavailable metadata without another open.
 - [ ] **Service factories.** Keep direct and selected calls working. Reuse the [shared host](docs/measurements.md#shared-dependencies) without sharing fresh owners. Refuse one factory cleanly and use another. Fail after native publication but before handoff. Require zero replacement constructors and check the next lookup.
@@ -80,7 +83,7 @@ Edits: selection, tests, consumer dependencies, loaders, factories, caches, sche
 
 ### Independent async installation
 
-- [ ] If 1 is approved, migrate the development bridge to installed `acquireBindingAsync`. Keep the application's transport preference and synchronous conversion and batch calls. Use the library's retry decision and route history instead of labeling errors by position.
+- [ ] Migrate the development bridge to installed `acquireBindingAsync` if 1 is approved. Otherwise generate the bridge's async factory with the selector inside. Keep the application's transport preference and synchronous conversion and batch calls. Use the library's retry decision and route history instead of labeling errors by position.
   - [ ] Fail ABI validation and close together. Require both causes under one route and no second open. A forced route must never fall back.
   - [ ] After clean refusal, convert through the alternate. Restore access and require the [preferred route](docs/measurements.md#binding-identity) on the next open.
 
