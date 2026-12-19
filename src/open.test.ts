@@ -46,7 +46,6 @@ test("a rejection cannot replace the permitted fallback during an async open", a
 });
 
 test("a missing bridge leaves direct access usable, a shared refusal prevents another open", () => {
-  const denied = new Error("unavailable");
   const bridge = new Error("unavailable");
   const nested = new AggregateError([new Error("addon"), bridge]);
   for (const blocked of [false, true]) {
@@ -67,12 +66,25 @@ test("a missing bridge leaves direct access usable, a shared refusal prevents an
       expect(result.ok && result.recoveredFrom).toBe(nested);
     }
   }
-  // Conversely, the second loader can already include the first failure.
+});
+
+test.failing("EXPECTED FAILURE: preserve attempt order across nested errors", () => {
+  const denied = new Error("first");
+  const bridge = new Error("second");
   const both = new AggregateError([bridge, denied]);
   const result = openBinding(["raw", "wrapped"], (route) => {
     throw route === "raw" ? denied : both;
   });
-  expect(!result.ok && result.error).toBe(both);
+  expect(!result.ok && result.error instanceof AggregateError && result.error.errors[0]).toBe(
+    denied,
+  );
+});
+
+test.failing("EXPECTED FAILURE: refuse unsettled results during synchronous open", () => {
+  // Widening the return type removes the same check that JavaScript callers lack.
+  const pending = new Promise(() => {});
+  const load = (): unknown => pending;
+  expect(openBinding(["only"], load).ok).toBe(false);
 });
 
 test("independent failures with identical messages survive in order, even after a yield", async () => {

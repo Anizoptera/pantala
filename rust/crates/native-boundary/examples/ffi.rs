@@ -32,8 +32,9 @@ fn abi(ty: &Type, opaque: &str, node: bool) -> Result<&'static str, String> {
     if named(ty, "u32") {
         return Ok(if node { "uint32" } else { "u32" });
     }
-    // Never infer that an unfamiliar pointer is a byte view. An opaque
-    // handle and a writable buffer have different lifetime requirements.
+    // Never treat an unknown pointer as a buffer. Its bounds and owner are unknown.
+    // This mapping lacks direction and the full host identity. Bun rejects
+    // buffer results. Deno requires "pointer" for opaque handles in both positions.
     if let Type::Ptr(ptr) = ty {
         if named(&ptr.elem, opaque) {
             return Ok("ptr");
@@ -161,6 +162,8 @@ fn main() -> Result<(), String> {
                     "const _: unsafe extern \"C\" fn({args}) -> {ret} = {module}{name};\n"
                 ));
             } else {
+                // A literal __proto__ sets the prototype and loses the selected
+                // symbol. Do not rely on successful generation as proof of coverage.
                 output.push_str(&format!(
                     "    {name}: {{ {parameters}: [{args}], {result}: {ret} }},\n"
                 ));

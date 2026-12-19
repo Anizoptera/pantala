@@ -43,7 +43,8 @@ function asError(cause: unknown): Error {
 }
 
 function accountsFor(error: Error, failure: Error): boolean {
-  // Only a loader's own observation proves shared failure. Equal messages can describe independent files.
+  // Equal messages can describe independent files. Aggregate membership can
+  // also be misleading: the later error may list an earlier failure last.
   if (error === failure) return true;
   try {
     return error instanceof AggregateError && error.errors.includes(failure);
@@ -69,6 +70,8 @@ export function openBinding<R extends NonNullable<unknown>, T>(
   open: (route: R) => T & (T extends PromiseLike<unknown> ? never : T),
   failedDependency?: (route: R) => Error | undefined,
 ): Opened<T> {
+  // This constraint cannot protect JavaScript or a loader widened to unknown.
+  // A returned promise passes straight through as a successful value.
   const plan = permitted(routes);
   if (!plan.ok) return plan;
   const { preferred, alternate } = plan;
@@ -94,6 +97,8 @@ export async function openBindingAsync<R extends NonNullable<unknown>, T>(
   open: (route: R) => Promise<T>,
 ): Promise<Opened<T>> {
   // Snapshot authority before yielding. Starting both opens would acquire an unwanted owner.
+  // As in the synchronous path, rejection cannot distinguish a failed close
+  // from a clean refusal. Only loaders guaranteeing rollback can use two routes.
   const plan = permitted(routes);
   if (!plan.ok) return plan;
   const { preferred, alternate } = plan;
