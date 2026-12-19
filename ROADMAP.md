@@ -50,8 +50,6 @@ Start with [unsafe retries](README.md#when-fallback-is-safe). A second open can 
 
 Use the selector inside generated calls. Only direct access to the new loader API depends on 1. Keep both existing exports working for compatible callers.
 
-- [ ] For adoption through generated factories, emit the first factory from the caller's permitted routes and existing constructors before migrating its imports. Share the installed selector without copying policy into generated output. Verify the factory alone can recover after refusal and stops after failed cleanup. Edits: factory generator, package build and installed client.
-
 - [ ] **Replace exception-based retries** with one [selector](docs/boundary.md#opening-a-binding) in the first ready migration below. Reuse route validation. Keep one pending outcome per attempt and one ordered history per open. Return ready, refused or failed to the parent. The second installation must reuse this policy.
   - [ ] Pass the same error before acquisition and after a [startup write](docs/measurements.md#wasm-ownership-and-initialization). Only explicit clean refusal allows the outer loader to retry. Check [attempts and original causes](docs/boundary.md#verification) even when the answer matches.
   - [ ] Keep each acquisition with its release action before checking it. Interrupt [handoff](docs/boundary.md#opening-a-binding) before and after the adapter reports ready. Reject bare returns and mismatched outcomes. Release each unclaimed acquisition once. Failed cleanup stops fallback.
@@ -60,6 +58,8 @@ Use the selector inside generated calls. Only direct access to the new loader AP
   Edits: `src/open.ts`, loader tests, package exports and the adopting callers below.
 
 - [ ] **Package the selector with its dependencies.** Build from public roots into fresh output and pack the [complete result](docs/boundary.md#package-adoption). Import every subpath directly and use its inferred binding outside the checkout. Verify a removed module stays absent. Edits: `tsconfig.build.json`, `package.json`, `scripts/pack-local.ts`.
+- [ ] For adoption through generated factories, emit the first factory from the caller's permitted routes and existing constructors before migrating its imports. Share the installed selector without copying policy into generated output. Verify the factory alone can recover after refusal and stops after failed cleanup. Edits: factory generator, package build and installed client.
+
 - [ ] **Automate migration per installation.** Rewrite imports, callbacks, derived types and refusal tests together. On uncertain rollback require a source location and no partial migration. Require no changes on a second run. Rebuild embedded clients. Run the selector cases through each migrated entry. Old clients must still work with the new package. A missing new export must fail before loader entry. Edits: migration tool, exports and affected clients.
 
 ### Sync installation
