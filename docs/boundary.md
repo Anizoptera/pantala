@@ -50,7 +50,7 @@ Record one event per visited route, in order. Only **Entered** counts as a loade
 
 Stop on an unclassified throw, rejection or invalid outcome. A loader can report a throw as a refusal only if it guarantees the conditions above. A failed factory can leave its host usable. Never unload an owner still registered with the runtime.
 
-**Keep the outcome through nested opens.** A cache entry for a shared dependency holds the pending attempt or its outcome from the table. The acquiring adapter reports cleanup once. Outer selectors use that outcome, even when setup runs on [first submission](measurements.md#construction-and-generated-bindings). Neither a missing value nor an error proves clean refusal.
+**Keep the outcome through nested opens.** The dependency owner caches the pending attempt [before calling the loader](#execution-and-lifetime). Only that attempt can replace its entry with the outcome. Caching only the return value lets [a nested open publish a second binding](measurements.md#construction-and-generated-bindings). The acquiring adapter reports cleanup once. Outer selectors use that outcome, even when setup runs on [first submission](measurements.md#construction-and-generated-bindings). Neither a missing value nor an error proves clean refusal.
 
 Failed cleanup stops the current call. While ownership remains uncertain, isolate the affected resource. A cache hit must not turn that failure into permission to retry. An independent owner stays usable. Expire a clean refusal when its prerequisite changes.
 
@@ -360,6 +360,8 @@ Before adding, changing or removing a check, name the caller failure other check
 For a stateful batch, repeat with identical binaries backed by separate tables. Create objects across calls without passing a key. Require one sequence on the original table and no change on the other. Losing access to the table must stop the call. A fresh binding with no prior state can still choose independently.
 
 **Recovery.** Fail setup at startup and on first use after discovery. Fail close after both successful and failed schema reads. Require zero alternate opens and submissions after failed cleanup. Repeat with clean rollback. Only a clean refusal permits fallback. With that refusal and a working eligible alternate, require delivery in the same call. Check both outcomes through the same cache.
+
+**Shared open.** Force one route. Reenter the same synchronous open from its loader, then let the outer attempt succeed or fail. Require refusal of the nested call, one loader entry and the outer outcome on the next cache hit. Repeat without reentry.
 
 **Attempt history.** Reuse the same cause across a blocked route, a failed check and a failed open. Repeat with nested causes. Check route labels and order against actual entries. A blocked route never entered its loader. [Keep its cause as a separate step](measurements.md#construction-and-generated-bindings) even when the first loader reported the same dependency.
 

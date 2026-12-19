@@ -17,7 +17,8 @@ Take the first ready delivery per package. Rust exact copy can ship alongside th
 Both [loaders](docs/boundary.md#opening-a-binding) must capture routes without getters, record each outcome and retry only after clean refusal. Automate migration of imports, callbacks, derived types and refusal tests. Flag uncertain cleanup. Retire each old export with its replacement. Rebuild embedded clients. Incompatible pairs must fail before loader entry.
 
 - [ ] Migrate metadata, service factories and schema reads to installed `acquireBinding`. Let the library decide whether a failed open permits fallback. After failed cleanup at startup or first use, require **zero alternate opens or submissions**, including on cache hits. Keep both causes through nested opens.
-  - Publish before warning. Verify [history, reentry and delivery](docs/boundary.md#verification) through the first catalog request. With clean refusal and an eligible alternate, require recovery in that call.
+  - [Refuse synchronous reentry](docs/boundary.md#verification) into the same pending open. Publish before warning so reentry from the reporter gets the binding. Neither case may start another open.
+  - Verify attempt history and delivery through the first catalog request. With clean refusal and an eligible alternate, require recovery in that call.
   - Replace the dependency callback with shared observations. Reject malformed checks. Preserve independent factories and direct schema access after clean bridge refusal. Block both FFI paths after runtime denial.
   - Edits: `src/open.ts`, tests, manifest, build inputs, `scripts/pack-local.ts`, consumer dependencies, loaders, factories, caches, schema reader and first-use setup.
 
