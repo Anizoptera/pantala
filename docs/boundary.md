@@ -93,9 +93,9 @@ Return the selected route or failed step with its history to the trusted loader 
 
 Format warnings from trusted route labels, failure codes and remedies. Keep original causes for inspection. Never read their properties, traverse prototypes or coerce them.
 
-**Migrate by installation.** Replace an export and all its callers together. Preserve unrelated exports until their own replacement. Keep direct factory signatures independent of the selector. Reject bare binding returns in typed clients and unrecognized results at runtime.
+**Proposed migration by installation.** A new callback contract needs a distinct entry point because a legacy loader can accept a refusal as success. Keep direct factory signatures independent of the selector. Reject bare binding returns in typed clients and unrecognized results at runtime. Retire a public export only with a maintainer ruling and automated migration of all its callers in that installation.
 
-Use TypeScript symbol references to migrate imports, aliases and derived callback types. A migration can rewrite a proven clean refusal. It must flag uncertain cleanup. Turning every throw into a refusal permits retry after failed cleanup.
+Use TypeScript symbol references to migrate imports, aliases and derived callback types together. Report unresolved uses by location and leave the installation unchanged if any remain. Rewrite a proven clean refusal. Flag uncertain cleanup. Turning every throw into a refusal permits retry after failed cleanup. Reapplying a successful migration must produce no edits.
 
 The caller owns the selected binding. A session must stop admitting work when close starts, including close during argument preparation. Keep the reference alive through admitted calls and release it once after shutdown. Waiting for all reads before requesting shutdown can deadlock a read that needs shutdown to wake it.
 
@@ -191,6 +191,8 @@ For the [offline generator](../rust/crates/native-boundary/examples/ffi.rs), the
 Build the offline generator with `cargo build --locked --example ffi` in `rust/`. From the consumer root run the resulting `ffi` with the arguments in the generated TypeScript header. Repeat with `rust` in place of the host list for the matching compile checks. Format both outputs in the consumer and commit them together. Include the Rust checks where the selected functions are visible. Functions declared in `lib.rs` resolve from the crate root.
 
 Use only top-level, explicitly unmangled, fixed C signatures. The parser sees source before conditional compilation or macro expansion. `node64` requires a 64-bit target. Check signature drift at compile time, then open the actual artifact under each host's permissions. Check the producer protocol for replaceable files. A type match proves neither symbol availability nor ownership.
+
+The example accepts buffer arguments and rejects raw buffer results. It cannot infer a [bound or borrowing rule](compatibility.md#foreign-calls) from a pointer argument. The adapter must supply both before a call. A generated host table alone cannot establish safe access.
 
 Check scalar and buffer element types against `::core::primitive`. Resolve opaque types in the producer's scope. [An import can change a primitive's meaning](measurements.md#construction-and-generated-bindings) while leaving the host table unchanged. Compile the assertions with the producer before using that table. Require a width change under the same name to fail.
 
@@ -479,6 +481,10 @@ For [performance decisions](measurements.md), locate avoidable work across both 
 Before importing a consumer, read its build guide and use its launcher environment. Trace features, link inputs and runtime loads. A launcher may also build an independent component. The wrong library can mimic ABI drift. Keep provenance and freshness checks. If inputs change concurrently, run prepared cases as soon as the build succeeds. A stale build refusal says nothing about the transport.
 
 Derive local and release packages from the same manifest and compiled output. Include reachable modules, declarations, licenses and required metadata. An export map lists entry points and can miss their imports. Exclude repository tooling, install hooks and private material. Check every exposed subpath and Cargo feature from outside the checkout. Install type-only output without a JS runtime dependency. Build the Rust core without host or generator dependencies.
+
+**Build once per distinct input set.** Compile public roots into an empty output directory. Pack the emitted JS and declarations together. Copying only entry files loses private imports. Reusing an old output directory can ship removed modules. Load the installed files directly on each host and compile an external client against the declarations. A bundler can resolve imports that the host rejects.
+
+Share the resulting archive among consumers. Separate builds where targets, features or release settings differ. Keep one writer per generated tree. Run independent clients in parallel with separate mutable state. Reuse build products, never a live binding across isolation checks.
 
 Install the exact candidate through an isolated local registry in each affected consumer. Verify resolution to those bytes. Run the ordinary operation and check the resulting artifacts. Disable the shared path. Its absence must be detectable even when a permitted fallback preserves the answer. A source alias or stale vendored copy can hide a broken archive.
 
