@@ -264,6 +264,8 @@ Local test modules compiled from WAT with `wasm-tools parse` 1.263.0. Bun 1.4.5 
 
 Both helpers retried even when initialization changed host state. The same trap without a callback left two different byte values. Only the adapter can establish [clean refusal](boundary.md#opening-a-binding).
 
+**Nested opens.** On the same hosts with the packed helpers at `a4272a2`, force the last module above inside a loader and rethrow its error. Repeat by throwing that exact object without instantiating. Both outer helpers failed with one route and delivered the alternate once with two. The imported byte was 88 after initialization and 0 in the control. Forcing only the inner route leaves the [outer retry](boundary.md#opening-a-binding) intact.
+
 ### Loader type checks
 
 TypeScript 7.1.2, strict mode, declaration prototypes only (2026-12-19). With the [proposed call](boundary.md#opening-a-binding), returning plain `symbol` inferred `Result<unknown>` and allowed an unrelated symbol. Returning `Outcome<Binding>` from generic `ready` and `Outcome<never>` on failure preserved both binding methods in sync and async declarations. Bare bindings and unrelated symbols failed compilation.

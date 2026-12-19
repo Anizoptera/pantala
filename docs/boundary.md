@@ -56,7 +56,9 @@ Before opening anything, capture the ordered route identities once from own data
 
 Stop on an unclassified throw, rejection or invalid outcome. Only the acquiring adapter can certify clean refusal. If it cannot account for initialization effects or release, it must report failure.
 
-**Keep the outcome through nested opens.** The dependency owner caches the pending attempt [before calling the loader](#execution-and-lifetime). Only that attempt can replace its entry with the outcome. Caching only the return value lets [a nested open publish a second binding](measurements.md#construction-and-generated-bindings). The acquiring adapter reports cleanup once. Outer selectors use that outcome, even when setup runs on [first submission](measurements.md#construction-and-generated-bindings). Neither a missing value nor an error proves clean refusal.
+**Keep the outcome through nested opens.** A [forced inner route](measurements.md#wasm-ownership-and-initialization) can still have an outer fallback. Link the parent step to the child's outcome, including on cache hits and [first submission](measurements.md#construction-and-generated-bindings). Keep cleanup failures on the step that incurred them.
+
+After a nested open runs out of eligible routes, allow an independent alternative only if every entered or reused attempt refused cleanly and every blocked route has a known missing prerequisite. The parent must also account for its own effects and cleanup. Propagate a stop through every enclosing choice. Never reconstruct permission from an exception or an empty result.
 
 Failed cleanup stops the current call. While ownership remains uncertain, isolate the affected resource. A cache hit must not turn that failure into permission to retry. An independent owner stays usable. Expire a clean refusal when its prerequisite changes.
 
@@ -131,7 +133,9 @@ Direct dispatch needs no registry, scheduler or heap allocation of its own. UI c
 
 Keep acceptance, effects, delivery and release independent. An accepted call can still be running. A completed write can lose its reply. A delivered handle can outlive that reply. A single success flag loses all three distinctions.
 
-For a session read, the adapter translates the wire receipt once. After explicit refusal the library can [retry](#when-another-attempt-is-safe) only on a compatible binding with access to every input handle. A valid acceptance pins the owner. A throw during invocation or malformed receipt leaves acceptance unknown. Stop. A retained batch or frame has already run. Collect or discard it.
+**Session read.** Keep the operation name, prepared input and live handles together across attempts. Exclude routes that cannot use **every** handle. Resolve the [command and decoder](compatibility.md#foreign-calls) on the selected binding before passing raw keys. Reducing the stream's previous entry to a number any earlier loses its owner.
+
+The selected adapter translates the wire receipt once. Only explicit refusal can allow [another submission](#when-another-attempt-is-safe). A throw during invocation or malformed receipt leaves acceptance unknown. Stop. On acceptance, use that prepared call for decoding, cancellation and release, even after replacement. Never look up the current binding to finish old work. A retained batch or frame has already run. Collect or discard it.
 
 ## What callers see
 
@@ -180,13 +184,15 @@ Classify each selected signature once. Keep the Rust spelling and scope, ordered
 
 ### Execution and lifetime
 
-Record a shared open before entering the loader so a reentrant close waits for cleanup. Refuse synchronous reentry into that pending open. Compatible async callers can join it. One waiter leaving cannot cancel work another needs. After a yield, dispatch only on the current eligible binding. Another waiter may already have retired the one that woke you. Once accepted, keep the receipt with its owner through cancellation, collection and release.
+**One owner per shared open.** The dependency owner stores the pending attempt before entering the loader. Refuse [synchronous reentry](measurements.md#construction-and-generated-bindings). A reentrant close waits for cleanup. Only the attempt still in that slot can publish or clear it. A late completion must release its own acquisition and leave a newer open alone.
+
+For shareable bindings the owner receives the binding once. Compatible async callers wait for access, each with its own cancellation. Leaving cannot cancel another waiter's work or release its binding. After a yield, check eligibility again before dispatch. Once accepted, keep the receipt on its original owner through cancellation, collection and release.
 
 For server reads, start at the requested data. Verify that Rust exposes the domain operation. A working codec proves only conversion. Keep server-only bindings out of client builds. A request can end before its worker finishes, so cancellation must release that request's resources without invalidating another request's work. Derive reuse from the actual worker lifetime.
 
 Scope cached facts to the environment, runtime, artifact generation and policy. A binding can open yet reject one configuration. That refusal says nothing about other configurations using the same loader. Release rejected candidates before fallback. If release fails, preserve both causes and stop. A usable alternate cannot clean up the first binding.
 
-Temporary pressure expires with its cause. Invalidate on replacement or close. Release late opens without publishing them. Prefer memory only. Persist nothing unless an explicit need outweighs invalidation, privacy and recovery costs.
+Temporary pressure expires with its cause. Invalidate on replacement or close. Prefer memory only. Persist nothing unless an explicit need outweighs invalidation, privacy and recovery costs.
 
 Choose the implementation (local JS, native or [Wasm](compatibility.md#wasm-bindings)) separately from where it runs (calling thread, worker or isolated process). For native code, check Bun FFI, Node-API, enabled Node FFI or Deno FFI as applicable. A shim needing an addon fails an addon ban. Wasm alone guarantees neither isolation from imported state nor responsive execution.
 
@@ -380,7 +386,7 @@ For a stateful batch, repeat with identical binaries backed by separate tables. 
 
 **Recovery.** Fail setup at startup and on first use after discovery. Fail close after both successful and failed schema reads. Require zero alternate opens and submissions after failed cleanup. Repeat with clean rollback. Only a clean refusal permits fallback. With that refusal and a working eligible alternate, require delivery in the same call. Check both outcomes through the same cache.
 
-**Shared open.** Force one route. Reenter the same synchronous open from its loader, then let the outer attempt succeed or fail. Require refusal of the nested call, one loader entry and the outer outcome on the next cache hit. Repeat without reentry.
+**Shared open.** Force one route. Reenter the same synchronous open from its loader, then let the outer attempt succeed or fail. Require refusal of the nested call, one loader entry and the outer outcome on the next cache hit. Repeat without reentry. For a shared async open, cancel one waiter and use the binding from the other. Replace a pending open, complete the old one last and verify both release and the next cache hit.
 
 **Attempt history.** Reuse the same cause across a blocked route, a failed check and a failed open. Repeat with nested causes. Check route labels and order against actual entries. A blocked route never entered its loader. [Keep its cause as a separate step](measurements.md#construction-and-generated-bindings) even when the first loader reported the same dependency.
 
