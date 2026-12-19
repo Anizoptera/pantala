@@ -52,7 +52,9 @@ Count effects from initialization itself. A [Wasm module can write imported memo
 
 Before opening anything, capture the ordered route identities once from own data properties. Reject missing, unreadable or accessor slots without calling getters. [Reading the first getter can replace the second route](measurements.md#construction-and-generated-bindings). Ignore iterators, inherited values and subsequent changes. Proxies can intercept descriptor reads. If the route list is untrusted, check its identities against the application's permissions before any probe.
 
-**The selector owns one ordered history per open.** Append a step with the route label before calling out. Store causes by reference, even if identical or nested. Only **Entered** counts as a loader invocation.
+**A fixed factory owns its one attempt directly.** Keep the acquisition and release action together until transfer. If validation or handoff fails, release once when safe and preserve both causes. Return the same ready, refused or failed decision to the parent. A fixed route removes local choice but an outer caller can still retry.
+
+**For alternatives the selector owns one ordered history per open.** Append a step with the route label before calling out. Store causes by reference, even if identical or nested. Only **Entered** counts as a loader invocation.
 
 - **Blocked.** Record the failed prerequisite. Skip only routes that require it.
 - **Check failed.** Record the check and cause. Stop.
@@ -67,7 +69,7 @@ Before opening anything, capture the ordered route identities once from own data
 
 Stop on an unclassified throw, rejection or invalid outcome. Only the acquiring adapter can certify clean refusal. If it cannot account for initialization effects or release, it must report failure.
 
-**Return a decision with the failure.** Even a [forced inner route](measurements.md#wasm-ownership-and-initialization) can have an outer fallback. The selector tags its result as ready, refused or failed. Report refusal only when every permitted route either lacks a known prerequisite or has a clean refusal, including reused results. Propagate failure immediately.
+**Return a decision with the failure**, including for a [forced inner route](measurements.md#wasm-ownership-and-initialization). Report refusal only when every permitted route either lacks a known prerequisite or has a clean refusal, including reused results. Propagate failure immediately.
 
 The parent uses that result directly, including on [first submission](measurements.md#construction-and-generated-bindings). After refusal, check the parent's own effects, cleanup, cancellation and budget before trying an independent alternative. Never infer permission from an exception, absent value or history length.
 
@@ -141,7 +143,7 @@ Direct dispatch needs no registry, scheduler or heap allocation of its own. UI c
 |---|---|---|
 | Generated operation | The generator links the [contract](compatibility.md#one-owner-per-fact) to permitted implementations, their dependencies and fallbacks. | The target, contract or set of shipped routes changes. |
 | Shared acquisition | The loader owns the pending attempt and release action. Key observations by dependency and scope. | Transfer to an authorized owner or release after last use. |
-| Waiter | The selector tracks remaining routes in order under this caller's permissions, deadline and cancellation. | Delivery or withdrawal ends this wait alone. |
+| Waiter | Keep this caller's permissions, deadline and cancellation. For alternatives the selector also tracks this caller's remaining routes in order. | Delivery or withdrawal ends this wait alone. |
 | Open binding | The owner keeps the instance with its prepared calls. | Invalidation blocks new calls. Existing users keep their owner through release. |
 | Borrowed range | The binding ties the range to a live allocation in a native address space or [specific Wasm memory](compatibility.md#wasm-bindings). | The owner ends the borrow. A JS view can expire earlier. |
 | Pending call | The call owner keeps prepared inputs, remaining budget, cancellation, progress and the current [effect status](#when-another-attempt-is-safe). Retain failed steps only for recovery or diagnostics. | End each wait once. Keep outstanding work owned through [cleanup or transfer](#closing-with-work-in-flight). |
