@@ -6,7 +6,7 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 
 | Before you | Read and apply |
 |---|---|
-| Choose a design | Read [HLD](HLD.md). Keep only product requirements and main parts there. Define [ownership and recovery](docs/boundary.md#state-and-lifetime) in the design. |
+| Choose or revise a design | Read [HLD](HLD.md). Keep only product requirements and main parts there. Define [ownership and recovery](docs/boundary.md#state-and-lifetime) in the design. Apply findings here. Reading a source grants no edit rights. Check each replaced claim for a caller failure the new evidence leaves intact. |
 | Change shared operation, loader or buffer rules | Test assumptions against [native and Wasm](docs/compatibility.md#wasm-bindings). Separate code, state, storage and view lifetimes. Count effects during initialization. |
 | Import or migrate a consumer | [Check the launcher and loaded binary](docs/boundary.md#package-adoption). The wrong binary can mimic ABI drift. |
 | Generate or replace bindings | [Trace required roots, types and symbols](docs/compatibility.md#proof-of-coverage) through target selection, generation and installed use. Vary [types behind names](docs/boundary.md#generating-bindings) and [protocols behind signatures](docs/compatibility.md#one-owner-per-fact). Separate [coverage, adoption and removal](docs/compatibility.md). |
