@@ -1,6 +1,6 @@
 # Boundary design
 
-Use only the mechanisms the [caller contract](../HLD.md) requires. Distinguish the package's exported operations from the design options below.
+Use only the mechanisms the [caller contract](../HLD.md) requires. The [package guide](../README.md) defines what callers can use. The designs below describe the guarantees an implementation must earn.
 
 ## What to share
 
@@ -16,11 +16,17 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 ### When a fallback loop earns a shared implementation
 
-For binding construction, pass an ordered pair of permitted routes or a single forced route and the adapter that opens one. Keep synchronous and asynchronous opens explicit. A synchronous caller must never mistake a pending open for a binding. Only include a second route when construction failure leaves no accepted work and permits another attempt.
+For binding construction, pass an ordered pair of permitted routes or a single forced route and the adapter that opens one. Keep synchronous and asynchronous opens explicit. Never submit the operation during construction. A fallback can repeat construction only after a clean refusal.
 
 Read the array’s own route slots once before opening anything. Reject missing or unreadable slots before calling the adapter. Iteration, inherited properties and changes during an open cannot authorize another attempt.
 
-A successful fallback carries the first failure for diagnostics. If the second route depends on a failed prerequisite, reuse the loader's observed failure without another open. Preserve independent causes in attempt order. A nested loader reporting the same failure already accounts for it. Never infer shared failure from matching error messages.
+**Proposed construction contract.** Both entry points use the same decision. The adapter reports a ready binding, a refusal after complete rollback, or a terminal failure with the acquisition cause and any cleanup failures. Only the selector advances to another permitted route. A throw without proof of refusal, incomplete rollback, pending acquisition, close or cancellation stops it. A failed prerequisite can exclude the alternate without opening it.
+
+An existing loader can translate a thrown error to refusal only where its contract guarantees no live acquisition on that exit. If it can also throw during cleanup, report that distinction at the resource owner. Neither the exception class nor a message identifies which exit ran.
+
+The synchronous entry accepts only a completed outcome. A bare promise or thenable is a contract error even from JavaScript. Check the outcome before exposing its value. Avoid probing arbitrary binding properties for readiness. An adapter that starts work owns late completion and disposal until handoff. A type constraint cannot reclaim an unexpected asynchronous acquisition.
+
+Record each attempted route and its outcome in order. Reference the loader's failed prerequisite by identity. Reuse that observation once, including when it blocks the alternate. Keep unrelated nested errors intact. Equal messages and membership in caller-supplied `AggregateError.errors` cannot establish shared ownership or chronology. A successful fallback carries `recoveredFrom`. See [failure cases](measurements.md#construction-and-generated-bindings).
 
 The caller owns the selected binding. A session must stop admitting work when close starts, including close during argument preparation. Keep the reference alive through admitted calls and release it once after shutdown. Waiting for all reads before requesting shutdown can deadlock a read that needs shutdown to wake it.
 
@@ -28,7 +34,7 @@ For each [observed refusal](measurements.md#shared-dependencies), ask which othe
 
 | Caller | What decides the next open |
 |---|---|
-| Independent files, asynchronous open | Try the other permitted file. Start fresh on the next open because access can return. |
+| Independent files, asynchronous open | After clean refusal try the other permitted file. Start fresh on the next open because access can return. |
 | Process binding, synchronous open | Resolve the common file once. Share the value bridge outcome across its factories. A factory failure leaves other factories eligible. |
 | Schema reader over that binding | Keep direct FFI after a bridge failure. Skip it after a shared runtime refusal. Keep submission outside this choice. |
 
@@ -80,17 +86,23 @@ For example, the application may specify a private search path and require one w
 
 Each environment owns its bindings and callbacks. An open moves from idle to opening, then ready or failed. Verify the actual binary, layout, permissions, imports and dynamic lookups before publishing a binding. Isolate uncertain probes. An exported stub can abort. A synchronous caller must never wait on its own event loop.
 
-For straight C exports, generate only the host's selected symbols from their Rust signatures. Reject repeated hosts or symbols before generation because they produce duplicate declarations. Treat a byte buffer and an opaque pointer differently even when both fit in one word. Keep the generated table with the caller so ordinary builds need no source checkout of this library. A matching signature cannot prove ownership semantics. For replaceable files check the producer's protocol before dispatch. For a build tied to source load its reported artifact.
+### Generating bindings
+
+The consumer selects the hosts and symbols once. Rust declarations own the signatures. Derive the host tables and Rust assertions from that selection. Reject repeated hosts, repeated or missing symbols and ambiguous declarations before emitting anything. Keep generated files with the caller so ordinary builds need no generator checkout.
 
 Build the offline generator with `cargo build --locked --example ffi` in `rust/`. From the consumer root run the resulting `ffi` with the arguments in the generated TypeScript header. Repeat with `rust` in place of the host list for the matching compile checks. Format both outputs in the consumer and commit them together. Include the Rust checks where the selected functions are visible. Functions declared in `lib.rs` resolve from the crate root.
 
-Use this only for explicit unmangled C functions with fixed signatures. It reads source syntax before conditional compilation. A pointer to the named opaque type is a handle. Byte and word pointers are caller buffers. `node64` requires a 64-bit target. A changed signature must break the old Rust checks. Also open the built artifact on each host to catch missing symbols and mismatched permissions.
+Use only top-level, explicitly unmangled, fixed C signatures. The parser sees source before conditional compilation or macro expansion. `node64` requires a 64-bit target. Check signature drift at compile time, then open the actual artifact under each host's permissions. Check the producer protocol for replaceable files. A type match proves neither symbol availability nor ownership.
+
+Require one own property per selected symbol. Map types by host and direction. An opaque handle can be returned. A caller buffer argument supplies storage. A returned byte or word pointer alone gives neither bounds nor release authority. [Generation can succeed with unusable output](measurements.md#construction-and-generated-bindings). Exclude unbounded buffer returns, `__proto__` and Deno opaque pointers from existing generated tables. Deno requires `pointer` where the generator emits `ptr`.
+
+### Execution and lifetime
 
 Share compatible opens. Record the pending open before entering loader code so a reentrant close waits for cleanup. One waiter leaving cannot cancel work another needs. After a yield, dispatch only on the current eligible binding. Another waiter may already have retired the one that woke you. Once accepted, keep the receipt with its owner through cancellation, collection and release.
 
 For server reads, start at the requested data. Verify that Rust exposes the domain operation. A working codec proves only conversion. Keep server-only bindings out of client builds. A request can end before its worker finishes, so cancellation must release that request's resources without invalidating another request's work. Derive reuse from the actual worker lifetime.
 
-Scope cached facts to the environment, runtime, artifact generation and policy. A binding can open yet reject one configuration. That refusal says nothing about other configurations using the same loader. Release rejected candidates before fallback. If release fails, preserve both causes and stop unless independent recovery is safe.
+Scope cached facts to the environment, runtime, artifact generation and policy. A binding can open yet reject one configuration. That refusal says nothing about other configurations using the same loader. Release rejected candidates before fallback. If release fails, preserve both causes and stop. A usable alternate cannot clean up the first binding.
 
 Temporary pressure expires with its cause. Invalidate on replacement or close. Release late opens without publishing them. Prefer memory only. Persist nothing unless an explicit need outweighs invalidation, privacy and recovery costs.
 
@@ -100,7 +112,9 @@ Bun FFI, Node-API, enabled Node FFI, Deno FFI, Wasm, a local implementation and 
 
 **Rust asking JS for a value needs a return path.** Call directly only on an allowed thread in the owning environment. Otherwise use a request and matched reply if asynchronous delivery is allowed. A one-way wake cannot supply a synchronous answer. Never hold a lock or exclusive borrow across reentrant JS, or block the thread needed to deliver the reply.
 
-Move work exceeding 2–3 ms off the event loop or split it into cancelable steps that yield. An async wrapper around blocking work still blocks. Preserve synchronous guarantees by keeping that path bounded. Target frames under 4 ms, preferably 2 ms. Warn above 8 ms of continuous blocking and treat over 32 ms as an error.
+Keep synchronous work on the event loop bounded to a few microseconds. A worker can use a synchronous binding for longer work when the caller permits asynchronous delivery. Never turn a promised synchronous return into a promise. For asynchronous work submit briefly, bound outstanding work and support cancellation. An async wrapper around blocking work still blocks.
+
+Account for bursts across calls, conversions and callbacks. Move work exceeding 2–3 ms off the loop or split it into cancellable steps that yield. Target frames under 4 ms, preferably 2 ms. Warn above 8 ms of continuous blocking and treat over 32 ms as an error. Frame budgets do not license a blocking native call.
 
 Batch related I/O, fuse passes and share equivalent work only when effects, isolation and cancellation permit. Parallelize independent work where contention will not erase the benefit.
 
@@ -171,7 +185,11 @@ Stage changed fields and apply them only after every destination passes. Preserv
 
 Validate the destination and final byte count where their meaning is known. Keep storage, count and encoding failures distinct. The call owner adds effect status and the safe next action. Preserve each existing caller's error convention.
 
-One writer retains a reusable buffer and reports bytes released on discard. Another consumes a ticket and reports zero. Let each adapter interpret its writer's return value. Compare whether the library can own the choice to collect or discard and preserve both failures. A decoder alone removes neither protocol. A collector that delegates every decision back to the writers adds no value.
+**Proposed exact copy.** Rust borrows the producer's immutable byte slices and pairs each with a destination pointer and capacity. Validate every pair before writing any byte, including the optional cursor. Reject mismatched lengths and null nonempty destinations. Skip empty spans. Keep this operation allocation-free under `no_std`. One audited unsafe boundary requires live, writable, disjoint storage for the whole copy. Length checks cannot establish those facts.
+
+The producer checks the owner and ticket before copy and decides when to retire the reply. A failed check leaves all destinations and the claim intact. A successful copy can consume a ticket or leave a receipt requiring separate release. Legacy prefix writers retain their own contract. A zero capacity discard is an explicit protocol action, distinct from copying an empty value.
+
+**Proposed collection.** TypeScript keeps the owner, announced lengths and release obligation together. Check destinations before entering native code. Adapters translate their actual status, including discard returning zero or the held length. The library collects once, marks consumption before decoding, and discards only a still-held reply on failure. Release a separately owned receipt after the last read even on success. Preserve the operation, effect and cleanup failures together. Never discard an uncertain or already consumed ticket against a reused slot.
 
 - Require an exclusive, live `Uint8Array` on fixed, unshared storage. Even for zero bytes, check the view kind and backing store with built-in accessors. Detached input can decode as empty. Never trust a caller's overrides of buffer, offset, length or slicing.
 - Require a nonnegative safe integer within **that view**. Decode an exact fit directly. For a shorter write, use the actual buffer and offset to view just the written bytes. Use a non-streaming UTF-8 `TextDecoder` with `fatal: true` and `ignoreBOM: true`.
@@ -238,8 +256,16 @@ Compare what each implementation received, including intermediate events. Observ
 
 Measure the whole lane. Allow 8–15× headroom on CI. Benchmarks, release checks and deep studies stay separate. They cannot substitute for routine proof. Never cut fidelity or cleanup to meet a budget. A timeout protects against a hang. Only the result, event or drain establishes readiness.
 
-Use the compiler for type promises, real hosts for behavior and packed consumers for the shipped API. Exercise malformed inputs and lifecycle sequences at the unsafe boundary. Use fuzzing, Miri where applicable and release panic settings for their distinct failure modes.
+Use the compiler for type promises and real hosts for behavior. Exercise malformed inputs and lifecycle sequences at the unsafe boundary. Use fuzzing, Miri where applicable and release panic settings for their distinct failure modes.
 
 For in-place updates, compare the original and bridged operations through a held reference. Include a caller-only field and an unrelated read-only field. Block a later change and check the entire state and next call. Corrupt a byte inside a valid string so replacement decoding would still parse. Report intentional differences on failure separately from success parity.
 
 For [performance decisions](measurements.md), locate avoidable work across both sides first. Compare first useful and final latency, stalls, throughput, CPU work, copies, peak and retained memory, startup and shipped size where they can change the choice. Include selection, probes, scheduling, adaptation and cleanup.
+
+### Package adoption
+
+Derive the local and release packages from the same manifest and compiled output. Include reachable modules, declarations, licenses and required metadata. An export map lists entry points and can miss their imports. Exclude repository tooling, install hooks and private material. Check every exposed subpath and Cargo feature from outside the checkout.
+
+Install the exact candidate through an isolated local registry in each affected consumer. Verify resolution to those bytes, run the ordinary operation and check the resulting artifacts. Disable the shared path and require the affected operation to detect its loss. A source alias or a leftover vendored copy can make a broken archive look usable.
+
+Check inference, rejected client types, plain JavaScript misuse, unused imports, shipped size and Rust builds with default features disabled. Exercise the automated migration for breaking public changes against existing clients. Package checks grant no publishing authority.

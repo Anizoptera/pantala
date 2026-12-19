@@ -1,8 +1,10 @@
 # native-boundary
 
-Read `HLD.md` before design. Keep only the maintainer's rulings and main parts there. For mechanisms read `docs/boundary.md`. A proposal cannot create a product requirement.
+Read [HLD.md](HLD.md) before design. Keep only the maintainer's rulings and main parts there. Put ownership, stored state and recovery in [the design](docs/boundary.md). Label proposals. Keep [README.md](README.md) accurate for installed callers. Correct these owners before changing work order or code.
 
-**Before choosing or recommending work, read the current work order at the repository root. Lead with library adoption.** Name the typed operation, the independent callers and which fallback decisions the library takes over. Rewrite a delivery task if it can pass without those callers using the packed implementation.
+**Before choosing or recommending work, read [ROADMAP.md](ROADMAP.md) in order.** Start with the first eligible delivery. Name the typed calls, which decisions disappear from independent callers and what would fail if either bypassed the packed library. Rewrite any delivery that passes on a local patch, a generated file or a green probe alone.
+
+**Before queuing work, settle what to build.** Trace the failure and the nearest valid case. Resolve anything that could change the design or order now. Keep only ordered edits and observable results in the roadmap. A hold blocks only the work it covers.
 
 **Resolve risks inside that delivery.** Start a quality pass with the last unresolved caller failure. Reproduce it before polishing tools or adding another capability. Trace it to the deciding code. Fix losses, replay and handle lifetime across affected consumers, including local repairs that do not generalize. Check the next effect. Distinguish injected failures from reachable defects. If a design fails, keep the need open unless evidence rules it out too.
 
@@ -10,7 +12,7 @@ Read `HLD.md` before design. Keep only the maintainer's rulings and main parts t
 
 **Before leaving policy in a consumer, name what only that application can decide.** Vary its constraints. Generalize the rule and its failure cases even when only one caller needs a variant. A new export needs [separate evidence](docs/boundary.md#what-to-share).
 
-**At each consumer change and before proposing an export, trace what callers can delete** from selection, retry and cleanup separately. Count each decision once across operations and transports. Replace qualifying copies together. Never count a local fix or probe as shared delivery. Revisit a rejected extraction when a use, failure or premise changes.
+**At each consumer change and before proposing an export, trace what callers can delete** from selection, retry and cleanup separately. Count each decision once across operations and transports. Replace qualifying copies together. Revisit a rejected extraction when a use, failure or premise changes.
 
 Before importing a consumer, follow its build to the owning guide and launcher environment. The wrong library can mimic ABI drift. Before declaring a blocker, trace the selected artifact’s features, link inputs and runtime loads. A launcher may also build an independent component. Preserve provenance and freshness checks. When inputs change concurrently, launch prepared cases on build success. Never count a stale refusal as a carrier failure.
 
@@ -24,7 +26,7 @@ For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real wr
 
 **Keep policy out of adapters.** Run the same selection and recovery rules headlessly and through the ordinary call. Change one deciding fact, break the preferred path and check what actually ran. Forced routes bypass selection. [Count attempts](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation) even on failure. Never probe a path the application forbids.
 
-**Before retry or fallback**, trace effects from the first input read. Cancel inside input conversion and between attempts. Count submissions because a cancelled answer can hide an accepted call. A short buffer alone cannot authorize replay. Separate execution from collection. Never replay an uncertain effect. Reserve capacity for promised recovery within the original budget.
+**Before retry or fallback**, trace effects from the first input read. Break acquisition and rollback separately. A throw alone proves neither refusal nor release. Cancel inside conversion and between attempts. Count submissions even on cancellation. A short buffer alone cannot authorize replay. Separate execution from collection. Never replay an uncertain effect. Reserve recovery capacity within the original budget.
 
 **Pin live state to its owner.** Trace all access there, including legacy calls. Interrupt delivery through a second open and across [transports sharing state](docs/measurements.md#complete-replies). Check both outcomes and the next effect. Fail cleanup too and require both causes. Keep [independent copies](docs/measurements.md#binding-identity) usable.
 
@@ -44,6 +46,6 @@ For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real wr
 - **Measuring live JS memory: `heapStats().heapSize + extraMemorySize` after `Bun.gc(true)`, retention as growth over many kept items; never `bun:jsc` `memoryUsage().current`,** which misread live objects here.
 - **Before using a benchmark, run `git check-attr deprecated -- <file>` on driver and cases.** Read the warnings in `docs/measurements.md`. Prove the final report rejects a missing route and a wrong answer of the right type. Keep `bench/` byte-identical for reproduction. Never ship a probe or rank a broken case. A changed program needs a new study and replacement figures.
 - **Before exposing a primitive**, check real client code against the packed API for inference, JS misuse, tree-shaking and size. Keep non-obvious constraints, alternatives and reasons inside the implementation they govern.
-- **Before adding, changing or removing a check**, name the material defect it catches beyond existing guarantees. Keep it only if it distinguishes that defect from valid changes within the [feedback limits](docs/boundary.md#verification). Preserve automatic discovery even when a suite is empty. Observe completion directly. A delay or a passing retry cannot establish correctness.
+- **Before adding, changing or removing a check**, name the material defect other guarantees miss. Keep only checks that distinguish it from valid changes within the [feedback limits](docs/boundary.md#verification). Mark known failures on the exact case. Reproduce the intended failure before trusting an inverted test and restore the ordinary assertion with the fix. Preserve automatic discovery even for empty suites. Observe completion directly. A delay or a passing retry proves nothing.
 - **No exception or panic crosses the boundary;** `unsafe` stays in one audited module.
 - Toolchain versions come only from `.tool-versions` and `rust-toolchain.toml`.

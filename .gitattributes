@@ -1,11 +1,19 @@
-# Mark the affected cases without changing the programs behind docs/measurements.md.
+# Scope defects to the affected cases. Other uses of these files remain valid.
+src/open.ts deprecated=sync:promise,rollback:retry,nested:order
+rust/crates/native-boundary/examples/ffi.rs deprecated=key:__proto__,buffer:result,deno:opaque
+# Preserve the programs behind docs/measurements.md byte for byte.
 bench/run.ts deprecated=coverage
 bench/bench.ts deprecated=input-checksum
 bench/struct.ts deprecated=napi-walk-comparison
 bench/matrix.ts deprecated=records-in:napi-walk,BigInt64Array:byte-sum
 bench/extra/x2.ts deprecated=fresh-pointer:f64
-bench/design/src/lib.rs deprecated=slab_*,locked_*
-bench/design/design.ts deprecated=handle:slab,handle:locked,handle:stale
+bench/design/src/lib.rs deprecated=slab_*,locked_*,run:storage
+bench/design/design.ts deprecated=handle:slab,handle:locked,handle:stale,chunk:storage,cancel:storage
+bench/async/src/lib.rs deprecated=submit_bulk:storage,m_bulk:storage,m_strings:byte-storage,bulk:global-cancel
+bench/async/bulk.ts deprecated=submit_bulk:storage
+bench/async/bulkn.ts deprecated=bulk:storage
+bench/async/s.ts deprecated=strings-bytes:storage,strings-bytes-lazy:storage,cancel:storage,terminate:storage
+bench/async/shutdown.ts deprecated=drain:storage,napi-handshake:storage,napi-noshake:storage
 bench/objects/objects.ts deprecated=js_build:uni,js_tape:arbitrary-keys
 bench/objects/retain.ts deprecated=objectKey:arbitrary-keys
 bench/trees/trees.ts deprecated=walk:general-input:tape,tape_atom,tape_text,tape_sonic,walk_only

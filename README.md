@@ -1,20 +1,22 @@
 # native-boundary
 
-`native-boundary` is a TypeScript package and Rust crate in development. Its goal is one typed call across JavaScript and Rust that chooses a route, recovers safely and releases resources with the least total work.
+Use the private ESM package to open a binding on Bun or Node. [The design](docs/boundary.md) covers more than the package exports. The Rust crate has no public items. Its [binding generator](docs/boundary.md#generating-bindings) runs offline.
 
-Applications define the [answer and allowed effects](HLD.md). Use `openBinding` from `native-boundary/open` for synchronous construction or `openBindingAsync` for a promise. Supply only permitted routes, in order. One forces a route. Two allow recovery.
+Applications define the [answer and allowed effects](HLD.md). Pass one permitted route to force it. Pass two distinct routes in preference order only when **every** failure leaves the first route fully cleaned up and safe to abandon. Both helpers can try the alternate even if the first error reports failed cleanup. If cleanup can fail, use one route.
+
+Use `openBindingAsync` for a loader returning a promise. Use `openBinding` only with a known synchronous loader. JavaScript can pass a pending promise through as a successful binding.
 
 ```ts
 import { openBinding } from "native-boundary/open";
 
 function connect(load: (route: "preferred" | "alternate") => { close(): void }) {
-  const result = openBinding(["preferred", "alternate"] as const, load);
+  const result = openBinding(["preferred"] as const, load);
   if (!result.ok) throw result.error;
   return result.value;
 }
 ```
 
-The adapter opens one binding or cleans up and throws. The caller owns the returned binding. A successful fallback includes `recoveredFrom` for diagnostics. For synchronous loaders the optional third argument reports an already observed dependency failure for the alternate, or `undefined` if none is known. See [shared dependencies](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation). Never wrap submission in an open. A lost answer can hide accepted work.
+The caller owns the returned binding and must close it after its last use. A successful fallback includes `recoveredFrom`. Nested errors can obscure attempt order. For synchronous loaders the optional third argument reports an already observed [dependency failure](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation) for the alternate, or `undefined` if none is known. Never wrap submission in an open. A lost answer can hide accepted work.
 
 Use `bench/` only to reproduce [measurements](docs/measurements.md). Check [known wrong answers](docs/measurements.md#counterexamples-to-check-before-reusing-a-benchmark) and `git check-attr deprecated -- <file>` before reusing a result. A successful benchmark can silently omit failed cases.
 

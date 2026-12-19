@@ -353,6 +353,8 @@ Batching tiny objects into one call saves little: per object, 724 ns alone again
 
 ## Async completion routes
 
+> **@deprecated** as storage or cancellation patterns. In `bench/async/src/lib.rs`, `submit_bulk`, `m_bulk` and the byte-output branch of `m_strings` send addresses to another thread. The numeric napi path takes its count from the input without checking output capacity. A reference does not prevent transfer, resizing or concurrent writes. The bulk cancellation flag is global. Treat the results as costs for those exact setups only. The same lifetime restriction applies to `bench/design/src/lib.rs`’s `run`.
+
 Bun unless marked. Compare like delivery contracts. These timings omit the cost of choosing a route and recovering from failure.
 
 | Route | Latency p50 (parked worker) | Per job, 100 000 in flight | Scope or trade-off |
@@ -753,6 +755,18 @@ On that Node build, disabling addons and disabling FFI together yielded `ERR_DLO
 **Process-owned binding.** In a separate consumer, the lockfile was newer than its library. The public metadata call threw the same stale-input error object for known, unknown and known keys within each process. This held in two fresh processes per host in the original permission study and one per host in the recovery study. Bundling the metadata adapter without its library in the latter gave one repeated missing-file error instead. Neither refusal is a metadata answer.
 
 After rebuilding the independent development addon, fresh processes on both recovery hosts returned the expected known group, unavailable groups with unchecked labels and no recorded fields for the unknown key, then the known answer again. Node with addons disabled returned the same answers via FFI with one fallback warning. On Bun, disabling addons blocked both routes because FFI also loads a shim. Omitting only that shim beside the same library in an isolated adapter bundle exercised Node-API fallback with one warning. Both hosts retained both causes across repeated calls when both routes failed. These results cover development bindings.
+
+### Construction and generated bindings
+
+At `d85ab93` (2026-12-19), the installed `native-boundary/open` JavaScript and declarations matched the local build byte for byte. Two runs each on Bun 1.4.5 and Node 26.15.1 gave the same results with injected loaders.
+
+- Return an unresolved promise to `openBinding`. Before resolution it reports success with that exact promise. The async entry delivers its resolved value.
+- Force a refusal and only one route runs. Permit both and either entry tries the alternate even when the first throws an aggregate containing acquisition and close failures. This establishes a missing distinction in the API, not a native leak.
+- Throw A, then an aggregate containing B followed by A. Both entries return the second error with B first. Replacing its `errors` with an object whose `includes` returns true can hide A entirely. Independent plain errors stay ordered.
+
+With the existing `ffi` example, pass a fixed unmangled C function taking a byte pointer. Import the emitted Bun table and call `viewSource`. A `u32` or named opaque pointer result yields one wrapper. Naming the function `__proto__` yields no own key and no wrapper. Results of `*mut u8` or `*const u32` emit `buffer`, which Bun rejects for missing bounds. An unsupported `f32` fails generation. Two runs on the same Bun host, no native invocation.
+
+On macOS arm64, register `getenv` without invoking it. The generator emits `ptr` for both opaque argument and result. Node 26.15.1 accepted both. Deno 2.9.9 rejected either position independently. Both accepted `pointer` and rejected a bogus argument in two runs each. Both registered `buffer` in either position with `pointer` in the other. Registration proves no ownership. A [Deno buffer result](https://docs.deno.com/runtime/fundamentals/ffi/#supported-types) represents a pointer or null (read 2026-12-19).
 
 ### Shared dependencies
 
