@@ -176,7 +176,7 @@ Temporary pressure expires with its cause. Invalidate on replacement or close. R
 
 Bun FFI, Node-API, enabled Node FFI, Deno FFI, Wasm, a local implementation and an isolated process are candidates where available. Host names alone decide nothing. A shim needing an addon fails an addon ban.
 
-**Keep each handle with its owner.** Bind use, collection and disposal to the creating instance, environment, generation and thread affinity. Switch only for independent work, a confirmed handoff or proven access to the same state under compatible lifetime rules. [Identical binaries can assign the same ID to different objects](measurements.md#binding-identity).
+Check [handle arguments](#handle-arguments) before switching routes. Keep collection and disposal with the accepting owner.
 
 **Rust asking JS for a value needs a return path.** Call directly only on an allowed thread in the owning environment. Otherwise use a request and matched reply if asynchronous delivery is allowed. A one-way wake cannot supply a synchronous answer. Never hold a lock or exclusive borrow across reentrant JS, or block the thread needed to deliver the reply.
 
@@ -187,6 +187,18 @@ Account for bursts across calls, conversions and callbacks. Move work exceeding 
 Batch related I/O, fuse passes and share equivalent work only when effects, isolation and cancellation permit. Parallelize independent work where contention will not erase the benefit.
 
 All branches share limits on attempts, work, live resources and any caller deadline. Race or combine results only with defined acceptance, aggregation, conflict resolution and commit authority. Never race uncoordinated mutations. Cancel and drain losing work, including late replies.
+
+### Handle arguments
+
+**Clean refusal says nothing about who can use a handle.** Check [schema compatibility](compatibility.md#foreign-calls) and access to each live input separately. A [matching key can name another object](measurements.md#binding-identity).
+
+**Proposed design.** Only the binding that acquires a resource can issue its handle. Keep the key and owner together behind the public wrapper. The owner keeps the creating binding alive and identifies its resource table, environment, generation and thread restrictions. A bare key cannot replace the wrapper.
+
+Allow another transport only if it reaches the same live table under compatible lifetime rules. Establish that at binding time through common registration or an identity the producer issues per live table. Otherwise keep the owners separate. Never test identity by trying a live key.
+
+Before ranking routes, exclude any that cannot use **all** input handles. A stream and its previous entry can come from different calls. If none qualify, stop before invocation. Leave valid inputs with their owners. A confirmed transfer changes the owner. Skip this check for calls without handle arguments.
+
+After [input preparation](#preserve-the-answer) and before each invocation, check liveness and hold each resource through its last use. Pass raw keys only to the selected adapter. Keep the owner through shutdown too. Closing admission must still let the owner stop and release the resource.
 
 ## When another attempt is safe
 
@@ -343,6 +355,8 @@ Before adding, changing or removing a check, name the caller failure other check
 **Shared state.** Interrupt delivery from a second open, a legacy entry point and [another transport sharing the state](measurements.md#complete-replies). Check both results and the next operation. Fail cleanup and require both causes. An [independent copy](measurements.md#binding-identity) must still work.
 
 **Handle use.** Close during argument preparation and at each yield. Count native entries. A failed operation can still touch freed memory. For returned handles, interrupt [transfer to the caller](#who-cleans-up) instead.
+
+**Handle routing.** Use identical schemas and keys. Force refusal during creation, use and shutdown separately. With shared state, require permitted recovery. With separate tables, require zero submissions to the wrong table. Check reads, shutdown and release independently. Change only the owner of the second handle in a two-handle call. Checking the receiver alone must fail this test.
 
 For native notifications, deliver a wake during registration, a duplicate and another after release. Count native reads and releases per accepted receipt. A settled promise hides late access. Separately make the status read throw and supply an unknown status with valid bytes. Require rejection through the call, one cleanup and no replay in both cases.
 

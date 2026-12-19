@@ -1,10 +1,14 @@
 # Roadmap
 
-Define each [typed operation](HLD.md) once. Applications set permissions, allowed effects and acceptable losses. Producers define what each result means. Move [selection, retry and cleanup](docs/boundary.md#state-and-lifetime) into the [installed packages](docs/boundary.md#package-adoption). Delete each caller's copy. Verify which code ran. A fallback can hide a missing package.
+Generate [standalone TypeScript declarations from Rust](HLD.md) without a runtime dependency. Support typed calls from JavaScript to native code and back, including libraries without Rust source.
 
-**Proposed order.** Fix [retry after failed cleanup](docs/measurements.md#construction-and-generated-bindings) first. A second open can hide a live resource. In parallel, share Rust exact copy across reply writers. When work competes, take the first ready delivery below. A hold blocks only that integration. Type generation needs neither loaders nor copy support. Bindings need no `ts-rs` migration.
+Generate each call from [one operation definition](docs/compatibility.md#proposed-operation-model). Applications set permissions, allowed effects and acceptable losses. Producers define what each result means. Move [selection, retry and cleanup](docs/boundary.md#state-and-lifetime) into the [installed packages](docs/boundary.md#package-adoption). Delete each caller's copy. Verify which code ran. A fallback can hide a missing package.
 
-**For each delivery**, test installed artifacts outside the checkout. For API changes, test migration and both upgrade orders. Run [required clients](docs/compatibility.md#proof-of-coverage) in [host priority order](HLD.md). Missing output or safe refusal cannot count as support. Check errors for effects, uncertainty and safe next steps. Compare [exposure and cost](docs/measurements.md#release-exposure) from the first binding. Omit unused host code. Respect [approval limits](HLD.md).
+**Proposed order.** Stop [retry after failed cleanup](docs/measurements.md#construction-and-generated-bindings) across loaders first. A second open can hide a live resource. Once the binding is verified, prevent [session calls on the wrong object](docs/measurements.md#binding-identity). Start Rust exact copy independently. Type generation needs neither loaders nor copy support. Bindings need no `ts-rs` migration. When work competes, take the first ready delivery below. A hold blocks only that integration.
+
+**For each delivery**, test installed artifacts outside the checkout. For API changes, test migration and both upgrade orders. Run [required clients](docs/compatibility.md#proof-of-coverage) in [host priority order](HLD.md). Missing output or safe refusal cannot count as support. Check errors for effects, uncertainty and safe next steps. Respect [approval limits](HLD.md).
+
+**From the first binding**, omit unused host code. Compare [exposure and cost](docs/measurements.md#release-exposure) for the same answer. Target 10× to 100× by [removing work](docs/measurements.md#avoidable-work). Count crossings, conversions and copies through delivery and cleanup. Include startup, stalls and retained memory.
 
 ## TypeScript — open a usable binding or explain the failure
 
@@ -16,9 +20,13 @@ Define each [typed operation](HLD.md) once. Applications set permissions, allowe
 
 Edits: `src/open.ts`, tests, manifest, build inputs, `scripts/pack-local.ts`, consumer dependencies, loaders, factories, caches, schema producer, reader, dynamic binding and first-use setup.
 
-## Session calls — keep accepted work with its owner
+## Session calls — use the right object and never replay accepted work
 
-- [ ] After binding verification, replace the session adapter's retry loop with [installed submission policy](docs/boundary.md#when-another-attempt-is-safe). Recover on explicit refusal after discovery. Stop on cancellation, thrown invocation or invalid receipt. Collect and release through the accepting owner. Deliver the last pending read before worker exit. Edits: TS selection and session adapter.
+- [ ] After binding verification, replace the session adapter's retry loop with [installed submission policy](docs/boundary.md#when-another-attempt-is-safe).
+  - Keep the owner with [every handle argument](docs/boundary.md#handle-arguments) from creation through shutdown. With identical schemas and keys, recover after explicit refusal on shared state. Require zero submissions to unrelated tables. Include a stream and its previous entry.
+  - Stop on cancellation, thrown invocation or invalid receipt. Collect and release through the accepting owner. Deliver the last pending read before worker exit. Verify shutdown and reference release separately.
+
+Edits: TS selection, session adapter, handle creation and native table registration.
 
 ## Rust — copy a complete reply or write nothing
 

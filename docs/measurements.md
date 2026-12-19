@@ -751,6 +751,18 @@ This deliberate switch tests ownership. The ordinary loader selects at open. Wit
 
 **Effects before dispatch.** On the same hosts, stringify `{ get first() { return ++reads }, second: 1n }` starting at zero. Both threw `TypeError` before dispatch. A fallback reading `first` got 2. Spreading once and using the copy for both steps gave 1 with one getter call. This control only covers these fields. A spread can itself observe extra properties and change identity.
 
+**Session routing, Bun 1.4.5 and Node 26.15.1, macOS arm64, 2026-12-19.** The JS session adapter used the installed loader with injected host operations. Both routes used the same schema and session key. A represents the first route's table and B the alternate's. Zero means refusal before acceptance.
+
+| First route refuses | Open | Read | Shutdown | Release reference |
+|---|---|---|---|---|
+| Nothing | A | A | A | A |
+| Open | B | A | A | B |
+| Read | A | B | A | A |
+| Shutdown | A | A | B | A |
+| Read and shutdown | A | B | B | A |
+
+Both route orders gave these results with separate tables. With one shared table every step reached the same state. Refusing only the first stream read sent the next read to A with a stream key from A and an entry key from B. The probe checks [JS routing](boundary.md#handle-arguments). It does not show that a deployed session uses separate tables.
+
 ### Runtime permissions
 
 Module discovery alone can pick an unusable fallback. With both files from [the binding probe](#binding-identity) present, open automatically, then force each route independently as a control. Check a known conversion, a domain error, repeated close and rejection after close. Two fresh processes per setting agreed on macOS arm64 with empty `NODE_OPTIONS`, 2026-12-12.
