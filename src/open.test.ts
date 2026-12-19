@@ -32,6 +32,32 @@ test("inherited or unreadable slots refuse the entire open before acquisition", 
   expect(attempts).toEqual([]);
 });
 
+for (const mode of ["sync", "async"] as const) {
+  test.todo(`${mode} open rejects accessor routes before they can replace the alternate`, async () => {
+    const routes: [string, string] = ["first", "allowed"];
+    let reads = 0;
+    Object.defineProperty(routes, 0, {
+      get() {
+        reads++;
+        routes[1] = "replacement";
+        return "first";
+      },
+    });
+    const attempts: string[] = [];
+    function refuse(route: string): never {
+      attempts.push(route);
+      throw new Error("unavailable");
+    }
+    const result =
+      mode === "sync"
+        ? openBinding(routes, refuse)
+        : await openBindingAsync(routes, async (route) => refuse(route));
+    // Both paths can report failure even after opening the replacement.
+    expect(result.ok).toBe(false);
+    expect({ reads, attempts }).toEqual({ reads: 0, attempts: [] });
+  });
+}
+
 // The current API signals even a clean refusal by throwing. These loaders know
 // they acquired nothing. An arbitrary throw gives no such assurance.
 test("a clean refusal cannot replace the permitted fallback during an async open", async () => {
@@ -107,6 +133,46 @@ test.todo("refuse unsettled results during synchronous open", () => {
     attempts.push(route);
     return pending;
   });
+  expect(attempts).toEqual(["first"]);
+  expect(result.ok).toBe(false);
+});
+
+function observeThenLookup(onLookup: () => never) {
+  // Observe promise resolution even on a binding that defines no then method.
+  return new Proxy(
+    {},
+    {
+      get(target, key, receiver) {
+        if (key === "then") onLookup();
+        return Reflect.get(target, key, receiver);
+      },
+    },
+  );
+}
+
+test("wrapping a binding before async return preserves it without reading then", async () => {
+  const binding = observeThenLookup(() => {
+    throw new Error("unexpected lookup");
+  });
+  const result = await openBindingAsync(["only"], async () => ({ binding }));
+  expect(result.ok && result.value.binding).toBe(binding);
+});
+
+test.todo("a rejection during async handoff cannot authorize a second acquisition", async () => {
+  const attempts: string[] = [];
+  const failure = new Error("binding lost during promise resolution");
+  let reads = 0;
+  const binding = observeThenLookup(() => {
+    reads++;
+    throw failure;
+  });
+  // The promise reads then before the selector gets control. Only the
+  // acquiring adapter can prevent that read or confirm it rolled back.
+  const result = await openBindingAsync(["first", "alternate"], async (route) => {
+    attempts.push(route);
+    return route === "first" ? binding : {};
+  });
+  expect(reads).toBe(1);
   expect(attempts).toEqual(["first"]);
   expect(result.ok).toBe(false);
 });
