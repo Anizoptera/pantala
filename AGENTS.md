@@ -9,7 +9,7 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 | Choose a design | Read [HLD](HLD.md). Keep only product requirements and main parts there. Define [ownership and recovery](docs/boundary.md#state-and-lifetime) in the design. |
 | Change shared operation, loader or buffer rules | Test assumptions against [native and Wasm](docs/compatibility.md#wasm-bindings). Separate code, state, storage and view lifetimes. Count effects during initialization. |
 | Import or migrate a consumer | [Check the launcher and loaded binary](docs/boundary.md#package-adoption). The wrong binary can mimic ABI drift. |
-| Generate or replace bindings | [Trace each required root, type and symbol](docs/compatibility.md#proof-of-coverage) through target selection, generation and installed use. Test [different protocols with identical signatures](docs/compatibility.md#one-owner-per-fact). Separate [coverage, adoption and removal](docs/compatibility.md). |
+| Generate or replace bindings | [Trace required roots, types and symbols](docs/compatibility.md#proof-of-coverage) through target selection, generation and installed use. Vary [types behind names](docs/boundary.md#generating-bindings) and [protocols behind signatures](docs/compatibility.md#one-owner-per-fact). Separate [coverage, adoption and removal](docs/compatibility.md). |
 | Design, test or measure a binding | [Release exposure](docs/boundary.md#release-exposure). Even unused fallbacks can reveal details. Trading efficiency for less exposure requires opt-in. |
 | Change an API or callback | Test [installed clients](docs/boundary.md#package-adoption) in both upgrade orders. Rebuild embedded copies. Reject incompatible pairs before loader entry. Check inference, JS misuse, tree-shaking and size. Document shipped behavior in [README](README.md). |
 | Change a contract, test, check or defect marker | Apply [verification](docs/boundary.md#verification). A passing test may require the bug. Remove that assertion, keep independent controls and mark missing guarantees. |
@@ -27,7 +27,7 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 
 **Before adding or ranking work**, trace the installed call from input through release and warnings. Separate observed failures from working rules worth sharing. Resolve design choices first. Record who stores each fact, who can change it and when it expires. Keep evidence in measurements. Queue only implementation, dependencies and proof at the caller.
 
-**Read each adoption task alone.** Name the callers, dependencies, edits and local decisions removed. Require migration and proof the installed code ran through success and failure. Rewrite any task a local patch, unused export or silent fallback could pass.
+**Read each adoption task alone.** Name callers, edits and decisions removed. Put prerequisites before the result that needs them. Require installed success and failure. Reject proof a local patch, unused export or silent fallback could pass.
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, reuse and a narrower result before adding a part. Restructure separately only to remove a specific obstacle. State the earliest result that would support or overturn the choice. Keep the constraint, alternatives and reason beside the deciding code.
 
@@ -35,7 +35,7 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 
 **Changing a copy or collector?** [Separate writes from release](docs/boundary.md#validate-the-final-write). Break each output in turn. Check every destination and who can still collect.
 
-**Reopening or switching routes?** Before dispatch, including shutdown, verify [access to all state, even without handle arguments](docs/boundary.md#handle-arguments), and [the receiving binding's schema](docs/compatibility.md#foreign-calls). Vary command and reply codes separately.
+**Opening, reopening or switching routes?** Before dispatch, including shutdown, verify [state access even without handles](docs/boundary.md#handle-arguments) and [the receiving binding's schema](docs/compatibility.md#foreign-calls). Vary protocol, command and reply codes separately under identical symbols.
 
 **Keep policy out of adapters.** Never probe a forbidden route. Vary one deciding fact on the ordinary call. Test [when selection must change and when it must stay put](docs/boundary.md#verification). Forced calls bypass selection. Before claiming parity, check affected snapshots, in-place changes, reuse and native wakes.
 

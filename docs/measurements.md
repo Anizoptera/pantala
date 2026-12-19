@@ -833,6 +833,16 @@ With clean rollback, reenter the public call once from the warning handler. Sche
 
 **Reply codes.** In two Bun 1.4.5 runs (2026-12-19), injected adapters kept the catalog command and payload `[]` fixed. Swap only the accepting binding's value and failure codes. After direct reopen or fallback in either direction, the client returned the failure as an empty catalog and rejected the value. Only the discovery schema was read. The accepting route released the reply once. Matching schemas worked with either numbering on each forced route. This tests JS interpretation, not a deployed binary change.
 
+**Same path, different protocol.** Bun 1.4.5 and Node 26.15.1 on macOS arm64 (2026-12-19) loaded C fixtures with identical signatures. Each submission counted entries and wrong commands and returned failure. After reading the schema, redirect the same symlink before dispatch. Compare leaving it unchanged with changing one field at a time.
+
+- Close and reopen with the old schema. Renumbering command 1 to 2 caused one wrong submission. Swapping success 3 and failure 4 delivered success. Changing the version from 1 to 2 still allowed one submission.
+- Keep the first handle open. All cases called that instance once with the right command and reported failure.
+- Reopen and validate on the second handle. Compatible cases sent the right command once and reported failure. The version change stopped before submission. All three methods agreed with the path unchanged.
+
+These are controlled FFI calls. They test [binding identity](compatibility.md#foreign-calls) independently of the session adapter. They establish no frequency of replacement in deployment.
+
+**Primitive names.** At `7f1414b`, compile the offline generator's assertions beside an unmangled C function taking and returning `u32` (rustc 1.100.1, 2026-12-19). Adding `use core::primitive::u64 as u32;` left the Node 64-bit target's `uint32` descriptors unchanged. Both assertions using bare names compiled. An explicit `::core::primitive::u32` assertion rejected the changed function. Changing the spelling to `usize` instead changed the descriptors to `uint64` and failed the original check. No native call was made.
+
 **@deprecated** Raw identifier input to the local offline generator. With an explicit unmangled C function taking and returning `u32`, selecting `read_word` generated parseable TS. Selecting `r#type` emitted an invalid unquoted key. Selecting `type` instead reported a missing declaration. Bun's TS parser checked the generated text on the same host. No compiled symbol was tested.
 
 A three-byte subview of a 64-byte buffer reported 42 after shadowing `byteLength` on the view. The intrinsic typed array getter still returned three on both hosts. This distinguishes [three possible lengths](compatibility.md#foreign-calls) without passing invalid lengths to native code. It establishes no reachability through a caller that allocates its own private views.

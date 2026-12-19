@@ -74,13 +74,15 @@ Import the generated module and inspect each factory's returned table. Check own
 
 Check required roles and protocol version before preparing calls. Finding a symbol proves nothing about its signature. For ABI facts the library cannot verify, require a trusted declaration or an explicit unsafe contract with the caller.
 
-**Bind the schema to the instance.** Keep the operation name until route selection. The binding owns its operation numbers, signatures, status codes and layouts. Read them through a fixed interface on that instance. After a reopen or route switch, verify compatibility there before using any descriptor. A path can name a different binary. Matching symbols can still [select the wrong operation](measurements.md#construction-and-generated-bindings).
+**Bind a runtime schema to its instance.** Keep the operation name until route selection. Read the protocol through a fixed interface on the instance that will run it. A [reopened path can keep every symbol and change the answer](measurements.md#construction-and-generated-bindings).
 
-Prepare the command and its reply decoder together. The binding maps each operation name to its local number, argument layout and decoder. The receipt keeps that binding through release. Translate status codes there so the caller never compares a reply with another binding's numbers.
+For fixed signatures, open the bootstrap and required symbols together. For runtime declarations, resolve symbols on the same handle. If the host requires a second open, check the final instance through its bootstrap before using discovered signatures, including callback setup. Reject the route if it cannot establish that match. A discovery-only read need not load the operation.
 
-Compare the fields the call needs, including reply layout. Reject incompatible contracts before dispatch. An unused optional symbol can differ. Accept renumbering only where the protocol permits remapping by name.
+Prepare one call per operation on that binding. Pair its entry point, local number and argument layout with its decoder, cancellation and release actions. Keep the prepared call with any receipt. Looking it up again by name after replacement can select a new decoder for an old reply.
 
-On reopen and after refusal in either direction, keep symbols fixed. Change only the command number. Then restore it and swap value and failure codes. Use [the same valid payload for both](measurements.md#construction-and-generated-bindings). Require zero calls on incompatibility. Otherwise check the command received, the outcome delivered and one release per reply by the accepting binding.
+Compare the protocol version and fields the call needs, including status codes and reply layout. Reject incompatible contracts before dispatch. An unused optional symbol can differ. Accept renumbering only where the protocol permits remapping by name.
+
+On reopen and after refusal in either direction, hold the path and symbols fixed where possible. Change the version, command number and value versus failure codes one at a time. Use [the same valid payload for both outcomes](measurements.md#construction-and-generated-bindings). Require zero submissions on incompatibility. Otherwise check the command received, the outcome delivered and one release per reply by the accepting binding.
 
 Distinguish a scalar size from a count tied to a particular pointer. Record the argument it measures and the unit. Derive a byte count from the [actual view](measurements.md#construction-and-generated-bindings), including its offset and bounds. Check explicit prefix lengths separately. Never infer these relationships from `usize`, parameter order or a host's type names. Derive the TS tuple, result, host tables and signature checks from this same description.
 

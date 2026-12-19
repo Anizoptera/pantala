@@ -18,7 +18,7 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 **Installed API.** The [current helpers](../README.md#when-fallback-is-safe) accept one route or an ordered pair. The sync helper treats any return as success. The async helper does the same for any fulfilled promise. Both can retry after failed cleanup.
 
-**Proposed contract.** Use `acquireBinding` and `acquireBindingAsync` on `native-boundary/open`. Replace the old exports in the new package. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). A static named import makes a missing export fail before loader entry.
+**Proposed contract.** Use `acquireBinding` and `acquireBindingAsync` on `native-boundary/open`. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). A static named import makes a missing export fail before loader entry.
 
 ```ts
 const opened = acquireBinding(routes, (route, attempt) => {
@@ -32,6 +32,10 @@ const opened = acquireBinding(routes, (route, attempt) => {
 Each route has a stable label and references its shared prerequisites. Use the [owner's cached outcome](#binding-and-execution) directly. No entry means untested. A current refusal blocks only dependent routes. A failed or malformed check stops selection. An optional error callback loses this distinction and [can admit an invalid result](measurements.md#construction-and-generated-bindings).
 
 Only a clean refusal from the acquiring adapter permits another open. Never submit work inside a loader.
+
+**Own each resource as soon as acquisition succeeds.** Before the next fallible step, keep the resource and its release action together. A local variable suffices for one handle. Transfer responsibility at registration or handoff. A failed factory must leave a registered host with the runtime.
+
+On failure, release dependents before their owners. If a callback might still run, keep its library alive. Finish independent releases even if one fails. Return every cleanup failure with the original cause. A failed close after a successful schema read also stops selection.
 
 Count effects from initialization itself. A [Wasm module can write imported memory before its start function traps](measurements.md#wasm-ownership-and-initialization), even without a host callback. Check for lasting changes as well as leaked resources. Closing a binding cannot undo a published write.
 
@@ -47,7 +51,7 @@ Record one event per visited route, in order. Only **Entered** counts as a loade
 | Adapter outcome | Selector action |
 |---|---|
 | Ready with a binding | Hand it to the caller once. Release it if the call closed before handoff. |
-| Clean refusal with a cause, no outstanding acquisition, no uncertain effect and no change that makes retry unsafe | Try the next eligible route while active. Keep the refusal for diagnostics. |
+| Clean refusal with a cause, no release still owed by the attempt, no uncertain effect and no change that makes retry unsafe | Try the next eligible route while active. Keep the refusal for diagnostics. |
 | Failed with a cause and any rollback errors | Stop. Keep every cause, including when the alternate would work. |
 
 Stop on an unclassified throw, rejection or invalid outcome. A loader can report a throw as a refusal only if it guarantees the conditions above. A failed factory can leave its host usable. Never unload an owner still registered with the runtime.
@@ -122,7 +126,7 @@ Direct dispatch needs no registry, scheduler or heap allocation of its own. UI c
 | Open binding | The loader owns one instance and its prepared calls. Key each observation by dependency and scope. Share an open in progress only with compatible callers. | Invalidation blocks new calls. Existing users keep their owner through release. |
 | Borrowed range | The binding ties the range to a live allocation in a native address space or [specific Wasm memory](compatibility.md#wasm-bindings). | The owner ends the borrow. A JS view can expire earlier. |
 | Pending call | The call owner keeps prepared inputs, remaining budget, cancellation, progress and the current [effect status](#when-another-attempt-is-safe). Retain failed steps only for recovery or diagnostics. | Settlement ends delivery. Work and cleanup may outlive it. |
-| Accepted work | Keep any receipt with the accepting owner. Collect and cancel there. Track the reply and any returned handle separately. | Confirm consumption, release or transfer for each. Isolate resources if ownership is uncertain. |
+| Accepted work | Keep any receipt with the [prepared call](compatibility.md#foreign-calls) on the accepting binding. Collect and cancel there. Track the reply and any returned handle separately. | Confirm consumption, release or transfer for each. Isolate resources if ownership is uncertain. |
 | Live handle | The issuing binding pairs the key with its [owner](#handle-arguments). Each admitted call keeps all its handles alive. | Close stops admission. Release after the last use. A confirmed transfer moves ownership. |
 
 Keep acceptance, effects, delivery and release independent. An accepted call can still be running. A completed write can lose its reply. A delivered handle can outlive that reply. A single success flag loses all three distinctions.
@@ -167,6 +171,8 @@ For the [offline generator](../rust/crates/native-boundary/examples/ffi.rs), the
 Build the offline generator with `cargo build --locked --example ffi` in `rust/`. From the consumer root run the resulting `ffi` with the arguments in the generated TypeScript header. Repeat with `rust` in place of the host list for the matching compile checks. Format both outputs in the consumer and commit them together. Include the Rust checks where the selected functions are visible. Functions declared in `lib.rs` resolve from the crate root.
 
 Use only top-level, explicitly unmangled, fixed C signatures. The parser sees source before conditional compilation or macro expansion. `node64` requires a 64-bit target. Check signature drift at compile time, then open the actual artifact under each host's permissions. Check the producer protocol for replaceable files. A type match proves neither symbol availability nor ownership.
+
+Check scalar and buffer element types against `::core::primitive`. Resolve opaque types in the producer's scope. [An import can change a primitive's meaning](measurements.md#construction-and-generated-bindings) while leaving the host table unchanged. Compile the assertions with the producer before using that table. Require a width change under the same name to fail.
 
 Require one own property per selected symbol. Map types by host and direction. A returned byte or word pointer alone gives neither bounds nor release authority. [Generation can succeed with unusable output](measurements.md#construction-and-generated-bindings). Exclude unbounded buffer returns, Rust raw identifiers, `__proto__` and Deno opaque pointers from the existing generator. Deno requires `pointer` where the generator emits `ptr`.
 
@@ -324,11 +330,11 @@ Decide what transfers from the operation and its result together. An empty reply
 
 [Interrupt that handoff](measurements.md#session-handoff). Require release of the unclaimed resource and the reply exactly once, even on cancellation. Check both errors if cleanup fails. On success, use the handle after reply release and verify its eventual disposal. A value-only result exercises no transfer of ownership.
 
-For pending work track reservations, published ranges, cancellation and outstanding access separately from the caller's outcome. Bound waiting, active and unread work by bytes and count. Reject impossible admissions. Cancellation and shutdown must still work with a full queue.
+**Pending work.** The admitting owner reserves bytes and an entry per call. Bound waiting, active and unread work by bytes and count. Reject impossible admissions. Match replies to the live entry by owner and a key safe against reuse. Keep cancellation, terminal outcome and outstanding access in the entry. Cancellation and shutdown must never wait for queue space.
 
 A wake identifies work to check. Only a live call may read its result. Allow a wake during registration without retaining unmatched receipts. Keep fallible reads inside the call's cleanup path. Reject unknown completion states even when the bytes look valid. An accepted call with an unreadable outcome is unsafe to replay.
 
-Bound pending bytes and items for streams and Rust requests to JS. Settle once across reentry, iterator return and late replies. Publish useful, independently valid results as soon as the contract allows. Distinguish provisional progress from committed output. Report a prefix only for ordered completion. Notify after publication. One wake can cover many ranges. Recheck for work when disarming it. Pause must stop new work without spinning or blocking cancellation.
+For streams and Rust requests to JS, charge queued inputs and unread results to those limits. Track a contiguous prefix with a cursor. For out-of-order delivery, track the actual published ranges. Keep provisional progress separate from committed output. Publish each usable result as soon as permitted, then notify. One wake can cover many ranges. Recheck for work when disarming it. Pause must stop new work without spinning or blocking cancellation. Settle once across reentry, iterator return and late replies.
 
 Close the abort registration race, propagate cancellation to children, remove listeners on settlement and discard abandoned results. Return a worker slot when execution ends. Reuse output storage only after consumption or discard and the last access ends. Keep the host alive through delivery and the library loaded through the last deallocation.
 
