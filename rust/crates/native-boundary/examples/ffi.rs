@@ -156,11 +156,12 @@ fn symbol(name: &str) -> &str {
 }
 
 #[test]
-fn a_buffer_needs_a_caller_supplied_bound() {
-    // The same element type is safe as an input and unbounded as a result.
+fn a_buffer_argument_does_not_authorize_a_buffer_result() {
+    // Accept the same pointer type as an argument so rejecting all mutable
+    // byte pointers cannot pass. Only the adapter can verify the capacity.
     let parse = |text| signature(&syn::parse_str(text).unwrap(), "Handle");
-    assert!(parse("fn call(input: *const u8) -> *mut Handle").is_ok());
-    assert!(parse("fn call(input: *const u8) -> *mut u8").is_err());
+    assert!(parse("fn call(out: *mut u8, capacity: usize) -> *mut Handle").is_ok());
+    assert!(parse("fn call(out: *mut u8, capacity: usize) -> *mut u8").is_err());
 }
 
 fn main() -> Result<(), String> {
