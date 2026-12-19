@@ -11,7 +11,7 @@ Test [replacement](../HLD.md) in a client using the installed package. The desig
 | What the caller needs | Authoritative input | Derived output |
 |---|---|---|
 | Rust values in TypeScript | The compiled Rust type, its codec in each direction and explicit overrides | Input and output types, imports and any requested runtime values |
-| A native call | The exported signature or a foreign declaration, target ABI and ownership contract | Typed arguments and result, host descriptors, layout checks and any required shim |
+| A bound call | The target's import, export or foreign declaration, ABI and ownership contract | Typed arguments and result, host descriptors, layout checks and any required shim |
 | Safe recovery | The producer's protocol for accepting work, interpreting results and releasing resources | Which calls may follow each outcome and which owner must make them |
 | A usable binding | The operation's effects and permissions plus the actual loaded artifact | A [permitted path](boundary.md#how-a-call-chooses-its-path) pinned to its owner through release |
 
@@ -24,9 +24,9 @@ The generator starts from the requested public types and operations. Follow only
 | Stored once | Contents |
 |---|---|
 | Public operation | Input and output types, promised effects, delivery, ownership and permitted losses. Name any [state shared across calls](boundary.md#handle-arguments), including tables used without an explicit key. |
-| Implementation of that operation | Required capabilities and a first step. Each step links a symbol to its target signature, argument sources and producer protocol. |
+| Implementation of that operation | Required capabilities and a first step. Link each step to its target entry point, signature, argument sources and producer protocol. Choose where it runs separately. |
 | Target signature | Calling convention, ordered ABI parameter types and result layout. |
-| Argument or result mapping | Source or destination, conversion and lifetime. A span links its pointer, count and unit. A [handle](boundary.md#handle-arguments) names its kind and which resource table must resolve it. |
+| Argument or result mapping | Source or destination, conversion and lifetime. A span links a native address or [offset in a specific memory](#wasm-bindings) to its count, unit and storage owner. A [handle](boundary.md#handle-arguments) names its kind and which resource table must resolve it. |
 | Producer protocol | Which [outputs must succeed together](boundary.md#validate-the-final-write). For each step and observed result, the [effect, remaining ownership and permitted next steps](boundary.md#when-another-attempt-is-safe). |
 
 An identical ABI can carry a scalar size or a buffer length. Share the signature and keep the mappings separate. A direct value needs no receipt. A held reply needs the matching collector and discard rule. Require explicit mappings for facts absent from the source, including foreign protocols. Never infer them from a function name.
@@ -90,9 +90,23 @@ Use direct host calls where sufficient. A generated C shim can adapt a fixed sig
 
 For a foreign directory reader, the handle owns the directory. A borrowed entry expires at the next read or close, even while the library stays loaded. Copy names needed later. Close on completion, error or cancellation. This checks ownership without a Rust producer.
 
+### Wasm bindings
+
+**Proposed target.** An [operation](#proposed-operation-model) can have a native implementation, a WebAssembly (Wasm) implementation or both. Generate only selected bindings. Bind JS calls to module exports and host callbacks to declared imports. A native symbol alone gives Wasm no implementation.
+
+Share selection, recovery and release rules. Generate argument mappings per target. Keep direct calls direct. Never force a common byte format or copy. Omit Wasm artifacts and branches from native-only builds. A scalar export can work without linear memory.
+
+**Resolve storage and state independently.** A compiled module supplies code. Its instance supplies bound functions. Resolve each byte range against the declared memory and each handle against its [owning table](boundary.md#handle-arguments). Two instances can [share bytes and still issue conflicting keys](measurements.md#wasm-ownership-and-initialization). Never pass a process address as an offset.
+
+Use the target's integer widths and signedness. Offset zero can hold data. Treat it as null only when the protocol says so. Check units, overflow, alignment and bounds against both the live allocation and the current buffer before access.
+
+After possible growth, including reentry, recreate views from the current buffer. [Growth can detach a view or leave it with stale bounds](measurements.md#wasm-ownership-and-initialization). A fresh view cannot restore a freed allocation. Copy before expiry for independent values. Reject a route that cannot keep a promised live view valid.
+
+**Before instantiation**, verify the module's required imports, exports and signatures against the target declarations. Grant only permitted imports. Include access to shared storage in that decision. Check protocol compatibility before dispatch. Apply [open failure rules](boundary.md#opening-a-binding) even when no instance returns.
+
 ## Proof of coverage
 
-Cross the foreign calls above with the host's public interfaces. Include [Bun](https://bun.com/docs/runtime/ffi) function pointers, linked symbols, view lengths and runtime C compilation, [Node](https://nodejs.org/api/ffi.html) callback liveness, memory access and executable-memory restrictions, and [Deno](https://docs.deno.com/runtime/fundamentals/ffi/) structs, callbacks and permissions (read 2026-12-19). Track runtime, OS, architecture, ABI and permitted dependencies separately. Wasm needs an explicit import or export for the operation.
+Cross the foreign calls above with the host's public interfaces. Include [Bun](https://bun.com/docs/runtime/ffi) function pointers, linked symbols, view lengths and runtime C compilation, [Node](https://nodejs.org/api/ffi.html) callback liveness, memory access and executable-memory restrictions, and [Deno](https://docs.deno.com/runtime/fundamentals/ffi/) structs, callbacks and permissions (read 2026-12-19). Track runtime, execution target, OS, architecture, ABI and permitted dependencies separately.
 
 Take expected cases from the pinned interfaces, upstream clients and each supported host version. Include a consuming call, target, prerequisites and expected result. Derive the report from those cases. A missing result stays visible even when the implementation advertises nothing. Only direct success and equivalent fallback count. A refusal proves a limit, even when required for safety.
 

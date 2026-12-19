@@ -29,6 +29,8 @@ Close the binding after its last use. Keep the operation outside the loader. If 
 
 **One route stops this helper from retrying.** A nested loader or a later call can still retry. Both helpers can retry after failed cleanup. Pass two distinct permitted routes in preference order only if every failure of the first loader leaves no cleanup pending and retry is safe.
 
+The package has no built-in Wasm loader. If you instantiate a module yourself, a failed open can [change imported memory without calling the host](docs/measurements.md#wasm-ownership-and-initialization). Use one route if you cannot rule out such effects.
+
 The helpers keep no cache. If callers share a binding, mark the open pending before entering the loader. Refuse synchronous reentry while pending. Store the outcome before issuing a warning. Otherwise a loader or warning handler can [open the same resource twice](docs/measurements.md#construction-and-generated-bindings).
 
 You own the returned binding. Keep reporting failures from interrupting delivery. Use known route names. Reading the first error's message through `result.recoveredFrom` can run loader code and throw.

@@ -33,6 +33,8 @@ Each route has a stable label and references its shared prerequisites. Use the [
 
 Only a clean refusal from the acquiring adapter permits another open. Never submit work inside a loader.
 
+Count effects from initialization itself. A [Wasm module can write imported memory before its start function traps](measurements.md#wasm-ownership-and-initialization), even without a host callback. Check for lasting changes as well as leaked resources. Closing a binding cannot undo a published write.
+
 Before opening anything, capture the ordered route identities once from own data properties. Reject missing, unreadable or accessor slots without calling getters. [Reading the first getter can replace the second route](measurements.md#construction-and-generated-bindings). Ignore iterators, inherited values and subsequent changes. Proxies can intercept descriptor reads. If the route list is untrusted, check its identities against the application's permissions before any probe.
 
 Record one event per visited route, in order. Only **Entered** counts as a loader invocation.
@@ -45,7 +47,7 @@ Record one event per visited route, in order. Only **Entered** counts as a loade
 | Adapter outcome | Selector action |
 |---|---|
 | Ready with a binding | Hand it to the caller once. Release it if the call closed before handoff. |
-| Clean refusal with a cause, no outstanding acquisition and no uncertain effect | Try the next eligible route while active. Keep the refusal for diagnostics. |
+| Clean refusal with a cause, no outstanding acquisition, no uncertain effect and no change that makes retry unsafe | Try the next eligible route while active. Keep the refusal for diagnostics. |
 | Failed with a cause and any rollback errors | Stop. Keep every cause, including when the alternate would work. |
 
 Stop on an unclassified throw, rejection or invalid outcome. A loader can report a throw as a refusal only if it guarantees the conditions above. A failed factory can leave its host usable. Never unload an owner still registered with the runtime.
@@ -118,6 +120,7 @@ Direct dispatch needs no registry, scheduler or heap allocation of its own. UI c
 |---|---|---|
 | Generated operation | The generator links the [contract](compatibility.md#one-owner-per-fact) to permitted implementations, their dependencies and fallbacks. | The target, contract or set of shipped routes changes. |
 | Open binding | The loader owns one instance and its prepared calls. Key each observation by dependency and scope. Share an open in progress only with compatible callers. | Invalidation blocks new calls. Existing users keep their owner through release. |
+| Borrowed range | The binding ties the range to a live allocation in a native address space or [specific Wasm memory](compatibility.md#wasm-bindings). | The owner ends the borrow. A JS view can expire earlier. |
 | Pending call | The call owner keeps prepared inputs, remaining budget, cancellation, progress and the current [effect status](#when-another-attempt-is-safe). Retain failed steps only for recovery or diagnostics. | Settlement ends delivery. Work and cleanup may outlive it. |
 | Accepted work | Keep any receipt with the accepting owner. Collect and cancel there. Track the reply and any returned handle separately. | Confirm consumption, release or transfer for each. Isolate resources if ownership is uncertain. |
 | Live handle | The issuing binding pairs the key with its [owner](#handle-arguments). Each admitted call keeps all its handles alive. | Close stops admission. Release after the last use. A confirmed transfer moves ownership. |
@@ -177,7 +180,7 @@ Scope cached facts to the environment, runtime, artifact generation and policy. 
 
 Temporary pressure expires with its cause. Invalidate on replacement or close. Release late opens without publishing them. Prefer memory only. Persist nothing unless an explicit need outweighs invalidation, privacy and recovery costs.
 
-Bun FFI, Node-API, enabled Node FFI, Deno FFI, Wasm, a local implementation and an isolated process are candidates where available. Host names alone decide nothing. A shim needing an addon fails an addon ban.
+Choose the implementation (local JS, native or [Wasm](compatibility.md#wasm-bindings)) separately from where it runs (calling thread, worker or isolated process). For native code, check Bun FFI, Node-API, enabled Node FFI or Deno FFI as applicable. A shim needing an addon fails an addon ban. Wasm alone guarantees neither isolation from imported state nor responsive execution.
 
 Check [state shared across calls](#handle-arguments) before ranking routes. Keep collection and disposal with the accepting owner.
 
@@ -220,7 +223,7 @@ The adapter reports what happened. The call owner applies the selection policy t
 | Accepted work, reply pending or retained | Await the accepting owner, collect its reply or request cancellation through it. Missing delivery alone never permits another submission. |
 | Pure attempt ended, unchanged input, no published result | Resize, change representation or retry within bounds. A read of live state needs the same snapshot if the original answer is promised. |
 | Committed state or delivered prefix | Resume from acknowledged progress or deliver the retained result. If neither is possible, report what committed and what was lost. Never repeat the effect. |
-| Outcome unknown after disconnect or panic | Reconcile against a surviving record that ties the operation ID to this input and effect. A key alone proves nothing. Otherwise return outcome unknown. |
+| Outcome unknown after a trap, disconnect or panic | Reconcile against a surviving record that ties the operation ID to this input and effect. A key alone proves nothing. Otherwise return outcome unknown. |
 
 Catch Rust unwinds inside exports and worker jobs and poison affected state. [Unwind recovery](https://doc.rust-lang.org/std/panic/fn.catch_unwind.html) (read 2026-12-12) cannot contain aborts or native faults. Use process isolation when survival is required.
 
@@ -347,7 +350,7 @@ Keep the consumer call small and typed. A one-line import can still ship an enti
 
 Direct symbols can preserve fast typed calls. Opaque names still reveal arity, layouts and call sites. When those matter, group calls behind a narrower native interface and keep dispatch and decoding there. Charge any extra crossings, copies and lost specialization. Preserve public names and required host entry points. Never promise secrecy from a process that can observe the call.
 
-**Inspect the shipped JS and binary together.** Check native exports and strings, live addon keys, JS descriptors, declarations, source maps, lazy chunks and fallback errors independently of the generator. Plant a forbidden name on each side alone. Then split a recognizable operation across both. Detect each case, including after a forced failure. Keep private maps, paths, payloads and nested diagnostics out of public errors. Preserve error codes, effect status and safe next actions. [Compare exposure and cost together](measurements.md#release-exposure).
+**Inspect the shipped JS and binary together.** Check native exports and strings, live addon keys, Wasm imports, exports and embedded data, JS descriptors, declarations, source maps, lazy chunks and fallback errors independently of the generator. Plant a forbidden name on each side alone. Then split a recognizable operation across both. Detect each case, including after a forced failure. Keep private maps, paths, payloads and nested diagnostics out of public errors. Preserve error codes, effect status and safe next actions. [Compare exposure and cost together](measurements.md#release-exposure).
 
 ## Verification
 
@@ -362,6 +365,8 @@ Before adding, changing or removing a check, name the caller failure other check
 Test automatic ranking separately. Vary the input or resource limit across a [measured change in preference](measurements.md#avoidable-work). If the same route wins throughout, keep it. A switch alone proves no benefit. Remove a prerequisite separately to test recovery.
 
 For a stateful batch, repeat with identical binaries backed by separate tables. Create objects across calls without passing a key. Require one sequence on the original table and no change on the other. Losing access to the table must stop the call. A fresh binding with no prior state can still choose independently.
+
+**When an operation supports native and Wasm**, exercise each target alone and both together. Deny an import and require zero instantiations. Contrast clean refusal with [a trap after a host call or write](measurements.md#wasm-ownership-and-initialization). Check memory and alternate opens separately. Grow memory between producing and reading a range. Repeat with independent instances sharing only storage. Compare results, effects, release and the next call.
 
 **Recovery.** Fail setup at startup and on first use after discovery. Fail close after both successful and failed schema reads. Require zero alternate opens and submissions after failed cleanup. Repeat with clean rollback. Only a clean refusal permits fallback. With that refusal and a working eligible alternate, require delivery in the same call. Check both outcomes through the same cache.
 

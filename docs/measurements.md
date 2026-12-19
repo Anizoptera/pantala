@@ -21,9 +21,11 @@ For 10× lower latency, the change must remove 90% of the original elapsed time.
 
 Compare automatic selection with the best eligible fixed path on fresh inputs. Include the cost of deciding, cache misses, transitions under pressure, tail latency under contention and recovery after pressure drops. Keep inputs and promised effects equal. Discard a shortcut that changes the answer or leaves extra work for the caller. Report trade-offs where no path wins across [all relevant costs](boundary.md#verification).
 
+For Wasm, separate compilation, instantiation and calls on a live instance. Count transfers across memories, growth and retained pages. Compare with native calls under the same permissions and delivery guarantees. No default target ranking (not run).
+
 ## Release exposure
 
-Identify the JS and native artifacts for each build. Benchmark the same call with the [exposure option](boundary.md#release-exposure) off and on. Hold inputs, permissions and promised results fixed. Include automatic selection, forced paths and failure.
+Identify the JS, native and Wasm artifacts in each build. Benchmark the same call with the [exposure option](boundary.md#release-exposure) off and on. Hold inputs, permissions and promised results fixed. Include automatic selection, forced paths and failure.
 
 Report [cost](boundary.md#verification), lost routes and which names, operation links, signatures and layouts each artifact reveals alone and together. Repeat with a second operation that shares a withheld detail. Fewer symbols or bytes alone cannot prove less exposure. The timings below omit this comparison.
 
@@ -838,6 +840,25 @@ A three-byte subview of a 64-byte buffer reported 42 after shadowing `byteLength
 With the existing `ffi` example, pass a fixed unmangled C function taking a byte pointer. Import the emitted Bun table and call `viewSource`. A `u32` or named opaque pointer result yields one wrapper. Naming the function `__proto__` yields no own key and no wrapper. Results of `*mut u8` or `*const u32` emit `buffer`, which Bun rejects for missing bounds. An unsupported `f32` fails generation. Two runs on the same Bun host, no native invocation.
 
 On macOS arm64, register `getenv` without invoking it. The generator emits `ptr` for both opaque argument and result. Node 26.15.1 accepted both. Deno 2.9.9 rejected either position independently. Both accepted `pointer` and rejected a bogus argument in two runs each. Both registered `buffer` in either position with `pointer` in the other. Registration proves no ownership. A [Deno buffer result](https://docs.deno.com/runtime/fundamentals/ffi/#supported-types) represents a pointer or null (read 2026-12-19).
+
+### Wasm ownership and initialization
+
+Local test modules compiled from WAT with `wasm-tools parse` 1.263.0. Bun 1.4.5 and Node 26.15.1 on macOS arm64 agreed (2026-12-19). These cases test [binding assumptions](compatibility.md#wasm-bindings). They establish neither adoption nor a speed ranking.
+
+- **State.** Instantiate one module three times. Give A and B the same imported memory and C a separate memory. A stored 41 at offset 8. B read 41 and C read 0. Incrementing an instance-local global in A, B, A returned 1, 1, 2. Memory identity alone would merge separate counters.
+- **Views.** Start with one page, maximum two. Write 91 at offset zero. On fresh unshared memories, both `grow(0)` and `grow(1)` left the old view with length zero. On shared memory the old view kept its original 65,536 bytes even when the new buffer had 131,072. A fresh view read 91 in every case. Neither the old view's length nor a change in capacity reliably signals when to refresh it.
+
+**@deprecated** Retrying after unclassified initialization failure. In the local build of `native-boundary/open`, use `new WebAssembly.Instance` for sync open and `WebAssembly.instantiate` for async open. Force that route, then offer a working alternate.
+
+| Module setup | Forced result | Host callbacks | Imported byte at offset zero | With alternate |
+|---|---|---|---|---|
+| Normal start | Ready | 0 | 0 | First binding |
+| Missing function import | LinkError | 0 | 0 | Alternate |
+| Start executes `unreachable` | RuntimeError | 0 | 0 | Alternate |
+| Call host before trap | RuntimeError | 1 | 0 | Alternate |
+| Initialize with `(data (i32.const 0) "X")` before trap | RuntimeError | 0 | 88 | Alternate |
+
+Both helpers retried even when initialization changed host state. The same trap without a callback left two different byte values. Only the adapter can establish [clean refusal](boundary.md#opening-a-binding).
 
 ### Loader type checks
 

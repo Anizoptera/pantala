@@ -7,6 +7,7 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 | Before you | Read and apply |
 |---|---|
 | Choose a design | Read [HLD](HLD.md). Keep only product requirements and main parts there. Define [ownership and recovery](docs/boundary.md#state-and-lifetime) in the design. |
+| Change shared operation, loader or buffer rules | Test assumptions against [native and Wasm](docs/compatibility.md#wasm-bindings). Separate code, state, storage and view lifetimes. Count effects during initialization. |
 | Import or migrate a consumer | [Check the launcher and loaded binary](docs/boundary.md#package-adoption). The wrong binary can mimic ABI drift. |
 | Generate or replace bindings | [Trace each required root, type and symbol](docs/compatibility.md#proof-of-coverage) through target selection, generation and installed use. Test [different protocols with identical signatures](docs/compatibility.md#one-owner-per-fact). Separate [coverage, adoption and removal](docs/compatibility.md). |
 | Design, test or measure a binding | [Release exposure](docs/boundary.md#release-exposure). Even unused fallbacks can reveal details. Trading efficiency for less exposure requires opt-in. |

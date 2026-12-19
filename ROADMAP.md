@@ -6,9 +6,9 @@ Generate each call from [one operation definition](docs/compatibility.md#propose
 
 **Proposed order.** Take the first ready delivery in each package. A hold blocks only the affected integration.
 
-- **TypeScript.** Stop [retry after failed cleanup](docs/measurements.md#construction-and-generated-bindings) first. A second open can hide a live resource. Migrate the shared sync installation together. The async bridge upgrades independently. Bind session commands and replies to the accepting instance before sharing retries. A stale decoder can turn failure into an empty catalog.
+- **TypeScript.** Stop retries after [failed cleanup](docs/measurements.md#construction-and-generated-bindings) or uncertain effects first. A second open can hide a live resource or repeat a write. Migrate the shared sync installation together. The async bridge upgrades independently. Bind session commands and replies to the accepting instance before sharing retries. A stale decoder can turn failure into an empty catalog.
 - **Rust.** Start with exact copy. One check protects both receipt outputs from partial writes. Type generation is independent. Neither requires a loader upgrade.
-- **Both.** Generate calls without waiting for a `ts-rs` migration. Reuse compatible writers. Batch selection and release options need the installed batch call, independent of frame support.
+- **Both.** Generate native calls without waiting for a `ts-rs` migration. Reuse compatible writers. Batch selection and release options depend on the installed batch call alone. Check [Wasm bindings](docs/compatibility.md#wasm-bindings) alongside that call. Native delivery stays independent of Wasm.
 
 **For each delivery**, test installed artifacts outside the checkout. For API changes, test migration and both upgrade orders. Run [required clients](docs/compatibility.md#proof-of-coverage) in [host priority order](HLD.md). Missing output or safe refusal cannot count as support. Check errors for effects, uncertainty and safe next steps. Respect [approval limits](HLD.md).
 
@@ -17,6 +17,8 @@ Generate each call from [one operation definition](docs/compatibility.md#propose
 ## TypeScript — open a usable binding or explain the failure
 
 For each [loader](docs/boundary.md#opening-a-binding), capture routes without getters, record outcomes in order and retry only after clean refusal. Automate migration of imports, callbacks, derived types and refusal tests. Flag uncertain cleanup. Retire only the replaced export. Rebuild embedded clients. Incompatible pairs must fail before loader entry.
+
+Exercise each installed loader with [a write followed by a startup trap](docs/measurements.md#wasm-ownership-and-initialization). Require the changed byte, the original failure and zero alternate opens. This needs no generated Wasm binding.
 
 - [ ] Migrate metadata, service factories and schema reads to installed `acquireBinding`. Let the library decide whether a failed open permits fallback. After failed cleanup at startup or first use, require **zero alternate opens or submissions**, including on cache hits. Keep both causes through nested opens.
   - [Refuse synchronous reentry](docs/boundary.md#verification) into the same pending open. Publish before warning so reentry from the reporter gets the binding. Neither case may start another open.
@@ -66,6 +68,8 @@ Generate host tables, Rust checks and typed calls from the [operation model](doc
 Use [one private collector](docs/boundary.md#validate-the-final-write) with each producer's exact-copy protocol. Existing compatible writers need no ABI change. Interrupt allocation, copy and decoding. For each caller verify its discard result, release, both causes on cleanup failure, buffer reuse, competing opens and the next operation.
 
 - [ ] Replace the handwritten batch call, length conversions and collection through both installed packages. Share opening across selectable routes. Keep [one state owner across batches](docs/boundary.md#handle-arguments). Force overflow on [identical signatures with different copy rules](docs/measurements.md#complete-replies). Deliver the original bytes without replay.
+- [ ] Generate native and Wasm bindings from one typed batch operation in an installed test client. Use the [create sequence](docs/measurements.md#binding-identity). Call a real Wasm export and have it notify a host import. Verify [ownership, growth and recovery](docs/boundary.md#verification) and the next ID. Require no Wasm code in the native-only build.
+  - This proves generation. Count adoption only when a permitted caller uses it to remove local code or enable a previously unavailable call. Edits: generator, target adapters and installed client fixture.
 - [ ] Replace handwritten frame calls, length conversions and collection through both installed packages. Keep fixed calls direct. Change the frame during overflow. Deliver the original bytes without repainting.
 
 Edits: `rust/crates/native-boundary/examples/ffi.rs`, packaged generator, TS reply handling, adapters and bindings.
@@ -85,4 +89,4 @@ Reuse the target signature model without requiring Rust source. Cover [`ffi-rs` 
 - [ ] Support aggregates, out parameters and borrowed storage. Verify layout, visible mutations and exactly one release under reentry and close. Edits: target layouts, marshalling and memory owners.
 - [ ] Support notifications, callbacks with synchronous results and [asynchronous Rust requests to JS](docs/boundary.md#execution-and-lifetime). Bound queues. Test reentry, interruption, late replies and owner death. Check native error state on the calling thread for direct and worker calls. Edits: callbacks, worker dispatch and completion.
 - [ ] Deliver the first usable result before completion where promised. Pause the reader at capacity. Require bounded queues, cancellation while full and [cleanup on owner death](docs/boundary.md#who-cleans-up). Edits: stream producer, wake and drain adapters.
-- [ ] Package and load the matching binary per target ABI, including Windows and Linux x64. Vary Deno FFI and addon permissions independently. Run actual Wasm imports and exports. Require every promised recovery. Edits: package targets and loaders.
+- [ ] Package and load the matching binary per target ABI, including Windows and Linux x64. Vary Deno FFI and addon permissions independently. Require every promised recovery. Edits: package targets and loaders.
