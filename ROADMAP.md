@@ -4,7 +4,9 @@ Generate [standalone TypeScript declarations from Rust](HLD.md) without a runtim
 
 Generate each call from [one operation definition](docs/compatibility.md#proposed-operation-model). Applications set permissions, allowed effects and acceptable losses. Producers define what each result means. Move [selection, retry and cleanup](docs/boundary.md#state-and-lifetime) into the [installed packages](docs/boundary.md#package-adoption). Delete each caller's copy. Verify which code ran. A fallback can hide a missing package.
 
-**Proposed order.** Stop [retry after failed cleanup](docs/measurements.md#construction-and-generated-bindings) across loaders first. A second open can hide a live resource. Once the binding is verified, prevent [session calls on the wrong object](docs/measurements.md#binding-identity). Start Rust exact copy independently. Type generation needs neither loaders nor copy support. Bindings need no `ts-rs` migration. When work competes, take the first ready delivery below. A hold blocks only that integration.
+**Proposed order.** Stop [retry after failed cleanup](docs/measurements.md#construction-and-generated-bindings) first. A second open can hide a live resource. Start with the sync callers. They share an installation and the schema reader supplies session dispatch. File conversion upgrades independently.
+
+Take the first ready delivery per package. Rust starts with exact copy. Type generation needs neither loaders nor copy support. Bindings need no `ts-rs` migration. A hold blocks only the affected integration.
 
 **For each delivery**, test installed artifacts outside the checkout. For API changes, test migration and both upgrade orders. Run [required clients](docs/compatibility.md#proof-of-coverage) in [host priority order](HLD.md). Missing output or safe refusal cannot count as support. Check errors for effects, uncertainty and safe next steps. Respect [approval limits](HLD.md).
 
@@ -12,17 +14,19 @@ Generate each call from [one operation definition](docs/compatibility.md#propose
 
 ## TypeScript — open a usable binding or explain the failure
 
-- [ ] Replace local retry decisions in file conversion, metadata, service factories and schema reads with the [installed loaders](docs/boundary.md#opening-a-binding). Try a permitted alternate only after clean refusal. After failed cleanup at startup or first use, require **zero alternate opens or submissions**, including on cache hits.
-  - Capture routes without getters. Record one outcome per attempt. Carry both failure causes through nested opens. Publish before warning. Verify [history, reentry and delivery](docs/boundary.md#verification).
-  - Replace the dependency callback with shared observations. Reject malformed checks. Preserve independent factories and direct schema access after clean bridge refusal. Block both FFI paths after runtime denial.
-  - Bind the [schema to the opened instance](docs/compatibility.md#foreign-calls), including target-specific macro exports. Reject stale descriptors before dispatch on reopen or switch.
-  - Automate import, callback and refusal test migration. Flag uncertain cleanup. Retire the old exports. Check [installed clients and handoff](docs/boundary.md#package-adoption) through the first catalog request. Incompatible pairs must fail before loader entry.
+Both [loaders](docs/boundary.md#opening-a-binding) must capture routes without getters, record each outcome and retry only after clean refusal. Automate migration of imports, callbacks, derived types and refusal tests. Flag uncertain cleanup. Retire each old export with its replacement. Rebuild embedded clients. Incompatible pairs must fail before loader entry.
 
-Edits: `src/open.ts`, tests, manifest, build inputs, `scripts/pack-local.ts`, consumer dependencies, loaders, factories, caches, schema producer, reader, dynamic binding and first-use setup.
+- [ ] Migrate metadata, service factories and schema reads to installed `acquireBinding`. Let the library decide whether a failed open permits fallback. After failed cleanup at startup or first use, require **zero alternate opens or submissions**, including on cache hits. Keep both causes through nested opens.
+  - Publish before warning. Verify [history, reentry and delivery](docs/boundary.md#verification) through the first catalog request.
+  - Replace the dependency callback with shared observations. Reject malformed checks. Preserve independent factories and direct schema access after clean bridge refusal. Block both FFI paths after runtime denial.
+  - Edits: `src/open.ts`, tests, manifest, build inputs, `scripts/pack-local.ts`, consumer dependencies, loaders, factories, caches, schema reader and first-use setup.
+
+- [ ] Migrate file conversion to installed `acquireBindingAsync`. Use its retry decision and route history instead of labeling failures by position. Fail ABI validation and close together. Require both causes under one route and no second open. After a clean refusal, restore access and retry on the next call. Verify [handoff](docs/boundary.md#package-adoption) and synchronous conversion after open. Edits: `src/open.ts`, tests, package files, converter dependency and loader.
 
 ## Session calls — use the right object and never replay accepted work
 
-- [ ] After binding verification, replace the session adapter's retry loop with [installed submission policy](docs/boundary.md#when-another-attempt-is-safe).
+- [ ] Bind the [schema to the opened instance](docs/compatibility.md#foreign-calls), including target-specific macro exports. Resolve the catalog operation by name in the installed binding. Change only its number on reopen and on fallback in each direction. Reject incompatible bindings before dispatch. Verify delivery on a compatible binding. Edits: schema producer, reader, dynamic binding and session adapter.
+- [ ] After safe sync opens and schema verification, replace the session adapter's retry loop with [installed submission policy](docs/boundary.md#when-another-attempt-is-safe).
   - Keep the owner with [every handle argument](docs/boundary.md#handle-arguments) from creation through shutdown. With identical schemas and keys, recover after explicit refusal on shared state. Require zero submissions to unrelated tables. Include a stream and its previous entry.
   - Stop on cancellation, thrown invocation or invalid receipt. Collect and release through the accepting owner. Deliver the last pending read before worker exit. Verify shutdown and reference release separately.
 

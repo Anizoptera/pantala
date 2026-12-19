@@ -802,11 +802,15 @@ After rebuilding the independent development addon, fresh processes on both reco
 
 **Attempt count.** At `1aa5efc` on the same hosts and installations, the first loader threw A. Returning B from the dependency check, throwing B there and throwing B inside the alternate produced the same summary and ordered causes. Only the last entered the alternate.
 
+**Blocked alternate.** On Bun 1.4.5 (2026-12-19), both installed copies reported the first loader's aggregate and the dependency check's error in order. With the same error also inside the first aggregate, the helper returned that aggregate alone. The check still ran and blocked the alternate. The error survived, but the result lost the separate check.
+
 **Dependency check.** At `f8b49c6`, two installations matched the local JS and declarations. On Bun 1.4.5 and Node 26.15.1 (2026-12-19), returning `null`, `false`, `0` or `""` after a first refusal opened the alternate just like `undefined`. An object or promise became the second cause. Returning or throwing an error blocked entry. A forced route or successful first open skipped the check. The malformed returns were injected in JS.
 
 **Incompatible loader contracts.** In two clients at `deb0ca9`, both installed helpers accepted a returned refusal object as a binding. Throwing triggered fallback. Both loaders ran when they tried to call a missing callback. Neither reached the simulated acquisition if the callback came first. Both reached it if the callback came last.
 
-Static imports of a missing export or subpath failed before the client ran. Importing the installed name reached the loader. These checks used new client code with old packages and injected JS loaders on Bun 1.4.5 and Node 26.15.1 (2026-12-19). They cover neither native cleanup nor bundled clients.
+Static imports of a missing export or subpath failed before the client ran. Importing the installed name reached the loader. These checks used new client code with old packages and injected JS loaders on Bun 1.4.5 and Node 26.15.1 (2026-12-19).
+
+**Embedded loaders.** On the same hosts, Bun built minified ESM clients with static named imports. Each used an installed sync or async helper or a stub with only its proposed replacement name. Matching pairs entered the loader once. A missing export stopped the build for embedded imports and stopped startup for external imports. Swapping packages after a successful build stopped the external client. The embedded client still ran its original loader. This checks linking only. Neither probe acquired native resources.
 
 **Route capture and async handoff.** At `3d3632b`, two installations matched the local JS and declarations. Injected loaders on Bun 1.4.5 and Node 26.15.1 (2026-12-19) gave the following results. No native resource was acquired.
 

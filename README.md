@@ -33,11 +33,11 @@ After fallback succeeds, you own the binding. Store a shared binding before issu
 
 The optional third argument to `openBinding` checks the alternate's dependencies after the first open fails. Return an `Error` to block the alternate or `undefined` to allow it. Keep this check synchronous. In JS, [even `false` allows the open](docs/measurements.md#construction-and-generated-bindings). A promise becomes a failure cause.
 
-Record the check and each loader entry separately. The same error can mean a blocked route, a failed check or a failed open. [Error handling](docs/measurements.md#construction-and-generated-bindings) can invoke accessors, reverse nested errors or hide a cause.
+Record the check and each loader entry separately. Never label routes by error position. The same error can mean a blocked route, a failed check or a failed open. [Error handling](docs/measurements.md#construction-and-generated-bindings) can invoke accessors, reverse nested errors or hide a failed step.
 
 ## Local use
 
-Run `bun run pack:local` with an absolute output directory. Install the archive or unpack it unchanged as a file dependency. This keeps build tools and Git hooks out of the consumer.
+Run `bun run pack:local` with an absolute output directory. Install the archive or unpack it unchanged as a file dependency. This keeps build tools and Git hooks out of the consumer. Rebuild any bundle that embeds the loader. Updating the dependency leaves the old code in that bundle.
 
 Use `bench/` only to reproduce [measurements](docs/measurements.md). Follow the exclusions there before reusing a result. A benchmark can omit failed cases and still exit successfully.
 

@@ -18,7 +18,7 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 **Installed API.** The [current helpers](../README.md#when-fallback-is-safe) accept one route or an ordered pair. The sync helper treats any return as success. The async helper does the same for any fulfilled promise. Both can retry after failed cleanup.
 
-**Proposed contract.** Use `acquireBinding` and `acquireBindingAsync` on `native-boundary/open`. Retire the old names when callers migrate. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). A missing static ESM export stops the client before loader entry.
+**Proposed contract.** Use `acquireBinding` and `acquireBindingAsync` on `native-boundary/open`. Replace the old exports in the new package. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). A static named import makes a missing export fail before loader entry.
 
 ```ts
 const opened = acquireBinding(routes, (route, attempt) => {
@@ -118,10 +118,11 @@ Direct dispatch needs no registry, scheduler or heap allocation of its own. UI c
 | Open binding | The loader owns one instance and its prepared calls. Key each observation by dependency and scope. Share an open in progress only with compatible callers. | Invalidation blocks new calls. Existing users keep their owner through release. |
 | Pending call | The call owner keeps prepared inputs, remaining budget, cancellation, progress and the current [effect status](#when-another-attempt-is-safe). Retain failed steps only for recovery or diagnostics. | Settlement ends delivery. Work and cleanup may outlive it. |
 | Accepted work | Keep any receipt with the accepting owner. Collect and cancel there. Track the reply and any returned handle separately. | Confirm consumption, release or transfer for each. Isolate resources if ownership is uncertain. |
+| Live handle | The issuing binding pairs the key with its [owner](#handle-arguments). Each admitted call keeps all its handles alive. | Close stops admission. Release after the last use. A confirmed transfer moves ownership. |
 
 Keep acceptance, effects, delivery and release independent. An accepted call can still be running. A completed write can lose its reply. A delivered handle can outlive that reply. A single success flag loses all three distinctions.
 
-For a session read, the adapter translates the wire receipt once. Explicit refusal permits [recovery](#when-another-attempt-is-safe). A valid acceptance pins the owner. A throw during invocation or malformed receipt leaves acceptance unknown. Stop. Only the library chooses another path. A retained batch or frame is already executed and can only be collected or discarded.
+For a session read, the adapter translates the wire receipt once. After explicit refusal the library can [retry](#when-another-attempt-is-safe) only on a compatible binding with access to every input handle. A valid acceptance pins the owner. A throw during invocation or malformed receipt leaves acceptance unknown. Stop. A retained batch or frame has already run. Collect or discard it.
 
 ## What callers see
 
@@ -348,7 +349,7 @@ Before adding, changing or removing a check, name the caller failure other check
 
 **Recovery.** Fail setup at startup and on first use after discovery. Fail close after both successful and failed schema reads. Repeat with clean rollback and through the same cache. Require zero alternate opens and submissions after failed cleanup. Only clean refusal permits fallback.
 
-**Attempt history.** Reuse the same cause across a blocked route, a failed check and a failed open. Repeat with nested causes. Check route labels and order against actual entries. A blocked route never entered its loader.
+**Attempt history.** Reuse the same cause across a blocked route, a failed check and a failed open. Repeat with nested causes. Check route labels and order against actual entries. A blocked route never entered its loader. [Keep its cause as a separate step](measurements.md#construction-and-generated-bindings) even when the first loader reported the same dependency.
 
 **Delivery.** After recovery, make a cause getter and the warning sink throw independently. For a shared binding, reenter from the warning. Require one open of the working route, delivery to each caller and eventual release. Cancel during input conversion and between attempts. Count submissions even when the caller sees cancellation. A rejected promise can hide accepted work.
 
@@ -391,7 +392,9 @@ Install the exact candidate through an isolated local registry in each affected 
 
 Check type inference and require the compiler to reject invalid calls. Test plain JavaScript misuse, unused imports, shipped size and Rust builds with default features disabled.
 
-Run old and new clients against both package versions. Compatible pairs must give the usual result. Incompatible pairs must fail before any effect. Count loader entries in the shipped client too. A source import alone cannot prove how the bundle behaves. Test automated migration for breaking public changes. Package checks grant no publishing authority.
+When an export breaks compatibility, migrate its callers together wherever they share one installation. Independent installations can upgrade separately. Test automated migration. Run old and new clients against both package versions. Compatible pairs must give the usual result. Incompatible pairs must fail before any effect.
+
+**Check the code that ships.** For external imports, change the runtime package. For embedded imports, rebuild each bundle against the candidate. Keep the old bundle as a control. [It can still run the old loader](measurements.md#construction-and-generated-bindings) after the installed package changes. Count loader entries in the shipped client. Package checks grant no publishing authority.
 
 **Loader clients.** Exercise the [opening contract](#opening-a-binding) through file conversion, metadata, service factories, schema reads and the first catalog request. Keep direct factory calls and synchronous calls after async open. Force refusal, exhaust eligible routes, then restore access. Check recovery after the refusal expires. Count forbidden opens even when the answer is correct.
 

@@ -8,19 +8,19 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 | Import or migrate a consumer | [Check the launcher and loaded binary](docs/boundary.md#package-adoption). The wrong binary can mimic ABI drift. |
 | Generate or replace bindings | [Trace each required root, type and symbol](docs/compatibility.md#proof-of-coverage) through target selection, generation and installed use. Test [different protocols with identical signatures](docs/compatibility.md#one-owner-per-fact). Separate [coverage, adoption and removal](docs/compatibility.md). |
 | Design, test or measure a binding | [Release exposure](docs/boundary.md#release-exposure). Even unused fallbacks can reveal details. Trading efficiency for less exposure requires opt-in. |
-| Change an API or callback | Check [installed clients](docs/boundary.md#package-adoption) in both upgrade orders. Reject incompatible pairs before loader entry. Check inference, JS misuse, tree-shaking and size. Document the shipped API in [README](README.md). |
+| Change an API or callback | Test [installed clients](docs/boundary.md#package-adoption) in both upgrade orders. Rebuild embedded copies. Reject incompatible pairs before loader entry. Check inference, JS misuse, tree-shaking and size. Document shipped behavior in [README](README.md). |
 | Change a contract, test, check or defect marker | Apply [verification](docs/boundary.md#verification). A passing test may require the bug. Remove that assertion, keep independent controls and mark missing guarantees. |
 | Benchmark, measure memory, cite figures or change defaults | Apply [methods and exclusions](docs/measurements.md). Cite figures only from there. Preserve `bench/` byte for byte. [Count avoidable work](docs/measurements.md#avoidable-work) before tuning. |
 
 ## Choose work by adoption
 
-**Reproduce the last unresolved caller failure first.** It outranks tooling, new features and hypothetical misuse. Separate injected faults from reachable failures. Fix shared and local causes. Check for loss, replay and invalid handles through the next call. A failed design alone cannot disprove the need.
+**Before choosing or reporting priorities**, check the order at the repo root, real entry points and permissions (`.private/consumers.md` if present). Search beyond familiar loaders. Future or paused uses can challenge a design. They grant no permission or adoption credit.
 
-**Before choosing or reporting what comes next**, check the order at the repo root, real entry points and permissions (`.private/consumers.md` if present). Search beyond familiar loaders. Future or paused uses can challenge a design. They never count as adoption or permission to integrate.
+**Take the first ready delivery per package.** If one integration stalls, what can still ship? Split and report independent deliveries. Migrate all callers that share an incompatible upgrade together.
 
-Start with the first eligible delivery per package. A hold blocks only that integration. Split independent deliveries so a later dependency cannot delay a caller fix. Report them separately.
+**Reproduce that delivery's last unresolved caller failure first.** It outranks tooling, new features and hypothetical misuse. Separate injected faults from reachable failures. Fix shared and local causes. Check for loss, replay and invalid handles through the next call. A failed design alone cannot disprove the need.
 
-[Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Replace qualifying copies together. Reconsider when a use, failure or premise changes.
+[Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Replace every qualifying copy. Reconsider when a use, failure or premise changes.
 
 **Before adding or ranking work**, trace installed calls from input through release, including warnings. Separate defects from working rules callers can share. Resolve design choices first. Put ownership in the design and evidence in measurements. Queue only implementation, its dependencies and proof at the caller.
 
