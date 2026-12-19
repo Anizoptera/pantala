@@ -18,7 +18,7 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 **Why the callback matters.** A loader can throw [the same error](measurements.md#construction-and-generated-bindings) before acquisition or after a lasting write. The first case can permit fallback. The second must stop. The [current helpers](../README.md#when-fallback-is-safe) receive no distinguishing fact. A new error class or a longer list of known failures cannot supply it.
 
-**Proposed selector contract.** Generate each typed factory with its permitted routes and constructors. Link the selector inside the generated package through a private relative import. Share one implementation across factories in that package. Keep live state with its actual owner across package copies. Callers import the factory. They need no access to the selector.
+**Proposed selector contract.** Generate each typed factory in the consumer build from its permitted routes and constructors. Callers import the factory. The [installed generator](#package-adoption) supplies the private selector. Keep live state with its actual owner across package copies.
 
 **Optional public access.** Exposing the same selector as `acquireBinding` and `acquireBindingAsync` on `native-boundary/open` would let handwritten loaders use it directly. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). A static named import makes a missing export fail before loader entry.
 
@@ -486,7 +486,11 @@ Before importing a consumer, read its build guide and use its launcher environme
 
 Derive local and release packages from the same manifest and compiled output. Include reachable modules, declarations, licenses and required metadata. An export map lists entry points and can miss their imports. Exclude repository tooling, install hooks and private material. Check every exposed subpath and Cargo feature from outside the checkout. Install type-only output without a JS runtime dependency. Build the Rust core without host or generator dependencies.
 
-**Build once per distinct input set.** Compile public roots into an empty output directory. Pack the emitted JS and declarations together. Copying only entry files loses private imports. Reusing an old output directory can ship removed modules. Load the installed files directly on each host and compile an external client against the declarations. A bundler can resolve imports that the host rejects.
+**Build once per distinct input set.** Compile package entries and generator inputs into empty output. Pack the emitted JS and declarations together. Copying only entry files loses private imports. Reusing an old output directory can ship removed modules. Load the installed files directly on each host and compile an external client against the declarations. A bundler can resolve imports that the host rejects.
+
+**Proposed factory build.** Pack the generator with its matching selector implementation and types. The generator emits that support once beside the factories in each consumer output tree. Use relative imports within that tree. Only the consumer supplies its constructors, paths and allowed routes. No application input belongs in the reusable archive. A package upgrade replaces embedded policy only after regeneration and rebuild.
+
+Generate into fresh staging before replacing a working set. Missing or incompatible support must fail the build without mixing generations. After generation the client needs neither a deep import into the generator package nor a public selector. Separate builds can still reach the same native table. Enforce [admission](#closing-with-work-in-flight) at the shared owner even when each build has its own JS module.
 
 Share the resulting archive among consumers. Separate builds where targets, features or release settings differ. Keep one writer per generated tree. Run independent clients in parallel with separate mutable state. Reuse build products, never a live binding across isolation checks.
 

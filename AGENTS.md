@@ -27,7 +27,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before ranking or assigning work**, find the deciding call. Trace installed direct and fallback paths from input through release and warnings. Factories on one host can [own different results](docs/boundary.md#opening-a-binding). Hold the result fixed and vary the deciding fact. If hidden, fix the contract first.
 
-**Before blocking work on a proposal, remove it from the caller's path.** Trace the required result with existing permissions through build, install and failure. If it survives, schedule it independently. Hold only the new promise. A private implementation must work without importing an unapproved export.
+**Before blocking work on a proposal, remove it from the caller's path.** Trace [build inputs through installation and failure](docs/boundary.md#package-adoption), including generated and embedded copies. Use existing permissions and no unapproved exports. Schedule surviving work independently.
 
 **Queue only decided work.** [Trace each requirement through the installed client](docs/boundary.md#verification) to the next read, including promised combinations. Put each input before its first use. Name callers, edits, decisions removed and what must fail or succeed. Verify installed use and deletion separately. Keep owners, writers and expiry in the design, evidence in measurements.
 

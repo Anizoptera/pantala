@@ -45,6 +45,8 @@ An identical ABI can carry a scalar size or a buffer length. Share the signature
 
 Before emitting a binding, follow each permitted outcome through delivery or failure. Reject a missing release, a collector with the wrong owner or an unhandled status. Unknown wire results must stop replay. Compile the links into the call. Do not ship a second registry for the caller to interpret. Hold the [signature and count](measurements.md#complete-replies) fixed, change the protocol, then check the next call and which bytes remain owned.
 
+**Bound recovery across nested choices.** Two fallback loops can each enter the other once and still repeat forever if reentry resets their history. Keep remaining alternatives with the call owner. Reject unconditional retry cycles before emission. Permit revisits only on [progress within budget](boundary.md#how-a-call-chooses-its-path), such as advancing an acknowledged cursor. Waiting for a wake need not spend another attempt.
+
 Generate standalone declarations for type-only clients. For a public vocabulary needed at runtime, emit the values once and derive the union from them. Apply [release exposure](boundary.md#release-exposure) to generated files too. A native call need not export its internal schema to JS. Import shared host support only where needed. Bundle it only where users of the same native state still share its owner. Keep generation and host dependencies out of the [allocation-free core](boundary.md#what-callers-see).
 
 ## Rust to TypeScript
