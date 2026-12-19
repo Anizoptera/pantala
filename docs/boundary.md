@@ -224,7 +224,7 @@ Choose the implementation (local JS, native or [Wasm](compatibility.md#wasm-bind
 
 Check [state shared across calls](#handle-arguments) before ranking routes. Keep collection and disposal with the accepting owner.
 
-**Rust asking JS for a value needs a return path.** Call directly only on an allowed thread in the owning environment. Otherwise use a request and matched reply if asynchronous delivery is allowed. A one-way wake cannot supply a synchronous answer. Never hold a lock or exclusive borrow across reentrant JS, or block the thread needed to deliver the reply.
+For [calls into JS](#native-calls-to-js), check the return path before dispatch. A one-way wake cannot supply a synchronous answer.
 
 Keep synchronous work on the event loop bounded to a few microseconds. A worker can use a synchronous binding for longer work when the caller permits asynchronous delivery. Never turn a promised synchronous return into a promise. For asynchronous work submit briefly, bound outstanding work and support cancellation. An async wrapper around blocking work still blocks.
 
@@ -237,6 +237,16 @@ Batch related I/O, fuse passes and share equivalent work only when effects, isol
 Charge attempts and work against [one budget](measurements.md#lifecycle-sources). Reserve known item and byte costs before expensive conversion. If size emerges during conversion, reserve each increment before retaining it. Two children can each fit the limit and exceed it together. Return unused reservations on refusal or interrupted preparation. Charge accepted work until the corresponding use ends, even if a waiter leaves.
 
 Race or combine results only with defined acceptance, aggregation, conflict resolution and commit authority. Safe retry after refusal does not establish safe overlap. Never race uncoordinated mutations. Keep each outstanding attempt distinguishable until its last use. A winner, first error or abandoned wait leaves the owner responsible for draining the others, including late replies. Cancel losers. Transfer responsibility only when the successor accepts it.
+
+### Native calls to JS
+
+The producer determines whether it needs a notification, a synchronous answer or a reply it can await. Call directly only on an allowed thread in the owning environment. Use a matched request and reply where asynchronous delivery is allowed. Never hold a lock or exclusive borrow across reentrant JS, or block the thread needed to deliver the reply.
+
+The binding owns the callback while native code can enter it. Establish that ownership before registration because registration itself can invoke JS. A call-local borrow suffices when the producer cannot retain the callback. Otherwise keep the registration until the producer rules out further entries. A failed registration alone cannot prove that a published callback was withdrawn.
+
+Track active invocations separately. Closing from inside JS must not wait on its own return. Keep the callback and library alive until new entries are impossible and existing calls have returned. For borrowed results, keep their storage through the producer's last use, even after JS returns. If withdrawal is uncertain, [isolate the resource](#closing-with-work-in-flight).
+
+Contain a throw or invalid return at the callback boundary. Use only a failure response the producer defines. If the required failure cannot be represented, exclude that path before dispatch. A fabricated zero can be a valid answer.
 
 ### Handle arguments
 

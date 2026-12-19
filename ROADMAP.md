@@ -35,11 +35,13 @@ Neither proposal gates these deliveries. Run ready work in parallel.
 
 - **TypeScript.** Stop [unsafe retries](README.md#when-fallback-is-safe) first. A second open can repeat a write. Either installation can introduce the shared generator. Migrate each as soon as its factory builds. Upgrade sync callers together through first use.
 - **Rust.** Start with file carrier values. Exact copy and standalone declarations can proceed independently of each other and JS loaders.
-- **Foreign calls.** Establish required calls before generating each host's bindings, starting with Bun. Foreign clients need neither Rust declarations nor a completed migration of unrelated callers.
+- **Foreign calls.** Establish [required calls per host](#host-coverage-and-callbacks) before generating its bindings, starting with Bun. Foreign clients need neither Rust declarations nor a completed migration of unrelated callers.
 
 ### What depends on what
 
-Session collection needs the accepting binding from sync submission. Either a receipt or a held byte reply can introduce [shared collection](#typescript--collect-held-replies). Deliver progress and cancellation with the first streaming caller. Batch needs the async bridge. Frame, selection and state updates can use existing writers independently. Rust requests to JS need callbacks. Only the combined type check needs both generators.
+Session collection needs the accepting binding from sync submission. Either a receipt or a held byte reply can introduce [shared collection](#typescript--collect-held-replies). Deliver progress and cancellation with the first streaming caller. Batch needs the async bridge. Frame, selection and state updates can use existing writers independently.
+
+Either a foreign library or a Rust producer can introduce [callbacks](#host-coverage-and-callbacks). Forward calls without callbacks can ship independently. Only the combined type check needs both declaration and binding generators.
 
 ### Acceptance for each delivery
 
@@ -48,7 +50,7 @@ Session collection needs the accepting binding from sync submission. Either a re
 | [Package adoption](docs/boundary.md#package-adoption) | Start from independently required client calls, roots and effects before generation. Run [installed clients](docs/compatibility.md#proof-of-coverage) outside the checkout in parallel against one archive per build input set. Disable the shared path to expose stale copies. Identify what ran and which caller decisions disappeared. Test both upgrade orders at build time for generated code and at runtime for external imports. Keep old bundles as controls. Compatible pairs work. Incompatible pairs fail before effects. |
 | Typed calls | Consume inferred results without casts. Exclude accidental [`never`](docs/measurements.md#foreign-declaration-checks) and unchecked `any`. Reject wrong arity, types and incompatible combinations at compile time where expressible. Repeat malformed JS inputs and known owner mismatches with zero native entries. For expiry visible only to the producer, check rejection before resource use and continued access to a live sibling. Change one mapping and verify both checks and the callee agree. |
 | Recovery | Errors identify effects, uncertainty and safe next actions. Disclose [permitted loss](docs/boundary.md#how-a-call-chooses-its-path) even on success. Withdraw permission before discovery and again between attempts. Require zero further probes, opens or ordinary submissions on that route. Finish owed cleanup. Exact delivery clears stale loss. |
-| Failure containment | Trap a JS exception and a Rust unwind at their respective entries, including callbacks. Check the original cause, affected state, release and next call. Where survival of a native abort is required, verify [isolation](docs/boundary.md#when-another-attempt-is-safe) separately. |
+| Failure containment | Trap JS exceptions and Rust unwinds at their respective entries, including callbacks. Capture native errors on the calling thread before conversion or cleanup. Have cleanup set a different error and verify the original survives direct and worker calls. Check affected state, release and next call. Where survival of a native abort is required, verify [isolation](docs/boundary.md#when-another-attempt-is-safe) separately. |
 | Bindings | Fixed calls stay direct. Builds omit unused host code. [Consumer limits](HLD.md#what-callers-get) hold on fallback. Under bursts observe first useful output, tail latency, [longest loop interruption](docs/boundary.md#execution-and-lifetime), cancellation and release separately. Compare [work through cleanup](docs/measurements.md#avoidable-work), retained memory and [exposure](docs/measurements.md#release-exposure) against the incumbent and equivalent reduced answers. Preserve results and effects. |
 
 ## TypeScript — stop unsafe fallback in both installations
@@ -162,21 +164,26 @@ Per-call selection and reduced exposure can ship independently after the install
   - [ ] Compare startup, retained memory, dispatch, recovery and [work through close](docs/measurements.md#avoidable-work) with forced calls. Omit unused routes from single-path builds. Edits: generator and binding adapters.
 - [ ] Offer a narrower native interface for the same installed batch call. Compare [what JS and the binary reveal together](docs/boundary.md#release-exposure) with the option off and on. Reject builds where another operation or fallback exposes a withheld detail. Report the cost and any lost routes. Edits: release generator, adapters and binding benchmarks.
 
-## Both packages — call JS from Rust
-
-- [ ] Support direct and worker calls, notifications and returning callbacks. Capture native errors on the calling thread. Require a live return path under reentry. Hold a callback past cancellation and require its last access before unload. Edits: callbacks, worker dispatch and completion.
-- [ ] Generate a typed call that Rust initiates and consume its JS result in Rust. Use a Rust type with a field skipped only on serialization. Repeat with JS as caller. Check inferred arguments and results against [actual Rust reads and writes](docs/compatibility.md#proposed-operation-model). A notification cannot prove a return value. Edits: operation generator, callback adapters and installed client.
-- [ ] Match [asynchronous Rust requests to JS](docs/boundary.md#execution-and-lifetime) with their replies. Share byte and item limits across requests. At capacity, cancel one and deliver its late reply. Require cleanup without waiting for queue space, no early capacity reuse and delivery to the other request. Check owner death separately. Edits: request ownership, dispatch and completion.
-- [ ] Share the callback's Rust type across declarations and bindings. Generate each alone and both together in clean builds. Rename the field skipped on serialization in Rust alone. Require the new name only where the field crosses the wire. Neither standalone build may require the other output. Edits: declaration references and generated signatures.
-
-## Foreign calls and callbacks
+## Host coverage and callbacks
 
 - [ ] Before implementing each host, derive required calls from [upstream and host interfaces](docs/compatibility.md#proof-of-coverage), independently of generated exports. Omit a required export and require a missing case. Edits: compatibility clients.
+
+- [ ] Deliver [native calls to JS](docs/boundary.md#native-calls-to-js) through the first installed callback client. Exercise direct and worker calls. Under reentry, verify notification delivery and the answer consumed by native code separately. Reject a route that would block its own reply. Edits: callback registration, worker dispatch and completion.
+  - [ ] Close from JS during registration and return. Fail registration after publication. Cancel with an invocation active. Require no unload until native entry has stopped, calls have returned and borrowed results are released. Check independent registrations still work.
+  - [ ] Contrast a valid zero with a throw and an invalid return. Require the producer's failure response or refusal before dispatch if none exists. Preserve the cause. Never substitute success.
+
+## Foreign calls and callbacks
 
 - [ ] Package and load the matching binary with the first installed call per target ABI, including Windows and Linux x64. Vary Deno FFI and addon permissions independently. Exercise Node's executable-memory restrictions. Require every promised recovery. Edits: package targets and loaders.
 - [ ] Bind libraries and the current process from headers, compiled exports and runtime declarations. Include linked symbols, function pointers and runtime C compilation on Bun. Read a directory with one-shot and prepared calls. Keep the first owned name across the next read while the library stays open. Check borrow expiry, early close, missing symbols and bad arguments. Edits: signature generation, runtime descriptors and adapters.
 - [ ] Implement all [value conversions and memory operations](docs/compatibility.md#foreign-calls). Check exact integers, wide text, aggregate layout, slice bounds, out parameters and live mutations at the callee. Verify allocator pairing and one release under reentry and close. Edits: layouts, marshalling and memory owners.
 - [ ] Run each required host and `ffi-rs` operation without Rust source through the installed client, including direct and worker callbacks. Check the callee's effects and cleanup. Count only equivalent results toward parity. Report permitted losses and refusals separately. Edits: foreign adapters and client calls.
+
+## Both packages — call JS from Rust
+
+- [ ] Generate a typed call that Rust initiates and consume its JS result in Rust. Use a Rust type with a field skipped only on serialization. Repeat with JS as caller. Check inferred arguments and results against [actual Rust reads and writes](docs/compatibility.md#proposed-operation-model). A notification cannot prove a return value. Edits: operation generator, callback adapters and installed client.
+- [ ] Match [asynchronous Rust requests to JS](docs/boundary.md#native-calls-to-js) with their replies. Share byte and item limits across requests. At capacity, cancel one and deliver its late reply. Require cleanup without waiting for queue space, no early capacity reuse and delivery to the other request. Check owner death separately. Edits: request ownership, dispatch and completion.
+- [ ] Share the callback's Rust type across declarations and bindings. Generate each alone and both together in clean builds. Rename the field skipped on serialization in Rust alone. Require the new name only where the field crosses the wire. Neither standalone build may require the other output. Edits: declaration references and generated signatures.
 
 ## Conditional work
 
