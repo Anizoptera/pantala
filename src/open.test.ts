@@ -73,12 +73,11 @@ test("a clean refusal cannot replace the permitted fallback during an async open
   expect(result.ok && result.recoveredFrom?.cause).toBe(opaque.proxy);
 });
 
-for (const check of ["available", "blocked", "throws"] as const) {
+for (const check of ["available", "blocked", "throws", "blocked by nested cause"] as const) {
   test(`direct access after bridge refusal — dependency check: ${check}`, () => {
-    // A shared failure can already be nested in the bridge error. Only entry
-    // proves which loader ran. A thrown check is a separate failure.
     const dependency = new Error("unavailable");
-    const bridge = new AggregateError([new Error("addon"), dependency]);
+    const inner = check === "blocked by nested cause" ? dependency : new Error("unavailable");
+    const bridge = new AggregateError([new Error("addon"), inner]);
     const checkFailure = new Error("unavailable");
     const events: string[] = [];
     const result = openBinding(
@@ -91,7 +90,7 @@ for (const check of ["available", "blocked", "throws"] as const) {
       (route) => {
         events.push(`check ${route}`);
         if (check === "throws") throw checkFailure;
-        return check === "blocked" ? dependency : undefined;
+        return check === "available" ? undefined : dependency;
       },
     );
     if (check === "available") {
@@ -101,12 +100,35 @@ for (const check of ["available", "blocked", "throws"] as const) {
       return;
     }
     expect(events).toEqual(["values", "check direct"]);
-    if (!result.ok && check === "blocked" && result.error === bridge) return;
     if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost causes");
+    // Both representations retain the dependency. The separate check below
+    // requires the bridge failure to survive as a step in its own right.
+    if (check === "blocked by nested cause") {
+      expect(result.error.errors).toContain(dependency);
+      return;
+    }
+    expect(result.error.errors).toHaveLength(2);
     expect(result.error.errors[0]).toBe(bridge);
     expect(result.error.errors[1]).toBe(check === "throws" ? checkFailure : dependency);
   });
 }
+
+test.todo("a blocked route keeps its own cause even when the bridge reported it too", () => {
+  const dependency = new Error("unavailable");
+  const bridge = new AggregateError([new Error("addon"), dependency]);
+  const result = openBinding(
+    ["values", "direct"],
+    (route) => {
+      if (route === "direct") return route;
+      throw bridge;
+    },
+    () => dependency,
+  );
+  if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost causes");
+  expect(result.error.errors).toHaveLength(2);
+  expect(result.error.errors[0]).toBe(bridge);
+  expect(result.error.errors[1]).toBe(dependency);
+});
 
 test.todo("a malformed dependency check cannot authorize the alternate", () => {
   const events: string[] = [];

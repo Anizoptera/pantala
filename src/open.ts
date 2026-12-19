@@ -57,6 +57,7 @@ function accountsFor(error: Error, failure: Error): boolean {
   }
 }
 
+/** @deprecated Keep each failed step even when its cause appears inside an earlier error. */
 function exhausted(first: Error, second: Error): Failure {
   // The second error can come from the dependency check before a second open.
   // Two opens can also throw the same object. Only loader entry proves an attempt.
