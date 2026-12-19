@@ -4,11 +4,11 @@ import { isPromise } from "node:util/types";
 // failure leaves no pending cleanup or uncertain effect and retry is safe.
 // Even without a callback, initialization can write imported memory before
 // trapping. A registered host stays with the runtime even if a factory fails.
-type Routes<R> = readonly [R] | readonly [R, R];
+type OneRouteOrRetrySafePair<R> = readonly [only: R] | readonly [preferred: R, alternate: R];
 type Failure = { readonly ok: false; readonly error: Error };
 type Opened<T> = { readonly ok: true; readonly value: T; readonly recoveredFrom?: Error } | Failure;
 
-function routeAt<R>(routes: Routes<R>, index: number): R | undefined {
+function routeAt<R>(routes: OneRouteOrRetrySafePair<R>, index: number): R | undefined {
   // hasOwn followed by routes[index] can still run a getter that swaps the
   // alternate. The descriptor gives us both presence and the captured value.
   const slot = Object.getOwnPropertyDescriptor(routes, index);
@@ -16,7 +16,7 @@ function routeAt<R>(routes: Routes<R>, index: number): R | undefined {
 }
 
 function permitted<R>(
-  routes: Routes<R>,
+  routes: OneRouteOrRetrySafePair<R>,
 ): { ok: true; preferred: R; alternate: R | undefined } | Failure {
   // A custom iterator or an inherited alternate can add a forbidden route.
   try {
@@ -90,7 +90,7 @@ function synchronousResult<T>(value: T, first?: Error): Opened<T> {
 }
 
 export function openBinding<R extends NonNullable<unknown>, T>(
-  routes: Routes<R>,
+  routes: OneRouteOrRetrySafePair<R>,
   open: (route: R) => T & (T extends PromiseLike<unknown> ? never : T),
   failedDependency?: (route: R) => Error | undefined,
 ): Opened<T> {
@@ -126,7 +126,7 @@ export function openBinding<R extends NonNullable<unknown>, T>(
 }
 
 export async function openBindingAsync<R extends NonNullable<unknown>, T>(
-  routes: Routes<R>,
+  routes: OneRouteOrRetrySafePair<R>,
   open: (route: R) => Promise<T>,
 ): Promise<Opened<T>> {
   // Capture routes before await. Parallel opens could acquire both bindings.
