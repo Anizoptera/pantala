@@ -8,21 +8,65 @@ fn named(ty: &Type, name: &str) -> bool {
     matches!(ty, Type::Path(path) if path.path.is_ident(name))
 }
 
-// The consumer compiles these against its own source, even without the generator.
-// Resolve names in the including module so private exports can stay private.
-fn rust_type(ty: &Type) -> Result<String, String> {
+// A producer can import u64 as u32. Repeating that name in its compile check
+// would approve a 64-bit argument for a 32-bit host descriptor. Only the
+// declared opaque pointee belongs to the producer's namespace.
+fn rust_type(ty: &Type, opaque: &str) -> Result<String, String> {
     match ty {
-        Type::Path(path) if let Some(id) = path.path.get_ident() => Ok(id.to_string()),
+        Type::Path(path) if let Some(id) = path.path.get_ident() => {
+            Ok(format!("::core::primitive::{id}"))
+        }
         Type::Ptr(ptr) => {
             let access = if matches!(ptr.mutability, syn::PointerMutability::Mut(_)) {
                 "mut"
             } else {
                 "const"
             };
-            Ok(format!("*{access} {}", rust_type(&ptr.elem)?))
+            if named(&ptr.elem, opaque) {
+                return Ok(format!("*{access} {opaque}"));
+            }
+            Ok(format!("*{access} {}", rust_type(&ptr.elem, opaque)?))
         }
         _ => Err("Expected a primitive type or a raw pointer".into()),
     }
+}
+
+// A check included in a sibling module must still match the producer even
+// when that module shadows every primitive. The opaque handle stays local.
+#[test]
+fn signature_survives_shadowed_primitive_names() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let types = ["*const u8", "*mut u32", "usize", "*mut Handle"]
+        .map(|ty| rust_type(&syn::parse_str(ty).unwrap(), "Handle").unwrap())
+        .join(", ");
+    let mut compiler = Command::new("rustc")
+        .args([
+            "--edition=2024",
+            "--crate-type=lib",
+            "--emit=metadata",
+            "-o",
+            "-",
+            "-",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    writeln!(
+        compiler.stdin.take().unwrap(),
+        "pub extern \"C\" fn call(_: *const u8, _: *mut u32, _: usize, _: *mut u64) {{}}
+         pub mod checks {{
+             pub use ::core::primitive::{{u16 as u8, u64 as u32, u8 as usize, u64 as Handle}};
+             const _: extern \"C\" fn({types}) = crate::call;
+         }}"
+    )
+    .unwrap();
+    assert!(
+        compiler.wait().unwrap().success(),
+        "ABI checks must qualify primitives and preserve opaque types"
+    );
 }
 
 fn abi(ty: &Type, opaque: &str, node: bool) -> Result<&'static str, String> {
@@ -141,7 +185,7 @@ fn main() -> Result<(), String> {
             let ty = |t: &Type| {
                 let kind = abi(t, opaque, host == "node64").map_err(|e| format!("{name}: {e}"))?;
                 if rust {
-                    rust_type(t)
+                    rust_type(t, opaque)
                 } else {
                     Ok(format!("{kind:?}"))
                 }

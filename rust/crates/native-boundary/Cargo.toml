@@ -16,3 +16,8 @@ syn = { version = "3", default-features = false, features = ["full", "parsing"] 
 
 [lints]
 workspace = true
+
+# Cargo builds examples during tests but only runs their checks with this flag.
+[[example]]
+name = "ffi"
+test = true
