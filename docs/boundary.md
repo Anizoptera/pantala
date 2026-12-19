@@ -24,10 +24,11 @@ Only a clean refusal from the acquiring adapter permits another open. Never subm
 
 Before opening anything, capture the ordered route identities once from own data properties. Reject missing, unreadable or accessor slots without calling getters. [Reading the first getter can replace the second route](measurements.md#construction-and-generated-bindings). Ignore iterators, inherited values and subsequent changes. Proxies can intercept descriptor reads. If the route list is untrusted, check its identities against the application's permissions before any probe.
 
-Record one event per visited route, in order. Only **Entered** counts as an open.
+Record one event per visited route, in order. Only **Entered** counts as a loader invocation.
 
 - **Blocked.** Record the failed prerequisite. Skip only routes that require it.
 - **Check failed.** Record the check and cause. Stop.
+- **Reused.** Refer to the existing outcome. A cache hit runs no loader.
 - **Entered.** Record the route before calling the adapter. Attach its outcome and any rollback failures to that entry.
 
 | Adapter outcome | Selector action |
@@ -37,6 +38,10 @@ Record one event per visited route, in order. Only **Entered** counts as an open
 | Failed with a cause and any rollback errors | Stop. Keep every cause, including when the alternate would work. |
 
 Stop on an unclassified throw, rejection or invalid outcome. A loader can report a throw as a refusal only if it guarantees the conditions above. A failed factory can leave its host usable. Never unload an owner still registered with the runtime.
+
+**Keep the outcome through nested opens.** A cache entry for a shared dependency holds the pending attempt or its outcome from the table. The acquiring adapter reports cleanup once. Outer selectors use that outcome, even when setup runs on [first submission](measurements.md#construction-and-generated-bindings). Neither a missing value nor an error proves clean refusal.
+
+Failed cleanup stops the current call. While ownership remains uncertain, isolate the affected resource. A cache hit must not turn that failure into permission to retry. An independent owner stays usable. Expire a clean refusal when its prerequisite changes.
 
 **Check the result of each attempt.** The selector provides fresh `ready`, `refused` and `failed` callbacks per attempt. Each stores its arguments and returns a unique token. The loader must call one callback once and return its token. Reject missing, duplicate, late or foreign results. An identity check rejects a promise from a sync loader without reading `then` or any tag.
 
@@ -48,7 +53,9 @@ The adapter owns the binding and its release action until the selector accepts t
 
 Return the selected route or failed step with its history. Keep stable route labels and causes in the history. Leave live bindings and loader closures with their owners. Derive `recoveredFrom` from the history. For multiple failed attempts, preserve each cause in entry order in a fresh aggregate, even if identical or nested. [The same errors can hide different histories](measurements.md#construction-and-generated-bindings).
 
-**Keep diagnostics out of handoff.** Format warnings from trusted route labels, failure codes and remedies. Keep original causes for inspection. Never read their properties, traverse prototypes or coerce them. A [throwing formatter](measurements.md#construction-and-generated-bindings) can lose the working alternate. A failed warning must neither discard the binding nor start another open.
+**Publish before warning.** Store the complete outcome and mark any one-time warning as issued before calling the reporter. A [warning can reenter the caller](measurements.md#construction-and-generated-bindings) or throw. Neither may lose the binding, restart selection or block delivery.
+
+Format warnings from trusted route labels, failure codes and remedies. Keep original causes for inspection. Never read their properties, traverse prototypes or coerce them.
 
 **Migrate loaders and imports together.** Reject bare binding returns in typed clients and unrecognized results at runtime. Keep direct factory signatures independent of the selector. Automate changes to imports, aliases and derived callback types using TypeScript symbol references. Flag exits where cleanup is uncertain. Treating every caught error as a refusal would allow retries after failed cleanup.
 
@@ -59,8 +66,8 @@ The caller owns the selected binding. A session must stop admitting work when cl
 | Caller | What decides the next open |
 |---|---|
 | Independent files, asynchronous open | After clean refusal try the other permitted file. Start fresh on the next open because access can return. |
-| Process binding, synchronous open | Resolve the common file once. Share the value bridge outcome across its factories. A factory failure leaves other factories eligible. |
-| Schema reader over that binding | Keep direct FFI after a bridge failure. Skip it after a shared runtime refusal. Keep submission outside this choice. |
+| Process binding, synchronous open | Resolve the common file once. Share the value bridge outcome across its factories. A clean factory refusal leaves other factories eligible. |
+| Schema reader over that binding | Keep direct FFI after a clean bridge refusal. Skip it after a shared runtime refusal. Keep submission outside this choice. |
 
 For the schema reader, vary only the failed dependency and check whether the library tries direct FFI. A successful read does not tell which path will [accept work](#state-and-lifetime).
 
@@ -121,7 +128,7 @@ Where the caller delegates, prefer a path that is no worse on any relevant measu
 
 For example, the application may specify a private search path and require one warning per process. The adapter opens the file and emits the warning. The library can reuse the resolution, suppress duplicate warnings and expire a refusal when its scope ends. A new open may retry an inaccessible file even while a process-wide warning stays suppressed.
 
-Each environment owns its bindings and callbacks. An open moves from idle to opening, then ready or failed. Verify the actual binary, layout, permissions, imports and dynamic lookups before publishing a binding. Isolate uncertain probes. An exported stub can abort. A synchronous caller must never wait on its own event loop.
+Each environment owns its bindings and callbacks. Verify the actual binary, layout, permissions, imports and dynamic lookups before publishing a binding. Isolate uncertain probes. An exported stub can abort. A synchronous caller must never wait on its own event loop.
 
 ### Generating bindings
 
@@ -135,7 +142,7 @@ Require one own property per selected symbol. Map types by host and direction. A
 
 ### Execution and lifetime
 
-Share compatible opens. Record the pending open before entering loader code so a reentrant close waits for cleanup. One waiter leaving cannot cancel work another needs. After a yield, dispatch only on the current eligible binding. Another waiter may already have retired the one that woke you. Once accepted, keep the receipt with its owner through cancellation, collection and release.
+Record a shared open before entering the loader so a reentrant close waits for cleanup. Refuse synchronous reentry into that pending open. Compatible async callers can join it. One waiter leaving cannot cancel work another needs. After a yield, dispatch only on the current eligible binding. Another waiter may already have retired the one that woke you. Once accepted, keep the receipt with its owner through cancellation, collection and release.
 
 For server reads, start at the requested data. Verify that Rust exposes the domain operation. A working codec proves only conversion. Keep server-only bindings out of client builds. A request can end before its worker finishes, so cancellation must release that request's resources without invalidating another request's work. Derive reuse from the actual worker lifetime.
 
@@ -222,7 +229,9 @@ Stage changed fields and apply them only after every destination passes. Preserv
 
 Validate the destination and final byte count where their meaning is known. Keep storage, count and encoding failures distinct. The call owner adds effect status and the safe next action. Preserve each existing caller's error convention.
 
-**Proposed exact copy.** Pair each immutable source slice with its destination. Check all lengths and reject null nonempty destinations before any write, including the optional cursor. Skip empty spans. Use borrowed destinations when valid mutable slices already exist. For raw destinations keep the caller's obligation explicit at the audited unsafe entry. Storage must be live, writable and disjoint from sources and other destinations through the copy. A length check cannot make a pointer safe. Write directly into uninitialized output without reading it. Keep the operation allocation-free under `no_std`.
+**Proposed exact copy.** The producer supplies one fixed array of source and destination pairs per reply. Each pair holds an immutable byte slice and a destination with its length. The crate checks every length and rejects null nonempty destinations before writing any bytes. Two independent copies could write the payload before rejecting the cursor. Skip empty spans.
+
+Use borrowed destinations where valid mutable slices already exist. For raw destinations keep the caller's obligation explicit at the audited unsafe entry. Storage must be live, writable and disjoint from sources and other destinations through the copy. A length check cannot make a pointer safe. Write directly into uninitialized output without reading it. Keep the operation allocation-free under `no_std`.
 
 The producer checks the owner and ticket before copy and decides when to retire the reply. A failed check leaves all destinations and the claim intact. A successful copy can consume a ticket or leave a receipt requiring separate release. Legacy prefix writers retain their own contract. A zero capacity discard is an explicit protocol action, distinct from copying an empty value.
 
@@ -301,7 +310,9 @@ Before adding, changing or removing a check, name the caller failure other check
 
 **Adaptation.** Keep both routes available. Change an input or resource condition that should change the choice, then restore it. Check dispatch on each call and finish earlier work on its original owner. Repeat with an irrelevant change. A fixed preference can pass every outage test.
 
-**Recovery.** Fail acquisition and rollback separately. Reuse the same cause across a blocked route, a failed check and a failed open. Check the caller's labels against actual entries. After recovery, make a cause getter and the warning sink throw independently. Require delivery, correct reuse and eventual release. Cancel during input conversion and between attempts. Count submissions even when the caller sees cancellation. A rejected promise can hide accepted work.
+**Recovery.** Fail setup at startup and again on first use after successful discovery. For each, allow cleanup, then make it fail. Only clean refusal permits fallback. Repeat through the same cache. Require zero alternate opens and submissions after failed cleanup. Reuse the same cause across a blocked route, a failed check and a failed open. Check the caller's labels against actual entries.
+
+**Delivery.** After recovery, make a cause getter and the warning sink throw independently. For a shared binding, reenter from the warning. Require one open of the working route, delivery to each caller and eventual release. Cancel during input conversion and between attempts. Count submissions even when the caller sees cancellation. A rejected promise can hide accepted work.
 
 **Shared state.** Interrupt delivery from a second open, a legacy entry point and [another transport sharing the state](measurements.md#complete-replies). Check both results and the next operation. Fail cleanup and require both causes. An [independent copy](measurements.md#binding-identity) must still work.
 

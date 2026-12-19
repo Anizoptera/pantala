@@ -801,6 +801,10 @@ Static imports of a missing export or subpath failed before the client ran. Impo
 
 **Warning after recovery.** Both installed copies matched the local JS. Both helpers returned the alternate and the original error. Reading `recoveredFrom.message` ran a throwing getter once and prevented delivery. An ordinary message or skipping the read allowed delivery. One run per case and host, with no native resource or warning sink.
 
+**Nested recovery.** On Bun 1.4.5 and Node 26.15.1 (2026-12-19), a bundled session client used the installed helper with injected host operations. Fail schema reading or let it succeed and fail callback setup on first use. Vary only whether close throws. Also fail close alone after a successful read. Each case stopped a forced route. With two routes, even a failed close allowed the alternate to submit and release once per call on two successive calls. In the callback case the second call reused the failed setup.
+
+With clean rollback, reenter the public call once from the warning handler. Schema recovery opened the alternate twice instead of once. Reentry during callback recovery kept one setup attempt. A throwing warning stopped the first call before submission in both cases. Only a throw during schema recovery caused the next call to repeat discovery. These checks cover JS decisions. No native resource was acquired.
+
 **@deprecated** Raw identifier input to the local offline generator. With an explicit unmangled C function taking and returning `u32`, selecting `read_word` generated parseable TS. Selecting `r#type` emitted an invalid unquoted key. Selecting `type` instead reported a missing declaration. Bun's TS parser checked the generated text on the same host. No compiled symbol was tested.
 
 A three-byte subview of a 64-byte buffer reported 42 after shadowing `byteLength` on the view. The intrinsic typed array getter still returned three on both hosts. This distinguishes [three possible lengths](compatibility.md#foreign-calls) without passing invalid lengths to native code. It establishes no reachability through a caller that allocates its own private views.
