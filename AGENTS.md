@@ -12,20 +12,20 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 | Generate or replace bindings | [Trace required roots, types and symbols](docs/compatibility.md#proof-of-coverage) through target selection, generation and installed use. Vary [types behind names](docs/boundary.md#generating-bindings) and [protocols behind signatures](docs/compatibility.md#one-owner-per-fact). Separate [coverage, adoption and removal](docs/compatibility.md). |
 | Design, test or measure a binding | Check [release exposure](docs/boundary.md#release-exposure) through unused fallbacks and reachable error objects. Trading efficiency for less exposure requires opt-in. |
 | Change an API or callback | Test [installed clients](docs/boundary.md#package-adoption) in both upgrade orders. Rebuild embedded copies. Reject incompatible pairs before loader entry. Check inference, JS misuse, tree-shaking and size. Document shipped behavior in [README](README.md). |
-| Change a contract, test, check or defect marker | Apply [verification](docs/boundary.md#verification). Keep checks that catch a distinct caller failure. Never demand different decisions from indistinguishable inputs. Mark missing guarantees. |
+| Change a contract, test, check or defect marker | [Check the required result and forbidden effects together](docs/boundary.md#verification). Keep distinct failures. Never demand different decisions from indistinguishable inputs. Mark missing guarantees. |
 | Benchmark, measure memory, cite figures or change defaults | Apply [methods and exclusions](docs/measurements.md) before using [benchmark tables](docs/benchmarks.md). Cite figures only from those sources. Preserve `bench/` byte for byte. [Count avoidable work](docs/measurements.md#avoidable-work) before tuning. |
 
 ## Choose work by adoption
 
 **Before choosing or reporting priorities**, read the root work order. Check [caller needs](HLD.md), actual entry points and permissions (`.private/consumers.md` if present). Search beyond familiar loaders. Future or paused uses inform design only. They grant no permission or adoption credit.
 
-**Take the first ready delivery per package.** A dependency must name what would fail without it. Keep independent upgrades separate so a hold stays local. Share implementation and migrate incompatible callers in one installation together. Judge each failing operation separately.
+**Take the first ready delivery per package.** Fix caller failures across ready installations before extracting working code. Keep holds local. Share implementation and migrate incompatible callers together per installation. Judge each failing operation separately. Name what fails without each dependency.
 
 **Reproduce that delivery's last unresolved caller failure first.** It outranks tooling, new features and hypothetical misuse. Separate injected faults from reachable failures. Fix shared and local causes. Check for loss, replay and invalid handles through the next call. A failed design alone cannot disprove the need.
 
 [Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Replace every qualifying copy. Reconsider when a use, failure or premise changes.
 
-**Before ranking or assigning work**, find the call that actually makes the decision. Trace installed direct and fallback paths from input through release and warnings. Two factories on one host can [own different results](docs/boundary.md#opening-a-binding). Hold the result fixed and vary the deciding fact. If hidden, fix the contract first. Fix caller failures before extracting working code.
+**Before ranking or assigning work**, find the deciding call. Trace installed direct and fallback paths from input through release and warnings. Factories on one host can [own different results](docs/boundary.md#opening-a-binding). Hold the result fixed and vary the deciding fact. If hidden, fix the contract first.
 
 **Queue only decided work.** Keep owners, writers and expiry in the design, evidence in measurements. Put prerequisites before the first nested call that needs them, including shared changes buried in introductions. Name callers, edits, decisions removed and what must fail or succeed. Verify installed use and deletion separately. The old caller can pass too. Generated tables, local patches, unused exports and hidden fallbacks cannot prove adoption.
 

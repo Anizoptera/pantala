@@ -6,7 +6,7 @@ Applications set permissions, allowed effects and acceptable losses. Producers d
 
 **Proposed order.** Start with [unsafe retries](README.md#when-fallback-is-safe). A second open can repeat a write. Take the first ready delivery per package. A hold blocks only the affected installation.
 
-- **TypeScript.** Upgrade sync callers together through first use, then collect session replies. The async bridge can ship independently.
+- **TypeScript.** Prioritize unsafe fallback in each ready installation. Upgrade sync callers together through first use. Session collection depends only on sync submission. The async bridge ships independently.
 - **Rust.** Replace manual file carrier lists first. Share copy checks independently of declaration generation and JS loaders.
 - **Both.** Replace handwritten calls before expanding host coverage. Batch needs the async bridge. Frame needs neither loader migration. Both can reuse existing writers before full `ts-rs` parity. Use [Wasm](docs/compatibility.md#wasm-bindings) to challenge ownership rules. Shipping it remains a proposal.
 
@@ -19,7 +19,7 @@ Applications set permissions, allowed effects and acceptable losses. Producers d
 ### First adopting installation
 
 - [ ] **Replace exception-based retries** with one [selector](docs/boundary.md#opening-a-binding) in the first ready migration below. Reuse route validation. Keep one pending outcome per attempt and one ordered history per open. Return ready, refused or failed to the parent. The second installation must reuse this policy.
-  - Pass the same error before acquisition and after a [startup write](docs/measurements.md#wasm-ownership-and-initialization). Only explicit clean refusal allows the outer loader to retry. Check attempts and cleanup causes even when the answer matches.
+  - Pass the same error before acquisition and after a [startup write](docs/measurements.md#wasm-ownership-and-initialization). Only explicit clean refusal allows the outer loader to retry. Check [attempts and original causes](docs/boundary.md#verification) even when the answer matches.
   - Interrupt [handoff](docs/boundary.md#package-adoption). Reject bare returns and mismatched outcomes. Release each unclaimed binding once. Failed cleanup stops fallback.
   - Keep original causes in the loader client. On forced failure, exhaustion and successful recovery, inspect [public errors and warnings](docs/boundary.md#release-exposure) directly. Require a safe next action without exposing the injected private cause.
   - Edits: `src/open.ts`, loader tests, package exports and the adopting callers below.
@@ -38,14 +38,9 @@ Migrate these callers together to installed `acquireBinding` and shared submissi
 - [ ] **Admission.** Reserve the [pending call](docs/boundary.md#state-and-lifetime) before dispatch. Close between submission and receipt. Require zero replacement attempts and [no early release](docs/boundary.md#closing-with-work-in-flight). Never retry cancellation, thrown invocation or invalid receipt.
 - [ ] **Submission.** Replace the session retry loop with [installed policy](docs/boundary.md#when-another-attempt-is-safe). Trace the first catalog request. Recover in that call after clean refusal with an eligible alternate.
 - [ ] **Cancellation.** Cancel before the receipt arrives. If accepted, require the [stop to reach the original work](docs/measurements.md#lifecycle-sources) while the read is still pending. Deliver a late stop after replacement and verify the replacement still works.
-- [ ] **Settlement.** Replace the binding mid-call. Decode, cancel and release on the accepting owner. Deliver the last pending read before worker exit. Reenter close and finish shutdown and the last use in both orders. Require one safe release, including on shutdown failure.
+- [ ] **Settlement.** Replace the binding mid-call. Decode, cancel and release on the accepting owner. Deliver the last pending read before normal worker exit. Reenter close and finish shutdown and the last use in both orders. After failed shutdown, require one release once the last access ends. If access remains uncertain, [isolate the resource](docs/boundary.md#closing-with-work-in-flight) and report it.
 
 Edits: `src/open.ts`, selection, tests, manifest, build inputs, `scripts/pack-local.ts`, consumer dependencies, loaders, factories, caches, schema producer and reader, dynamic binding, first-use setup, session adapter, handle creation and native table registration.
-
-### Session collection after sync submission
-
-- [ ] Once submission identifies the accepting binding, replace the session adapter's receipt loop with the [installed collector](docs/boundary.md#validate-the-final-write). Interrupt copy, decoding and [handle transfer](docs/boundary.md#who-cleans-up). Release the reply and any unclaimed handle once. Preserve both failures if cleanup fails. Use a delivered handle after reply release. Edits: TS collector, session adapter and handle registration.
-  - Lose an event after releasing the temporary reply. Inspect it separately. Require the [same event](docs/boundary.md#delivery-and-observation) on the next pull until acknowledged. Reject a different stream's cursor without advancing either reader.
 
 ### Independent async installation
 
@@ -53,6 +48,11 @@ Edits: `src/open.ts`, selection, tests, manifest, build inputs, `scripts/pack-lo
   - Fail ABI validation and close together. Require both causes under one route and no second open. A forced route must never fall back.
   - After clean refusal, convert through the alternate. Restore access and require the [preferred route](docs/measurements.md#binding-identity) on the next open.
   - Edits: `src/open.ts`, tests, package files, bridge dependency and loader.
+
+### Session collection after sync submission
+
+- [ ] Once submission identifies the accepting binding, replace the session adapter's receipt loop with the [installed collector](docs/boundary.md#validate-the-final-write). Interrupt copy, decoding and [handle transfer](docs/boundary.md#who-cleans-up). Release the reply and any unclaimed handle once. Preserve both failures if cleanup fails. Use a delivered handle after reply release. Edits: TS collector, session adapter and handle registration.
+  - Lose an event after releasing the temporary reply. Inspect it separately. Require the [same event](docs/boundary.md#delivery-and-observation) on the next pull until acknowledged. Reject a different stream's cursor without advancing either reader.
 
 ## Rust — derive file carrier values once
 
@@ -70,11 +70,9 @@ Edits: Rust crate, tests, each adopting writer and its manifest.
 
 ## Both packages — generate batch and frame calls
 
-Both callers already use [generated symbol tables](docs/boundary.md#generating-bindings). Start with either ready caller through both installed packages. Generate the typed call, host tables and Rust checks from the [operation model](docs/compatibility.md#proposed-operation-model). Leave input and the requested action at the call site. Delete local status decoding, length conversions and cleanup decisions.
-
-Reject conflicting result rules before emission. Check [keys and mappings](docs/compatibility.md#foreign-calls), sliced views and scalar sizes at the callee. Block dispatch on wrong counts or missing roles.
-
-Use [one private collector](docs/boundary.md#validate-the-final-write) with each producer's exact-copy protocol. Existing compatible writers need no ABI change. Interrupt allocation, copy and decoding. For each caller verify its discard result, release, both causes on cleanup failure, buffer reuse, competing opens and the next operation.
+- [ ] **Generate a typed call through both installed packages** with the first ready caller below. Extend [symbol generation](docs/boundary.md#generating-bindings) to derive the call, host tables and Rust checks from [one operation](docs/compatibility.md#proposed-operation-model). Reject conflicting result rules before emission.
+  - At each adoption check [keys and mappings](docs/compatibility.md#foreign-calls), sliced views and scalar sizes at the callee. Block dispatch on wrong counts or missing roles. Leave only input and the requested action at the call site. Delete local status decoding, length conversions and cleanup decisions.
+  - Reuse the [private collector](docs/boundary.md#validate-the-final-write) across compatible writers without changing their ABI. Interrupt allocation, copy and decoding. Check each discard result, release, both causes on cleanup failure, buffer reuse, competing opens and the next operation.
 
 - [ ] **Evaluate a batch.** Share opening across selectable routes. Keep [one state owner across batches](docs/boundary.md#handle-arguments). Force overflow on [identical signatures with different copy rules](docs/measurements.md#complete-replies). While the exact writer holds a reply, submit through a second open on the same thread and table. Require busy without execution, copy or discard by the competitor. Preserve uncertainty on legacy failure. Deliver the original bytes once and check the next mutation.
 - [ ] **Read or render a frame.** Keep both calls direct. Resize before presentation. A read must keep the previous cells and dimensions. Render once, change the view during overflow and collect the original bytes without repainting.

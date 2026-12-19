@@ -427,7 +427,7 @@ For a stateful batch, repeat with identical binaries backed by separate tables. 
 
 **Shared open.** Force one route. Reenter the same synchronous open from its loader, then let the outer attempt succeed or fail. Require refusal of the nested call, one loader entry and the outer outcome on the next cache hit. Repeat without reentry. For a shared async open, cancel one waiter and use the binding from the other. Replace a pending open, complete the old one last and verify both release and the next cache hit.
 
-**Attempt history.** Reuse the same cause across a blocked route, a failed check and a failed open. Repeat with nested causes. Check route labels and order against actual entries. A blocked route never entered its loader. [Keep its cause as a separate step](measurements.md#construction-and-generated-bindings) even when the first loader reported the same dependency.
+**Attempt history.** Reuse the same cause across a blocked route, a failed check and a failed open. Check route labels and order against actual entries. A blocked route never entered its loader. [Keep its cause as a separate step](measurements.md#construction-and-generated-bindings) even when the first loader reported the same dependency. With nested errors, require the original references in order and zero getter reads. Dropping a cause also avoids reading it.
 
 **Delivery.** After recovery, make a cause getter and the warning sink throw independently. For a shared binding, reenter from the warning. Require one open of the working route, delivery to each caller and eventual release. Cancel during input conversion and between attempts. Count submissions even when the caller sees cancellation. A rejected promise can hide accepted work.
 
