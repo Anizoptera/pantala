@@ -1,3 +1,5 @@
+import { isPromise } from "node:util/types";
+
 // Never submit work inside a loader. Permit a second route only if every
 // failure leaves no pending cleanup or uncertain effect and retry is safe.
 // Even without a callback, initialization can write imported memory before
@@ -61,19 +63,44 @@ function exhausted(first: Error, second: Error): Failure {
   };
 }
 
+const discard = () => undefined;
+
+function unexpectedPromise(promise: Promise<unknown>, message: string): TypeError {
+  // Forwarding fulfillment would read the binding's then again. Observe both
+  // outcomes without forwarding either or reading the promise's own then.
+  try {
+    Promise.prototype.then.call(promise, discard, discard);
+  } catch {
+    // A custom constructor can refuse subscription. Never retry the open.
+  }
+  return new TypeError(message, { cause: promise });
+}
+
+function synchronousResult<T>(value: T, first?: Error): Opened<T> {
+  // JS and unknown bypass the type check. Probing a binding's then can run
+  // user code after acquisition. Only reject values the host knows are promises.
+  if (!isPromise(value)) {
+    return first ? { ok: true, value, recoveredFrom: first } : { ok: true, value };
+  }
+  const error = unexpectedPromise(
+    value,
+    "Synchronous loader returned a promise. Await error.cause and close any binding. Use openBindingAsync.",
+  );
+  return first ? exhausted(first, error) : { ok: false, error };
+}
+
 export function openBinding<R extends NonNullable<unknown>, T>(
   routes: Routes<R>,
   open: (route: R) => T & (T extends PromiseLike<unknown> ? never : T),
   failedDependency?: (route: R) => Error | undefined,
 ): Opened<T> {
-  // Only a throw signals loader failure. Even a returned error counts as success.
-  // JS and `unknown` bypass the promise type check. Reading `then` can run user code.
+  // Only a throw permits fallback. A returned error counts as a binding.
   const plan = permitted(routes);
   if (!plan.ok) return plan;
   const { preferred, alternate } = plan;
   let first: Error;
   try {
-    return { ok: true, value: open(preferred) };
+    return synchronousResult<T>(open(preferred));
   } catch (cause) {
     first = asError(cause);
   }
@@ -84,15 +111,15 @@ export function openBinding<R extends NonNullable<unknown>, T>(
     if (failedDependency !== undefined) {
       const reason: unknown = failedDependency(alternate);
       if (reason !== undefined) {
-        const failure = isError?.(reason)
-          ? reason
-          : new TypeError("Return an Error or undefined from the dependency check.", {
-              cause: reason,
-            });
-        return exhausted(first, failure);
+        if (isError?.(reason)) return exhausted(first, reason);
+        const message = "Return an Error or undefined synchronously from the dependency check.";
+        const error = isPromise(reason)
+          ? unexpectedPromise(reason, message)
+          : new TypeError(message, { cause: reason });
+        return exhausted(first, error);
       }
     }
-    return { ok: true, value: open(alternate), recoveredFrom: first };
+    return synchronousResult<T>(open(alternate), first);
   } catch (cause) {
     return exhausted(first, asError(cause));
   }

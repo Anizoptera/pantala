@@ -8,7 +8,7 @@ Neither package replaces `ts-rs` or provides a general foreign function interfac
 
 **Throw or reject on failure.** Both helpers treat a returned failure object as a binding.
 
-- **Ready binding** — use `openBinding`. JavaScript and broad types such as `unknown` can bypass the type check. A pending promise then counts as success.
+- **Ready binding** — use `openBinding`. A returned promise stops selection. The `TypeError` keeps the promise as its cause so you can await it and close any binding it acquired. Never retry while the outcome is unknown. The helper does not read `then` to detect custom thenables.
 - **Promise** — use `openBindingAsync`. If the binding might have a `then` property, return `{ binding }` where you create it. A promise can read `then` and [trigger fallback](docs/measurements.md#construction-and-generated-bindings) before the helper receives the binding.
 
 Pass a plain array of permitted routes. Both helpers reject missing, inherited or accessor slots before opening. Supply trusted arrays. A proxy can intercept descriptor reads.

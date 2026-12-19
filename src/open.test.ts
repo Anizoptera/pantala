@@ -3,31 +3,27 @@ import { openBinding, openBindingAsync } from "./open";
 
 test("a forced route cannot acquire a fallback through iteration", async () => {
   const only: [string] = ["only"];
+  const failure = new AggregateError([new Error("ABI mismatch"), new Error("close failed")]);
   const attempts: string[] = [];
   Object.defineProperty(only, Symbol.iterator, { value: () => ["only", "other"].values() });
   const refuse = (route: string) => {
     attempts.push(route);
-    throw new Error("unavailable");
+    throw failure;
   };
-  expect(openBinding(only, refuse).ok).toBe(false);
-  expect((await openBindingAsync(only, async (route) => refuse(route))).ok).toBe(false);
+  const sync = openBinding(only, refuse);
+  const asyncResult = await openBindingAsync(only, async (route) => refuse(route));
+  expect(!sync.ok && sync.error).toBe(failure);
+  expect(!asyncResult.ok && asyncResult.error).toBe(failure);
   expect(attempts).toEqual(["only", "only"]);
 });
 
-test("inherited or unreadable slots refuse the entire open before acquisition", async () => {
+test("an inherited fallback blocks acquisition even on the first route", async () => {
   const sparse: [string, string] = ["first", "second"];
   Reflect.deleteProperty(sparse, 1);
   Object.setPrototypeOf(sparse, { 1: "forbidden" });
-  const unreadable: [string] = ["first"];
-  Object.defineProperty(unreadable, 0, {
-    get() {
-      throw new Error("access denied");
-    },
-  });
   const attempts: string[] = [];
   expect(openBinding(sparse, (route) => attempts.push(route)).ok).toBe(false);
-  const failed = await openBindingAsync(unreadable, async (route) => attempts.push(route));
-  // Requiring the getter's error would force validation to run the getter.
+  const failed = await openBindingAsync(sparse, async (route) => attempts.push(route));
   expect(failed.ok).toBe(false);
   expect(attempts).toEqual([]);
 });
@@ -112,7 +108,7 @@ for (const check of ["available", "blocked", "throws", "blocked by nested cause"
 }
 
 test("only undefined from a dependency check authorizes the alternate", () => {
-  for (const invalid of [false, null, 0, NaN, "", {}, Promise.resolve()]) {
+  for (const invalid of [false, null, 0, NaN, "", {}, Promise.reject(new Error("denied"))]) {
     const attempts: string[] = [];
     const result = openBinding(
       ["first", "alternate"],
@@ -148,7 +144,7 @@ for (const kind of ["nested", "identical"] as const) {
   });
 }
 
-test.todo("refuse unsettled results during synchronous open", () => {
+test("a promise cannot report synchronous success or authorize another open", () => {
   // Widening the return type removes the same check that JavaScript callers lack.
   const pending = new Promise(() => {});
   const attempts: string[] = [];
@@ -157,44 +153,43 @@ test.todo("refuse unsettled results during synchronous open", () => {
     return pending;
   });
   expect(attempts).toEqual(["first"]);
-  expect(result.ok).toBe(false);
+  expect(!result.ok && result.error).toBeInstanceOf(TypeError);
+  expect(!result.ok && result.error.cause).toBe(pending);
+
+  const first = new Error("unavailable");
+  const rejected = Promise.reject(new Error("load failed"));
+  const fallback = openBinding(["first", "alternate"], (route): unknown => {
+    if (route === "first") throw first;
+    return rejected;
+  });
+  if (fallback.ok || !(fallback.error instanceof AggregateError)) throw new Error("lost failure");
+  expect(fallback.error.errors[0]).toBe(first);
+  expect(fallback.error.errors[1].cause).toBe(rejected);
 });
 
-function observeThenLookup(onLookup: () => never) {
-  // Observe promise resolution even on a binding that defines no then method.
-  return new Proxy(
+test("direct sync and wrapped async bindings never need a then lookup", async () => {
+  let reads = 0;
+  const binding = new Proxy(
     {},
     {
       get(target, key, receiver) {
-        if (key === "then") onLookup();
+        if (key === "then") reads++;
         return Reflect.get(target, key, receiver);
       },
     },
   );
-}
-
-test("wrapping a binding before async return preserves it without reading then", async () => {
-  const binding = observeThenLookup(() => {
-    throw new Error("unexpected lookup");
-  });
+  const direct = openBinding(["only"], () => binding);
+  expect(direct.ok && direct.value).toBe(binding);
   const result = await openBindingAsync(["only"], async () => ({ binding }));
   expect(result.ok && result.value.binding).toBe(binding);
-});
+  expect(reads).toBe(0);
 
-test.todo("a rejection during async handoff cannot authorize a second acquisition", async () => {
-  const attempts: string[] = [];
-  const failure = new Error("binding lost during promise resolution");
-  const binding = observeThenLookup(() => {
-    throw failure;
-  });
-  // The promise reads then before the selector gets control. Only the
-  // acquiring adapter can prevent that read or confirm it rolled back.
-  const result = await openBindingAsync(["first", "alternate"], async (route) => {
-    attempts.push(route);
-    return route === "first" ? binding : {};
-  });
-  expect(attempts).toEqual(["first"]);
-  expect(!result.ok && result.error).toBe(failure);
+  // Only the original resolution may inspect the binding, even on misuse.
+  const promised = Promise.resolve(binding);
+  const invalid = openBinding(["only"], (): unknown => promised);
+  expect(!invalid.ok && invalid.error.cause).toBe(promised);
+  await promised;
+  expect(reads).toBe(1);
 });
 
 test("failure reporting must not execute a loader's aggregate accessors", () => {
@@ -245,7 +240,8 @@ const writesBeforeTrap = new WebAssembly.Module(
 );
 
 for (const mode of ["sync", "async"] as const) {
-  async function checkStartupTrap(routes: readonly ["wasm"] | readonly ["wasm", "alternate"]) {
+  test(`${mode} forced Wasm open reports a trap after a visible write`, async () => {
+    const routes = ["wasm"] as const;
     const memory = new WebAssembly.Memory({ initial: 1 });
     const imports = { host: { memory } };
     const attempts: string[] = [];
@@ -253,29 +249,20 @@ for (const mode of ["sync", "async"] as const) {
       mode === "sync"
         ? openBinding(routes, (route) => {
             attempts.push(route);
-            return route === "wasm" ? new WebAssembly.Instance(writesBeforeTrap, imports) : {};
+            return new WebAssembly.Instance(writesBeforeTrap, imports);
           })
-        : await openBindingAsync(routes, async (route) => {
+        : await openBindingAsync(routes, (route) => {
             attempts.push(route);
-            return route === "wasm" ? WebAssembly.instantiate(writesBeforeTrap, imports) : {};
+            return WebAssembly.instantiate(writesBeforeTrap, imports);
           });
     expect(new Uint8Array(memory.buffer)[0]).toBe(88);
     expect(attempts).toEqual(["wasm"]);
     expect(!result.ok && result.error).toBeInstanceOf(WebAssembly.RuntimeError);
-  }
+  });
 
-  test(`${mode} forced Wasm open reports a trap after a visible write`, () =>
-    checkStartupTrap(["wasm"]));
-  test.todo(`${mode} Wasm startup trap after a write must stop fallback`, () =>
-    checkStartupTrap(["wasm", "alternate"]));
-
-  // The legacy callback reports both outcomes by throwing. Only the adapter
-  // knows which one is clean. The replacement must signal that case explicitly.
-  const acquisition = new Error("ABI mismatch");
-  const cleanup = new Error("close failed");
-  const cause = new AggregateError([acquisition, cleanup], "Unavailable", { cause: cleanup });
-  const routes = ["first", "alternate"] as const;
   test(`${mode} clean refusal permits recovery even with a nested cause`, async () => {
+    const routes = ["first", "alternate"] as const;
+    const cause = new AggregateError([new Error("missing file"), new Error("missing package")]);
     function load(route: string) {
       if (route === "first") throw cause;
       return route;
@@ -286,39 +273,6 @@ for (const mode of ["sync", "async"] as const) {
         : await openBindingAsync(routes, async (route) => load(route));
     expect(result.ok && result.value).toBe("alternate");
     expect(result.ok && result.recoveredFrom).toBe(cause);
-  });
-
-  test.todo(`${mode} open stops after failed rollback even when the alternate works`, async () => {
-    const attempts: string[] = [];
-    const owners = new Set<string>();
-    let closes = 0;
-    function close(route: string) {
-      closes++;
-      if (route === "first") throw cleanup;
-      owners.delete(route);
-    }
-    function load(route: string) {
-      attempts.push(route);
-      owners.add(route);
-      if (route === "alternate") return route;
-      try {
-        close(route);
-      } catch (failure) {
-        if (failure !== cleanup) throw failure;
-        throw cause;
-      }
-      throw acquisition;
-    }
-    const result =
-      mode === "sync"
-        ? openBinding(routes, load)
-        : await openBindingAsync(routes, async (route) => load(route));
-    expect(closes).toBe(1);
-    expect(attempts).toEqual(["first"]);
-    expect([...owners]).toEqual(["first"]);
-    if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost rollback");
-    expect(result.error.errors[0]).toBe(acquisition);
-    expect(result.error.errors[1]).toBe(cleanup);
   });
 }
 

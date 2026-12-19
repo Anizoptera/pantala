@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "rootDir": "src", "types": [], "noEmitOnError": true },
+  "compilerOptions": { "rootDir": "src", "noEmitOnError": true },
   "include": ["src/open.ts"]
 }
