@@ -289,7 +289,7 @@ Check representability, units, capacity and limits before allocating or reading.
 
 Direct return or a proven output bound can eliminate pending state. Count the cost of reserving unused space. When delivery depends on retaining the result, reserve enough capacity before commitment. Reject before dispatch if promised recovery cannot fit.
 
-The producer alone holds the finished bytes. Derive their size from that storage. The call owner keeps the binding and the announced size until collection or discard. A short copy leaves the reply held. A complete copy transfers responsibility for the bytes to the caller. Discard on allocation failure, cancellation or abandonment. Close refuses new work immediately. Let an active synchronous call collect or discard before unloading. Release once after the last access. Report a lost reply with the known effect or explicit uncertainty, even when cleanup also fails.
+For a retained reply, derive the size from the producer's finished bytes. Keep the binding and announced size until the [claim ends](#validate-the-final-write). A refused short copy leaves the reply held. A complete copy gives the caller its bytes but can still leave a receipt to release. On allocation failure, cancellation or abandonment, settle the outstanding claim through its owner. Close refuses new work immediately. Let an active synchronous call finish collection and cleanup before unloading. Release once after the last access. Report a lost reply with the known effect or explicit uncertainty, even when cleanup also fails.
 
 For immediate collection, one slot suffices only if the owner excludes competing access through every binding until collection or discard. Guard the state where those paths meet. A flag local to one wrapper misses other opens. A guard local to one transport misses other transports. Keep the binding alive through cleanup. Never wait for a reentrant caller on the same thread.
 
@@ -334,13 +334,13 @@ The producer checks ownership and interprets discard **before** calling exact co
 
 **Proposed collection.** For a held reply, the adapter gives the private collector a claim on a slot, ticket or receipt. Keep the claim with its issuing binding, announced lengths and release rule until settlement. Direct writes need no collector.
 
-Check destinations before entering native code. The adapter reports copy success and remaining ownership separately. Batch and frame copies consume the reply. A session receipt still needs release. Matching length checks alone cannot justify a public ticket API.
+Check destinations before entering native code. The adapter interprets the producer's result once. Return the copy outcome and the outstanding obligation separately. Only the call owner settles that obligation. Matching length checks alone cannot justify a public ticket API.
 
-| Ownership after the attempt | Action before settlement |
+| Outstanding obligation | Action before settlement |
 |---|---|
-| Reply still held | Discard through the same owner on abandonment, including allocation failure. |
-| Reply consumed | Clear the claim before decoding. A decode failure must never discard a later reply. |
-| Separate receipt | Release after the last read on success or failure. Track any returned handle [separately](#who-cleans-up). |
+| Collect or discard a held slot or ticket | Discard through the same owner on abandonment, including allocation failure. |
+| None after a consuming copy (batch or frame) | Clear the claim before decoding. A decode failure must never discard a later reply. |
+| Release a separate receipt | Release after the last read on success or failure, even for an empty reply. Track any returned handle [separately](#who-cleans-up). |
 | Consumption unknown | Stop reuse of the affected slot until ownership is established. Never repeat the operation or blindly discard. |
 
 Preserve the operation, effect and cleanup failures together. Apply the following decoding rules only to text.

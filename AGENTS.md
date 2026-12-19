@@ -19,7 +19,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before choosing or reporting priorities**, read the root work order. Check [caller needs](HLD.md), entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Future or paused uses inform design only. They grant no permission or adoption credit.
 
-**In plans and summaries, put the installed result above its steps.** List independent starts separately per package. Fix caller failures before extracting working code. Migrate incompatible callers together per installation. Judge each operation separately.
+**Lead plans and summaries with the installed result.** List independent starts per package. Withhold each caller in turn. Put shared work where either caller can start it. Fix caller failures before extracting working code. Migrate incompatible callers together per installation. Judge each operation separately.
 
 **Reproduce the delivery's last caller failure before polishing tools or adding features.** Name the trigger and effect. [Injected faults](docs/boundary.md#verification) prove handling, never ordinary reachability. Fix shared and local causes. Check loss, replay and invalid handles through the next call. A failed design alone cannot disprove the need.
 
@@ -37,7 +37,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Changing async submission, cancellation or close?** Interrupt [handoff before receipt](docs/boundary.md#closing-with-work-in-flight). For shared work cancel one waiter, then the last. Hold shutdown and last use in turn. Require owner evidence before release. A cancelled wait or stale handle can hide live work.
 
-**Changing a copy, collector or stream?** [Separate writes from release](docs/boundary.md#validate-the-final-write). Break each output in turn. Check every destination and who can still collect. [Lose a delivery](docs/boundary.md#delivery-and-observation) and check the next read. Observation alone cannot acknowledge consumption.
+**Changing a copy, collector or stream?** [Separate writes from release](docs/boundary.md#validate-the-final-write). Break each output in turn. Check every destination, who can still collect and who owes release even on success. [Lose a delivery](docs/boundary.md#delivery-and-observation) and check the next read. Observation alone cannot acknowledge consumption.
 
 **Opening, reopening or switching routes?** Before dispatch, including shutdown, verify [state access even without handles](docs/boundary.md#handle-arguments) and [the receiving binding's schema](docs/compatibility.md#foreign-calls). Vary protocol, command and reply codes separately under identical symbols.
 

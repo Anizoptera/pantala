@@ -39,7 +39,7 @@ Neither proposal gates these deliveries. Run ready work in parallel.
 
 ### What depends on what
 
-Session collection needs the accepting binding from sync submission. Introduce the shared collector with the first compatible receipt or byte writer. Deliver progress and cancellation with the first streaming caller. Batch needs the async bridge. Frame, selection and state updates can use existing writers independently. Rust requests to JS need callbacks. Only the combined type check needs both generators.
+Session collection needs the accepting binding from sync submission. Either a receipt or a held byte reply can introduce [shared collection](#typescript--collect-held-replies). Deliver progress and cancellation with the first streaming caller. Batch needs the async bridge. Frame, selection and state updates can use existing writers independently. Rust requests to JS need callbacks. Only the combined type check needs both generators.
 
 ### Acceptance for each delivery
 
@@ -96,13 +96,19 @@ Edits: selection, tests, consumer dependencies, loaders, factories, caches, sche
 
   Edits: generated factory inputs, tests, package files, development bridge dependency and loader. Keep native dependencies out of the public client.
 
+## TypeScript — collect held replies
+
+- [ ] Install the [private collector](docs/boundary.md#validate-the-final-write) with the first ready receipt, ticket or batch caller. Replace local cleanup decisions without changing the ABI. Interrupt allocation, copy and decoding. Check competing opens, both causes on cleanup failure and the next operation. Edits: TS reply handling, generator support and adopting adapters.
+  - [ ] After a consuming copy, fail decoding and require zero discards. Where reuse can precede decoding, hold a new reply in the slot and require it intact. With a receipt, require one release even after successful copy, empty output or failed decoding. With unknown consumption, require no blind discard or reuse.
+  - [ ] Compare direct writes and retained collection where equivalent. Inspect original storage before reuse. For repeated conversion passes, compare a fused write against separate validation and copying. Reject a partial write on a bad final field or any change to the caller's result, ownership or cancellation.
+
 ### Session collection after sync submission
 
 - [ ] Once submission identifies the accepting binding, replace the session adapter's receipt loop with the [installed collector](docs/boundary.md#validate-the-final-write). Interrupt copy, decoding and [handle transfer](docs/boundary.md#who-cleans-up). Release the reply and any unclaimed handle once. Preserve both failures if cleanup fails. Use a delivered handle after reply release. Edits: TS collector, session adapter and handle registration.
   - [ ] Interrupt [wake registration](docs/boundary.md#verification) and deliver duplicate and stale completions across slot reuse. Check which call received each reply and count releases per receipt. Fail the status read and require cleanup without replay.
   - [ ] Lose an event after releasing the temporary reply. Inspect it separately. Require the [same event](docs/boundary.md#delivery-and-observation) on the next pull until acknowledged. Reject a different stream's cursor without advancing either reader.
 
-### Stream delivery
+## Stream delivery
 
 - [ ] Deliver the first usable result before completion where promised. Pause the reader at capacity. Require bounded queues, cancellation while full and [cleanup on owner death](docs/boundary.md#who-cleans-up). Compare one wake per burst with individual wakes. Deliver every promised range, including publication during disarm without a later event. Edits: stream producer, wake and drain adapters.
 - [ ] For subscriptions, [publish during registration and interrupt one reader](docs/boundary.md#verification). Verify ordered delivery or explicit gaps independently of latest-state reads. Replace the producer at the same position. Reject the old cursor. Require permission for snapshot recovery and keep the gap visible. Edits: subscription and cursor handling.
@@ -136,8 +142,7 @@ Edits: Rust crate, tests, each adopting writer and its manifest.
 
 - [ ] **Generate a typed call through both installed packages** with the first ready caller below. Extend [symbol generation](docs/boundary.md#generating-bindings) to derive the call, host tables and Rust checks from [one operation](docs/compatibility.md#proposed-operation-model). Before emission reject conflicting result rules, missing releases and collectors on the wrong owner. An unknown runtime status must stop replay.
   - [ ] Apply the [cycle check](docs/compatibility.md#proposed-operation-model) to generated operation steps. Reject a retry that resets its own budget. Preserve bounded continuation after acknowledged progress.
-  - [ ] At each adoption check [keys and mappings](docs/compatibility.md#foreign-calls), sliced views and scalar sizes at the callee. Block dispatch on wrong counts or missing roles. Leave only input and the requested action at the call site. Delete local status decoding, length conversions and cleanup decisions.
-  - [ ] Share the [private collector](docs/boundary.md#validate-the-final-write) across compatible writers without changing their ABI. Compare direct destination writes with retained collection where both preserve the result. Inspect the original storage before reuse. Interrupt allocation, copy and decoding. Check each discard, release, both causes on cleanup failure, competing opens and the next operation.
+  - [ ] At each adoption check [keys and mappings](docs/compatibility.md#foreign-calls), sliced views and scalar sizes at the callee. Block dispatch on wrong counts or missing roles. Use [shared collection](#typescript--collect-held-replies) only for held replies. Leave only input and the requested action at the call site. Delete local status decoding, length conversions and cleanup decisions.
 
 - [ ] **Evaluate a batch.** Share opening across selectable routes. Keep [one state owner across batches](docs/boundary.md#handle-arguments). Force overflow on [identical signatures with different copy rules](docs/measurements.md#complete-replies). While the exact writer holds a reply, submit through a separately built client on the same thread and table, including legacy and alternate transports. Require busy without execution, copy or discard by the competitor. Preserve uncertainty on legacy failure. Deliver the original bytes once and check the next mutation.
 - [ ] **Read or render a frame.** Keep both calls direct. Compare a local read where the owner can prove [snapshot identity](docs/boundary.md#how-a-call-chooses-its-path). Resize before presentation. A read must keep the previous cells and dimensions. Render once, change the view during overflow and collect the original bytes without repainting. After the next presentation require the new cells and dimensions.
