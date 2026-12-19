@@ -19,7 +19,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before choosing or reporting priorities**, read the root work order. Check [caller needs](HLD.md), entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Future or paused uses inform design only. They grant no permission or adoption credit.
 
-**Lead plans and summaries with the installed result.** Withhold each caller in turn, including its tests. List independent starts per package. Put shared inputs before either use and caller-specific checks with their caller. Fix failures before extracting working code. Migrate incompatible callers together per installation. Judge each operation separately.
+**Lead with the installed result.** Withhold each caller and its tests in turn. List independent starts per package. Put shared inputs before either use. Check each promise at the first change that can break it. Fix failures before extraction. Migrate incompatible callers together per installation. Judge each operation separately.
 
 **Reproduce the delivery's last caller failure before polishing tools or adding features.** Name the trigger and effect. [Injected faults](docs/boundary.md#verification) prove handling, never ordinary reachability. Fix shared and local causes. Check loss, replay and invalid handles through the next call. A failed design alone cannot disprove the need.
 
@@ -29,7 +29,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before blocking work on a proposal, remove it from the caller's path.** Trace [build inputs through installation and failure](docs/boundary.md#package-adoption), including generated and embedded copies. Use existing permissions and no unapproved exports. Schedule surviving work independently.
 
-**Queue only decided work.** [Trace each promise and combination through the installed client](docs/boundary.md#verification) to the next read. Order inputs before use. Name callers, edits, decisions removed and expected outcomes. Reproduction cannot close delivery. Prove shared use and deletion separately. Keep owners, writers and expiry in design, evidence in measurements.
+**Queue only decided work.** [Trace each promise and combination](docs/boundary.md#verification) through installed use to the next read. Name the task building each required behavior, its callers, edits, decisions removed and expected outcomes. A check alone delivers nothing. Prove shared use and deletion separately. Keep owners, writers and expiry in design, evidence in measurements.
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, reuse and a narrower result before adding a part. Restructure separately only to remove a specific obstacle. State the earliest result that would support or overturn the choice. Keep the constraint, alternatives and reason beside the deciding code.
 

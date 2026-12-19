@@ -135,7 +135,9 @@ Direct dispatch needs no registry, scheduler or heap allocation of its own. UI c
 | Lifetime | Owner and minimum state | What ends it |
 |---|---|---|
 | Generated operation | The generator links the [contract](compatibility.md#one-owner-per-fact) to permitted implementations, their dependencies and fallbacks. | The target, contract or set of shipped routes changes. |
-| Open binding | The loader owns one instance and its prepared calls. Key each observation by dependency and scope. Share an open in progress only with compatible callers. | Invalidation blocks new calls. Existing users keep their owner through release. |
+| Shared acquisition | The loader owns the pending attempt and release action. Key observations by dependency and scope. | Transfer to an authorized owner or release after last use. |
+| Waiter | The selector tracks remaining routes in order under this caller's permissions, deadline and cancellation. | Delivery or withdrawal ends this wait alone. |
+| Open binding | The owner keeps the instance with its prepared calls. | Invalidation blocks new calls. Existing users keep their owner through release. |
 | Borrowed range | The binding ties the range to a live allocation in a native address space or [specific Wasm memory](compatibility.md#wasm-bindings). | The owner ends the borrow. A JS view can expire earlier. |
 | Pending call | The call owner keeps prepared inputs, remaining budget, cancellation, progress and the current [effect status](#when-another-attempt-is-safe). Retain failed steps only for recovery or diagnostics. | End each wait once. Keep outstanding work owned through [cleanup or transfer](#closing-with-work-in-flight). |
 | Accepted work | Keep any receipt with the [prepared call](compatibility.md#foreign-calls) on the accepting binding. Collect and cancel there. Track the reply and any returned handle separately. | Confirm consumption, release or transfer for each. Isolate resources if ownership is uncertain. |
@@ -212,7 +214,7 @@ Classify each selected signature once. Keep the Rust spelling and scope, ordered
 
 **One owner per shared open.** Mark the shared open pending before checking dependencies or entering a loader. Keep it pending across attempts. On [synchronous reentry](measurements.md#construction-and-generated-bindings), fail the nested call without fallback. A pending open has no outcome yet and cannot certify clean refusal. Only the current open can publish or clear its slot. A late completion releases its own acquisition. Reentrant close starts shutdown and returns the pending close without blocking the loader.
 
-Share an acquisition only when callers may use the same result and lifetime. Keep each waiter's remaining routes, permissions, deadline and cancellation with that waiter. A shared refusal ends one attempt. It cannot grant everyone the first waiter's fallback. Before each probe or open require a live owner authorized for that step. Continue each waiter's search in its permitted order. Recheck eligibility before handoff and after a yield before dispatch.
+Share only acquisitions with compatible results and lifetimes. After a shared refusal, resume each [waiter](#state-and-lifetime) at its own next choice. The first arrival cannot choose for the rest. Before each probe or open require a live owner authorized for that step. Recheck eligibility before handoff and after a yield before dispatch.
 
 The owner receives the binding once. Lend it only to eligible waiters. One waiter cannot cancel another's work. Once accepted, keep the receipt on its original owner through cancellation, collection and release.
 
@@ -516,7 +518,10 @@ Derive local and release packages from the same manifest and compiled output. In
 
 **Proposed factory build.** Pack the generator with its matching selector implementation and types. Emit shared support once per consumer output tree, only for factories that need it. Use relative imports within that tree. A fixed route needs no alternate discovery or ranking. Preserve its validation, ownership and cleanup. Only the consumer supplies constructors, paths and allowed routes. No application input belongs in the reusable archive. A package upgrade replaces embedded policy only after regeneration and rebuild.
 
-**Publish one complete generation.** Stage the files and their ownership information together. Check required support and imports before switching. A sequence of file renames can leave a new caller with old support. Where the build owns the tree, publish a completed directory through one reference and resolve it once per build. Keep the previous tree while readers use it. For fixed paths, serialize participating readers and writers and restore the previous set on failed replacement. Never overwrite an intervening local edit.
+**Publish one complete generation.** The writer stages files and ownership evidence together. Check imports and support before switching. A sequence of file renames can leave a new caller with old support.
+
+- **Build-owned tree.** Publish a completed directory through one reference. Each build resolves it once and keeps that directory through its last read. A failed switch leaves the old reference intact.
+- **Fixed paths.** Serialize participating readers and writers. Before replacing files, save the prior contents and which paths were absent. Recover an interrupted replacement before admitting readers. Restore only files still matching the interrupted write. On a conflicting edit, preserve both versions and identify the path. Independent readers outside this protocol can see mixed files.
 
 After generation the client needs neither a deep import into the generator package nor a public selector. Separate builds can still reach the same native table. Enforce [admission](#closing-with-work-in-flight) at the shared owner even when each build has its own JS module.
 
