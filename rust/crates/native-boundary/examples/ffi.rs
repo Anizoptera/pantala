@@ -1,34 +1,113 @@
 //! Emit TypeScript or its Rust compile checks for explicit C exports. Run from the caller's root:
 //! ffi bun[,node64,deno]|rust opaque_type_or_dash source.rs ... -- symbol ...
 //! Keep the invocation in the output so the consumer needs no second manifest.
-use std::{collections::BTreeMap, env, fs};
+use std::{collections::BTreeMap, env, fmt::Write, fs};
 use syn::{FnArg, Item, ReturnType, Type};
 
 fn named(ty: &Type, name: &str) -> bool {
     matches!(ty, Type::Path(path) if path.path.is_ident(name))
 }
 
+// Keep only what a host table or Rust assertion needs from the parsed source.
+struct Signature {
+    arguments: Vec<AbiType>,
+    result: AbiType,
+}
+
+enum AbiType {
+    Size,
+    U32,
+    Handle {
+        access: &'static str,
+    },
+    Buffer {
+        access: &'static str,
+        element: &'static str,
+    },
+}
+
+fn abi(ty: &Type, opaque: &str) -> Result<AbiType, String> {
+    if named(ty, "usize") {
+        return Ok(AbiType::Size);
+    }
+    if named(ty, "u32") {
+        return Ok(AbiType::U32);
+    }
+    if let Type::Ptr(ptr) = ty {
+        let access = match ptr.mutability {
+            syn::PointerMutability::Mut(_) => "mut",
+            syn::PointerMutability::Const(_) => "const",
+        };
+        if named(&ptr.elem, opaque) {
+            return Ok(AbiType::Handle { access });
+        }
+        for element in ["u8", "u32"] {
+            if named(&ptr.elem, element) {
+                return Ok(AbiType::Buffer { access, element });
+            }
+        }
+    }
+    Err("unsupported ABI type. Check integer widths and pointer ownership".into())
+}
+
+fn signature(sig: &syn::Signature, opaque: &str) -> Result<Signature, String> {
+    let mut arguments = Vec::with_capacity(sig.inputs.len());
+    for arg in &sig.inputs {
+        let FnArg::Typed(arg) = arg else {
+            return Err("unexpected receiver. Use a free function".into());
+        };
+        arguments.push(abi(&arg.ty, opaque)?);
+    }
+    let ReturnType::Type(_, ret) = &sig.output else {
+        return Err("expected a result type".into());
+    };
+    let result = abi(ret, opaque)?;
+    // Arguments can borrow bounded views. A returned address says neither
+    // how far to read nor who frees it, even on hosts that accept the descriptor.
+    if matches!(result, AbiType::Buffer { .. }) {
+        return Err("unbounded buffer result. Supply an output buffer or an opaque handle with a release operation".into());
+    }
+    Ok(Signature { arguments, result })
+}
+
 // A producer can import u64 as u32. Repeating that name in its compile check
 // would approve a 64-bit argument for a 32-bit host descriptor. Only the
 // declared opaque pointee belongs to the producer's namespace.
-fn rust_type(ty: &Type, opaque: &str) -> Result<String, String> {
-    match ty {
-        Type::Path(path) if let Some(id) = path.path.get_ident() => {
-            Ok(format!("::core::primitive::{id}"))
+fn emit_type(output: &mut String, ty: &AbiType, host: &str, opaque: &str) {
+    use AbiType::*;
+
+    match (host, ty) {
+        ("rust", Size) => output.push_str("::core::primitive::usize"),
+        ("rust", U32) => output.push_str("::core::primitive::u32"),
+        ("rust", Handle { access }) => write!(output, "*{access} {opaque}").unwrap(),
+        ("rust", Buffer { access, element }) => {
+            write!(output, "*{access} ::core::primitive::{element}").unwrap();
         }
-        Type::Ptr(ptr) => {
-            let access = if matches!(ptr.mutability, syn::PointerMutability::Mut(_)) {
-                "mut"
-            } else {
-                "const"
-            };
-            if named(&ptr.elem, opaque) {
-                return Ok(format!("*{access} {opaque}"));
-            }
-            Ok(format!("*{access} {}", rust_type(&ptr.elem, opaque)?))
-        }
-        _ => Err("Expected a primitive type or a raw pointer".into()),
+        ("node64", Size) => output.push_str(r#""uint64""#),
+        ("node64", U32) => output.push_str(r#""uint32""#),
+        ("deno", Handle { .. }) => output.push_str(r#""pointer""#),
+        (_, Size) => output.push_str(r#""usize""#),
+        (_, U32) => output.push_str(r#""u32""#),
+        (_, Handle { .. }) => output.push_str(r#""ptr""#),
+        (_, Buffer { .. }) => output.push_str(r#""buffer""#),
     }
+}
+
+fn emit_arguments(output: &mut String, sig: &Signature, host: &str, opaque: &str) {
+    for (index, ty) in sig.arguments.iter().enumerate() {
+        if index != 0 {
+            output.push_str(", ");
+        }
+        emit_type(output, ty, host, opaque);
+    }
+}
+
+fn emit_assertion(output: &mut String, sig: &Signature, opaque: &str, path: &str) {
+    output.push_str("const _: unsafe extern \"C\" fn(");
+    emit_arguments(output, sig, "rust", opaque);
+    output.push_str(") -> ");
+    emit_type(output, &sig.result, "rust", opaque);
+    writeln!(output, " = {path};").unwrap();
 }
 
 // A check included in a sibling module must still match the producer even
@@ -38,9 +117,10 @@ fn signature_survives_shadowed_primitive_names() {
     use std::io::Write;
     use std::process::{Command, Stdio};
 
-    let types = ["*const u8", "*mut u32", "usize", "*mut Handle"]
-        .map(|ty| rust_type(&syn::parse_str(ty).unwrap(), "Handle").unwrap())
-        .join(", ");
+    let declaration = "fn call(_: *const u8, _: *mut u32, _: usize, _: *mut Handle) -> usize";
+    let sig = signature(&syn::parse_str(declaration).unwrap(), "Handle").unwrap();
+    let mut assertion = String::new();
+    emit_assertion(&mut assertion, &sig, "Handle", "crate::call");
     let mut compiler = Command::new("rustc")
         .args([
             "--edition=2024",
@@ -56,10 +136,10 @@ fn signature_survives_shadowed_primitive_names() {
         .unwrap();
     writeln!(
         compiler.stdin.take().unwrap(),
-        "pub extern \"C\" fn call(_: *const u8, _: *mut u32, _: usize, _: *mut u64) {{}}
+        "pub extern \"C\" fn call(_: *const u8, _: *mut u32, _: usize, _: *mut u64) -> usize {{ 0 }}
          pub mod checks {{
              pub use ::core::primitive::{{u16 as u8, u64 as u32, u8 as usize, u64 as Handle}};
-             const _: extern \"C\" fn({types}) = crate::call;
+             {assertion}
          }}"
     )
     .unwrap();
@@ -69,36 +149,6 @@ fn signature_survives_shadowed_primitive_names() {
     );
 }
 
-#[derive(Clone, Copy)]
-enum Position {
-    Argument,
-    Result,
-}
-
-fn abi(ty: &Type, opaque: &str, host: &str, position: Position) -> Result<&'static str, String> {
-    let node = host == "node64";
-    if named(ty, "usize") {
-        return Ok(if node { "uint64" } else { "usize" });
-    }
-    if named(ty, "u32") {
-        return Ok(if node { "uint32" } else { "u32" });
-    }
-    if let Type::Ptr(ptr) = ty {
-        if named(&ptr.elem, opaque) {
-            return Ok(if host == "deno" { "pointer" } else { "ptr" });
-        }
-        if named(&ptr.elem, "u8") || named(&ptr.elem, "u32") {
-            // A caller can supply a bounded view. A pointer returned by the
-            // producer alone says neither how far to read nor who frees it.
-            if matches!(position, Position::Result) {
-                return Err("unbounded buffer result. Supply an output buffer or an opaque handle with a release operation".into());
-            }
-            return Ok("buffer");
-        }
-    }
-    Err("unsupported ABI type. Check integer widths and pointer ownership".into())
-}
-
 // Rust's raw identifier prefix is absent from the linker symbol. Normalize
 // both selections and declarations so aliases cannot bypass duplicate checks.
 fn symbol(name: &str) -> &str {
@@ -106,19 +156,11 @@ fn symbol(name: &str) -> &str {
 }
 
 #[test]
-fn pointer_direction_and_host_determine_the_descriptor() {
-    let handle = syn::parse_str("*mut Handle").unwrap();
-    for (host, pointer) in [("bun", "ptr"), ("node64", "ptr"), ("deno", "pointer")] {
-        for position in [Position::Argument, Position::Result] {
-            assert_eq!(abi(&handle, "Handle", host, position).unwrap(), pointer);
-        }
-        for spelling in ["*mut u8", "*const u32"] {
-            let buffer = syn::parse_str(spelling).unwrap();
-            let descriptor = |position| abi(&buffer, "Handle", host, position);
-            assert_eq!(descriptor(Position::Argument).unwrap(), "buffer");
-            assert!(descriptor(Position::Result).is_err());
-        }
-    }
+fn a_buffer_needs_a_caller_supplied_bound() {
+    // The same element type is safe as an input and unbounded as a result.
+    let parse = |text| signature(&syn::parse_str(text).unwrap(), "Handle");
+    assert!(parse("fn call(input: *const u8) -> *mut Handle").is_ok());
+    assert!(parse("fn call(input: *const u8) -> *mut u8").is_err());
 }
 
 fn main() -> Result<(), String> {
@@ -142,6 +184,7 @@ fn main() -> Result<(), String> {
             return Err(format!("Select symbol {name} only once"));
         }
     }
+    let rust = hosts == "rust";
     let mut selected = std::collections::BTreeSet::new();
     for host in hosts.split(',') {
         if !selected.insert(host) {
@@ -149,6 +192,7 @@ fn main() -> Result<(), String> {
         }
     }
     for file in &inputs[..split] {
+        let root = std::path::Path::new(file).ends_with("lib.rs");
         let source = fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
         for item in syn::parse_file(&source)
             .map_err(|e| format!("{file}: {e}"))?
@@ -177,10 +221,16 @@ fn main() -> Result<(), String> {
             {
                 return Err(format!("{name} must be a fixed, unmangled C function"));
             }
-            let root = std::path::Path::new(file).ends_with("lib.rs");
-            if slot.replace((root, f.sig)).is_some() {
+            if slot.is_some() {
                 return Err(format!("Ambiguous declaration for {name}"));
             }
+            let sig = signature(&f.sig, opaque).map_err(|e| format!("{name}: {e}"))?;
+            let path = if root && rust {
+                format!("crate::{name}")
+            } else {
+                name
+            };
+            *slot = Some((path, sig));
         }
     }
     // Finish validation before writing anything. A partial set can look like a valid binding.
@@ -189,7 +239,6 @@ fn main() -> Result<(), String> {
         args.join(" ")
     );
     for host in hosts.split(',') {
-        let rust = hosts == "rust";
         let (parameters, result) = match host {
             "rust" if rust => ("", ""),
             "bun" => ("args", "returns"),
@@ -202,42 +251,16 @@ fn main() -> Result<(), String> {
             }
         };
         if !rust {
-            output.push_str(&format!(
-                "export function {host}Symbols() {{\n  return {{\n"
-            ));
+            writeln!(output, "export function {host}Symbols() {{\n  return {{").unwrap();
         }
         for name in names {
             let name = symbol(name);
-            let (root, sig) = exports
+            let (path, sig) = exports
                 .get(name)
                 .and_then(Option::as_ref)
                 .ok_or_else(|| format!("Missing C declaration for {name}"))?;
-            let ty = |t: &Type, position| {
-                let kind = abi(t, opaque, host, position).map_err(|e| format!("{name}: {e}"))?;
-                if rust {
-                    rust_type(t, opaque)
-                } else {
-                    Ok(format!("{kind:?}"))
-                }
-            };
-            let mut types = Vec::new();
-            for arg in &sig.inputs {
-                let FnArg::Typed(arg) = arg else {
-                    return Err(format!("{name} has a receiver"));
-                };
-                types.push(ty(&arg.ty, Position::Argument)?);
-            }
-            let ReturnType::Type(_, ret) = &sig.output else {
-                return Err(format!("{name} needs a result"));
-            };
-            let args = types.join(", ");
-            let ret = ty(ret, Position::Result)?;
             if rust {
-                let module = if *root { "crate::" } else { "" };
-                let name = &sig.ident;
-                output.push_str(&format!(
-                    "const _: unsafe extern \"C\" fn({args}) -> {ret} = {module}{name};\n"
-                ));
+                emit_assertion(&mut output, sig, opaque, path);
             } else {
                 // Only a computed key creates an own __proto__ property.
                 // Preserve ordinary keys so existing tables need no rewrite.
@@ -246,9 +269,11 @@ fn main() -> Result<(), String> {
                 } else {
                     name
                 };
-                output.push_str(&format!(
-                    "    {key}: {{ {parameters}: [{args}], {result}: {ret} }},\n"
-                ));
+                write!(output, "    {key}: {{ {parameters}: [").unwrap();
+                emit_arguments(&mut output, sig, host, opaque);
+                write!(output, "], {result}: ").unwrap();
+                emit_type(&mut output, &sig.result, host, opaque);
+                output.push_str(" },\n");
             }
         }
         if !rust {
