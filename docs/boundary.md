@@ -8,7 +8,7 @@ Use only the mechanisms the [caller contract](../HLD.md) requires. The [package 
 
 Then hold the requirements fixed and vary which dependencies work. Preserve every capability the caller can offer under the same conditions. Compare the resulting calls with the simplest local implementations, including any new configuration or error translation. Reject a design that makes callers reimplement the decision in callbacks.
 
-**Does it need a new primitive?** Use an existing operation first. A variant of a shared rule belongs with that rule even if only one caller exercises it. Before extracting a new primitive or proposing an export, trace the same need through success, failure and cleanup in at least three live uses across two independent consumers. Count a decision once across transports and wrappers. A schema reader calling a loader adds no second copy of the loader's choice. Retrying through it may repeat the same failed open. Repetition alone never warrants an export. Stop when only forwarding or a platform guarantee remains.
+**Does it need a new primitive?** Extend an existing operation for variants, even with one caller. For a new export, trace success, failure and cleanup in at least three live uses across two independent consumers. Apply that test to each decision. Three producers checking copy lengths do not establish three uses for a ticket protocol. Count a loader once across wrappers and transports. Stop when only forwarding or a platform guarantee remains.
 
 **Did callers adopt it?** Follow independent consumers' ordinary calls into the packed implementation. Remove their copies of the decision. Disable the preferred path and check the answer, effects, cleanup and next call. A local repair alone leaves shared delivery open.
 
@@ -20,13 +20,19 @@ For binding construction, pass an ordered pair of permitted routes or a single f
 
 Read the array’s own route slots once before opening anything. Reject missing or unreadable slots before calling the adapter. Iteration, inherited properties and changes during an open cannot authorize another attempt.
 
-**Proposed construction contract.** Both entry points use the same decision. The adapter reports a ready binding, a refusal after complete rollback, or a terminal failure with the acquisition cause and any cleanup failures. Only the selector advances to another permitted route. A throw without proof of refusal, incomplete rollback, pending acquisition, close or cancellation stops it. A failed prerequisite can exclude the alternate without opening it.
+**Proposed construction contract.** The selector snapshots the permitted routes and owns the ordered attempts. Both entry points use the same decision. The adapter that acquires a resource reports one tagged outcome.
+
+| Adapter outcome | Selector action |
+|---|---|
+| Ready with a binding | Hand it to the caller once. Release it if the call closed before handoff. |
+| Refused with a cause and no outstanding acquisition | Try the next eligible route while active. Keep the refusal for diagnostics. |
+| Failed with a cause and any rollback errors | Stop. Keep every cause, including when the alternate would work. |
 
 An existing loader can translate a thrown error to refusal only where its contract guarantees no live acquisition on that exit. If it can also throw during cleanup, report that distinction at the resource owner. Neither the exception class nor a message identifies which exit ran.
 
-The synchronous entry accepts only a completed outcome. A bare promise or thenable is a contract error even from JavaScript. Check the outcome before exposing its value. Avoid probing arbitrary binding properties for readiness. An adapter that starts work owns late completion and disposal until handoff. A type constraint cannot reclaim an unexpected asynchronous acquisition.
+The synchronous entry requires the outcome immediately. The asynchronous entry awaits it. Reject a bare promise or thenable at the synchronous boundary without reading a binding's `then` property. The adapter owns late completion and disposal until handoff. Rejecting a promise cannot stop work that already started.
 
-Record each attempted route and its outcome in order. Reference the loader's failed prerequisite by identity. Reuse that observation once, including when it blocks the alternate. Keep unrelated nested errors intact. Equal messages and membership in caller-supplied `AggregateError.errors` cannot establish shared ownership or chronology. A successful fallback carries `recoveredFrom`. See [failure cases](measurements.md#construction-and-generated-bindings).
+Each attempt pairs the actual route with its outcome. A blocked alternate references the loader's prerequisite failure without adding an attempt. Derive diagnostics from these pairs. Keep nested errors intact and report a shared observation once by identity. Do not interrogate an error's `errors` property or label routes by its array indices. [Caller code can run and reorder or hide causes](measurements.md#construction-and-generated-bindings). A successful fallback carries `recoveredFrom`.
 
 The caller owns the selected binding. A session must stop admitting work when close starts, including close during argument preparation. Keep the reference alive through admitted calls and release it once after shutdown. Waiting for all reads before requesting shutdown can deadlock a read that needs shutdown to wake it.
 
@@ -65,7 +71,7 @@ Start with client code. Name the domain action so every option preserves its mea
 
 Use Rust `Result` and an inferred TS union `{ ok: true, value: T } | { ok: false, error: E }` for fallible calls. Validate untrusted values at entry. Branch on stable tags across realms. Errors carry the cause, effect status and safe next action. A valid negative answer is success. Never turn unavailable transport into empty data or offer retry on uncertain commitment.
 
-Keep pointers and forced routes private. Expert controls may narrow authority or request richer delivery. Name irreversible effects explicitly, support preview where meaningful and require explicit commitment. Treat types, order, timing guarantees, errors, ownership and defaults as observable.
+Keep pointers and transport choices out of domain calls. A loader can constrain construction to one permitted route. Expert controls may narrow authority or request richer delivery. Name irreversible effects explicitly, support preview where meaningful and require explicit commitment. Treat types, order, timing guarantees, errors, ownership and defaults as observable.
 
 Give each primitive one TS subpath or Cargo feature on each side that needs it. Unused features must ship no code and initialize nothing. Keep private helpers with their users. Never create an empty counterpart. Keep Rust layout and span checks usable under `no_std` without allocation or a host.
 
@@ -189,7 +195,16 @@ Validate the destination and final byte count where their meaning is known. Keep
 
 The producer checks the owner and ticket before copy and decides when to retire the reply. A failed check leaves all destinations and the claim intact. A successful copy can consume a ticket or leave a receipt requiring separate release. Legacy prefix writers retain their own contract. A zero capacity discard is an explicit protocol action, distinct from copying an empty value.
 
-**Proposed collection.** TypeScript keeps the owner, announced lengths and release obligation together. Check destinations before entering native code. Adapters translate their actual status, including discard returning zero or the held length. The library collects once, marks consumption before decoding, and discards only a still-held reply on failure. Release a separately owned receipt after the last read even on success. Preserve the operation, effect and cleanup failures together. Never discard an uncertain or already consumed ticket against a reused slot.
+**Proposed collection.** TypeScript keeps the owner, announced lengths and release obligation together. Check destinations before entering native code. The adapter translates the wire status into two facts, whether the copy succeeded and what the caller still owns. A discard may report zero or the held length. A receipt can survive successful copy.
+
+| Ownership after the attempt | Action before settlement |
+|---|---|
+| Reply still held | Discard through the same owner on abandonment, including allocation failure. |
+| Reply consumed | Clear the claim before decoding. A decode failure must never discard a later reply. |
+| Separate receipt | Release after the last read on success or failure. Track any returned handle [separately](#who-cleans-up). |
+| Consumption unknown | Stop reuse of the affected slot until ownership is established. Never repeat the operation or blindly discard. |
+
+Preserve the operation, effect and cleanup failures together. Apply the following decoding rules only to text.
 
 - Require an exclusive, live `Uint8Array` on fixed, unshared storage. Even for zero bytes, check the view kind and backing store with built-in accessors. Detached input can decode as empty. Never trust a caller's overrides of buffer, offset, length or slicing.
 - Require a nonnegative safe integer within **that view**. Decode an exact fit directly. For a shorter write, use the actual buffer and offset to view just the written bytes. Use a non-streaming UTF-8 `TextDecoder` with `fatal: true` and `ignoreBOM: true`.

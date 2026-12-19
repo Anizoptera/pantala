@@ -2,7 +2,7 @@
 
 Use the private ESM package to open a binding on Bun or Node. [The design](docs/boundary.md) covers more than the package exports. The Rust crate has no public items. Its [binding generator](docs/boundary.md#generating-bindings) runs offline.
 
-Applications define the [answer and allowed effects](HLD.md). Pass one permitted route to force it. Pass two distinct routes in preference order only when **every** failure leaves the first route fully cleaned up and safe to abandon. Both helpers can try the alternate even if the first error reports failed cleanup. If cleanup can fail, use one route.
+Applications define the [answer and allowed effects](HLD.md). Pass one permitted route to force it. Pass two distinct routes in preference order only when **every** failure leaves the first route fully cleaned up and safe to abandon. Both helpers can try the alternate even after failed cleanup. Forcing one route prevents that retry but removes recovery. This API cannot guarantee both fallback and stopping on failed rollback.
 
 Use `openBindingAsync` for a loader returning a promise. Use `openBinding` only with a known synchronous loader. JavaScript can pass a pending promise through as a successful binding.
 
@@ -16,7 +16,9 @@ function connect(load: (route: "preferred" | "alternate") => { close(): void }) 
 }
 ```
 
-The caller owns the returned binding and must close it after its last use. A successful fallback includes `recoveredFrom`. Nested errors can obscure attempt order. For synchronous loaders the optional third argument reports an already observed [dependency failure](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation) for the alternate, or `undefined` if none is known. Never wrap submission in an open. A lost answer can hide accepted work.
+Close the returned binding after its last use. A successful fallback includes `recoveredFrom`. Never infer the attempted route from an error's array position. Nested loader errors can reverse that order or hide a cause.
+
+The optional third argument to `openBinding` reports an observed [dependency failure](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation) for the alternate, or `undefined` if none is known. Never wrap submission in an open. A lost answer can hide accepted work.
 
 Use `bench/` only to reproduce [measurements](docs/measurements.md). Check [known wrong answers](docs/measurements.md#counterexamples-to-check-before-reusing-a-benchmark) and `git check-attr deprecated -- <file>` before reusing a result. A successful benchmark can silently omit failed cases.
 

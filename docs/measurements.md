@@ -762,7 +762,7 @@ At `d85ab93` (2026-12-19), the installed `native-boundary/open` JavaScript and d
 
 - Return an unresolved promise to `openBinding`. Before resolution it reports success with that exact promise. The async entry delivers its resolved value.
 - Force a refusal and only one route runs. Permit both and either entry tries the alternate even when the first throws an aggregate containing acquisition and close failures. This establishes a missing distinction in the API, not a native leak.
-- Throw A, then an aggregate containing B followed by A. Both entries return the second error with B first. Replacing its `errors` with an object whose `includes` returns true can hide A entirely. Independent plain errors stay ordered.
+- Throw A, then an aggregate containing B followed by A. Both entries return the second error with B first. A getter for `errors` ran once per open. Returning an object whose `includes` reports true hid A entirely. Throwing the same error twice returned it once. Independent plain errors stayed ordered.
 
 With the existing `ffi` example, pass a fixed unmangled C function taking a byte pointer. Import the emitted Bun table and call `viewSource`. A `u32` or named opaque pointer result yields one wrapper. Naming the function `__proto__` yields no own key and no wrapper. Results of `*mut u8` or `*const u32` emit `buffer`, which Bun rejects for missing bounds. An unsupported `f32` fails generation. Two runs on the same Bun host, no native invocation.
 
