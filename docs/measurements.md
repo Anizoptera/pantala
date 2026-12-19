@@ -790,6 +790,10 @@ After rebuilding the independent development addon, fresh processes on both reco
 
 **Attempt count.** At `1aa5efc` on the same hosts and installations, the first loader threw A. Returning B from the dependency check, throwing B there and throwing B inside the alternate produced the same summary and ordered causes. Only the last entered the alternate.
 
+**Incompatible loader contracts.** With the helpers installed in two clients at `deb0ca9` (Bun 1.4.5 and Node 26.15.1, 2026-12-19), both helpers delivered a returned refusal object as a successful binding. A throw reached the alternate. Calling a missing result constructor after simulated acquisition entered both loaders and reached both acquisition points. Moving that call before acquisition still entered both loaders but reached neither acquisition point.
+
+A static import of an absent name on the same subpath failed before the client body ran. An absent subpath failed there too. Importing the installed name reached the loader. This checks new client code against old packages with injected JS loaders. It covers neither native cleanup nor a bundled client.
+
 **Route capture and async handoff.** At `3d3632b`, two installations matched the local JS and declarations. Injected loaders on Bun 1.4.5 and Node 26.15.1 (2026-12-19) gave the following results. No native resource was acquired.
 
 - Replace the first slot with a getter that returns the original route and rewrites the second slot. After refusal both helpers entered the replacement. With ordinary slots both entered the requested alternate.

@@ -26,6 +26,8 @@ Close the binding after its last use. Keep the operation outside the loader. If 
 
 **Use one route to prevent retries.** Both helpers can retry after failed cleanup. Pass two distinct permitted routes in preference order only if the first loader guarantees complete cleanup and safe retry on every failure.
 
+Signal loader failure by throwing or rejecting. Both helpers treat a returned failure object as success.
+
 After fallback succeeds, you own the binding. The result holds the first error in `recoveredFrom`. Use known route names for warnings. Reading `result.recoveredFrom.message` can run loader code and throw before you return the binding.
 
 The optional third argument to `openBinding` checks the alternate's dependencies after the first open fails. Return an error to block the alternate or `undefined` to allow it.

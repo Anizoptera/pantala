@@ -8,8 +8,8 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 | Import or migrate a consumer | [Check the launcher and loaded binary](docs/boundary.md#package-adoption). The wrong binary can mimic ABI drift. |
 | Generate or replace bindings | [Trace each required root, type and symbol](docs/compatibility.md#proof-of-coverage) through target selection, generation and installed use. Test [different protocols with identical signatures](docs/compatibility.md#one-owner-per-fact). Separate [coverage, adoption and removal](docs/compatibility.md). |
 | Design, test or measure a binding | [Release exposure](docs/boundary.md#release-exposure). Even unused fallbacks can reveal details. Trading efficiency for less exposure requires opt-in. |
-| Expose an API | Check inference, JS misuse, tree-shaking and size in [installed clients](docs/boundary.md#package-adoption). Document current behavior in [README](README.md). |
-| Change checks or mark a defect | Follow [verification](docs/boundary.md#verification) for coverage, feedback limits, `.gitattributes` and `test.todo`. |
+| Change an API or callback | Check [installed clients](docs/boundary.md#package-adoption) in both upgrade orders. A mismatched loader must fail before acquisition. Check inference, JS misuse, tree-shaking and size. Describe current behavior in [README](README.md). |
+| Change a contract, check or defect marker | Read [verification](docs/boundary.md#verification). Check passing tests too. Remove assertions that require the defect. Keep independent controls and mark missing guarantees. |
 | Benchmark, measure memory, cite figures or change defaults | Apply [methods and exclusions](docs/measurements.md). Cite figures only from there. Preserve `bench/` byte for byte. [Count avoidable work](docs/measurements.md#avoidable-work) before tuning. |
 
 ## Choose work by adoption
@@ -20,7 +20,7 @@ Before ranking work, check delivery order, real entry points and permissions (`.
 
 [Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Replace qualifying copies together. Reconsider when a use, failure or premise changes.
 
-**Before ordering deliveries**, trace each installed caller from input through release, including warnings after success. At open, acceptance and delivery, name the decision each caller deletes and how to detect a bypass. Put shared work first only where its absence breaks that call's contract. Keep migration and package checks with each delivery.
+**Before ordering deliveries**, trace each installed caller from input through release, including warnings after success. Name the decision each caller deletes at open, acceptance and delivery. Keep its failure cases, migration and package checks together. If a local patch or silent fallback can pass, rewrite the task. Require a predecessor only if the call would break without it.
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, reuse and a narrower result before adding a part. Restructure separately only to remove a specific obstacle. State the earliest result that would support or overturn the choice. Keep the constraint, alternatives and reason beside the deciding code.
 
