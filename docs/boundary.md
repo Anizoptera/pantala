@@ -208,11 +208,11 @@ Account for bursts across calls, conversions and callbacks. Move work exceeding 
 
 Batch related I/O, fuse passes and share equivalent work only when effects, isolation and cancellation permit. Parallelize independent work where contention will not erase the benefit.
 
-**Narrow authority and limits on every branch.** A retry, callback or child can use only its delegated permissions and remaining time. Keep the original deadline across waits. Expiry requests cancellation. A checkpoint bound says nothing about when a blocked worker will run.
+**Narrow authority and limits on every branch.** A retry, callback or child can use only its delegated permissions and remaining time. Keep the earliest applicable deadline on the owner's monotonic clock. Admission, setup and waits all spend it. Across unrelated clocks pass only the remaining duration. Keep enforcing the original deadline because transit also takes time. Expiry requests cancellation. A checkpoint bound says nothing about when a blocked worker will run.
 
 Charge attempts and work against one budget. Reserve live items and bytes against shared capacity. Two children can each fit the limit and exceed it together. Return unused reservations on refusal. Charge accepted work until the corresponding use ends, even if a waiter leaves.
 
-Race or combine results only with defined acceptance, aggregation, conflict resolution and commit authority. Safe retry after refusal does not establish safe overlap. Never race uncoordinated mutations. Cancel and drain losing work, including late replies.
+Race or combine results only with defined acceptance, aggregation, conflict resolution and commit authority. Safe retry after refusal does not establish safe overlap. Never race uncoordinated mutations. Keep each outstanding attempt distinguishable until its last use. A winner, first error or abandoned wait leaves the owner responsible for draining the others, including late replies. Cancel losers. Transfer responsibility only when the successor accepts it.
 
 ### Handle arguments
 
@@ -354,7 +354,9 @@ Keep facts separate in the entry where they can differ. Record what the executor
 
 A wake identifies work to check. Only a live call may read its result. Allow a wake during registration without retaining unmatched receipts. Keep fallible reads inside the call's cleanup path. Reject unknown completion states even when the bytes look valid. An accepted call with an unreadable outcome is unsafe to replay.
 
-For streams and Rust requests to JS, charge queued inputs and unread results to those limits. Track a contiguous prefix with a cursor. For out-of-order delivery, track the actual published ranges. Keep provisional progress separate from committed output. Publish each usable result as soon as permitted, then notify. One wake can cover many ranges. Recheck for work when disarming it. Pause must stop new work without spinning or blocking cancellation. Settle once across reentry, iterator return and late replies.
+Route cancellation to the pending request until acceptance, then to the accepted work. If acceptance wins the race, carry the stop request across that handoff. Never queue a stop behind the call it must unblock. A delayed stop for a retired attempt must leave its replacement alone.
+
+For [streams](#delivery-and-observation) and Rust requests to JS, charge queued inputs and unread results to those limits. Track a contiguous prefix with a cursor. For out-of-order delivery, track the actual published ranges. Keep provisional progress separate from committed output. Publish each usable result as soon as permitted, then notify. One wake can cover many ranges. Recheck for work when disarming it. Pause must stop new work without spinning or blocking cancellation. Settle once across reentry, iterator return and late replies.
 
 Close the abort registration race and propagate cancellation to owned children. A departing observer releases only its wait. Keep a way to publish the final outcome and discard abandoned results even when normal delivery is cancelled or full. Cancellation and shutdown must never wait for queue space. Remove listeners on settlement. Detach registrations before invoking callbacks outside the lock because abort can reenter.
 
@@ -367,6 +369,14 @@ Prefer resources the host reclaims automatically. Where resources outlive their 
 In a process-wide receipt table, record the admitting host on the reserved slot before dispatch. Background execution can finish on a different thread. Retire the slot even if no result arrived, prevent late publication and keep other hosts' slots usable. Releasing a reply must preserve ownership of any handle it returned.
 
 Keep a second owner live. From the survivor, check the lost owner's resources before and after termination, then repeat with a replacement. A worker exit proves nothing about retained resources.
+
+### Delivery and observation
+
+**Proposed design.** Generate only the delivery rules the operation promises. Reading the latest state, consuming an event and awaiting completion have different effects.
+
+- **Acknowledged pull.** For one event in flight, the producer keeps the last acknowledged position and one immutable pending event with its cursor. Keep exclusive read access through publication. A pull from the old position returns the same event. Only the matching acknowledgement advances delivery. Reject foreign or invalid cursors without disturbing the pending event. Copying bytes, releasing the reply or inspecting history cannot acknowledge it.
+- **Live state.** Join the current value and later updates in one producer operation. A change between a separate read and subscribe can disappear. Return a coherent starting revision before callbacks run. Deliver later updates outside the lock. A latest-value reader can skip intermediate states. An ordered reader needs a position tied to the producer instance. On loss or replacement, report the gap. Replay only retained events or obtain a fresh snapshot where allowed. A snapshot cannot restore missing events.
+- **Shared completion.** Where several waiters need the same outcome, keep one settled result with its owner. Waiting again must neither rerun work nor consume another waiter's answer. A one-use handle still transfers once. Ending observation detaches only that reader.
 
 ## Release exposure
 
@@ -417,6 +427,10 @@ For a stateful batch, repeat with identical binaries backed by separate tables. 
 For native notifications, deliver a wake during registration, a duplicate and another after release. Count native reads and releases per accepted receipt. A settled promise hides late access. Separately make the status read throw and supply an unknown status with valid bytes. Require rejection through the call, one cleanup and no replay in both cases.
 
 **Snapshots.** Change live input between publication and read. Expect the previous answer until the next publication, then the new one. Idle reads hide repeated execution.
+
+**Live delivery.** Publish once during subscription. Require the change in the initial value or a later update. For ordered events, stall one reader past retention and require an explicit gap. Separately replace the producer at the same position and reject the old cursor. End one wait and finish another. Hold a cancellable call open and verify the stop reaches its owner before that call returns.
+
+**Deadlines.** Spend part of the budget before dispatch. Vary the receiver's clock origin while keeping elapsed time fixed. Require the same remaining allowance. Expire during admission and after acceptance separately. Count starts and check who still owes cleanup.
 
 **Exact copy.** Populate every output with at least two source bytes. An empty cursor hides partial writes. Fill all destinations with known bytes and reserve one extra byte each. Vary one count at a time by one byte in each direction. Zero can mean discard. Require refusal and unchanged bytes everywhere. Retry the same claim with exact lengths. Check the bytes and [remaining ownership](#validate-the-final-write). Test empty success and explicit discard separately where supported.
 

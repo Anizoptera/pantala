@@ -35,7 +35,7 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 
 **Changing async submission, cancellation or close?** Interrupt [handoff before the receipt returns](docs/boundary.md#closing-with-work-in-flight). Hold shutdown and the last use in turn. Require evidence from the owner before release. A cancelled wait or stale handle can hide live work.
 
-**Changing a copy or collector?** [Separate writes from release](docs/boundary.md#validate-the-final-write). Break each output in turn. Check every destination and who can still collect.
+**Changing a copy, collector or stream?** [Separate writes from release](docs/boundary.md#validate-the-final-write). Break each output in turn. Check every destination and who can still collect. [Lose a delivery](docs/boundary.md#delivery-and-observation) and check the next read. Observation alone cannot acknowledge consumption.
 
 **Opening, reopening or switching routes?** Before dispatch, including shutdown, verify [state access even without handles](docs/boundary.md#handle-arguments) and [the receiving binding's schema](docs/compatibility.md#foreign-calls). Vary protocol, command and reply codes separately under identical symbols.
 

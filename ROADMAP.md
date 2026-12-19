@@ -28,6 +28,7 @@ For both loaders, [verify recovery and attempt history](docs/boundary.md#verific
   - **Submission.** Replace the session retry loop with [installed policy](docs/boundary.md#when-another-attempt-is-safe). Trace the first catalog request. Recover in that call after clean refusal with an eligible alternate.
   - Keep [every handle owner](docs/boundary.md#handle-arguments) through shutdown. With identical schemas and keys, change only the owner of a stream's previous entry. Require recovery on shared state after refusal and zero submissions to unrelated tables.
   - **Admission.** Keep the pending call visible [through acceptance or rollback](docs/boundary.md#closing-with-work-in-flight). Close between submission and receipt. Require zero replacement attempts and no early release. Never retry cancellation, thrown invocation or invalid receipt.
+  - **Cancellation.** Cancel before the receipt arrives. If accepted, require the stop to reach the original work while the read is still pending. Deliver a late stop after replacement and verify the replacement still works.
   - **Settlement.** Replace the binding mid-call. Decode, cancel and release on the accepting owner. Deliver the last pending read before worker exit. Reenter close and finish shutdown and the last use in both orders. Require one safe release, including on shutdown failure.
   - Edits: `src/open.ts`, selection, tests, manifest, build inputs, `scripts/pack-local.ts`, consumer dependencies, loaders, factories, caches, schema producer and reader, dynamic binding, first-use setup, session adapter, handle creation and native table registration.
 
@@ -39,6 +40,7 @@ For both loaders, [verify recovery and attempt history](docs/boundary.md#verific
 ## TypeScript — collect session replies on the accepting binding
 
 - [ ] Once submission identifies the accepting binding, replace the session adapter's receipt loop with the [installed collector](docs/boundary.md#validate-the-final-write). Interrupt copy, decoding and [handle transfer](docs/boundary.md#who-cleans-up). Release the reply and any unclaimed handle once. Preserve both failures if cleanup fails. Use a delivered handle after reply release. Edits: TS collector, session adapter and handle registration.
+  - Lose an event after releasing the temporary reply. Inspect it separately. Require the [same event](docs/boundary.md#delivery-and-observation) on the next pull until acknowledged. Reject a different stream's cursor without advancing either reader.
 
 ## Rust — derive file carrier values once
 
@@ -92,4 +94,4 @@ Cover each [`ffi-rs` operation](docs/compatibility.md#foreign-calls) and [host-s
 - [ ] Implement all [value conversions and memory operations](docs/compatibility.md#foreign-calls). Check exact integers, wide text, aggregate layout, slice bounds, out parameters and live mutations at the callee. Verify allocator pairing and one release under reentry and close. Edits: layouts, marshalling and memory owners.
 - [ ] Support direct and worker calls, notifications and returning callbacks. Capture native errors on the calling thread. Require a live return path under reentry. Hold a callback past cancellation and require its last access before unload. Edits: callbacks, worker dispatch and completion.
 - [ ] Match [asynchronous Rust requests to JS](docs/boundary.md#execution-and-lifetime) with their replies. Share byte and item limits across requests. At capacity, cancel one and deliver its late reply. Require cleanup without waiting for queue space, no early capacity reuse and delivery to the other request. Check owner death separately. Edits: request ownership, dispatch and completion.
-- [ ] Deliver the first usable result before completion where promised. Pause the reader at capacity. Require bounded queues, cancellation while full and [cleanup on owner death](docs/boundary.md#who-cleans-up). Edits: stream producer, wake and drain adapters.
+- [ ] Deliver the first usable result before completion where promised. Pause the reader at capacity. Require bounded queues, cancellation while full and [cleanup on owner death](docs/boundary.md#who-cleans-up). For subscriptions, [publish during registration and interrupt one reader](docs/boundary.md#verification). Verify ordered delivery or explicit gaps independently of latest-state reads. Edits: stream producer, wake and drain adapters.

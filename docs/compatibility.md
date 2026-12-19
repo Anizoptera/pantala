@@ -31,6 +31,8 @@ The generator starts from the requested public types and operations. Follow only
 
 For work that can outlive a call, name who can confirm acceptance, stop, outcome and the end of each borrow. Link each fact to the observation that establishes it. A synchronous return can establish several at once. If cancellation only stops delivery, retain the executor's [cleanup path](boundary.md#closing-with-work-in-flight). Exclude that route before dispatch when the operation requires an actual stop it cannot provide.
 
+For [live results](boundary.md#delivery-and-observation), derive cursor scope, acknowledgement and permitted loss from the producer protocol. The same bytes can identify a read-only position or acknowledge consumption. Reject a latest-value route for an operation that promises every event.
+
 An identical ABI can carry a scalar size or a buffer length. Share the signature and keep the mappings separate. A direct value needs no receipt. A held reply needs the matching collector and discard rule. Require explicit mappings for facts absent from the source, including foreign protocols. Never infer them from a function name.
 
 Before emitting a binding, follow each permitted outcome through delivery or failure. Reject a missing release, a collector with the wrong owner or an unhandled status. Unknown wire results must stop replay. Compile the links into the call. Do not ship a second registry for the caller to interpret. Hold the [signature and count](measurements.md#complete-replies) fixed, change the protocol, then check the next call and which bytes remain owned.
