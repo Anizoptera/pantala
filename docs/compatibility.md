@@ -19,7 +19,9 @@ Link the wire type and native signature at the operation. A Rust string can cros
 
 ### Proposed operation model
 
-The generator starts from the requested public types and operations. Follow only their references. A type root needs no loader. A foreign function needs no Rust derive.
+Start from requested declarations and operations and follow only their references. Declarations alone need no loader. Bindings alone need no separate declaration export. A foreign function needs no Rust derive.
+
+For Rust values, both outputs reference the same [declaration by type, specialization and wire direction](#rust-to-typescript) within one export configuration. Choose direction by who writes the value. Rust decodes arguments and encodes results when JS calls Rust. Rust encodes arguments and decodes results when it calls JS. A field skipped only on serialization exposes a reversed mapping.
 
 | Stored once | Contents |
 |---|---|
@@ -37,7 +39,7 @@ Emit fixed decisions as direct code. Bind instance-specific codes and actions on
 
 For work that can outlive a call, name who can confirm acceptance, stop, outcome and the end of each borrow. Link each fact to the observation that establishes it. A synchronous return can establish several at once. If [cancellation only stops delivery](measurements.md#task-records-and-host-work), retain the executor's [cleanup path](boundary.md#closing-with-work-in-flight). Exclude that route before dispatch when the operation requires an actual stop it cannot provide.
 
-For [live results](boundary.md#delivery-and-observation), derive cursor scope, acknowledgement and permitted loss from the producer protocol. The same bytes can identify a read-only position or acknowledge consumption. Reject a latest-value route for an operation that promises every event.
+For [live results](boundary.md#delivery-and-observation), the producer defines cursor scope, acknowledgement and which events can be lost. The application decides which losses it accepts. The same bytes can identify a read-only position or acknowledge consumption. Reject a latest-value route for an operation that promises every event.
 
 An identical ABI can carry a scalar size or a buffer length. Share the signature and keep the mappings separate. A direct value needs no receipt. A held reply needs the matching collector and discard rule. Require explicit mappings for facts absent from the source, including foreign protocols. Never infer them from a function name.
 
@@ -124,6 +126,6 @@ For a batch with both implementations, generate both bindings from one operation
 
 Cross the foreign calls above with the host's public interfaces. Include [Bun](https://bun.com/docs/runtime/ffi) function pointers, linked symbols, view lengths and runtime C compilation, [Node](https://nodejs.org/api/ffi.html) callback liveness, memory access and executable-memory restrictions, and [Deno](https://docs.deno.com/runtime/fundamentals/ffi/) structs, callbacks and permissions (read 2026-12-19). Track runtime, execution target, OS, architecture, ABI and permitted dependencies separately.
 
-Take expected cases from the pinned interfaces, upstream clients and each supported host version. Include a consuming call, target, prerequisites and expected result. Derive the report from those cases. A missing result stays visible even when the implementation advertises nothing. Only direct success and equivalent fallback count. A refusal proves a limit, even when required for safety.
+Take expected cases from the pinned interfaces, upstream clients and each supported host version. Include a consuming call, target, prerequisites and expected result. Derive the report from those cases. A missing result stays visible even when the implementation advertises nothing. Count direct or recovered results toward parity only when equivalent to the required result. Report [permitted losses](boundary.md#how-a-call-chooses-its-path) separately. A refusal proves a limit, even when required for safety.
 
 Compile positive and negative clients from the installed artifacts. Reject wrong arity, argument types and [unusable inferred results](measurements.md#foreign-declaration-checks) such as accidental `never`. Repeat invalid calls from JavaScript and require zero native entries. Check valid arguments, returned bytes, mutations, effects and releases at an independent callee. Verify [selection and cost](boundary.md#verification) on each claimed host and target, including denied routes. Measure generation, clean and incremental build cost separately from startup and repeated calls.

@@ -27,7 +27,7 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 
 **Before ranking or assigning work**, find the deciding call. Trace installed direct and fallback paths from input through release and warnings. Factories on one host can [own different results](docs/boundary.md#opening-a-binding). Hold the result fixed and vary the deciding fact. If hidden, fix the contract first.
 
-**Queue only decided work.** Keep owners, writers and expiry in the design, evidence in measurements. Put prerequisites before the first nested call that needs them, including shared changes buried in introductions. Name callers, edits, decisions removed and what must fail or succeed. Verify installed use and deletion separately. The old caller can pass too. Generated tables, local patches, unused exports and hidden fallbacks cannot prove adoption.
+**Queue only decided work.** [Trace each requirement to an installed client](docs/boundary.md#verification), including promised combinations. Put shared prerequisites before first use, even inside another task. Name callers, edits, decisions removed and what must fail or succeed. Verify installed use and deletion separately. The old caller can pass too. Keep owners, writers and expiry in the design, evidence in measurements.
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, reuse and a narrower result before adding a part. Restructure separately only to remove a specific obstacle. State the earliest result that would support or overturn the choice. Keep the constraint, alternatives and reason beside the deciding code.
 

@@ -160,9 +160,11 @@ Give each primitive one TS subpath or Cargo feature on each side that needs it. 
 Start with what the producer already has and what the caller will actually use. A local answer can avoid dispatch. Computing a count at the source can avoid moving a tree. Batching saves crossings but may delay the first useful answer. Compare complete calls, including any work displaced to later reads.
 
 1. **Derive only reachable paths.** Use the [authoritative declaration](compatibility.md#one-owner-per-fact) for each fact. Compare compatible combinations of implementation, representation, transport, execution and delivery. Ranking transports alone can discard the only viable combination.
-2. **Check the whole path.** Apply permissions and disclosure limits before probes or loads. Match each step's output and lifetime to the next through disposal. Preserve capacity and input for promised recovery. Reject infeasible paths before consuming input. [Discovery, permission and binding can disagree](measurements.md#runtime-permissions).
+2. **Check the whole path.** Apply permissions and disclosure limits before probes or loads. Match each step's output and lifetime to the next through disposal. Exclude paths that can break a guarantee or lose more than the application allows across all steps. Preserve capacity and input for promised recovery. Reject infeasible paths before consuming input. [Discovery, permission and binding can disagree](measurements.md#runtime-permissions).
 3. **Choose at the earliest sufficient point.** Eliminate impossible branches at build time. Bind invariant choices once. Use cheap call facts such as existing form, size, destination capacity and queue pressure only where they can change the decision. Follow required priorities. Within delegated choices use measured rankings or a validated compatible path outside measured classes. Dispatch directly with one eligible path.
 4. **Recover within the same call.** Apply the rules below. Exclude only the failed dependency at its actual scope. A missing addon can leave standalone FFI usable. A stale shared library invalidates both bindings to it. Try each eligible alternative once per unchanged state. Further attempts require progress and remaining budget. Return a typed reason on exhaustion.
+
+**Report what the caller lost.** An equivalent route needs no loss marker. Disclose any permitted loss in the typed answer or event even on success. A warning can go unread. If the producer cannot establish what survived, report the uncertainty and safe next action without claiming an exact answer or replaying an uncertain effect.
 
 ## Binding and execution
 
@@ -407,6 +409,8 @@ Direct symbols can preserve fast typed calls. Opaque names still reveal arity, l
 
 ## Verification
 
+Trace each [caller requirement](../HLD.md) to an installed client that would expose its loss. Check independent uses separately, then exercise their promised combinations. A working declaration and a working binding can disagree about the same field. Verify installed use and deletion separately. Generated tables, local patches, unused exports and hidden fallbacks cannot prove adoption.
+
 Before adding, changing or removing a check, name the caller failure other checks miss. Keep the cheapest reliable check that catches it within the feedback limits below. Derive expected answers and effects independently. Allow valid refactors. Replace a slow or flaky check before dropping its unique coverage. Remove duplicates.
 
 **Known defects.** Mark only affected cases in `.gitattributes` until verified fixed. Keep a failing test only if a correct implementation of the current contract could pass it alongside its controls. Requiring a getter's error forces a forbidden read. Check refusal, reads and loader entries separately. In Bun use `test.todo` and inspect the mismatch with `bun test --todo <file>`. An unrelated throw can satisfy `test.failing`.
@@ -443,7 +447,7 @@ For native notifications, deliver a wake during registration, a duplicate and an
 
 **Snapshots.** Change live input between publication and read. Expect the previous answer until the next publication, then the new one. Idle reads hide repeated execution.
 
-**Live delivery.** Publish once during subscription. Require the change in the initial value or a later update. For ordered events, stall one reader past retention and require an explicit gap. Separately replace the producer at the same position and reject the old cursor. End one wait and finish another. Hold a cancellable call open and verify the stop reaches its owner before that call returns.
+**Live delivery.** Publish once during subscription. Require the change in the initial value or a later update. Stall an ordered reader past retention and require an explicit gap. Where snapshot recovery is offered, restore from a fresh snapshot with the gap visible. Withdraw permission and require no snapshot or silent resumption. Separately replace the producer at the same position and reject the old cursor. End one wait and finish another. Hold a cancellable call open and verify the stop reaches its owner before that call returns.
 
 **Deadlines.** Spend part of the budget before dispatch. Vary the receiver's clock origin while keeping elapsed time fixed. Require the same remaining allowance. Expire during admission and after acceptance separately. Count starts and check who still owes cleanup.
 
