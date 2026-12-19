@@ -1,10 +1,10 @@
 # Binding compatibility
 
-Judge [replacement](../HLD.md) at the installed client. See [available exports](../README.md) for current support. The design below is proposed.
+Test [replacement](../HLD.md) in a client that installed the package. This is a proposed design. The [package guide](../README.md) lists current support.
 
-- **Feature coverage** requires the same job to succeed with the packed replacement alone. A wrapper importing the old implementation fails this check.
-- **Adoption** requires an ordinary caller to use that implementation and remove its copy. A migrated client can still have an unrelated dependency on the old crate.
-- **Full removal** requires the consumer's resolved build and test graphs to contain neither `ts-rs` nor its macros. Report the package and feature selection. A manifest edit cannot prove removal.
+- **Feature coverage.** The same job works with the packed replacement alone. A wrapper that calls the old library fails this check.
+- **Adoption.** The ordinary call uses the replacement. The caller's copy is gone. Other features can still depend on the old crate.
+- **Full removal.** Check resolved build and test dependencies for the selected package and features. Report that selection. Neither `ts-rs` nor its macros may remain, even as indirect dependencies.
 
 ## One owner per fact
 
@@ -51,7 +51,7 @@ Cover the operations in [ffi-rs 1.3.7](https://registry.npmjs.org/ffi-rs/1.3.7),
 
 Build one ordered signature from a compiled export, foreign declaration or validated runtime descriptor. Preserve calling convention, target layout, direction and pointer ownership. Keep the Rust identifier, exported symbol and JS property distinct. Check collisions after mapping, emit own data properties and reject unsupported names before writing. [Source spelling can break generated syntax](measurements.md#construction-and-generated-bindings).
 
-Check required roles and protocol version before preparing calls. Read the schema from the bound instance or revalidate it against the instance actually used. Swapping the artifact at the same path between those steps must never dispatch with stale descriptors. A symbol lookup cannot attest a foreign ABI. Require trusted declarations or explicit unsafe caller responsibility for unverifiable facts.
+Check required roles and protocol version before preparing calls. Read the schema from the bound instance or revalidate it there. A different binary can replace the file at the same path. Never call it with stale descriptors. Finding a symbol proves nothing about its signature. For ABI facts the library cannot verify, require a trusted declaration or an explicit unsafe contract with the caller.
 
 Distinguish a scalar size from a count tied to a particular pointer. Record the argument it measures and the unit. Derive a byte count from the [actual view](measurements.md#construction-and-generated-bindings), including its offset and bounds. Check explicit prefix lengths separately. Never infer these relationships from `usize`, parameter order or a host's type names. Derive the TS tuple, result, host tables and signature checks from this same description.
 
@@ -59,7 +59,7 @@ Only the binding owner can publish a prepared call. [`define`](https://github.co
 
 Use direct host calls where sufficient. A generated C shim can adapt a fixed signature. A permitted dynamic engine can prepare runtime signatures. An addon can supply host values or callbacks. An isolated process can contain a fault but cannot transparently carry a process-local address. Apply [recovery rules](boundary.md#when-another-attempt-is-safe) across combinations. Reject an unsupported promise before dispatch.
 
-For a foreign directory reader, the open result owns the directory, each read borrows an entry until the next read or close, and names needed later must survive that invalidation. End, error and cancellation all owe close. This exercises a caller with no Rust producer and a lifetime shorter than the binding.
+For a foreign directory reader, the handle owns the directory. A borrowed entry expires at the next read or close, even while the library stays loaded. Copy names needed later. Close on completion, error or cancellation. This checks ownership without a Rust producer.
 
 ## Proof of coverage
 

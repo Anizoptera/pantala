@@ -1,20 +1,20 @@
 # Boundary design
 
-Use only the mechanisms the [caller contract](../HLD.md) requires. The [package guide](../README.md) defines what callers can use. The designs below describe the guarantees an implementation must earn.
+Use the [package guide](../README.md) for available APIs. This design explains how to meet the [caller contract](../HLD.md). Proposed mechanisms do not imply shipped support.
 
 ## What to share
 
-**Who owns the rule?** Start with a concrete need, even in one application. Vary a permission, preference or lifetime. If the same decision still works with different facts, implement it and its failure cases once in the library. Leave only the choices that require application knowledge. Derive what the library can observe. Ask callers only for constraints it cannot infer.
+**Who owns the rule?** Change one permission, preference or lifetime in a real call. If the same rule still works, the library owns it and its failure cases, even with one caller. Ask the application only for constraints the library cannot infer.
 
-Then hold the requirements fixed and vary which dependencies work. Preserve every capability the caller can offer under the same conditions. Compare the resulting calls with the simplest local implementations, including any new configuration or error translation. Reject a design that makes callers reimplement the decision in callbacks.
+Keep the requirements fixed and disable one dependency. The shared call must still do everything the local call can. Compare the simplest local version, including configuration and error handling. If the caller still makes the same choice in a callback, the library has only moved the loop.
 
 **Does it need a new primitive?** Extend an existing operation for variants, even with one caller. [Required compatibility](compatibility.md) needs a working client even when no local project uses the feature. For discretionary exports, trace success, failure and cleanup in at least three live uses across two independent consumers. Apply that test to each decision. Three producers checking copy lengths do not establish three uses for a ticket protocol. Count a loader once across wrappers and transports. Stop when only forwarding or a platform guarantee remains.
 
-**Did callers adopt it?** Follow independent consumers' ordinary calls into the packed implementation. Remove their copies of the decision. Disable the preferred path and check the answer, effects, cleanup and next call. A local repair alone leaves shared delivery open.
+**Did callers adopt it?** Remove the duplicate decision from each independent caller. Run the [installed package](#package-adoption) without the preferred path. Check the answer, effects, cleanup and next call. A local fix alone cannot prove adoption.
 
 Include every affected consumer's [handle lifetime](#who-cleans-up) in that comparison, even where disposal stays local. A shared selector can choose a compatible library for a new call and still invalidate a live handle by moving it to another instance. Preserve access through different transports when they demonstrably share the same state and lifetime.
 
-### When a fallback loop earns a shared implementation
+### Opening a binding
 
 The [installed helpers](../README.md) accept one forced route or an ordered pair. This bounds that API only. Keep synchronous and asynchronous opens explicit. Never submit work during construction. Repeat construction only after a clean refusal.
 
@@ -46,7 +46,7 @@ For each [observed refusal](measurements.md#shared-dependencies), ask which othe
 
 Keep dependency facts with the loader that observes them. A failure rules out only paths that require the failed dependency, and only while that observation holds. A transport name cannot identify a dependency. Duplicating the facts in a second graph risks skipping a usable route or reopening one that failed.
 
-Change only which dependency failed for the schema reader. The library must choose whether to try direct FFI. A callback that asks the application to decide merely moves the loop. A successful schema read permits no inference about which path will [accept work](#what-survives-a-decision).
+For the schema reader, change only which dependency failed. The library must decide whether to try direct FFI. Reading the schema says nothing about which path will [accept work](#state-and-lifetime).
 
 ## Who decides what
 
@@ -61,16 +61,16 @@ The application supplies domain implementations and constraints on engines, deli
 
 Direct dispatch needs no registry, scheduler or heap allocation of its own. UI clients render outcomes without starting work during rendering.
 
-### What survives a decision
+### State and lifetime
 
-Proposed storage follows the lifetime of the fact. Omit fields settled by construction. A direct, synchronous call can keep the entire decision in local variables.
+**Proposed design.** Store each fact once with the owner that can tell when it expires. Compile fixed choices into the call. A direct synchronous call needs only local variables.
 
 | Lifetime | Owner and minimum state | What ends it |
 |---|---|---|
-| Generated operation | The generator links the [contract](compatibility.md#one-owner-per-fact) to eligible implementations, their prerequisite references and legal alternatives. Emit direct calls or branches for static choices. | A different target, contract or release selection |
-| Open binding | The loader owns one instance and its prepared calls. Index observations by the dependency and scope that made them true. Share the pending open across compatible waiters. | Invalidation stops new use. Existing claims drain on their original owner. |
+| Generated operation | The generator links the [contract](compatibility.md#one-owner-per-fact) to permitted implementations, their dependencies and fallbacks. | The target, contract or set of shipped routes changes. |
+| Open binding | The loader owns one instance and its prepared calls. Key each observation by dependency and scope. Share an open in progress only with compatible callers. | Invalidation blocks new calls. Existing users keep their owner through release. |
 | Pending call | The call owner keeps prepared inputs, remaining budget, cancellation, progress and the current [effect status](#when-another-attempt-is-safe). Retain failed steps only for recovery or diagnostics. | Settlement ends delivery. Work and cleanup may outlive it. |
-| Accepted work | The accepting binding and receipt identify the only place to collect or cancel. Track temporary reply and any transferable handle as separate claims. | Each claim ends by confirmed consumption, release or transfer. Isolate uncertain claims. |
+| Accepted work | Keep the receipt with the binding that accepted the call. Only that binding can collect or cancel it. Track the reply and any returned handle separately. | Confirm consumption, release or transfer for each. Isolate resources if ownership is uncertain. |
 
 For a session read, the adapter translates the wire receipt once. Explicit refusal permits [recovery](#when-another-attempt-is-safe). A valid acceptance pins the owner. A throw during invocation or malformed receipt leaves acceptance unknown. Stop. Only the library chooses another path. A retained batch or frame is already executed and can only be collected or discarded.
 
@@ -261,23 +261,31 @@ Keep a second owner live. From the survivor, check the lost owner's resources be
 
 Keep the consumer call small and typed. A one-line import can still ship an entire algorithm. Keep internal rules, schemas and dispatch tables on the producer side when JS gains nothing from them. Preserve public names and required runtime values.
 
-**Proposed representation.** The release selects [operations](compatibility.md#one-owner-per-fact), permitted routes and any internal details to withhold. Each route references its required native entry points, addon properties, signatures, layouts, metadata and diagnostics by identity. At generation, link each fact to its operation and every artifact that reveals it. Count shared facts once across all shipped routes, including unused fallbacks. Keep this mapping private. The runtime needs only the permitted bindings.
+**Proposed design.** For each shipped [operation](compatibility.md#one-owner-per-fact), specify permitted routes and details to withhold. Each route refers to the native entry points, addon properties, signatures, layouts, metadata and diagnostics it needs. The generator links each fact to all operations and files that reveal it. Count shared facts once, including those in unused fallbacks. Keep this map private. Ship only permitted bindings.
 
-**Choose the release before the call.** Exclude forbidden disclosures before packaging. Among valid builds prefer [whole-call efficiency](#verification), removing gratuitous detail in either mode. A consumer can opt to remove specified details even at extra cost. Optimize within that constraint. Retain every compatible automatic route. Refuse an impossible combination instead of falling back outside it. A runtime flag cannot retract shipped code.
+**Apply exposure limits before packaging.** A runtime flag cannot hide shipped code. Omit unnecessary details in every build. Default to [whole-call efficiency](#verification). If the consumer opts to trade efficiency for less exposure, optimize within that limit. Keep automatic selection across compatible routes. If none meets both the limit and the call's guarantees, refuse the combination. Never relax the limit on fallback.
 
 Direct symbols can preserve fast typed calls. Opaque names still reveal arity, layouts and call sites. When those matter, group calls behind a narrower native interface and keep dispatch and decoding there. Charge any extra crossings, copies and lost specialization. Preserve public names and required host entry points. Never promise secrecy from a process that can observe the call.
 
-**Test the pair.** Inspect native exports and strings, live addon keys, JS descriptors, declarations, maps, lazy chunks and fallback failures independently of generation. Plant a forbidden name on either side alone and split a recognizable operation across both. The check must catch each, including after a forced failure. Keep private maps, paths, payloads and nested diagnostics out of public errors. Preserve actionable codes, effect status and safe next actions. [Compare exposure and cost together](measurements.md#release-exposure).
+**Inspect the shipped JS and binary together.** Check native exports and strings, live addon keys, JS descriptors, declarations, source maps, lazy chunks and fallback errors independently of the generator. Plant a forbidden name on each side alone. Then split a recognizable operation across both. Detect each case, including after a forced failure. Keep private maps, paths, payloads and nested diagnostics out of public errors. Preserve error codes, effect status and safe next actions. [Compare exposure and cost together](measurements.md#release-exposure).
 
 ## Verification
 
-Keep the cheapest reliable check that catches a material failure other guarantees miss. Use independent expected answers and observable effects. A refactor preserving the contract should pass unchanged. Delete redundant checks. Replace a flaky or slow check if it alone catches a real loss.
+Keep the cheapest reliable check for each failure other checks miss. Use independent expected answers and observable effects. Valid refactors must still pass. Delete redundant checks. Replace a slow or flaky check if it alone catches a real loss.
 
-Test automatic selection separately from forced routes. Trace the artifact, how it opened, which binding accepted each input and who delivered the first settled answer. A method can exist on multiple bridges and a submission can be refused. Disable the preferred route, then all eligible routes. The ordinary call may recover. A forced comparison must reject substitution. Check both causes on exhaustion, cleanup and the next effect.
+**Selection.** Run the same policy alone and through the ordinary call. Trace the loaded artifact, opens, accepted submissions, delivery and releases for each input. A method can exist on several bridges. Force one route and make it refuse. The call must fail. Then let the library choose. Disable the preferred route, then all eligible routes. Credit only the route that delivered. Check both causes on exhaustion, cleanup and the next call.
+
+**Recovery.** Fail acquisition and rollback separately. Cancel during input conversion and between attempts. Count submissions even when the caller sees cancellation. A rejected promise can hide accepted work.
+
+**Shared state.** Interrupt delivery from a second open, a legacy entry point and [another transport sharing the state](measurements.md#complete-replies). Check both results and the next operation. Fail cleanup and require both causes. An [independent copy](measurements.md#binding-identity) must still work.
+
+**Handle use.** Close during argument preparation and at each yield. Count native entries. A failed operation can still touch freed memory. For returned handles, interrupt [transfer to the caller](#who-cleans-up) instead.
 
 For native notifications, deliver a wake during registration, a duplicate and another after release. Count native reads and releases per accepted receipt. A settled promise hides late access. Separately make the status read throw and supply an unknown status with valid bytes. Require rejection through the call, one cleanup and no replay in both cases.
 
-For buffer reuse, require fresh bytes in the original storage. A copy can preserve the answer and bypass constructor counts. Vary spare capacity while keeping the delivered range fixed. Trigger interruptions at the pending reply, since an allocation size alone cannot identify its owner or prove dispatch.
+**Snapshots.** Change live input between publication and read. Expect the previous answer until the next publication, then the new one. Idle reads hide repeated execution.
+
+**Buffer reuse.** Verify fresh bytes in the original storage before the next write. A copy can preserve the answer and bypass constructor counts. Vary spare capacity while keeping the delivered range fixed. Interrupt the pending reply. Allocation size alone cannot identify its owner or prove dispatch.
 
 Compare what each implementation received, including intermediate events. Observe the first settled result after each action. An extra read, repaint or normalization can erase evidence of failure. Change one result to test the comparison. Suppress the same effect on both sides to test the independent expectation. Keep replay settings separate from routine coverage.
 
@@ -292,11 +300,13 @@ Measure the whole lane. Allow 8–15× headroom on CI. Benchmarks, release check
 
 Use the compiler for type promises and real hosts for behavior. Exercise malformed inputs and lifecycle sequences at the unsafe boundary. Use fuzzing, Miri where applicable and release panic settings for their distinct failure modes.
 
-For in-place updates, compare the original and bridged operations through a held reference. Include a caller-only field and an unrelated read-only field. Block a later change and check the entire state and next call. Corrupt a byte inside a valid string so replacement decoding would still parse. Report intentional differences on failure separately from success parity.
+**In-place updates.** Compare a real write, a refusal and the next call through a held reference in both implementations. Equal JSON can hide object replacement. Include fields normalized or omitted in transit, a caller-only field and an unrelated read-only field. Block a later change and check the entire state. Corrupt a string byte so replacement decoding would still parse. Report intentional differences on failure separately from successful results.
 
 For [performance decisions](measurements.md), locate avoidable work across both sides first. Compare [release exposure](#release-exposure), first useful and final latency, stalls, throughput, CPU work, copies, peak and retained memory, startup and shipped size where they can change the choice. Include selection, probes, scheduling, adaptation and cleanup.
 
 ### Package adoption
+
+Before importing a consumer, read its build guide and use its launcher environment. Trace features, link inputs and runtime loads. A launcher may also build an independent component. The wrong library can mimic ABI drift. Keep provenance and freshness checks. If inputs change concurrently, run prepared cases as soon as the build succeeds. A stale build refusal says nothing about the transport.
 
 Derive local and release packages from the same manifest and compiled output. Include reachable modules, declarations, licenses and required metadata. An export map lists entry points and can miss their imports. Exclude repository tooling, install hooks and private material. Check every exposed subpath and Cargo feature from outside the checkout. Install type-only output without a JS runtime dependency. Build the Rust core without host or generator dependencies.
 

@@ -1,30 +1,34 @@
 # native-boundary
 
-Use the private ESM package to open a binding on Bun or Node. [The design](docs/boundary.md) covers more than the package exports. The Rust crate has no public items. Its [binding generator](docs/boundary.md#generating-bindings) runs offline.
+Use `native-boundary/open` to open a binding on Bun or Node.js. The ESM package is private. The Rust crate has an offline [generator example](docs/boundary.md#generating-bindings) and no public API.
 
-The [compatibility targets](docs/compatibility.md) describe what full replacement requires. Neither artifact currently replaces `ts-rs` or provides a general foreign function interface.
+Neither package replaces `ts-rs` or provides a general foreign function interface. See the [design](docs/boundary.md) and [compatibility targets](docs/compatibility.md) for the intended scope.
 
-Applications define the [answer and allowed effects](HLD.md). Pass one permitted route to force it. Pass two distinct routes in preference order only when **every** failure leaves the first route fully cleaned up and safe to abandon. Both helpers can try the alternate even after failed cleanup. Forcing one route prevents that retry but removes recovery. This API cannot guarantee both fallback and stopping on failed rollback.
+## Open a binding
 
-Use `openBindingAsync` for a loader returning a promise. Use `openBinding` only with a known synchronous loader. JavaScript and widened TypeScript results can pass a pending promise through as a successful binding.
+Use `openBindingAsync` if the loader returns a promise. Use `openBinding` only when the loader returns a ready binding synchronously. JavaScript and broad TypeScript return types can let a pending promise through as a success.
 
 ```ts
 import { openBinding } from "native-boundary/open";
 
-function connect(load: (route: "preferred" | "alternate") => { close(): void }) {
+function connect(load: (route: "preferred") => { close(): void }) {
   const result = openBinding(["preferred"] as const, load);
   if (!result.ok) throw result.error;
   return result.value;
 }
 ```
 
-Close the returned binding after its last use. A successful fallback includes `recoveredFrom`. Record the route at loader entry if you need diagnostics. [Failure handling](docs/measurements.md#construction-and-generated-bindings) can run user code on thrown objects, reverse nested errors or hide a cause. An error array cannot identify the attempts.
+Close the binding after its last use. Never submit the operation inside the loader. If the reply is lost, a retry can repeat [its effects](HLD.md).
 
-The optional third argument to `openBinding` reports a known [dependency failure](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation) for the alternate, or `undefined`. Record this check separately. A blocked route, a throwing check and a failed alternate can produce the same error summary. Never wrap submission in an open. A lost answer can hide accepted work.
+**Use one route to prevent retries.** Both helpers can retry after failed cleanup. Pass two distinct permitted routes in preference order only if the first loader guarantees complete cleanup and safe retry on every failure. A successful fallback includes `recoveredFrom`.
 
-Use `bench/` only to reproduce [measurements](docs/measurements.md). Check [known wrong answers](docs/measurements.md#counterexamples-to-check-before-reusing-a-benchmark) and `git check-attr deprecated -- <file>` before reusing a result. A successful benchmark can silently omit failed cases.
+The optional third argument to `openBinding` checks the alternate's [dependencies](docs/boundary.md#opening-a-binding). Return an error to block it or `undefined` to allow it. Record the check and each loader entry separately. The same error can mean a blocked route, a failed check or a failed open. [Error handling](docs/measurements.md#construction-and-generated-bindings) can invoke accessors, reverse nested errors or hide a cause.
 
-For a standalone local consumer, run `bun run pack:local` with an absolute output directory. Install the archive or unpack it unchanged as a file dependency. This keeps build tools and Git hooks out of the consumer.
+## Local use
+
+Run `bun run pack:local` with an absolute output directory. Install the archive or unpack it unchanged as a file dependency. This keeps build tools and Git hooks out of the consumer.
+
+Use `bench/` only to reproduce [measurements](docs/measurements.md). Follow the exclusions there before reusing a result. A benchmark can omit failed cases and still exit successfully.
 
 ## License
 

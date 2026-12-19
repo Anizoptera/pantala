@@ -3,7 +3,11 @@
 Use these results to reproduce the programs in `bench/` or choose candidates for a [complete call comparison](boundary.md#verification).
 
 > [!CAUTION]
-> Reproduction only. Check [counterexamples](#counterexamples-to-check-before-reusing-a-benchmark) before using any ranking. A printed failure, skipped cell or missing answer invalidates that comparison even on exit 0.
+> Keep `bench/` byte-identical for reproduction. Never ship a probe. Before using a result, run `git check-attr deprecated -- <file>` on the driver and cases. Read the [counterexamples](#counterexamples-to-check-before-reusing-a-benchmark). Exclude broken cases. A changed program needs a new study and new figures.
+
+Make the final report reject a missing route and a wrong answer of the right type. A skipped case, printed failure or missing answer invalidates the comparison even on exit 0.
+
+For live JS memory on Bun, call `Bun.gc(true)`, then add `heapSize` and `extraMemorySize` from the same `heapStats()` sample. Measure growth across many retained items. The `bun:jsc` value `memoryUsage().current` misreported live objects here.
 
 Compare from identical producer state. Include the incumbent, equivalent local or reduced answers, forced alternatives and automatic dispatch. Vary cold and reused calls, overflow, failure and retention when relevant. Interleave fresh process pairs with an identical-build control. Report distributions and uncertainty. Recheck rankings on fresh inputs.
 
