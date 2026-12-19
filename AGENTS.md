@@ -8,7 +8,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 |---|---|
 | Choose or revise a design | Label proposals. Keep only product rulings and main parts in HLD. Define [ownership and recovery](docs/boundary.md#state-and-lifetime). Trace borrowed rules to [their sources](docs/measurements.md#lifecycle-sources) and back. Apply findings here. Reading grants no edit rights. Check which caller failures survive each revised claim. |
 | Change shared operation, loader or buffer rules | Test assumptions against [native and Wasm](docs/compatibility.md#wasm-bindings). Separate code, state, storage and view lifetimes. Count effects during initialization. |
-| Import or migrate a consumer | [Check the launcher and loaded binary](docs/boundary.md#package-adoption). The wrong binary can mimic ABI drift. |
+| Import or migrate a consumer | [Check the launcher, resolved module and loaded binary](docs/boundary.md#package-adoption). A package can import itself and hide a broken archive. The wrong binary can mimic ABI drift. |
 | Generate or replace bindings | [Trace required roots, types and symbols](docs/compatibility.md#proof-of-coverage) through target selection, generation and installed use. Vary [types behind names](docs/boundary.md#generating-bindings) and [protocols behind signatures](docs/compatibility.md#one-owner-per-fact). Separate [coverage, adoption and removal](docs/compatibility.md). |
 | Design, test or measure a binding | Check [release exposure](docs/boundary.md#release-exposure) through unused fallbacks and reachable error objects. Trading efficiency for less exposure requires opt-in. |
 | Change an API or callback | Test [installed clients](docs/boundary.md#package-adoption) in both upgrade orders. Rebuild embedded copies. Reject incompatible pairs before loader entry. Check inference, JS misuse, tree-shaking and size. Document shipped behavior in [README](README.md). |
@@ -19,7 +19,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before choosing or reporting priorities**, read the root work order. Check [caller needs](HLD.md), actual entry points and permissions (`.private/consumers.md` if present). Search beyond familiar loaders. Future or paused uses inform design only. They grant no permission or adoption credit.
 
-**Take the first ready delivery per package.** Fix caller failures across ready installations before extracting working code. Keep holds local. Share implementation and migrate incompatible callers together per installation. Judge each failing operation separately. Name what fails without each dependency.
+**Take the first ready delivery per package.** Fix caller failures across ready installations before extracting working code. Share implementation and migrate incompatible callers together per installation. Judge each failing operation separately.
 
 **Reproduce that delivery's last unresolved caller failure first.** It outranks tooling, new features and hypothetical misuse. Separate injected faults from reachable failures. Fix shared and local causes. Check for loss, replay and invalid handles through the next call. A failed design alone cannot disprove the need.
 
@@ -27,7 +27,9 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before ranking or assigning work**, find the deciding call. Trace installed direct and fallback paths from input through release and warnings. Factories on one host can [own different results](docs/boundary.md#opening-a-binding). Hold the result fixed and vary the deciding fact. If hidden, fix the contract first.
 
-**Queue only decided work.** [Trace each requirement through the installed client](docs/boundary.md#verification) to the caller's next read, including promised combinations. Put prerequisites before first use. Name callers, edits, decisions removed and what must fail or succeed. Verify installed use and deletion separately. Keep owners, writers and expiry in the design, evidence in measurements.
+**Before blocking work on a proposal, remove it from the caller's path.** Trace the required result with existing permissions through build, install and failure. If it survives, schedule it independently. Hold only the new promise. A private implementation must work without importing an unapproved export.
+
+**Queue only decided work.** [Trace each requirement through the installed client](docs/boundary.md#verification) to the next read, including promised combinations. Put each input before its first use. Name callers, edits, decisions removed and what must fail or succeed. Verify installed use and deletion separately. Keep owners, writers and expiry in the design, evidence in measurements.
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, reuse and a narrower result before adding a part. Restructure separately only to remove a specific obstacle. State the earliest result that would support or overturn the choice. Keep the constraint, alternatives and reason beside the deciding code.
 

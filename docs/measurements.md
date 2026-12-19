@@ -208,6 +208,8 @@ On both hosts and Deno 2.9.9, `isPromise` from `node:util/types` recognized a pe
 
 Static imports of a missing export or subpath failed before the client ran. Importing the installed name reached the loader. These checks used new client code with old packages and injected JS loaders on Bun 1.4.5 and Node 26.15.1 (2026-12-19).
 
+**Package self-reference.** With the local packer at `9952716`, a synthetic `open.js` re-exported a value from a private sibling. The archive omitted the sibling. Node 26.15.1 still returned the value inside the source package. Removing only its enclosing manifest changed `import.meta.resolve` from the source build to the installed entry. Node and Bun 1.4.5 then failed on the missing file. Adding only that file to the installation restored both calls without enabling a direct package subpath import (2026-12-19). This isolates module resolution. The shipped loader was not the fixture.
+
 **Embedded loaders.** On the same hosts, Bun built minified ESM clients with static named imports. Each used an installed sync or async helper or a stub with only its proposed replacement name. Matching pairs entered the loader once. A missing export stopped the build for embedded imports and stopped startup for external imports. Swapping packages after a successful build stopped the external client. The embedded client still ran its original loader. This checks linking only. Neither probe acquired native resources.
 
 **Route capture and async handoff.** At `3d3632b`, two installations matched the local JS and declarations. Injected loaders on Bun 1.4.5 and Node 26.15.1 (2026-12-19) gave the following results. No native resource was acquired.

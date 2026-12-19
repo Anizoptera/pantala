@@ -18,7 +18,9 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 **Why the callback matters.** A loader can throw [the same error](measurements.md#construction-and-generated-bindings) before acquisition or after a lasting write. The first case can permit fallback. The second must stop. The [current helpers](../README.md#when-fallback-is-safe) receive no distinguishing fact. A new error class or a longer list of known failures cannot supply it.
 
-**Proposed contract.** Use `acquireBinding` and `acquireBindingAsync` on `native-boundary/open`. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). A static named import makes a missing export fail before loader entry.
+**Proposed selector contract.** Generate each typed factory with its permitted routes and constructors. Link the selector inside the generated package through a private relative import. Share one implementation across factories in that package. Keep live state with its actual owner across package copies. Callers import the factory. They need no access to the selector.
+
+**Optional public access.** Exposing the same selector as `acquireBinding` and `acquireBindingAsync` on `native-boundary/open` would let handwritten loaders use it directly. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). A static named import makes a missing export fail before loader entry.
 
 ```ts
 const opened = acquireBinding(routes, (route, attempt) => {
@@ -488,7 +490,7 @@ Derive local and release packages from the same manifest and compiled output. In
 
 Share the resulting archive among consumers. Separate builds where targets, features or release settings differ. Keep one writer per generated tree. Run independent clients in parallel with separate mutable state. Reuse build products, never a live binding across isolation checks.
 
-Install the exact candidate through an isolated local registry in each affected consumer. Verify resolution to those bytes. Run the ordinary operation and check the resulting artifacts. Disable the shared path. Its absence must be detectable even when a permitted fallback preserves the answer. A source alias or stale vendored copy can hide a broken archive.
+Install the exact candidate through an isolated local registry in each affected consumer. Resolve the entry from the importing client before crediting its result. Check the installed bytes and declarations. A [package self-reference](measurements.md#construction-and-generated-bindings), source alias or stale vendored copy can hide a broken archive. Run the ordinary operation and check the resulting artifacts. Disable the shared path. Its absence must be detectable even when a permitted fallback preserves the answer.
 
 Check type inference and require the compiler to reject invalid calls. Test plain JavaScript misuse, unused imports, shipped size and Rust builds with default features disabled.
 

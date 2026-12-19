@@ -15,7 +15,7 @@ Preserve wire compatibility. Hide incidental details, honor observable behavior 
 
 ## Needs a ruling
 
-1. **Public loaders.** Proposed HLD addition — Expose safe fallback directly to synchronous and asynchronous loader clients. The [existing helpers](docs/boundary.md#opening-a-binding) cannot distinguish clean refusal from failure after a write. Generated calls need this distinction regardless of public access.
+1. **Public loaders.** Proposed HLD addition — Let handwritten sync and async loaders use the same safe fallback as generated calls. The [existing helpers](docs/boundary.md#opening-a-binding) cannot distinguish clean refusal from failure after a write. Direct access adds a public callback contract.
 2. **Wasm.** Proposed HLD addition — Support optional WebAssembly bindings in both directions without adding code to native-only clients. This adds a supported target and its [memory and import obligations](docs/compatibility.md#wasm-bindings). Until ruled, use Wasm only to challenge the shared design.
 
 ## Derived work and dependencies
@@ -48,7 +48,7 @@ Start with [unsafe retries](README.md#when-fallback-is-safe). A second open can 
 
 ### Shared work with the first adopting installation
 
-Use the selector inside generated calls. Only direct access to the new loader API depends on 1. Keep both existing exports working for compatible callers.
+Keep both existing exports working for compatible callers. The required path uses generated factories even when no new loader is public.
 
 - [ ] **Replace exception-based retries** with one [selector](docs/boundary.md#opening-a-binding) in the first ready migration below. Reuse route validation. Keep one pending outcome per attempt and one ordered history per open. Return ready, refused or failed to the parent. The second installation must reuse this policy.
   - [ ] Pass the same error before acquisition and after a [startup write](docs/measurements.md#wasm-ownership-and-initialization). Only explicit clean refusal allows the outer loader to retry. Check [attempts and original causes](docs/boundary.md#verification) even when the answer matches.
@@ -57,14 +57,15 @@ Use the selector inside generated calls. Only direct access to the new loader AP
 
   Edits: `src/open.ts`, loader tests, package exports and the adopting callers below.
 
-- [ ] **Package the selector with its dependencies.** Build from public roots into fresh output and pack the [complete result](docs/boundary.md#package-adoption). Import every subpath directly and use its inferred binding outside the checkout. Verify a removed module stays absent. Edits: `tsconfig.build.json`, `package.json`, `scripts/pack-local.ts`.
-- [ ] For adoption through generated factories, emit the first factory from the caller's permitted routes and existing constructors before migrating its imports. Share the installed selector without copying policy into generated output. Verify the factory alone can recover after refusal and stops after failed cleanup. Edits: factory generator, package build and installed client.
+- [ ] **Generate the first typed factory** from permitted routes and existing constructors. Link the private selector once per generated package. Keep retry decisions out of generated wrappers. Edits: factory generator and adopting package.
+- [ ] **Pack the factory and its dependencies.** Compile public roots into fresh output and pack the [complete result](docs/boundary.md#package-adoption). Verify removed modules stay absent on rebuild. Edits: `tsconfig.build.json`, `package.json`, `scripts/pack-local.ts`, installed client.
+  - [ ] With no public selector, resolve every public subpath from an unrelated client. Require [installed paths](docs/measurements.md#construction-and-generated-bindings) and a usable inferred result. Remove the private module from a disposable installation and require import failure. With it present, require recovery after refusal and no second open after failed cleanup.
 
 - [ ] **Automate migration per installation.** Rewrite imports, callbacks, derived types and refusal tests together. On uncertain rollback require a source location and no partial migration. Require no changes on a second run. Rebuild embedded clients. Run the selector cases through each migrated entry. Old clients must still work with the new package. A missing new export must fail before loader entry. Edits: migration tool, exports and affected clients.
 
 ### Sync installation
 
-- [ ] Migrate sync callers together to shared selection and submission. Use installed `acquireBinding` if 1 is approved. Otherwise generate the typed factories with the selector inside. Apply [shared open rules](docs/boundary.md#execution-and-lifetime) before loading a dependency. Reenter while pending with a working alternate. Require zero nested opens. Reenter from a warning after publication and require reuse.
+- [ ] Migrate sync callers together to the installed factories and shared submission policy. Apply [shared open rules](docs/boundary.md#execution-and-lifetime) before loading a dependency. Reenter while pending with a working alternate. Require zero nested opens. Reenter from a warning after publication and require reuse.
 
 - [ ] **Metadata.** Reject promises. With a throwing reporter, keep [known and unknown keys](docs/measurements.md#runtime-permissions) distinct from unavailable metadata without another open.
 - [ ] **Service factories.** Keep direct and selected calls working. Reuse the [shared host](docs/measurements.md#shared-dependencies) without sharing fresh owners. Refuse one factory cleanly and use another. Fail after native publication but before handoff. Require zero replacement constructors and check the next lookup.
@@ -83,7 +84,7 @@ Edits: selection, tests, consumer dependencies, loaders, factories, caches, sche
 
 ### Independent async installation
 
-- [ ] Migrate the development bridge to installed `acquireBindingAsync` if 1 is approved. Otherwise generate the bridge's async factory with the selector inside. Keep the application's transport preference and synchronous conversion and batch calls. Use the library's retry decision and route history instead of labeling errors by position.
+- [ ] Migrate the development bridge to its installed async factory. Keep the application's transport preference and synchronous conversion and batch calls. Use the library's retry decision and route history instead of labeling errors by position.
   - [ ] Fail ABI validation and close together. Require both causes under one route and no second open. A forced route must never fall back.
   - [ ] After clean refusal, convert through the alternate. Restore access and require the [preferred route](docs/measurements.md#binding-identity) on the next open.
 
@@ -162,6 +163,8 @@ Per-call selection and reduced exposure can ship independently after the install
 - [ ] Bind libraries and the current process from headers, compiled exports and runtime declarations. Include linked symbols, function pointers and runtime C compilation on Bun. Read a directory with one-shot and prepared calls. Keep the first owned name across the next read while the library stays open. Check borrow expiry, early close, missing symbols and bad arguments. Edits: signature generation, runtime descriptors and adapters.
 - [ ] Implement all [value conversions and memory operations](docs/compatibility.md#foreign-calls). Check exact integers, wide text, aggregate layout, slice bounds, out parameters and live mutations at the callee. Verify allocator pairing and one release under reentry and close. Edits: layouts, marshalling and memory owners.
 
-## Optional target pending ruling 2
+## Conditional work
 
-- [ ] If approved, generate [Wasm exports and host imports](docs/compatibility.md#wasm-bindings) from the batch operation. Exercise native alone, Wasm alone and both. Observe the export calling its host import. Grow memory during reentry and verify the returned bytes. Deny imports before instantiation and trap after a write separately. Require no replay, correct ownership and no Wasm code in the native-only build. Edits: generator, Wasm adapter and installed batch client.
+- [ ] **Only if 1 is approved**, expose the shared selector through [distinct sync and async exports](docs/boundary.md#opening-a-binding). Exercise handwritten loaders against both package versions. Require the same decisions as the generated factories and zero entries on missing exports. Edits: `src/open.ts`, declarations, installed clients and package guide.
+
+- [ ] **Only if 2 is approved**, generate [Wasm exports and host imports](docs/compatibility.md#wasm-bindings) from the batch operation. Exercise native alone, Wasm alone and both. Observe the export calling its host import. Grow memory during reentry and verify the returned bytes. Deny imports before instantiation and trap after a write separately. Require no replay, correct ownership and no Wasm code in the native-only build. Edits: generator, Wasm adapter and installed batch client.
