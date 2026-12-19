@@ -786,6 +786,8 @@ At `7048ecb` on the same host versions (2026-12-19), two consumer installations 
 
 At `1aa5efc` (2026-12-19), on the same hosts and installations, fail the first loader with A. Return B from the dependency check, throw B there, or throw B inside the alternate. All three produced the same summary and ordered causes. Only the last entered the alternate. Counting errors as attempts fails even without nesting.
 
+**Warning after recovery (2026-12-19).** On Bun 1.4.5 and Node 26.15.1 the local JS matched both installed copies. With injected loaders, both helpers returned the alternate and the first error untouched. Reading `recoveredFrom.message` before returning the value ran a throwing getter once and prevented delivery. An ordinary message or skipping the read delivered the value. One run per case and host. This isolates the caller's formatting step. No native resource or warning sink was involved.
+
 **@deprecated** Raw identifier input to the local offline generator. With an explicit unmangled C function taking and returning `u32`, selecting `read_word` generated parseable TS. Selecting `r#type` emitted an invalid unquoted key. Selecting `type` instead reported a missing declaration. Bun's TS parser checked the generated text on the same host. No compiled symbol was tested.
 
 A three-byte subview of a 64-byte buffer reported 42 after shadowing `byteLength` on the view. The intrinsic typed array getter still returned three on both hosts. This distinguishes [three possible lengths](compatibility.md#foreign-calls) without passing invalid lengths to native code. It establishes no reachability through a caller that allocates its own private views.

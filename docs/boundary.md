@@ -20,7 +20,11 @@ The [installed helpers](../README.md) accept one forced route or an ordered pair
 
 Read the array’s own route slots once before opening anything. Reject missing or unreadable slots before calling the adapter. Iteration, inherited properties and changes during an open cannot authorize another attempt.
 
-**Proposed construction contract.** Both entry points use the same decision. The selector snapshots permitted routes by stable identity. Record a blocked route with its failed prerequisite. If checking the prerequisite itself throws, stop and identify the check. Neither case entered that loader. Record an attempt only at entry and finish it with one outcome. Only the acquiring adapter can certify clean refusal.
+**Proposed construction contract.** Both entry points use the same decision. The selector snapshots permitted routes by stable identity. For each visited route it records one of three events in order.
+
+- **Blocked.** Record the failed prerequisite. Skip only routes that require it.
+- **Check failed.** Record the check and cause. Stop. Neither this nor a blocked route counts as an open.
+- **Entered.** Record the route before calling the adapter. Attach its outcome and any rollback failures to that entry. Only the acquiring adapter can certify clean refusal.
 
 | Adapter outcome | Selector action |
 |---|---|
@@ -34,7 +38,11 @@ Require an immediate outcome for synchronous opens. Give the adapter constructor
 
 Only the adapter creates the binding. It owns every acquisition until handoff. Closing or rejecting the attempt revokes handoff. The adapter must release any late binding once. The selector cannot safely await or release an arbitrary JS return value. A stale completion must never replace a newer binding.
 
-Return the selected route and any recovery history, or the failed step and its history. Derive labels and `recoveredFrom` from these records. For multiple failed attempts, preserve each cause in entry order in a fresh aggregate, even if identical or nested. Keep causes opaque. Never traverse a thrown object's prototype, coerce it or inspect its `errors`. [The same errors can hide different histories](measurements.md#construction-and-generated-bindings).
+Return the selected route or failed step with its history. Derive labels and `recoveredFrom` from these records. For multiple failed attempts, preserve each cause in entry order in a fresh aggregate, even if identical or nested. [The same errors can hide different histories](measurements.md#construction-and-generated-bindings).
+
+**Keep diagnostics out of handoff.** Format warnings from trusted route labels, failure codes and remedies. Keep original causes for inspection. Never read their properties, traverse prototypes or coerce them. A [throwing formatter](measurements.md#construction-and-generated-bindings) can lose the working alternate. A failed warning must neither discard the binding nor start another open.
+
+**Migrate at the acquisition site.** Change the loader contract and its callers together. Reject bare binding returns in typed clients and unrecognized results at runtime. Keep ordinary factory signatures independent of the selector's callback type. A factory can also run directly. Automate mechanical call-site changes. Flag exits that lack proof of cleanup. Converting every catch into a refusal restores the rollback bug.
 
 The caller owns the selected binding. A session must stop admitting work when close starts, including close during argument preparation. Keep the reference alive through admitted calls and release it once after shutdown. Waiting for all reads before requesting shutdown can deadlock a read that needs shutdown to wake it.
 
@@ -281,7 +289,7 @@ Keep the cheapest reliable check for each failure other checks miss. Use indepen
 
 **Adaptation.** Keep both routes available. Change an input or resource condition that should change the choice, then restore it. Check dispatch on each call and finish earlier work on its original owner. Repeat with an irrelevant change. A fixed preference can pass every outage test.
 
-**Recovery.** Fail acquisition and rollback separately. Cancel during input conversion and between attempts. Count submissions even when the caller sees cancellation. A rejected promise can hide accepted work.
+**Recovery.** Fail acquisition and rollback separately. Reuse the same cause across a blocked route, a failed check and a failed open. Check the caller's labels against actual entries. After recovery, make a cause getter and the warning sink throw independently. Require delivery, correct reuse and eventual release. Cancel during input conversion and between attempts. Count submissions even when the caller sees cancellation. A rejected promise can hide accepted work.
 
 **Shared state.** Interrupt delivery from a second open, a legacy entry point and [another transport sharing the state](measurements.md#complete-replies). Check both results and the next operation. Fail cleanup and require both causes. An [independent copy](measurements.md#binding-identity) must still work.
 

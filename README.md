@@ -20,7 +20,9 @@ function connect(load: (route: "preferred") => { close(): void }) {
 
 Close the binding after its last use. Never submit the operation inside the loader. If the reply is lost, a retry can repeat [its effects](HLD.md).
 
-**Use one route to prevent retries.** Both helpers can retry after failed cleanup. Pass two distinct permitted routes in preference order only if the first loader guarantees complete cleanup and safe retry on every failure. A successful fallback includes `recoveredFrom`.
+**Use one route to prevent retries.** Both helpers can retry after failed cleanup. Pass two distinct permitted routes in preference order only if the first loader guarantees complete cleanup and safe retry on every failure.
+
+On successful fallback you own the binding. `recoveredFrom` holds the first error. Use known route names for warnings. Reading `recoveredFrom.message` can run loader code and throw before you pass the binding on.
 
 The optional third argument to `openBinding` checks the alternate's [dependencies](docs/boundary.md#opening-a-binding). Return an error to block it or `undefined` to allow it. Record the check and each loader entry separately. The same error can mean a blocked route, a failed check or a failed open. [Error handling](docs/measurements.md#construction-and-generated-bindings) can invoke accessors, reverse nested errors or hide a cause.
 
