@@ -4,7 +4,7 @@ Read [HLD.md](HLD.md) before design. Keep only the maintainer's rulings and main
 
 **Before choosing or recommending work, read [ROADMAP.md](ROADMAP.md) in order.** Start with the first eligible delivery. A hold blocks only the work it covers. Fix a failure on the ordinary call before extending the API for misuse or a hypothetical caller.
 
-**Before writing a checkbox, remove the package from the proposed result.** If the task still passes, attach it to the delivery it enables. Name the typed calls, the decisions independent callers delete and the effect that exposes a bypass. Resolve design and ranking questions before queuing work. Keep only ordered edits and observable results in the roadmap.
+**Could the task pass without the package?** If so, attach it to the delivery it enables. For adoption, name the typed calls, the decisions independent callers delete and the effect that exposes a bypass. For required compatibility, name the installed client that fails without it. Resolve design and ranking first. Keep only ordered edits and observable results in the roadmap.
 
 **Resolve risks inside that delivery.** Start a quality pass with the last unresolved caller failure. Reproduce it before polishing tools or adding another capability. Trace it to the deciding code. Fix losses, replay and handle lifetime across affected consumers, including local repairs that do not generalize. Check the next effect. Distinguish injected failures from reachable defects. If a design fails, keep the need open unless evidence rules it out too.
 
@@ -16,7 +16,9 @@ Before importing a consumer, follow its build to the owning guide and launcher e
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, existing facilities and narrower results before adding a part. Name the unmet promise and the earliest observation that would overturn the choice. Restructure separately only to clear a specific obstacle.
 
-**Before claiming parity**, [trace each input from load through settlement](docs/boundary.md#verification). Give a forced comparison only its named route. Refuse it and require failure. Repeat through the ordinary call with one route disabled, then all. Credit only the route that delivered. Count effects on ordinary reads and retries.
+**Before generating bindings**, separate [wire values from native signatures](docs/compatibility.md). Verify both at use. Matching declarations can hide missing fields or unusable symbols.
+
+**Before claiming runtime parity**, [trace each input from load through settlement](docs/boundary.md#verification). Give a forced comparison only its named route. Refuse it and require failure. Repeat through the ordinary call with one route disabled, then all. Credit only the route that delivered. Count effects on ordinary reads and retries.
 
 For snapshots, change live input between publication and read. Require the old answer until the next publication, then the new one. Idle reads hide repeated execution.
 

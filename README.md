@@ -2,6 +2,8 @@
 
 Use the private ESM package to open a binding on Bun or Node. [The design](docs/boundary.md) covers more than the package exports. The Rust crate has no public items. Its [binding generator](docs/boundary.md#generating-bindings) runs offline.
 
+The [compatibility targets](docs/compatibility.md) describe what full replacement requires. Neither artifact currently replaces `ts-rs` or provides a general foreign function interface.
+
 Applications define the [answer and allowed effects](HLD.md). Pass one permitted route to force it. Pass two distinct routes in preference order only when **every** failure leaves the first route fully cleaned up and safe to abandon. Both helpers can try the alternate even after failed cleanup. Forcing one route prevents that retry but removes recovery. This API cannot guarantee both fallback and stopping on failed rollback.
 
 Use `openBindingAsync` for a loader returning a promise. Use `openBinding` only with a known synchronous loader. JavaScript can pass a pending promise through as a successful binding.

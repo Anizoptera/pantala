@@ -8,7 +8,7 @@ Use only the mechanisms the [caller contract](../HLD.md) requires. The [package 
 
 Then hold the requirements fixed and vary which dependencies work. Preserve every capability the caller can offer under the same conditions. Compare the resulting calls with the simplest local implementations, including any new configuration or error translation. Reject a design that makes callers reimplement the decision in callbacks.
 
-**Does it need a new primitive?** Extend an existing operation for variants, even with one caller. For a new export, trace success, failure and cleanup in at least three live uses across two independent consumers. Apply that test to each decision. Three producers checking copy lengths do not establish three uses for a ticket protocol. Count a loader once across wrappers and transports. Stop when only forwarding or a platform guarantee remains.
+**Does it need a new primitive?** Extend an existing operation for variants, even with one caller. [Required compatibility](compatibility.md) needs a working client even when no local project uses the feature. For discretionary exports, trace success, failure and cleanup in at least three live uses across two independent consumers. Apply that test to each decision. Three producers checking copy lengths do not establish three uses for a ticket protocol. Count a loader once across wrappers and transports. Stop when only forwarding or a platform guarantee remains.
 
 **Did callers adopt it?** Follow independent consumers' ordinary calls into the packed implementation. Remove their copies of the decision. Disable the preferred path and check the answer, effects, cleanup and next call. A local repair alone leaves shared delivery open.
 
@@ -79,7 +79,7 @@ Give each primitive one TS subpath or Cargo feature on each side that needs it. 
 
 Start with what the producer already has and what the caller will actually use. A local answer can avoid dispatch. Computing a count at the source can avoid moving a tree. Batching saves crossings but may delay the first useful answer. Compare complete calls, including any work displaced to later reads.
 
-1. **Derive only reachable paths.** Reuse the Rust declaration for types, ABI version, target offsets, widths, alignment, symbols and statuses. Generate any runtime vocabulary once and infer its TS type. Compare compatible combinations of implementation, representation, transport, execution and delivery. Ranking transports alone can discard the only viable combination.
+1. **Derive only reachable paths.** Use the [authoritative declaration](compatibility.md#one-owner-per-fact) for each fact. Compare compatible combinations of implementation, representation, transport, execution and delivery. Ranking transports alone can discard the only viable combination.
 2. **Check the whole path.** Apply permissions and disclosure limits before probes or loads. Match each step's output and lifetime to the next through disposal. Preserve capacity and input for promised recovery. Reject infeasible paths before consuming input. [Discovery, permission and binding can disagree](measurements.md#runtime-permissions).
 3. **Choose at the earliest sufficient point.** Eliminate impossible branches at build time. Bind invariant choices once. Use cheap call facts such as existing form, size, destination capacity and queue pressure only where they can change the decision. Follow required priorities. Within delegated choices use measured rankings or a validated compatible path outside measured classes. Dispatch directly with one eligible path.
 4. **Recover within the same call.** Apply the rules below. Exclude only the failed dependency at its actual scope. A missing addon can leave standalone FFI usable. A stale shared library invalidates both bindings to it. Try each eligible alternative once per unchanged state. Further attempts require progress and remaining budget. Return a typed reason on exhaustion.
@@ -94,7 +94,7 @@ Each environment owns its bindings and callbacks. An open moves from idle to ope
 
 ### Generating bindings
 
-The consumer selects the hosts and symbols once. Rust declarations own the signatures. Derive the host tables and Rust assertions from that selection. Reject repeated hosts, repeated or missing symbols and ambiguous declarations before emitting anything. Keep generated files with the caller so ordinary builds need no generator checkout.
+For the [offline generator](../rust/crates/native-boundary/examples/ffi.rs), the consumer selects hosts and symbols once. Rust exports own the signatures. Derive host tables and Rust assertions from that selection. Reject repeated hosts, repeated or missing symbols and ambiguous declarations before emitting anything. Keep generated files with the caller so ordinary builds need no generator checkout.
 
 Build the offline generator with `cargo build --locked --example ffi` in `rust/`. From the consumer root run the resulting `ffi` with the arguments in the generated TypeScript header. Repeat with `rust` in place of the host list for the matching compile checks. Format both outputs in the consumer and commit them together. Include the Rust checks where the selected functions are visible. Functions declared in `lib.rs` resolve from the crate root.
 

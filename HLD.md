@@ -4,6 +4,8 @@ Give a JavaScript or Rust caller the answer it needs with the least total work o
 
 Build the library around fallback loops. Deliver it through real consumer adoption. Improve each consumer in its own right and maintain every reusable part of the boundary here so improvements reach all consumers that need it. Adoption includes safe ownership of native handles from creation through release in every affected consumer.
 
+Own the whole boundary across projects. The Rust crate must fully replace `ts-rs`, including standalone TypeScript generation. Cover foreign calls across supported runtimes, prioritizing Bun, then Node.js, then the rest. This order sets delivery priority. The best permitted path depends on the call.
+
 ## What callers get
 
 - One typed operation for the job. Ask only for what the system cannot derive. Use types to prevent misuse. Errors must tell the truth about effects and the safe next action.

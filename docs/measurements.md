@@ -768,6 +768,12 @@ With the existing `ffi` example, pass a fixed unmangled C function taking a byte
 
 On macOS arm64, register `getenv` without invoking it. The generator emits `ptr` for both opaque argument and result. Node 26.15.1 accepted both. Deno 2.9.9 rejected either position independently. Both accepted `pointer` and rejected a bogus argument in two runs each. Both registered `buffer` in either position with `pointer` in the other. Registration proves no ownership. A [Deno buffer result](https://docs.deno.com/runtime/fundamentals/ffi/#supported-types) represents a pointer or null (read 2026-12-19).
 
+### Foreign declaration checks
+
+The [ffi-rs 1.3.7](compatibility.md#foreign-calls) archive's `index.d.ts` and `index.js` matched `scripts/types.d.ts` and `scripts/type.js` at `d93e174` byte for byte (2026-12-19). With TypeScript 7.1.2, `--strict --noEmit`, define a two-`I32` sum returning `I32`. The compiler accepted `sum([])` and `sum(["one", false])`. Assigning `sum([1, 2])` to either `string` or `never` failed. Assigning synchronous `load` results for `Float` and `I16` to `never` succeeded. A positive assignment to `number` alone misses both errors. This checks types only.
+
+In the same revision, synchronous `load` passes the address of Rust's zero-sized unit to `ffi_call` for the result. The worker allocates one pointer's size. Neither establishes the required space for every return type. The synchronous path also reads the OS error after conversion and cleanup, while the worker reads it immediately. Treat these as source constraints on reuse. No native failure rate or performance follows from them.
+
 ### Shared dependencies
 
 Count opens at the library and shim, then follow the first operation through release. On macOS arm64 with Bun 1.4.5 and Node 26.13.1 (2026-12-12), isolated bundles used one development library. Each process requested the route list twice, alternated a process ancestry read and a fresh job authority twice, then requested known, unknown and known metadata.
