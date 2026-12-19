@@ -121,32 +121,43 @@ fn signature_survives_shadowed_primitive_names() {
     let sig = signature(&syn::parse_str(declaration).unwrap(), "Handle").unwrap();
     let mut assertion = String::new();
     emit_assertion(&mut assertion, &sig, "Handle", "crate::call");
-    let mut compiler = Command::new("rustc")
-        .args([
-            "--edition=2024",
-            "--crate-type=lib",
-            "--emit=metadata",
-            "-o",
-            "-",
-            "-",
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .spawn()
-        .unwrap();
-    writeln!(
-        compiler.stdin.take().unwrap(),
-        "pub extern \"C\" fn call(_: *const u8, _: *mut u32, _: usize, _: *mut u64) -> usize {{ 0 }}
+    // Empty output also compiles. Change only the producer's pointee width
+    // and require rustc to report a type mismatch, not just a failed process.
+    for width in ["u32", "u64"] {
+        let mut compiler = Command::new("rustc")
+            .args([
+                "--edition=2024",
+                "--crate-type=lib",
+                "--emit=metadata",
+                "-o",
+                "-",
+                "-",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writeln!(
+            compiler.stdin.take().unwrap(),
+            "pub extern \"C\" fn call(_: *const u8, _: *mut {width}, _: usize, _: *mut u64) -> usize {{ 0 }}
          pub mod checks {{
              pub use ::core::primitive::{{u16 as u8, u64 as u32, u8 as usize, u64 as Handle}};
              {assertion}
          }}"
-    )
-    .unwrap();
-    assert!(
-        compiler.wait().unwrap().success(),
-        "ABI checks must qualify primitives and preserve opaque types"
-    );
+        )
+        .unwrap();
+        let output = compiler.wait_with_output().unwrap();
+        let diagnostic = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(
+            output.status.success(),
+            width == "u32",
+            "{width}: {assertion}\n{diagnostic}"
+        );
+        if width == "u64" {
+            assert!(diagnostic.contains("E0308"), "{diagnostic}");
+        }
+    }
 }
 
 // Rust's raw identifier prefix is absent from the linker symbol. Normalize
