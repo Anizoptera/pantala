@@ -65,8 +65,7 @@ const changes = git([
 ]);
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const fields = utf8.decode(changes).split("\0");
-let config: FormatConfig | undefined;
-const fixes = new Map<string, { before: Buffer; after: Buffer; mode: string }>();
+const staged = [];
 for (let i = 0; i < fields.length - 1; i += 2) {
   const [, mode, , hash] = fields[i]!.split(" ");
   const path = fields[i + 1];
@@ -77,16 +76,42 @@ for (let i = 0; i < fields.length - 1; i += 2) {
   }
   check(`The path ${path}`, path);
   if (mode === "160000") continue; // A gitlink names a commit and carries no blob.
-  const before = git(["cat-file", "blob", hash]);
-  check(path, before.toString());
-  if (action !== "--prepare" || !mode.startsWith("100") || path.startsWith("bench/")) continue;
-  if (!path.endsWith(".ts") && !path.endsWith(".json")) continue;
+  staged.push({ path, mode, hash });
+}
+if (!staged.length) {
+  rejectLeaks();
+  process.exit(0);
+}
+
+// One Git process reads the candidate. A blob may contain any delimiter,
+// so advance by byte length and verify each reply against the requested ID.
+const hashes = staged.map(({ hash }) => hash).join("\n") + "\n";
+const blobs = git(["cat-file", "--batch"], Buffer.from(hashes));
+let offset = 0;
+let config: FormatConfig | undefined;
+const fixes = new Map<string, { before: Buffer; after: Buffer; mode: string }>();
+for (const { path, mode, hash } of staged) {
+  const newline = blobs.indexOf(10, offset);
+  const [id, type, size] = blobs.toString("utf8", offset, newline).split(" ");
+  const end = newline + 1 + Number(size);
+  if (newline < 0 || id !== hash || type !== "blob" || blobs[end] !== 10)
+    refuse(`Cannot read staged ${path}. Check the index with git diff --cached --raw.`);
+  const before = blobs.subarray(newline + 1, end);
+  offset = end + 1;
+  const prepare =
+    action === "--prepare" &&
+    mode.startsWith("100") &&
+    !path.startsWith("bench/") &&
+    (path.endsWith(".ts") || path.endsWith(".json"));
+  const text = prepare ? utf8.decode(before) : before.toString();
+  check(path, text);
+  if (!prepare) continue;
   const { format } = await import("oxfmt");
   // Read the candidate's config too. A local editor change must not alter a commit.
   config ??= git(["ls-files", "-z", "--", ".oxfmtrc.json"]).length
     ? (Bun.JSONC.parse(git(["show", ":.oxfmtrc.json"]).toString()) as FormatConfig)
     : {};
-  const { code, errors } = await format(path, utf8.decode(before), config);
+  const { code, errors } = await format(path, text, config);
   if (errors.length) refuse(`Cannot format staged ${path}: ${errors[0]!.message}`);
   const after = Buffer.from(code);
   if (after.equals(before)) continue;

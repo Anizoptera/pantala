@@ -27,18 +27,21 @@ test("the hooks publish only the formatted candidate and keep private material o
     git("config", "user.name", "Test");
     git("config", "user.email", "test@example.invalid");
     git("config", "core.hooksPath", ".githooks");
-    for (const path of [".githooks", ".oxfmtrc.json", ".gitignore", ".tool-versions"]) {
+    for (const path of [".githooks", ".gitignore", ".tool-versions"]) {
       cpSync(resolve(import.meta.dir, "..", path), join(cwd, path), { recursive: true });
     }
     cpSync(join(import.meta.dir, "leak-check.ts"), join(cwd, "scripts/leak-check.ts"));
     symlinkSync(resolve(import.meta.dir, "../node_modules"), join(cwd, "node_modules"), "dir");
     const tokens = join(cwd, ".private/leak-tokens");
     await Bun.write(tokens, "hiddenword\n");
+    // Both the source and its formatting rules can have unstaged edits.
+    write(".oxfmtrc.json", '{"semi":false}');
     write("first.ts", "const value=1");
     git("add", "first.ts", ".oxfmtrc.json");
+    write(".oxfmtrc.json", '{"semi":true}');
     write("first.ts", "const value=2");
     git("commit", "-qm", "partial");
-    expect(git("show", "HEAD:first.ts")).toBe("const value = 1;\n");
+    expect(git("show", "HEAD:first.ts")).toBe("const value = 1\n");
     expect(await Bun.file(join(cwd, "first.ts")).text()).toBe("const value=2");
 
     write("next file.json", "{}");
@@ -48,7 +51,9 @@ test("the hooks publish only the formatted candidate and keep private material o
     expect(git("status", "--porcelain", "--", "next file.json")).toBe("");
 
     write("first.ts", 'const value="HiddenWord"');
-    git("add", "first.ts");
+    // A previous file can contain both binary separators and multibyte text.
+    write("binary", "λ\0\n");
+    git("add", "binary", "first.ts");
     write("first.ts", "const value=3");
     refuse("staged only", "Private tokens in first.ts");
     git("add", "first.ts");
