@@ -443,7 +443,7 @@ Direct symbols can preserve fast typed calls. Opaque names still reveal arity, l
 
 Trace each [caller requirement](../HLD.md) to an installed client that would expose its loss. Check independent uses and promised combinations. A declaration and binding can disagree about the same field. Verify installed use and deletion separately. Generated tables, local patches, unused exports and hidden fallbacks cannot prove adoption.
 
-**Prove progress as well as restraint.** Where an action must happen once, check the intended recipient and the next distinct result. Zero transfers pass a duplicate check. A stuck reader can replay forever. Change only the authority to advance and check both sides at the owner.
+**Check effects per call and owner.** A combined count can hide two attempts by one caller and none by another. Require the intended transfer and forbid duplicates. Change only the authority to advance. On acknowledged streams, require replay before acknowledgement and the next distinct result afterwards. A consuming copy instead ends the claim even if decoding fails.
 
 Distinguish what triggers a fault from what happens afterwards. An [injected close failure](measurements.md#construction-and-generated-bindings) can expose a forbidden retry. To claim an ordinary call leaks or repeats a write, reproduce the trigger without substitution and observe ownership or the write at the producer. Keep the recovery check even when only injection reaches the fault.
 
@@ -524,7 +524,9 @@ Derive local and release packages from the same manifest and compiled output. In
 
 **Build once per distinct input set.** Compile package entries and generator inputs into empty output. Pack the emitted JS and declarations together. Copying only entry files loses private imports. Reusing an old output directory can ship removed modules. Load the installed files directly on each host and compile an external client against the declarations. A bundler can resolve imports that the host rejects.
 
-**Proposed factory build.** Pack the generator with its matching selector implementation and types. Emit shared support once per consumer output tree, only for factories that need it. Use relative imports within that tree. A fixed route needs no alternate discovery or ranking. Preserve its validation, ownership and cleanup. Only the consumer supplies constructors, paths and allowed routes. No application input belongs in the reusable archive. A package upgrade replaces embedded policy only after regeneration and rebuild.
+**Proposed factory build.** A fixed factory needs validation, ownership and cleanup. Omit alternate discovery and ranking. Generate and run it without resolving selector imports, including type imports. An unconditional generator import would break fixed generation even if the bundler removed all selection code.
+
+For alternatives, pack matching selector code and types with the generator. Emit shared support once per consumer output tree using relative imports. Only the consumer supplies constructors, paths and allowed routes. Keep application inputs out of the reusable archive. An upgrade replaces embedded policy only after regeneration and rebuild.
 
 **Publish one complete generation.** The writer stages files and ownership evidence together. Check imports and support before switching. A sequence of file renames can leave a new caller with old support.
 

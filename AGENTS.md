@@ -12,14 +12,14 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 | Generate or replace bindings | [Trace required roots, types and symbols](docs/compatibility.md#proof-of-coverage) from target to installed use. [Interrupt publication](docs/boundary.md#package-adoption). Cross old and new wire readers and writers. Vary [types behind names](docs/boundary.md#generating-bindings) and [protocols behind signatures](docs/compatibility.md#one-owner-per-fact). Separate [coverage, adoption and removal](docs/compatibility.md). |
 | Design, generate, pack, test or measure bindings | Enforce [exposure limits](docs/boundary.md#release-exposure) before emission and across shipped artifacts, unused fallbacks and reachable errors. Only consumers can trade efficiency for less exposure. |
 | Change an API or callback | Test [installed clients](docs/boundary.md#package-adoption) in both upgrade orders. Compare rebuilt bundles with old controls. Reject incompatible package pairs before loader entry. Check inference, JS misuse, tree-shaking and size. For [callbacks](docs/boundary.md#native-calls-to-js), close during registration and return. Document shipped behavior in [README](README.md). |
-| Change a contract, test, check or defect marker | [Require progress and forbid extra effects](docs/boundary.md#verification). Check the first owner able to distinguish each failure. Keep failures distinct. Never demand different decisions on identical evidence. Mark missing guarantees. |
+| Change a contract, test, check or defect marker | [Check results and forbidden effects per call](docs/boundary.md#verification). Distinguish failures at the first owner able to tell them apart. Never demand different decisions on identical evidence. Mark missing guarantees. |
 | Benchmark, measure memory, cite figures or change defaults | Apply [methods and exclusions](docs/measurements.md) before using [benchmark tables](docs/benchmarks.md). Cite figures only from those sources. Preserve `bench/` byte for byte. [Count avoidable work](docs/measurements.md#avoidable-work) before tuning. |
 
 ## Choose work by adoption
 
 **Before choosing or reporting priorities**, read the root work order. Check [caller needs](HLD.md), entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Future or paused uses inform design only. They grant no permission or adoption credit.
 
-**Read the first unchecked delivery alone.** Name its [installed operation](docs/boundary.md#package-adoption). Put shared inputs before use and check each promise at first risk. Never queue a framework first or check off recurring obligations once. Withhold each caller and its tests in turn. Keep independent starts per package. Fix failures before extraction. Trace effects before migrating incompatible callers together per installation.
+**Read the first unchecked delivery alone.** Name its [installed operation](docs/boundary.md#package-adoption). Never queue a framework first. Withhold each caller, its tests and optional inputs in turn. Put prerequisites before use and independent starts before shared waits. Check promises at first risk on each delivery. Fix failures before extraction. Trace effects before migrating incompatible callers together per installation.
 
 **Reproduce the delivery's last caller failure before polishing tools or adding features.** Name the trigger and effect. [Injected faults](docs/boundary.md#verification) prove handling, never ordinary reachability. Fix shared and local causes. Check loss, replay and invalid handles through the next call. A failed design alone cannot disprove the need.
 
@@ -37,7 +37,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Changing async submission, cancellation or close?** Interrupt [handoff before receipt](docs/boundary.md#closing-with-work-in-flight). For shared work cancel one waiter, then the last. Vary retry rights. Hold shutdown and last use in turn. Require owner evidence before release. Cancellation or stale handles can hide live work.
 
-**Changing a copy, collector or stream?** [Separate writes from release](docs/boundary.md#validate-the-final-write). Break each output. Check every destination, who may collect and who owes release even on success. [Lose delivery, observe, then acknowledge](docs/boundary.md#delivery-and-observation). Verify replay before acknowledgement and progress after.
+**Changing a copy, collector or stream?** [Break each output separately](docs/boundary.md#validate-the-final-write). Check destinations, collection and release rights even on success. [Lose delivery](docs/boundary.md#delivery-and-observation). For acknowledged pulls require replay after inspection, then progress after acknowledgement.
 
 **Opening, reopening or switching routes?** Before dispatch, including shutdown, verify [state access even without handles](docs/boundary.md#handle-arguments) and [the receiving binding's schema](docs/compatibility.md#foreign-calls). Vary protocol, command and reply codes separately under identical symbols.
 
