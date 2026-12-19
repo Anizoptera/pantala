@@ -63,11 +63,14 @@ test("a clean refusal cannot replace the permitted fallback during an async open
   const routes: [string, string] = ["first", "second"];
   const opaque = Proxy.revocable({}, {});
   opaque.revoke();
+  const attempts: string[] = [];
   const result = await openBindingAsync(routes, async (route) => {
+    attempts.push(route);
     if (route !== "first") return route;
     routes[1] = "forbidden";
     throw opaque.proxy;
   });
+  expect(attempts).toEqual(["first", "second"]);
   expect(result.ok && result.value).toBe("second");
   expect(result.ok && result.recoveredFrom?.cause).toBe(opaque.proxy);
 });
@@ -264,10 +267,30 @@ for (const mode of ["sync", "async"] as const) {
     expect(!result.ok && result.error).toBeInstanceOf(WebAssembly.RuntimeError);
   });
 
+  test(`${mode} opens only the preferred route when it succeeds`, async () => {
+    const routes = ["first", "alternate"] as const;
+    const entries: string[] = [];
+    function load(route: string) {
+      entries.push(route);
+      return route;
+    }
+    const result =
+      mode === "sync"
+        ? openBinding(routes, load, () => {
+            entries.push("alternate check");
+            return undefined;
+          })
+        : await openBindingAsync(routes, async (route) => load(route));
+    expect(entries).toEqual(["first"]);
+    expect(result).toEqual({ ok: true, value: "first" });
+  });
+
   test(`${mode} clean refusal permits recovery even with a nested cause`, async () => {
     const routes = ["first", "alternate"] as const;
     const cause = new AggregateError([new Error("missing file"), new Error("missing package")]);
+    const attempts: string[] = [];
     function load(route: string) {
+      attempts.push(route);
       if (route === "first") throw cause;
       return route;
     }
@@ -275,6 +298,8 @@ for (const mode of ["sync", "async"] as const) {
       mode === "sync"
         ? openBinding(routes, load)
         : await openBindingAsync(routes, async (route) => load(route));
+    // Reopening the same resource can leave both the value and cause unchanged.
+    expect(attempts).toEqual(["first", "alternate"]);
     expect(result.ok && result.value).toBe("alternate");
     expect(result.ok && result.recoveredFrom).toBe(cause);
   });
@@ -283,9 +308,12 @@ for (const mode of ["sync", "async"] as const) {
 test("independent failures with identical messages survive in order, even after a yield", async () => {
   const first = new Error("missing");
   const second = new Error("missing");
-  const result = await openBindingAsync(["a", "b"], (route) =>
-    Promise.reject(route === "a" ? first : second),
-  );
+  const attempts: string[] = [];
+  const result = await openBindingAsync(["a", "b"], (route) => {
+    attempts.push(route);
+    return Promise.reject(route === "a" ? first : second);
+  });
+  expect(attempts).toEqual(["a", "b"]);
   if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost failures");
   expect(result.error.errors[0]).toBe(first);
   expect(result.error.errors[1]).toBe(second);
