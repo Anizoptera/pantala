@@ -20,16 +20,20 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 **Proposed selector contract.** Generate each typed factory from the consumer's permitted constructors and their [prerequisites](#binding-and-execution). Reference the same acquisition from every branch that uses it. Two constructors on one host can acquire different resources. The [installed generator](#package-adoption) checks those links and emits direct calls for fixed choices or private selection code for alternatives. Callers import the factory. Keep live state with its actual owner across package copies.
 
-**Optional public access.** Exposing the same selector as `acquireBinding` and `acquireBindingAsync` on `native-boundary/open` would let handwritten loaders use it directly. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). A static named import makes a missing export fail before loader entry.
+**Inside a generated factory**, the adapter can certify refusal on a missing file after read-only discovery. A malformed check or a throw during construction must stop selection.
 
 ```ts
-const opened = acquireBinding(routes, (route, attempt) => {
+// Discovery validates its result. The constructor owns rollback on failure.
+const opened = select(routes, (route, attempt) => {
   const file = route.resolveFile();
-  if (!file.ok) return attempt.refused(file.error); // No acquisition yet.
+  if (file.kind === "missing") return attempt.refused(file.error);
+  if (file.kind !== "found") return attempt.failed(file.error, []);
   const binding = route.openChecked(file.path);
   return attempt.ready(binding, () => binding.close());
 });
 ```
+
+**Optional public access (proposal).** Distinct `acquireBinding` and `acquireBindingAsync` exports on `native-boundary/open` would let handwritten loaders use this contract. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). A static named import makes a missing export fail before loader entry.
 
 Each route has a stable label and references its shared prerequisites. Use [the dependency owner's outcome](#binding-and-execution) directly. An empty entry means untested. A current refusal blocks only dependent routes. A failed or malformed check stops selection. An optional error callback [loses the distinction](measurements.md#construction-and-generated-bindings) between a skipped route and a failed open.
 

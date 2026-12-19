@@ -19,7 +19,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before choosing or reporting priorities**, read the root work order. Check [caller needs](HLD.md), entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Future or paused uses inform design only. They grant no permission or adoption credit.
 
-**Order work by [installed operation](docs/boundary.md#package-adoption).** Withhold each caller and its tests in turn. List independent starts per package. Put shared inputs before either use. Fix failures before extraction. Migrate incompatible callers together per installation, but trace each operation's effects before migration and check each promise at its first risk.
+**Read the first unchecked delivery alone.** Name its [installed operation](docs/boundary.md#package-adoption). Put shared inputs before use and check each promise at first risk. Never queue a framework first or check off recurring obligations once. Withhold each caller and its tests in turn. Keep independent starts per package. Fix failures before extraction. Trace effects before migrating incompatible callers together per installation.
 
 **Reproduce the delivery's last caller failure before polishing tools or adding features.** Name the trigger and effect. [Injected faults](docs/boundary.md#verification) prove handling, never ordinary reachability. Fix shared and local causes. Check loss, replay and invalid handles through the next call. A failed design alone cannot disprove the need.
 
