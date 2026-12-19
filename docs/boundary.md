@@ -174,7 +174,9 @@ Use only top-level, explicitly unmangled, fixed C signatures. The parser sees so
 
 Check scalar and buffer element types against `::core::primitive`. Resolve opaque types in the producer's scope. [An import can change a primitive's meaning](measurements.md#construction-and-generated-bindings) while leaving the host table unchanged. Compile the assertions with the producer before using that table. Require a width change under the same name to fail.
 
-Require one own property per selected symbol. Map types by host and direction. A returned byte or word pointer alone gives neither bounds nor release authority. [Generation can succeed with unusable output](measurements.md#construction-and-generated-bindings). Exclude unbounded buffer returns, Rust raw identifiers, `__proto__` and Deno opaque pointers from the existing generator. Deno requires `pointer` where the generator emits `ptr`.
+Select by exported name. Rust `r#type` and `type` select the same symbol. Keep the declaration's spelling in Rust checks. Require one own property per symbol in both the JS table and the loaded binding. A literal `__proto__` [can silently disappear](measurements.md#construction-and-generated-bindings).
+
+Map pointer types by host and direction. Use `pointer` for Deno opaque pointers and `ptr` on Bun and Node. The example accepts byte and word buffers as arguments only. Reject a buffer result before emission because the pointer alone gives neither bounds nor release authority.
 
 ### Execution and lifetime
 

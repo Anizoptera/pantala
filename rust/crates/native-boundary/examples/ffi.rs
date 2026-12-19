@@ -69,25 +69,56 @@ fn signature_survives_shadowed_primitive_names() {
     );
 }
 
-fn abi(ty: &Type, opaque: &str, node: bool) -> Result<&'static str, String> {
+#[derive(Clone, Copy)]
+enum Position {
+    Argument,
+    Result,
+}
+
+fn abi(ty: &Type, opaque: &str, host: &str, position: Position) -> Result<&'static str, String> {
+    let node = host == "node64";
     if named(ty, "usize") {
         return Ok(if node { "uint64" } else { "usize" });
     }
     if named(ty, "u32") {
         return Ok(if node { "uint32" } else { "u32" });
     }
-    // Never infer a buffer from a pointer alone. Its type gives no bounds or owner.
-    // This mapping conflates arguments with results and Bun with Deno. Bun rejects
-    // buffer results. Deno needs "pointer" for opaque arguments and results.
     if let Type::Ptr(ptr) = ty {
         if named(&ptr.elem, opaque) {
-            return Ok("ptr");
+            return Ok(if host == "deno" { "pointer" } else { "ptr" });
         }
         if named(&ptr.elem, "u8") || named(&ptr.elem, "u32") {
+            // A caller can supply a bounded view. A pointer returned by the
+            // producer alone says neither how far to read nor who frees it.
+            if matches!(position, Position::Result) {
+                return Err("unbounded buffer result. Supply an output buffer or an opaque handle with a release operation".into());
+            }
             return Ok("buffer");
         }
     }
     Err("unsupported ABI type. Check integer widths and pointer ownership".into())
+}
+
+// Rust's raw identifier prefix is absent from the linker symbol. Normalize
+// both selections and declarations so aliases cannot bypass duplicate checks.
+fn symbol(name: &str) -> &str {
+    name.strip_prefix("r#").unwrap_or(name)
+}
+
+#[test]
+fn pointer_direction_and_host_determine_the_descriptor() {
+    let handle = syn::parse_str("*mut Handle").unwrap();
+    for (host, pointer) in [("bun", "ptr"), ("node64", "ptr"), ("deno", "pointer")] {
+        for position in [Position::Argument, Position::Result] {
+            assert_eq!(abi(&handle, "Handle", host, position).unwrap(), pointer);
+        }
+        for spelling in ["*mut u8", "*const u32"] {
+            let buffer = syn::parse_str(spelling).unwrap();
+            let descriptor = |position| abi(&buffer, "Handle", host, position);
+            assert_eq!(descriptor(Position::Argument).unwrap(), "buffer");
+            assert!(descriptor(Position::Result).is_err());
+        }
+    }
 }
 
 fn main() -> Result<(), String> {
@@ -107,7 +138,7 @@ fn main() -> Result<(), String> {
     // missing declarations from multiple definitions across source files.
     let mut exports = BTreeMap::new();
     for name in names {
-        if exports.insert(name.as_str(), None).is_some() {
+        if exports.insert(symbol(name), None).is_some() {
             return Err(format!("Select symbol {name} only once"));
         }
     }
@@ -124,10 +155,8 @@ fn main() -> Result<(), String> {
             .items
         {
             let Item::Fn(f) = item else { continue };
-            // This preserves Rust spelling. A raw identifier such as r#type
-            // cannot be reused verbatim as a symbol and a TS property key.
             let name = f.sig.ident.to_string();
-            let Some(slot) = exports.get_mut(name.as_str()) else {
+            let Some(slot) = exports.get_mut(symbol(&name)) else {
                 continue;
             };
             let exported = f.attrs.iter().any(|a| {
@@ -178,12 +207,13 @@ fn main() -> Result<(), String> {
             ));
         }
         for name in names {
+            let name = symbol(name);
             let (root, sig) = exports
-                .get(name.as_str())
+                .get(name)
                 .and_then(Option::as_ref)
                 .ok_or_else(|| format!("Missing C declaration for {name}"))?;
-            let ty = |t: &Type| {
-                let kind = abi(t, opaque, host == "node64").map_err(|e| format!("{name}: {e}"))?;
+            let ty = |t: &Type, position| {
+                let kind = abi(t, opaque, host, position).map_err(|e| format!("{name}: {e}"))?;
                 if rust {
                     rust_type(t, opaque)
                 } else {
@@ -195,23 +225,29 @@ fn main() -> Result<(), String> {
                 let FnArg::Typed(arg) = arg else {
                     return Err(format!("{name} has a receiver"));
                 };
-                types.push(ty(&arg.ty)?);
+                types.push(ty(&arg.ty, Position::Argument)?);
             }
             let ReturnType::Type(_, ret) = &sig.output else {
                 return Err(format!("{name} needs a result"));
             };
             let args = types.join(", ");
-            let ret = ty(ret)?;
+            let ret = ty(ret, Position::Result)?;
             if rust {
                 let module = if *root { "crate::" } else { "" };
+                let name = &sig.ident;
                 output.push_str(&format!(
                     "const _: unsafe extern \"C\" fn({args}) -> {ret} = {module}{name};\n"
                 ));
             } else {
-                // A literal __proto__ sets the prototype. The module can load
-                // even though the returned table has no own key for that symbol.
+                // Only a computed key creates an own __proto__ property.
+                // Preserve ordinary keys so existing tables need no rewrite.
+                let key = if name == "__proto__" {
+                    r#"["__proto__"]"#
+                } else {
+                    name
+                };
                 output.push_str(&format!(
-                    "    {name}: {{ {parameters}: [{args}], {result}: {ret} }},\n"
+                    "    {key}: {{ {parameters}: [{args}], {result}: {ret} }},\n"
                 ));
             }
         }

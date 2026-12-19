@@ -233,13 +233,15 @@ These are controlled FFI calls. They test [binding identity](compatibility.md#fo
 
 **Primitive names.** At `7f1414b`, compile the offline generator's assertions beside an unmangled C function taking and returning `u32` (rustc 1.100.1, 2026-12-19). Adding `use core::primitive::u64 as u32;` left the Node 64-bit target's `uint32` descriptors unchanged. Both assertions using bare names compiled. An explicit `::core::primitive::u32` assertion rejected the changed function. Changing the spelling to `usize` instead changed the descriptors to `uint64` and failed the original check. No native call was made.
 
-**@deprecated** Raw identifier input to the local offline generator. With an explicit unmangled C function taking and returning `u32`, selecting `read_word` generated parseable TS. Selecting `r#type` emitted an invalid unquoted key. Selecting `type` instead reported a missing declaration. Bun's TS parser checked the generated text on the same host. No compiled symbol was tested.
-
 A three-byte subview of a 64-byte buffer reported 42 after shadowing `byteLength` on the view. The intrinsic typed array getter still returned three on both hosts. This distinguishes [three possible lengths](compatibility.md#foreign-calls) without passing invalid lengths to native code. It establishes no reachability through a caller that allocates its own private views.
 
-With the existing `ffi` example, pass a fixed unmangled C function taking a byte pointer. Import the emitted Bun table and call `viewSource`. A `u32` or named opaque pointer result yields one wrapper. Naming the function `__proto__` yields no own key and no wrapper. Results of `*mut u8` or `*const u32` emit `buffer`, which Bun rejects for missing bounds. An unsupported `f32` fails generation. Two runs on the same Bun host, no native invocation.
+**Generator controls at `1a0793b`.** With an explicit unmangled C function taking and returning `u32`, selecting `read_word` generated parseable TS. Selecting `r#type` emitted an invalid unquoted key. Selecting `type` instead reported a missing declaration.
 
-On macOS arm64, register `getenv` without invoking it. The generator emits `ptr` for both opaque argument and result. Node 26.15.1 accepted both. Deno 2.9.9 rejected either position independently. Both accepted `pointer` and rejected a bogus argument in two runs each. Both registered `buffer` in either position with `pointer` in the other. Registration proves no ownership. A [Deno buffer result](https://docs.deno.com/runtime/fundamentals/ffi/#supported-types) represents a pointer or null (read 2026-12-19).
+With that generator, pass a fixed unmangled C function taking a byte pointer. Import the emitted Bun table and call `viewSource`. A `u32` or named opaque pointer result yields one wrapper. Naming the function `__proto__` yields no own key and no wrapper. Results of `*mut u8` or `*const u32` emit `buffer`, which Bun rejects for missing bounds. An unsupported `f32` fails generation. Two runs on the same Bun host, no native invocation.
+
+**Compiled control.** On macOS arm64 (2026-12-19), a Rust library exported `r#type` and `__proto__` adding one and two respectively. With computed keys, both `type` and `__proto__` were own properties of the table and the loaded functions on Bun 1.4.5, Node 26.15.1 and Deno 2.9.9. Input 1 returned 2 and 3.
+
+On macOS arm64, register `getenv` without invoking it. At `1a0793b` the generator emitted `ptr` for both opaque argument and result. Node 26.15.1 accepted both. Deno 2.9.9 rejected either position independently. Both accepted `pointer` and rejected a bogus argument in two runs each. Both registered `buffer` in either position with `pointer` in the other. Registration proves no ownership. A [Deno buffer result](https://docs.deno.com/runtime/fundamentals/ffi/#supported-types) represents a pointer or null (read 2026-12-19).
 
 ### Wasm ownership and initialization
 
