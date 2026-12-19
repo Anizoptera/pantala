@@ -137,6 +137,8 @@ Keep acceptance, effects, delivery and release independent. An accepted call can
 
 **Session read.** Keep the operation name, prepared input and live handles together across attempts. Exclude routes that cannot use **every** handle. Resolve the [command and decoder](compatibility.md#foreign-calls) on the selected binding before passing raw keys. Reducing the stream's previous entry to a number any earlier loses its owner.
 
+Before entering the producer, reserve the [pending call](#closing-with-work-in-flight) against close and record the selected binding there. A receipt can arrive after cancellation or replacement. Attach it to that same call on acceptance. A clean refusal ends only that attempt. Recheck all owners and admission before dispatching elsewhere. An exception during submission cannot release a reservation for work that may still be running.
+
 The selected adapter translates the wire receipt once. Only explicit refusal can allow [another submission](#when-another-attempt-is-safe). A throw during invocation or malformed receipt leaves acceptance unknown. Stop. On acceptance, use that prepared call for decoding, cancellation and release, even after replacement. Never look up the current binding to finish old work. A retained batch or frame has already run. Collect or discard it.
 
 ## What callers see

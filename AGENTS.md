@@ -19,7 +19,7 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 
 **Before choosing or reporting priorities**, read the root work order. Check [caller needs](HLD.md), actual entry points and permissions (`.private/consumers.md` if present). Search beyond familiar loaders. Future or paused uses inform design only. They grant no permission or adoption credit.
 
-**Take the first ready delivery per package.** Share implementation. Split independent upgrades so a hold stays local. Migrate incompatible callers sharing an installation together. Give each failing operation its own verdict.
+**Take the first ready delivery per package.** A dependency must name what would fail without it. Keep independent upgrades separate so a hold stays local. Share implementation and migrate incompatible callers in one installation together. Judge each failing operation separately.
 
 **Reproduce that delivery's last unresolved caller failure first.** It outranks tooling, new features and hypothetical misuse. Separate injected faults from reachable failures. Fix shared and local causes. Check for loss, replay and invalid handles through the next call. A failed design alone cannot disprove the need.
 
@@ -27,7 +27,7 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 
 **Before ranking work**, trace the installed call from input through release and warnings. Fix caller failures before extracting working code. Hold the result fixed and vary the deciding fact. If hidden, fix the contract first.
 
-**Queue only decided work.** Keep owners, writers and expiry in the design, evidence in measurements. Order each delivery by dependency through nested calls. Name callers, edits, decisions removed and what must fail or succeed. Local patches, unused exports and hidden fallbacks cannot prove adoption.
+**Queue only decided work.** Keep owners, writers and expiry in the design, evidence in measurements. Put each prerequisite before the first nested call that needs it. Name callers, edits, decisions removed and what must fail or succeed. If the old caller passes too, verify the installed call and deletion separately. Generated tables, local patches, unused exports and hidden fallbacks cannot prove adoption.
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, reuse and a narrower result before adding a part. Restructure separately only to remove a specific obstacle. State the earliest result that would support or overturn the choice. Keep the constraint, alternatives and reason beside the deciding code.
 
