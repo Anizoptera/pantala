@@ -16,9 +16,9 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 ## Opening a binding
 
-**Installed API.** [Both helpers](../README.md#when-fallback-is-safe) accept one route or an ordered pair. This limit applies only to these helpers. They treat a returned value as success and can retry after failed cleanup.
+**Installed API.** The [current helpers](../README.md#when-fallback-is-safe) accept one route or an ordered pair. The sync helper treats any return as success. The async helper does the same for any fulfilled promise. Both can retry after failed cleanup.
 
-**Proposed contract.** Use distinct named exports for the new sync and async helpers on the existing subpath. Retire the old names with the caller migration. Never alias incompatible callbacks. An [old helper can deliver a refusal as a binding](measurements.md#construction-and-generated-bindings). A missing static import fails before the loader runs.
+**Proposed contract.** Give the sync and async helpers new names on `native-boundary/open`. Retire the old names when callers migrate. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). With a static ESM import, a missing export stops the client before it runs a loader.
 
 Only a clean refusal from the acquiring adapter permits another open. Never submit work inside a loader.
 
@@ -38,19 +38,19 @@ Record one event per visited route, in order. Only **Entered** counts as an open
 
 Stop on an unclassified throw, rejection or invalid outcome. A loader can report a throw as a refusal only if it guarantees the conditions above. A failed factory can leave its host usable. Never unload an owner still registered with the runtime.
 
-**Validate the outcome.** The selector supplies `ready`, `refused` and `failed` callbacks for one attempt. Each saves its arguments and returns a fresh token. Accept exactly one report and require the loader to return that token. Reject missing, duplicate, foreign or late results. This avoids reading arbitrary tags. A sync loader returning a promise fails the identity check without a lookup of `then`.
+**Check the result of each attempt.** The selector provides fresh `ready`, `refused` and `failed` callbacks per attempt. Each stores its arguments and returns a unique token. The loader must call one callback once and return its token. Reject missing, duplicate, late or foreign results. An identity check rejects a promise from a sync loader without reading `then` or any tag.
 
-Resolve an async open attempt with the token, for example a symbol. If an inner factory must return the binding asynchronously, wrap it inside that factory. Awaiting a bare binding can run [its `then` getter](measurements.md#construction-and-generated-bindings) before the adapter sees it.
+An async loader resolves with the token, such as a symbol. Wrap the binding inside any async factory that creates it. Waiting until after `await` is too late. Promise resolution can already have run [the binding's `then` getter](measurements.md#construction-and-generated-bindings).
 
-**Validate the binding.** Only the adapter can certify readiness. Calling `ready` with a pending promise still produces a genuine token. Check the actual exports and ABI, factory result or decoded schema before reporting success. The selector cannot safely inspect or release arbitrary JS values.
+**Check readiness in the adapter.** Even `ready(pendingPromise)` produces a valid token. Check the exports and ABI, factory result or decoded schema before calling `ready`. The selector cannot safely inspect or release arbitrary JS values.
 
-The adapter holds each acquisition and its release action until the selector accepts the result and transfers ownership. On close, invalid return or failure, cancel handoff and release any unclaimed binding once, even if it arrives late. A stale completion must never replace a newer binding.
+The adapter owns the binding and its release action until the selector accepts the result and hands it to the caller. Close, failure or an invalid return cancels the transfer. Release each unclaimed binding once, even if it arrives late. Never let a late result replace a newer binding.
 
 Return the selected route or failed step with its history. Keep stable route labels and causes in the history. Leave live bindings and loader closures with their owners. Derive `recoveredFrom` from the history. For multiple failed attempts, preserve each cause in entry order in a fresh aggregate, even if identical or nested. [The same errors can hide different histories](measurements.md#construction-and-generated-bindings).
 
 **Keep diagnostics out of handoff.** Format warnings from trusted route labels, failure codes and remedies. Keep original causes for inspection. Never read their properties, traverse prototypes or coerce them. A [throwing formatter](measurements.md#construction-and-generated-bindings) can lose the working alternate. A failed warning must neither discard the binding nor start another open.
 
-**Migrate at the acquisition site.** Change imports and callbacks together. Reject bare binding returns in typed clients and unrecognized results at runtime. Keep direct factory signatures independent of the selector. Automate edits using TypeScript symbol references for imports, aliases and derived callback types. Flag exits that lack proof of cleanup. Converting every catch into a refusal restores the rollback bug.
+**Migrate loaders and imports together.** Reject bare binding returns in typed clients and unrecognized results at runtime. Keep direct factory signatures independent of the selector. Automate changes to imports, aliases and derived callback types using TypeScript symbol references. Flag exits where cleanup is uncertain. Treating every caught error as a refusal would allow retries after failed cleanup.
 
 The caller owns the selected binding. A session must stop admitting work when close starts, including close during argument preparation. Keep the reference alive through admitted calls and release it once after shutdown. Waiting for all reads before requesting shutdown can deadlock a read that needs shutdown to wake it.
 
@@ -226,9 +226,9 @@ Validate the destination and final byte count where their meaning is known. Keep
 
 The producer checks the owner and ticket before copy and decides when to retire the reply. A failed check leaves all destinations and the claim intact. A successful copy can consume a ticket or leave a receipt requiring separate release. Legacy prefix writers retain their own contract. A zero capacity discard is an explicit protocol action, distinct from copying an empty value.
 
-**Proposed collection.** Generate batch and frame calls from one private collector. Both consume held bytes, but a separate receipt needs its own release. Sharing a length check does not justify a public ticket API.
+**Proposed collection.** Use one private collector in generated batch and frame calls. Both consume the reply on successful copy. A session receipt still needs release. Matching length checks alone cannot justify a public ticket API.
 
-Keep the owner, announced lengths and release obligation together. Check destinations before entering native code. The adapter translates the wire status into two facts, whether the copy succeeded and what the caller still owns. A discard may report zero or the held length. A receipt can survive successful copy.
+Keep the owner, announced lengths and release obligation together. Check destinations before entering native code. The adapter reports whether the copy succeeded and what the caller still owns. A successful discard may return zero or the held length.
 
 | Ownership after the attempt | Action before settlement |
 |---|---|
@@ -338,4 +338,6 @@ Derive local and release packages from the same manifest and compiled output. In
 
 Install the exact candidate through an isolated local registry in each affected consumer. Verify resolution to those bytes. Run the ordinary operation and check the resulting artifacts. Disable the shared path. Its absence must be detectable even when a permitted fallback preserves the answer. A source alias or stale vendored copy can hide a broken archive.
 
-Check inference, rejected client types, plain JavaScript misuse, unused imports, shipped size and Rust builds with default features disabled. Run old and new clients against both artifact generations. For compatible pairs require the ordinary result. For incompatible pairs require rejection before effects. Count loader entries in the shipped client too. A bundler can change when a missing export fails. Exercise automated migration for breaking public changes. Package checks grant no publishing authority.
+Check type inference and require the compiler to reject invalid calls. Test plain JavaScript misuse, unused imports, shipped size and Rust builds with default features disabled.
+
+Run old and new clients against both package versions. Compatible pairs must give the usual result. Incompatible pairs must fail before any effect. Count loader entries in the shipped client too. A source import alone cannot prove how the bundle behaves. Test automated migration for breaking public changes. Package checks grant no publishing authority.

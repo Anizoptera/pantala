@@ -1,14 +1,17 @@
 # native-boundary
 
-Use `native-boundary/open` to open a binding on Bun or Node.js. The ESM package is private. The Rust crate has an offline [generator example](docs/boundary.md#generating-bindings) and no public API.
+Use `native-boundary/open` to load a native binding on Bun or Node.js. This ESM package is private. The Rust crate has an offline [generator example](docs/boundary.md#generating-bindings) and no public API.
 
 Neither package replaces `ts-rs` or provides a general foreign function interface. See the [design](docs/boundary.md) and [compatibility targets](docs/compatibility.md) for the intended scope.
 
 ## Open a binding
 
-Use `openBindingAsync` for a loader that returns a promise. Use `openBinding` only for a loader that returns a ready binding immediately. With JavaScript or a broad return type such as `unknown`, the synchronous helper can report success with a pending promise.
+**Throw or reject on failure.** Both helpers treat a returned failure object as a binding.
 
-Pass a plain array of routes. Getters can change the next route during validation. If a binding can have a `then` property, return `{ binding }` from the async code that creates it. A promise can read `then` on a bare binding and [trigger fallback](docs/measurements.md#construction-and-generated-bindings) after acquisition.
+- **Ready binding** — use `openBinding`. JavaScript and broad types such as `unknown` can bypass the type check. A pending promise then counts as success.
+- **Promise** — use `openBindingAsync`. If the binding might have a `then` property, return `{ binding }` where you create it. A promise can read `then` and [trigger fallback](docs/measurements.md#construction-and-generated-bindings) before the helper receives the binding.
+
+Pass a plain array of permitted routes. A getter can replace the next route during validation.
 
 ```ts
 import { openBinding } from "native-boundary/open";
@@ -24,11 +27,9 @@ Close the binding after its last use. Keep the operation outside the loader. If 
 
 ## When fallback is safe
 
-**Use one route to prevent retries.** Both helpers can retry after failed cleanup. Pass two distinct permitted routes in preference order only if the first loader guarantees complete cleanup and safe retry on every failure.
+**One route prevents retries.** Both helpers can retry after failed cleanup. Pass two distinct permitted routes in preference order only if the first loader guarantees complete cleanup and safe retry on every failure.
 
-Signal loader failure by throwing or rejecting. Both helpers treat a returned failure object as success.
-
-After fallback succeeds, you own the binding. The result holds the first error in `recoveredFrom`. Use known route names for warnings. Reading `result.recoveredFrom.message` can run loader code and throw before you return the binding.
+After fallback succeeds, you own the binding. The first error is in `recoveredFrom`. Use known route names for warnings. Reading `result.recoveredFrom.message` can run loader code and throw before you return the binding.
 
 The optional third argument to `openBinding` checks the alternate's dependencies after the first open fails. Return an error to block the alternate or `undefined` to allow it.
 
