@@ -1,0 +1,8 @@
+#!/bin/sh
+# GUI clients can launch Git without the shell's toolchain paths.
+if ! command -v bun >/dev/null; then
+  version=$(awk '$1 == "bun" {print $2}' .tool-versions)
+  export PATH="${ASDF_DATA_DIR:-$HOME/.asdf}/installs/bun/$version/bin:$HOME/.bun/bin:${PATH:-/usr/bin:/bin}"
+fi
+command -v bun >/dev/null || { echo "leak-check: install Bun from .tool-versions or put it on PATH." >&2; exit 1; }
+exec bun scripts/leak-check.ts "$@"

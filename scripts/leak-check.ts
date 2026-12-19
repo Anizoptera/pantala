@@ -1,65 +1,118 @@
-// Refuses a commit that would publish a private token: every tracked file here is public, and a private
-// project name or local path cannot be taken back once pushed. Tokens live in the gitignored
-// `.private/leak-tokens`, one per line (`#` starts a comment), matched case-insensitively.
-//
-// Usage: `bun scripts/leak-check.ts` (pre-commit: staged paths and staged contents) or
-// `bun scripts/leak-check.ts --message <file>` (commit-msg: the message text).
-//
-// Why the staged blob (`git show :<path>`), not the file on disk: a commit publishes the index, and a
-// file edited after `git add` would otherwise be judged on bytes the commit does not carry.
-// Why paths too: a file NAME holding a private name is published just like its contents.
-const tokensFile = Bun.file(".private/leak-tokens");
-if (!(await tokensFile.exists())) {
-  console.error(
-    "leak-check: .private/leak-tokens is missing, so nothing can be checked; create it before committing.",
-  );
+import { existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
+import type { FormatConfig } from "oxfmt";
+
+// Check the index by default. Only pre-commit prepares it. Reading the working
+// copy instead can both miss a staged leak and publish an unstaged edit.
+function refuse(reason: string): never {
+  console.error(`leak-check: ${reason}`);
   process.exit(1);
 }
+
+function git(args: string[], stdin?: Buffer, index?: string) {
+  const result = Bun.spawnSync(["git", ...args], {
+    stdin: stdin ?? "ignore",
+    env: index ? { ...process.env, GIT_INDEX_FILE: index } : process.env,
+  });
+  if (result.exitCode !== 0) refuse(`git ${args[0]} failed: ${result.stderr}`);
+  return result.stdout;
+}
+
+const tokensFile = Bun.file(".private/leak-tokens");
+if (!(await tokensFile.exists()))
+  refuse("Create .private/leak-tokens with one private name per line.");
 const tokens = (await tokensFile.text())
   .split("\n")
   .map((line) => line.trim().toLowerCase())
   .filter((line) => line !== "" && !line.startsWith("#"));
 
-const leaks = (label: string, text: string): string[] => {
-  const lower = text.toLowerCase();
-  return tokens.filter((token) => lower.includes(token)).map(() => label);
-};
+if (!tokens.length)
+  refuse("Add private names to .private/leak-tokens, one per line. Comments start with #.");
 
-const found: string[] = [];
-const messageAt = Bun.argv.indexOf("--message");
-if (messageAt !== -1) {
-  const path = Bun.argv[messageAt + 1];
-  if (path === undefined) {
-    console.error("leak-check: --message needs the commit message file path.");
-    process.exit(1);
+const leaks = new Set<string>();
+function check(label: string, text: string) {
+  const lower = text.toLowerCase();
+  if (tokens.some((token) => lower.includes(token))) leaks.add(label);
+}
+
+function rejectLeaks() {
+  if (leaks.size)
+    refuse(
+      `Private tokens in ${[...leaks].join(", ")}. Move private details to .private/ and remove them from the commit.`,
+    );
+}
+
+const [, , action, message] = Bun.argv;
+if (action === "--message") {
+  if (!message) refuse("--message needs the commit message file path.");
+  check("the commit message", await Bun.file(message).text());
+  rejectLeaks();
+  process.exit(0);
+}
+if (action && action !== "--prepare")
+  refuse("Use --prepare, --message <file> or no arguments to check the index.");
+
+// With rename detection off, each raw header has exactly one NUL-delimited
+// path. Removing a private path must work, including by renaming it.
+const changes = git([
+  "diff",
+  "--cached",
+  "--raw",
+  "--no-abbrev",
+  "--no-renames",
+  "--diff-filter=AMT",
+  "-z",
+]);
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const fields = utf8.decode(changes).split("\0");
+let config: FormatConfig | undefined;
+const fixes = new Map<string, { before: Buffer; after: Buffer; mode: string }>();
+for (let i = 0; i < fields.length - 1; i += 2) {
+  const [, mode, , hash] = fields[i]!.split(" ");
+  const path = fields[i + 1];
+  if (!path || !mode || !hash)
+    refuse("Cannot identify a staged path. Inspect git diff --cached --raw.");
+  if (path.toLowerCase().split("/").includes(".private")) {
+    refuse(`${path} is private. Unstage it and keep it outside the public tree.`);
   }
-  found.push(...leaks("the commit message", await Bun.file(path).text()));
-} else {
-  const staged = Bun.spawnSync([
-    "git",
-    "diff",
-    "--cached",
-    "--name-only",
-    "--diff-filter=ACMR",
-    "-z",
-  ]);
-  if (staged.exitCode !== 0) {
-    console.error(`leak-check: git diff failed: ${staged.stderr.toString()}`);
-    process.exit(1);
+  check(`The path ${path}`, path);
+  if (mode === "160000") continue; // A gitlink names a commit and carries no blob.
+  const before = git(["cat-file", "blob", hash]);
+  check(path, before.toString());
+  if (action !== "--prepare" || !mode.startsWith("100") || path.startsWith("bench/")) continue;
+  if (!path.endsWith(".ts") && !path.endsWith(".json")) continue;
+  const { format } = await import("oxfmt");
+  // Read the candidate's config too. A local editor change must not alter a commit.
+  config ??= git(["ls-files", "-z", "--", ".oxfmtrc.json"]).length
+    ? (Bun.JSONC.parse(git(["show", ":.oxfmtrc.json"]).toString()) as FormatConfig)
+    : {};
+  const { code, errors } = await format(path, utf8.decode(before), config);
+  if (errors.length) refuse(`Cannot format staged ${path}: ${errors[0]!.message}`);
+  const after = Buffer.from(code);
+  if (after.equals(before)) continue;
+  check(path, code);
+  fixes.set(path, { before, after, mode });
+}
+rejectLeaks();
+if (fixes.size) {
+  let updates = "";
+  for (const [path, { mode, after }] of fixes) {
+    const hash = git(["hash-object", "-w", "--stdin"], after).toString().trim();
+    updates += `${mode} ${hash}\t${path}\0`;
   }
-  for (const path of staged.stdout.toString().split("\0").filter(Boolean)) {
-    found.push(...leaks(`the path ${path}`, path));
-    const blob = Bun.spawnSync(["git", "show", `:${path}`]);
-    if (blob.exitCode !== 0) {
-      console.error(`leak-check: cannot read the staged ${path}: ${blob.stderr.toString()}`);
-      process.exit(1);
+  const input = Buffer.from(updates);
+  const stage = ["update-index", "-z", "--index-info"];
+  git(stage, input);
+  // A path commit uses a temporary index for HEAD and installs the held
+  // index.lock afterwards. Updating just the former stages a reverse edit.
+  if (basename(process.env.GIT_INDEX_FILE ?? "").startsWith("next-index-")) {
+    const held = `${git(["rev-parse", "--git-dir"]).toString().trim()}/index.lock`;
+    if (existsSync(held)) git(stage, input, held);
+  }
+  for (const [path, { before, after }] of fixes) {
+    // A deletion, symlink or partial edit belongs to the working copy alone.
+    if (lstatSync(path, { throwIfNoEntry: false })?.isFile() && readFileSync(path).equals(before)) {
+      writeFileSync(path, after);
     }
-    found.push(...leaks(path, blob.stdout.toString()));
   }
 }
-for (const where of new Set(found)) {
-  console.error(
-    `leak-check: ${where} names a private token. Every tracked file and message here is public: move that text to .private/.`,
-  );
-}
-process.exit(found.length === 0 ? 0 : 1);

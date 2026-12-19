@@ -1,2 +1,2 @@
 #!/bin/sh
-exec bun scripts/leak-check.ts --message "$1"
+exec sh .githooks/check --message "$1"
