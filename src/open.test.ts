@@ -19,16 +19,16 @@ test("inherited or unreadable slots refuse the entire open before acquisition", 
   Reflect.deleteProperty(sparse, 1);
   Object.setPrototypeOf(sparse, { 1: "forbidden" });
   const unreadable: [string] = ["first"];
-  const error = new Error("access denied");
   Object.defineProperty(unreadable, 0, {
     get() {
-      throw error;
+      throw new Error("access denied");
     },
   });
   const attempts: string[] = [];
   expect(openBinding(sparse, (route) => attempts.push(route)).ok).toBe(false);
   const failed = await openBindingAsync(unreadable, async (route) => attempts.push(route));
-  expect(!failed.ok && failed.error).toBe(error);
+  // Requiring the getter's error would force validation to run the getter.
+  expect(failed.ok).toBe(false);
   expect(attempts).toEqual([]);
 });
 

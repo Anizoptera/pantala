@@ -8,8 +8,9 @@ type Opened<T> = { readonly ok: true; readonly value: T; readonly recoveredFrom?
 function permitted<R>(
   routes: Routes<R>,
 ): { ok: true; preferred: R; alternate: R | undefined } | Failure {
-  // Only the array's own slots grant permission. A custom iterator can invent
-  // another route. Write alternate even when absent to block inherited values.
+  // An iterator can invent routes. Own slots exclude inherited routes, but
+  // reading a getter can still replace the alternate. Use plain data slots.
+  // Write alternate even when absent to block inherited values.
   try {
     const length = Array.isArray(routes) ? routes.length : 0;
     if ((length !== 1 && length !== 2) || !Object.hasOwn(routes, 0)) return invalid();
@@ -74,8 +75,8 @@ export function openBinding<R extends NonNullable<unknown>, T>(
   open: (route: R) => T & (T extends PromiseLike<unknown> ? never : T),
   failedDependency?: (route: R) => Error | undefined,
 ): Opened<T> {
-  // The type constraint disappears in JS and accepts unknown. A pending promise
-  // can pass as a binding. Reading an arbitrary then getter can run caller code.
+  // Every return counts as success, even a refusal object. The promise
+  // check is type-only and accepts unknown. Reading then can run caller code.
   const plan = permitted(routes);
   if (!plan.ok) return plan;
   const { preferred, alternate } = plan;
@@ -101,7 +102,8 @@ export async function openBindingAsync<R extends NonNullable<unknown>, T>(
   routes: Routes<R>,
   open: (route: R) => Promise<T>,
 ): Promise<Opened<T>> {
-  // Capture permitted routes before yielding. Parallel opens could acquire both.
+  // Capture routes before yielding. Parallel opens could acquire both.
+  // A fulfilled promise delivers its value as a binding, even a refusal object.
   // A rejection can hide failed cleanup. Only loaders that guarantee rollback
   // can safely use two routes.
   const plan = permitted(routes);
