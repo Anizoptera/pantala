@@ -465,7 +465,7 @@ For a shared async open, cancel one waiter and use the binding from the other. R
 
 Cancel the last waiter separately and finish acquisition late. Check who can still claim the binding and who releases it. Replace a pending open, finish the old one last and verify both release and the next cache hit.
 
-**Attempt history.** Reuse the same cause across a blocked route, a failed check and a failed open. Check route labels and order against actual entries. A blocked route never entered its loader. [Keep its cause as a separate step](measurements.md#construction-and-generated-bindings) even when the first loader reported the same dependency. With nested errors, require the original references in order and zero getter reads. Dropping a cause also avoids reading it.
+**Attempt history.** Compare the entire sequence of route labels and cause references against observed checks and opens. [A blocked route adds a step](measurements.md#construction-and-generated-bindings) but no loader entry. Repeat with one shared error, distinct errors with equal messages and nested errors. Require zero getter reads. Checking a prefix misses extra failures. Checking reads alone misses dropped causes.
 
 **Delivery.** Exercise warnings after discovery and first-use recovery separately. Make a cause getter and the reporter throw independently. Reenter from the warning. Require one open of the shared binding, delivery to each caller and eventual release. Count each caller's submissions. A cached setup can survive while the [first request disappears](measurements.md#construction-and-generated-bindings). Cancel during input conversion and between attempts. A rejected promise can hide accepted work.
 
@@ -537,7 +537,7 @@ When an export breaks compatibility, migrate its callers together wherever they 
 
 Rebuild embedded imports against the candidate. Keep the old bundle as a control. [It can still run the old loader](measurements.md#construction-and-generated-bindings) after the installed package changes. Count loader entries in each shipped client. A mixed bundle needs both build and runtime checks. Package checks grant no publishing authority.
 
-**Loader clients.** Exercise the [opening contract](#opening-a-binding) through file conversion, metadata, service factories, schema reads and the first catalog request. Distinguish a [known or unknown metadata key](measurements.md#runtime-permissions) from an unavailable binding. Keep direct factory calls and synchronous calls after async open. Force refusal, exhaust eligible routes, then restore access. Check recovery after the refusal expires. Count forbidden opens even when the answer is correct.
+**Loader clients.** Compare each installed operation before and after migration. File conversion, metadata, service construction, schema reads and the first catalog request can share discovery but differ in [when they take effect](#opening-a-binding). Trace each through outer retries and the next call. Keep direct factory calls and synchronous calls after async open. Distinguish [known and unknown keys](measurements.md#runtime-permissions) from unavailable metadata. Force refusal, exhaust eligible routes, restore access and check recovery after expiry. Count forbidden opens even when the answer is correct.
 
 Where a host supports independent owners, close one and use another and the borrowed service. Contrast refusal before construction with failure after publication. Check which owner the next lookup reaches and count constructors. A failed wrapper alone cannot show whether construction ran twice.
 

@@ -67,7 +67,9 @@ Derives supply structured declarations with references to those indices. Preserv
 
 Migrate one connected set of declarations at a time. Keep one writer per output tree. An old root can still export a migrated child recursively. Where the old writer cannot import that child, generate only the missing runtime values in a separate module. Check them against the existing type in both directions. Move type ownership with the connected set. Never require either Rust trait to traverse the other's dependencies.
 
-Compare clean and shipped trees and compile independently required imports. Identical incomplete trees can both omit a public root. For a finite vocabulary preserve promised iteration order separately from membership. A union cannot express order, and two equivalent unions can both omit the same value. Derive emitted spellings from serialization. A read alias can expand accepted input without becoming a value the producer writes.
+Compare clean and shipped trees and compile independently required imports. Identical incomplete trees can both omit a public root.
+
+For a finite vocabulary, derive the ordered output values from serializable variants and their wire spellings. Use that list for membership in producer output. Input aliases belong only where the reader accepts them. Compare order separately and check actual wire values against both the list and the declaration. Type equality cannot detect a shared omission or a reorder.
 
 Build incremental output from all surviving roots. Dropping one root must keep a shared definition until its last reference disappears. Compare paths and contents with a clean export after each change. [Publish the set together](boundary.md#package-adoption). For mixed trees the writer needs the paths and prior contents of its own outputs or evidence equivalent to them. A banner alone cannot distinguish a local edit. On uncertain ownership or changed contents report the conflicting path before writing. Preserve unrelated files and the previous working output on failure.
 
