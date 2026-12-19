@@ -255,7 +255,41 @@ test.todo("report a thrown value without inspecting its prototype", () => {
   expect(reads).toBe(0);
 });
 
+// The module writes without a callback or a returned instance to close.
+// wasm-tools parse of (module (import "host" "memory" (memory 1))
+//   (data (i32.const 0) "X") (func unreachable) (start 0))
+const writesBeforeTrap = new WebAssembly.Module(
+  Buffer.from(
+    "AGFzbQEAAAABBAFgAAACEAEEaG9zdAZtZW1vcnkCAAEDAgEACAEACgUBAwAACwsHAQBBAAsBWA==",
+    "base64",
+  ),
+);
+
 for (const mode of ["sync", "async"] as const) {
+  async function checkStartupTrap(routes: readonly ["wasm"] | readonly ["wasm", "alternate"]) {
+    const memory = new WebAssembly.Memory({ initial: 1 });
+    const imports = { host: { memory } };
+    const attempts: string[] = [];
+    const result =
+      mode === "sync"
+        ? openBinding(routes, (route) => {
+            attempts.push(route);
+            return route === "wasm" ? new WebAssembly.Instance(writesBeforeTrap, imports) : {};
+          })
+        : await openBindingAsync(routes, async (route) => {
+            attempts.push(route);
+            return route === "wasm" ? WebAssembly.instantiate(writesBeforeTrap, imports) : {};
+          });
+    expect(new Uint8Array(memory.buffer)[0]).toBe(88);
+    expect(attempts).toEqual(["wasm"]);
+    expect(!result.ok && result.error).toBeInstanceOf(WebAssembly.RuntimeError);
+  }
+
+  test(`${mode} forced Wasm open reports a trap after a visible write`, () =>
+    checkStartupTrap(["wasm"]));
+  test.todo(`${mode} Wasm startup trap after a write must stop fallback`, () =>
+    checkStartupTrap(["wasm", "alternate"]));
+
   test.todo(`${mode} open stops after failed rollback even when the alternate works`, async () => {
     const acquisition = new Error("ABI mismatch");
     const cleanup = new Error("close failed");

@@ -1,6 +1,7 @@
 // Never submit work inside a loader. Permit a second route only if every
-// failure leaves no pending cleanup or uncertain effect. A registered host
-// stays with the runtime even if a factory fails.
+// failure leaves no pending cleanup or uncertain effect and retry is safe.
+// Even without a callback, initialization can write imported memory before
+// trapping. A registered host stays with the runtime even if a factory fails.
 type Routes<R> = readonly [R] | readonly [R, R];
 type Failure = { readonly ok: false; readonly error: Error };
 type Opened<T> = { readonly ok: true; readonly value: T; readonly recoveredFrom?: Error } | Failure;
