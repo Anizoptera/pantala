@@ -29,6 +29,8 @@ The generator starts from the requested public types and operations. Follow only
 | Argument or result mapping | Source or destination, conversion and lifetime. A span links a native address or [offset in a specific memory](#wasm-bindings) to its count, unit and storage owner. A [handle](boundary.md#handle-arguments) names its kind and which resource table must resolve it. |
 | Producer protocol | Which [outputs must succeed together](boundary.md#validate-the-final-write). For each step and observed result, the [effect, remaining ownership and permitted next steps](boundary.md#when-another-attempt-is-safe). |
 
+For work that can outlive a call, name who can confirm acceptance, stop, outcome and the end of each borrow. Link each fact to the observation that establishes it. A synchronous return can establish several at once. If cancellation only stops delivery, retain the executor's [cleanup path](boundary.md#closing-with-work-in-flight). Exclude that route before dispatch when the operation requires an actual stop it cannot provide.
+
 An identical ABI can carry a scalar size or a buffer length. Share the signature and keep the mappings separate. A direct value needs no receipt. A held reply needs the matching collector and discard rule. Require explicit mappings for facts absent from the source, including foreign protocols. Never infer them from a function name.
 
 Before emitting a binding, follow each permitted outcome through delivery or failure. Reject a missing release, a collector with the wrong owner or an unhandled status. Unknown wire results must stop replay. Compile the links into the call. Do not ship a second registry for the caller to interpret. Hold the [signature and count](measurements.md#complete-replies) fixed, change the protocol, then check the next call and which bytes remain owned.
@@ -99,6 +101,8 @@ For a foreign directory reader, the handle owns the directory. A borrowed entry 
 Share selection, recovery and release rules. Generate argument mappings per target. Keep direct calls direct. Never force a common byte format or copy. Omit Wasm artifacts and branches from native-only builds. A scalar export can work without linear memory.
 
 **Resolve storage and state independently.** A compiled module supplies code. Its instance supplies bound functions. Resolve each byte range against the declared memory and each handle against its [owning table](boundary.md#handle-arguments). Two instances can [share bytes and still issue conflicting keys](measurements.md#wasm-ownership-and-initialization). Never pass a process address as an offset.
+
+An ABI fingerprint can identify a protocol. [Even identical serialized handles](measurements.md#task-records-and-host-work) can belong to independent instances. Keep the issuing table with the wrapper. When an import starts host work, tie that work to its host owner before returning. Closing the Wasm record alone cannot end a host borrow.
 
 Use the target's integer widths and signedness. Offset zero can hold data. Treat it as null only when the protocol says so. Check units, overflow, alignment and bounds against both the live allocation and the current buffer before access.
 

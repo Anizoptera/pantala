@@ -114,7 +114,9 @@ The application supplies domain implementations and constraints on engines, deli
 | Operation declaration | Types, effects, ownership, replay and delivery promises | Runtime detection and route order |
 | Selection policy | Which complete paths qualify, their order and permitted recovery given observed facts | I/O, native calls and UI state |
 | Host adapter | Probe, bind, invoke, observe and release its resources | Choosing a substitute or retrying the operation |
-| Call owner | Admission, remaining budget, progress, cancellation, commitment and settlement across attempts | Redefining success or weakening policy |
+| Call owner | Admission to the binding, remaining budget, progress, cancellation and evidence of commitment and release across attempts | Redefining success or deciding the enclosing job's outcome |
+
+When a job runtime owns the work, it decides supervision, priority and job completion. The binding takes only the authority needed for this operation. Return evidence about this call to that runtime. Reuse its cancellation and capacity controls where they cover the actual work. A retry or callback does not need its own job just to keep a resource alive.
 
 Direct dispatch needs no registry, scheduler or heap allocation of its own. UI clients render outcomes without starting work during rendering.
 
@@ -127,7 +129,7 @@ Direct dispatch needs no registry, scheduler or heap allocation of its own. UI c
 | Generated operation | The generator links the [contract](compatibility.md#one-owner-per-fact) to permitted implementations, their dependencies and fallbacks. | The target, contract or set of shipped routes changes. |
 | Open binding | The loader owns one instance and its prepared calls. Key each observation by dependency and scope. Share an open in progress only with compatible callers. | Invalidation blocks new calls. Existing users keep their owner through release. |
 | Borrowed range | The binding ties the range to a live allocation in a native address space or [specific Wasm memory](compatibility.md#wasm-bindings). | The owner ends the borrow. A JS view can expire earlier. |
-| Pending call | The call owner keeps prepared inputs, remaining budget, cancellation, progress and the current [effect status](#when-another-attempt-is-safe). Retain failed steps only for recovery or diagnostics. | Settlement ends delivery. Work and cleanup may outlive it. |
+| Pending call | The call owner keeps prepared inputs, remaining budget, cancellation, progress and the current [effect status](#when-another-attempt-is-safe). Retain failed steps only for recovery or diagnostics. | End each wait once. Keep outstanding work owned through [cleanup or transfer](#closing-with-work-in-flight). |
 | Accepted work | Keep any receipt with the [prepared call](compatibility.md#foreign-calls) on the accepting binding. Collect and cancel there. Track the reply and any returned handle separately. | Confirm consumption, release or transfer for each. Isolate resources if ownership is uncertain. |
 | Live handle | The issuing binding pairs the key with its [owner](#handle-arguments). Each admitted call keeps all its handles alive. | Close stops admission. Release after the last use. A confirmed transfer moves ownership. |
 
@@ -206,7 +208,11 @@ Account for bursts across calls, conversions and callbacks. Move work exceeding 
 
 Batch related I/O, fuse passes and share equivalent work only when effects, isolation and cancellation permit. Parallelize independent work where contention will not erase the benefit.
 
-All branches share limits on attempts, work, live resources and any caller deadline. Race or combine results only with defined acceptance, aggregation, conflict resolution and commit authority. Never race uncoordinated mutations. Cancel and drain losing work, including late replies.
+**Narrow authority and limits on every branch.** A retry, callback or child can use only its delegated permissions and remaining time. Keep the original deadline across waits. Expiry requests cancellation. A checkpoint bound says nothing about when a blocked worker will run.
+
+Charge attempts and work against one budget. Reserve live items and bytes against shared capacity. Two children can each fit the limit and exceed it together. Return unused reservations on refusal. Charge accepted work until the corresponding use ends, even if a waiter leaves.
+
+Race or combine results only with defined acceptance, aggregation, conflict resolution and commit authority. Safe retry after refusal does not establish safe overlap. Never race uncoordinated mutations. Cancel and drain losing work, including late replies.
 
 ### Handle arguments
 
@@ -338,15 +344,23 @@ Decide what transfers from the operation and its result together. An empty reply
 
 [Interrupt that handoff](measurements.md#session-handoff). Require release of the unclaimed resource and the reply exactly once, even on cancellation. Check both errors if cleanup fails. On success, use the handle after reply release and verify its eventual disposal. A value-only result exercises no transfer of ownership.
 
-**Pending work.** The admitting owner reserves bytes and an entry per call. Bound waiting, active and unread work by bytes and count. Reject impossible admissions. Match replies to the live entry by owner and a key safe against reuse. Keep cancellation, terminal outcome and outstanding access in the entry. Cancellation and shutdown must never wait for queue space.
+### Closing with work in flight
+
+**Proposed design.** Use the [pending call](#state-and-lifetime) itself to keep track of unfinished work. For a queued call reserve its entry and bytes before another thread or callback can see it. Serialize that reservation with closing admission. Bound waiting, active and unread work by bytes and count. Reject impossible admissions.
+
+Keep the reservation until the accepting owner has recorded the work or refusal has undone setup. Transfer the charge with the work. An empty queue between dequeue and registration must never permit unload. If acceptance is unknown, isolate anything still reachable and [reconcile before reuse](#when-another-attempt-is-safe). Match each reply to its owner and a key safe against reuse.
+
+Keep facts separate in the entry where they can differ. Record what the executor confirms about acceptance, stop acknowledgement, outcome and last access. The binding tracks delivery and what it must still release or transfer. A stop request can cross a committed write. Preserve the request's cause, any producer or transport failure, effect status and cleanup failure together. Picking the most severe one can lose the fact that retry would repeat the write.
 
 A wake identifies work to check. Only a live call may read its result. Allow a wake during registration without retaining unmatched receipts. Keep fallible reads inside the call's cleanup path. Reject unknown completion states even when the bytes look valid. An accepted call with an unreadable outcome is unsafe to replay.
 
 For streams and Rust requests to JS, charge queued inputs and unread results to those limits. Track a contiguous prefix with a cursor. For out-of-order delivery, track the actual published ranges. Keep provisional progress separate from committed output. Publish each usable result as soon as permitted, then notify. One wake can cover many ranges. Recheck for work when disarming it. Pause must stop new work without spinning or blocking cancellation. Settle once across reentry, iterator return and late replies.
 
-Close the abort registration race, propagate cancellation to children, remove listeners on settlement and discard abandoned results. Return a worker slot when execution ends. Reuse output storage only after consumption or discard and the last access ends. Keep the host alive through delivery and the library loaded through the last deallocation.
+Close the abort registration race and propagate cancellation to owned children. A departing observer releases only its wait. Keep a way to publish the final outcome and discard abandoned results even when normal delivery is cancelled or full. Cancellation and shutdown must never wait for queue space. Remove listeners on settlement. Detach registrations before invoking callbacks outside the lock because abort can reenter.
 
-On close, stop admission, cancel or drain, prevent late JS access, join without blocking a thread needed for progress and release once. Preserve cleanup failures alongside the operation outcome. The application owns signal policy. [Node exit handlers](https://nodejs.org/api/process.html#event-exit) (read 2026-12-12) are synchronous. Forced death can skip every callback.
+Stop ordinary admission and give reentrant callers the same pending close before invoking shutdown. Allow only the work needed to finish and clean up. Start shutdown before waiting when it unblocks a read. Wait for both shutdown and outstanding uses without blocking their progress thread. Release each resource once when safe, including after failure. Report unresolved cleanup explicitly. [Invalid handles alone cannot prove work stopped](measurements.md#task-records-and-host-work).
+
+Return a worker slot when execution ends. Reuse output storage only after consumption or discard and the last access ends. Keep the host alive through delivery and the library loaded through the last deallocation. Prevent late JS access. The application owns signal policy. [Node exit handlers](https://nodejs.org/api/process.html#event-exit) (read 2026-12-12) are synchronous. Forced death can skip every callback.
 
 Prefer resources the host reclaims automatically. Where resources outlive their owner, a surviving supervisor or the next opener needs an ownership record and exclusive proof that old writers cannot return. Reclaim idempotently. Age or a PID alone cannot prove abandonment. If ownership is uncertain, isolate the resource and report it. Never promise delivery after death.
 
@@ -395,6 +409,8 @@ For a stateful batch, repeat with identical binaries backed by separate tables. 
 **Shared state.** Interrupt delivery from a second open, a legacy entry point and [another transport sharing the state](measurements.md#complete-replies). Check both results and the next operation. Fail cleanup and require both causes. An [independent copy](measurements.md#binding-identity) must still work.
 
 **Handle use.** Close during argument preparation and at each yield. Count native entries. A failed operation can still touch freed memory. For returned handles, interrupt [transfer to the caller](#who-cleans-up) instead.
+
+**Close under load.** Pause after submission becomes visible but before the receipt returns. Reenter close from cancellation. Require no new ordinary work and no early release. Resolve shutdown and the last use in both orders, including shutdown failure. Observe the actual last access and release independently. A sibling outside the closing scope must still work. With a full queue, stop one call and require terminal delivery or discard without waiting for a reader.
 
 **Handle routing.** Use identical schemas and keys. Force refusal during creation, use and shutdown separately. With shared state, require permitted recovery. With separate tables, require zero submissions to the wrong table. Check reads, shutdown and release independently. Change only the owner of the second handle in a two-handle call. Checking the receiver alone must fail this test.
 

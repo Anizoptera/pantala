@@ -266,6 +266,15 @@ Both helpers retried even when initialization changed host state. The same trap 
 
 **Nested opens.** On the same hosts with the packed helpers at `a4272a2`, force the last module above inside a loader and rethrow its error. Repeat by throwing that exact object without instantiating. Both outer helpers failed with one route and delivered the alternate once with two. The imported byte was 88 after initialization and 0 in the control. Forcing only the inner route leaves the [outer retry](boundary.md#opening-a-binding) intact.
 
+### Task records and host work
+
+The [Asupersync demo](https://dicklesworthstone.github.io/asupersync/asupersync_web_demo.html) separates a Wasm task record from JS execution. These are raw export checks on Bun 1.4.5 with the [demo binary](https://dicklesworthstone.github.io/asupersync/packages/browser-core/asupersync_bg.wasm) (SHA-256 prefix `690f4b07feac`, 2026-12-19).
+
+- **Owner.** Instantiate the module twice with separate memories. Both first child scopes had identical serialized handles. Closing B with A's bytes closed B alone, just like using B's own bytes. B rejected a wrong ABI major before close and rejected its stale handle after slot reuse. Compatibility and generation checks both worked but could not identify the [issuing table](boundary.md#handle-arguments).
+- **Completion.** Queue an independent `MessageChannel` message alongside a task. It arrived after `task_cancel`, after joining with a supplied cancellation outcome and after closing the parent in separate runs. Parent close invalidated the child while a sibling remained usable. Waiting for the message before joining reversed the order. The ledger had no ownership of that port.
+
+Check what the executor controls. At `fcffa932` the [local Rust executor](https://github.com/Dicklesworthstone/asupersync/blob/fcffa932/asupersync-browser-core/src/local.rs) polls its own futures and drops them on cancellation. The [bridge](https://github.com/Dicklesworthstone/asupersync/blob/fcffa932/asupersync-browser-core/src/lib.rs) rejects caller-supplied joins for those futures and aborts registered fetches outside the registry borrow. These are source observations. The port check measures neither path nor browser performance.
+
 ### Loader type checks
 
 TypeScript 7.1.2, strict mode, declaration prototypes only (2026-12-19). With the [proposed call](boundary.md#opening-a-binding), returning plain `symbol` inferred `Result<unknown>` and allowed an unrelated symbol. Returning `Outcome<Binding>` from generic `ready` and `Outcome<never>` on failure preserved both binding methods in sync and async declarations. Bare bindings and unrelated symbols failed compilation.
