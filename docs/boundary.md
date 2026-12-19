@@ -20,7 +20,7 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 **Proposed contract.** Keep synchronous and asynchronous opens separate. Both may retry only after the acquiring adapter confirms a clean refusal. Never submit work while opening a binding.
 
-Before opening anything, the selector reads the array's own route slots once and saves each permitted route by stable identity. Reject missing or unreadable slots. A custom iterator, inherited property or later change cannot grant permission.
+Before opening anything, capture the ordered route identities once from own data properties. Reject missing, unreadable or accessor slots without calling getters. [Reading the first getter can replace the second route](measurements.md#construction-and-generated-bindings). Ignore iterators, inherited values and subsequent changes. Proxies can intercept descriptor reads. If the route list is untrusted, check its identities against the application's permissions before any probe.
 
 Record one event per visited route, in order. Only **Entered** counts as an open.
 
@@ -36,11 +36,13 @@ Record one event per visited route, in order. Only **Entered** counts as an open
 
 Stop on an unclassified throw, rejection or invalid outcome. A loader can report a throw as a refusal only if it guarantees the conditions above. A failed factory can leave its host usable. Never unload an owner still registered with the runtime.
 
-**Validate the outcome.** Give the adapter constructors specific to each attempt. Accept one result by identity. Reject another attempt's result. A synchronous open must reject a promise immediately. Await only asynchronous opens. Never inspect arbitrary `then` properties. A getter can run caller code.
+**Validate the outcome.** Give each attempt its own result constructors. Accept only the result issued for that attempt, once, by identity. A synchronous open must reject any other return immediately, including a promise. Never read an arbitrary `then` to decide.
 
-**Validate the binding.** Only the adapter creates it and checks readiness for the operation. Neither a wrapper nor a type constraint proves readiness. The adapter owns all acquisitions until handoff. Close or failure cancels handoff. The adapter must release any late binding once. The selector cannot safely await or release arbitrary JS values. A stale completion must never replace a newer binding.
+An async adapter must wrap the binding **before** its first promise return. Resolve with an inert result, for example a null-prototype object that contains the binding. Awaiting a bare binding can run [its `then` getter](measurements.md#construction-and-generated-bindings) before the selector sees the value. Wrapping it after that await is too late.
 
-Return the selected route or failed step with its history. Derive labels and `recoveredFrom` from these records. For multiple failed attempts, preserve each cause in entry order in a fresh aggregate, even if identical or nested. [The same errors can hide different histories](measurements.md#construction-and-generated-bindings).
+**Validate the binding.** Only the adapter creates it and checks readiness for the operation. A genuine result can still wrap a pending promise. Construct success only from the ready instance. The adapter owns acquisitions until handoff. Close or failure cancels handoff. Release any late binding once. The selector cannot safely await or release arbitrary JS values. A stale completion must never replace a newer binding.
+
+Return the selected route or failed step with its history. Keep stable route labels and causes in the history. Leave live bindings and loader closures with their owners. Derive `recoveredFrom` from the history. For multiple failed attempts, preserve each cause in entry order in a fresh aggregate, even if identical or nested. [The same errors can hide different histories](measurements.md#construction-and-generated-bindings).
 
 **Keep diagnostics out of handoff.** Format warnings from trusted route labels, failure codes and remedies. Keep original causes for inspection. Never read their properties, traverse prototypes or coerce them. A [throwing formatter](measurements.md#construction-and-generated-bindings) can lose the working alternate. A failed warning must neither discard the binding nor start another open.
 
@@ -82,6 +84,8 @@ Direct dispatch needs no registry, scheduler or heap allocation of its own. UI c
 | Pending call | The call owner keeps prepared inputs, remaining budget, cancellation, progress and the current [effect status](#when-another-attempt-is-safe). Retain failed steps only for recovery or diagnostics. | Settlement ends delivery. Work and cleanup may outlive it. |
 | Accepted work | Keep any receipt with the accepting owner. Collect and cancel there. Track the reply and any returned handle separately. | Confirm consumption, release or transfer for each. Isolate resources if ownership is uncertain. |
 
+Keep acceptance, effects, delivery and release independent. An accepted call can still be running. A completed write can lose its reply. A delivered handle can outlive that reply. A single success flag loses all three distinctions.
+
 For a session read, the adapter translates the wire receipt once. Explicit refusal permits [recovery](#when-another-attempt-is-safe). A valid acceptance pins the owner. A throw during invocation or malformed receipt leaves acceptance unknown. Stop. Only the library chooses another path. A retained batch or frame is already executed and can only be collected or discarded.
 
 ## What callers see
@@ -107,7 +111,7 @@ Start with what the producer already has and what the caller will actually use. 
 
 **Proposed selection structure.** Check each prerequisite once while the observation holds. Generate branches for known routes. For dynamic bindings, each ordered candidate references shared prerequisites and the [operation steps](compatibility.md#one-owner-per-fact) it implements. Keep recovery choices at the step that can refuse. A working schema reader need not accept a submission. A single ranking per library loses that distinction.
 
-Advance past refusals without restarting discovery. Never materialize every combination of independent choices.
+Advance past refusals without restarting discovery. Never materialize every combination of independent choices. For example, two routes can share a library and only one requires an addon. Keep one observation per dependency. A failed addon removes one route. Replacing the library invalidates both prepared calls for new work. Existing receipts still belong to the old instance.
 
 Where the caller delegates, prefer a path that is no worse on any relevant measure and better on at least one. Keep slower paths for independent recovery. Resolve trade-offs such as latency versus retained memory by the caller's limits and priorities. Break ties in the validated compatible order. Live feedback may change future calls only. Include [observation and switching costs](measurements.md#avoidable-work) before adding live sampling.
 
@@ -275,7 +279,7 @@ Keep the consumer call small and typed. A one-line import can still ship an enti
 
 **Proposed design.** For each shipped [operation](compatibility.md#one-owner-per-fact), specify permitted routes and details to withhold. Each route refers to the native entry points, addon properties, signatures, layouts, metadata and diagnostics it needs. The generator links each fact to all operations and files that reveal it. Count shared facts once, including those in unused fallbacks. Keep this map private. Ship only permitted bindings.
 
-**Apply exposure limits before packaging.** A runtime flag cannot hide shipped code. Omit unnecessary details in every build. Default to [whole-call efficiency](#verification). If the consumer opts to trade efficiency for less exposure, optimize within that limit. Keep automatic selection across compatible routes. If none meets both the limit and the call's guarantees, refuse the combination. Never relax the limit on fallback.
+**Apply exposure limits before packaging.** A runtime flag cannot hide shipped code. Omit unnecessary details in every build. Default to [whole-call efficiency](#verification). If the consumer opts to trade efficiency for less exposure, optimize within that limit. Check the union of facts across all shipped operations. A second operation can reveal a shared layout even after the first hides it. Keep automatic selection across compatible routes. If none meets both the limit and the call's guarantees, refuse the combination. Never relax the limit on fallback.
 
 Direct symbols can preserve fast typed calls. Opaque names still reveal arity, layouts and call sites. When those matter, group calls behind a narrower native interface and keep dispatch and decoding there. Charge any extra crossings, copies and lost specialization. Preserve public names and required host entry points. Never promise secrecy from a process that can observe the call.
 

@@ -17,9 +17,21 @@ Test [replacement](../HLD.md) in a client using the installed package. The desig
 
 Link the wire type and native signature at the operation. A Rust string can cross as a JSON field, a byte span or a pointer to a terminated string. Its TypeScript type cannot supply a length, allocator or lifetime. For Rust producers, derive ABI versions, offsets, widths, alignment, symbols and statuses from the target build and its declarations. Foreign libraries can lack Rust source entirely.
 
-**Proposed operation model.** Each implementation references its input and result types and the functions that perform each step. For each outcome, link the producer's status or count rule to the [effect, remaining ownership and permitted next step](boundary.md#when-another-attempt-is-safe). A direct value needs no receipt. A held reply needs the matching collector and discard rule. Require explicit mappings for facts absent from the source, including foreign protocols. Never infer them from a function name.
+### Proposed operation model
 
-Compile these links into the callable binding. Do not ship a second registry for the caller to interpret. [Identical signatures and counts](measurements.md#complete-replies) can require different collectors. Hold the signature fixed, change the protocol, then check the next call and which bytes remain owned.
+The generator starts from the requested public types and operations. Follow only their references. A type root needs no loader. A foreign function needs no Rust derive.
+
+| Stored once | Contents |
+|---|---|
+| Public operation | Input and output types, promised effects, delivery, ownership and permitted losses. |
+| Implementation of that operation | Required capabilities and a first step. Each step links a symbol to its target signature, argument sources and producer protocol. |
+| Target signature | Calling convention, ordered ABI parameter types and result layout. |
+| Argument or result mapping | Source or destination, conversion and lifetime. A span links its pointer, count and unit. |
+| Producer protocol | For each step and observed result, the [effect, remaining ownership and permitted next steps](boundary.md#when-another-attempt-is-safe). |
+
+An identical ABI can carry a scalar size or a buffer length. Share the signature and keep the mappings separate. A direct value needs no receipt. A held reply needs the matching collector and discard rule. Require explicit mappings for facts absent from the source, including foreign protocols. Never infer them from a function name.
+
+Before emitting a binding, follow each permitted outcome through delivery or failure. Reject a missing release, a collector with the wrong owner or an unhandled status. Unknown wire results must stop replay. Compile the links into the call. Do not ship a second registry for the caller to interpret. Hold the [signature and count](measurements.md#complete-replies) fixed, change the protocol, then check the next call and which bytes remain owned.
 
 Generate standalone declarations for type-only clients. For a public vocabulary needed at runtime, emit the values once and derive the union from them. Apply [release exposure](boundary.md#release-exposure) to generated files too. A native call need not export its internal schema to JS. Import shared host support only where needed. Bundle it only where users of the same native state still share its owner. Keep generation and host dependencies out of the [allocation-free core](boundary.md#what-callers-see).
 

@@ -3,14 +3,16 @@
 Define each operation once and generate its types and bindings so every project can reuse the same loading, retry and cleanup rules.
 
 - **Rust crate.** Fully replace `ts-rs`. Generate standalone TypeScript declarations for type-only clients without a runtime dependency.
-- **TypeScript package.** Share runtime support for calls in both directions. Support Rust producers and foreign libraries without Rust source. Cover each runtime's full foreign function interface, starting with Bun, then Node.js, then other runtimes.
+- **TypeScript package.** Share runtime support for calls in both directions. Support Rust producers and foreign libraries without Rust source. Cover [`ffi-rs` and each runtime's full foreign function interface](docs/compatibility.md#foreign-calls), starting with Bun, then Node.js, then other runtimes.
+
+Generate declarations and callable bindings independently. When a Rust producer needs both, reuse the same Rust types.
 
 ## What callers get
 
 - Give callers one typed operation per job. Prevent misuse with types. Ask only for facts the library cannot derive. Errors must say what took effect, what remains uncertain and what the caller can safely do.
 - Choose the best permitted path automatically for each call. Combine capabilities to preserve the richest behavior the runtime allows. Adapt to the input and available resources. A fallback must keep every guarantee and disclose any permitted loss.
 - Keep the event loop responsive. Deliver useful progress as soon as possible. Let callers cancel long work. Never claim completion early, replay an uncertain effect or put user data at risk. Release resources safely even if a caller disappears.
-- Optimize speed and resource use per call by default. Aim for 10× gains by eliminating crossings, conversions and repeated work. Keep direct calls direct. Count startup, delivery, recovery, cleanup and retained memory. Never weaken a guarantee for speed.
+- Optimize speed and resource use per call by default. Aim for 10× to 100× gains by eliminating crossings, conversions and repeated work. Keep direct calls direct. Count startup, delivery, recovery, cleanup and retained memory. Never weaken a guarantee for speed.
 - Keep consumer TypeScript simple. Minimize what JS and the native binary reveal together. Account for exposure in design, tests and benchmarks. Only the consumer can opt to spend more resources or time to reveal less. Enforce the limit even on fallback. Native code cannot guarantee secrecy inside the process.
 - Preserve wire compatibility. Supply automated migration for breaking public changes.
 

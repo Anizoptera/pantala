@@ -2,7 +2,9 @@
 
 Define each [typed operation](HLD.md) once. Applications set permissions and allowed effects. Move [shared decisions](docs/boundary.md#state-and-lifetime) into the [installed packages](docs/boundary.md#package-adoption) and delete each caller's copy. Verify the normal call uses the package. Fallback can hide a bypass.
 
-**Proposed order.** Start TypeScript and Rust independently. Take the first eligible task for each package. A hold blocks only that integration. Follow the [runtime priorities and approval limits](HLD.md). Compare [exposure and cost](docs/measurements.md#release-exposure) from the first binding.
+**Proposed order.** Start with binding acquisition in TypeScript and exact copy in Rust. Each can ship independently. Shared collection unlocks generated batch and frame calls across both packages. Neither call needs session submission or `ts-rs` replacement. Take the first eligible task per package. A hold blocks only that integration.
+
+Check each package candidate outside the checkout, including old clients, migration and incompatible pairs. Compare [exposure and cost](docs/measurements.md#release-exposure) from the first binding. Ship no unused host code. Follow [runtime priorities and approval limits](HLD.md).
 
 ## TypeScript — open a usable binding or explain the failure
 
@@ -10,35 +12,43 @@ Edits: `src/open.ts`, tests, file and process loaders, factories, schema reader,
 
 Install the local archive in each caller. Resolve `native-boundary/open` and all its imports and types. Run conversion, metadata, factories and schema reads on Bun and Node.js. Disable the preferred route, then all routes. Verify recovery, failure when no route works, zero forbidden opens and the next call.
 
-- [ ] Migrate both helpers, loaders and refusal tests to [explicit outcomes](docs/boundary.md#opening-a-binding). Retry only after clean refusal. Stop if acquisition is uncertain or cleanup fails, even after a successful schema read. Keep both causes. Preserve independent factories and direct reads.
-- [ ] Reject typed loaders that return a binding directly. Reject promises at synchronous open even from JS or broad types. Close during open and verify the adapter releases a late binding once. Preserve direct factory calls and synchronous calls after async open.
+- [ ] Migrate both helpers, loaders and refusal tests to [explicit outcomes](docs/boundary.md#opening-a-binding). Automate mechanical edits. Flag unproven cleanup. Reject accessor routes before opening. Retry only after clean refusal. Stop on uncertain acquisition or failed cleanup, even after a successful schema read. Keep both causes. Preserve independent factories and direct reads.
+- [ ] Reject bare returns in typed loaders and pending values at synchronous open, including JS and broad types. Pass a binding with a throwing `then` getter through async open without reading it. Close during open and verify the adapter releases a late binding once. Preserve direct factory calls and synchronous calls after async open.
 - [ ] Report checks and loader entries separately. Distinguish blocked routes, failed checks and failed opens even with identical or nested causes. [Make a warning throw](docs/boundary.md#verification) after recovery. Deliver the binding without inspecting thrown values or reopening it.
 
 ## Rust — copy a complete reply or write nothing
 
 - [ ] Replace duplicate checks with the installed crate's [allocation-free exact copy](docs/boundary.md#validate-the-final-write) under `no_std`. Reject an invalid cursor before writing either cursor or reply. Keep the reply available on failure. Preserve empty successes, legacy prefix writes and each producer's release rules. Edits: crate and batch, ticket and receipt writers.
 
-## TypeScript — accept work once and deliver the complete answer
+## TypeScript — collect the original reply once
 
+- [ ] Replace local batch and frame collectors with [shared collection and cleanup](docs/boundary.md#validate-the-final-write). Preserve both discard conventions. Interrupt allocation, copy and decoding. Require one execution, exact bytes on success and all releases. Keep both causes if cleanup also fails. Verify buffer reuse, competing opens and the next operation. Edits: TS reply handling, exports and adapters.
+
+## Both packages — generate callable bindings for existing users
+
+Use shared opening where the caller selects a route. Keep fixed bindings direct. Use exact copy and shared collection for retained replies.
+
+Edits: `rust/crates/native-boundary/examples/ffi.rs`, packaged generator, batch and frame bindings. Build the [operation model](docs/compatibility.md#proposed-operation-model) for the selected calls. Generate host tables and Rust checks from [target signatures](docs/compatibility.md#foreign-calls). Generate typed calls from the argument mappings and producer protocol.
+
+- [ ] Generate valid symbol keys and map arguments and results separately, including Deno pointers. Reject unsupported results before writing files. Import the module and check each factory's returned table for own keys, including raw Rust identifiers and `__proto__`.
+- [ ] Replace handwritten length conversions. Check sliced views and scalar sizes at the callee. Block dispatch on wrong counts or missing roles.
+- [ ] Replace handwritten batch and frame calls. Run a generated batch through both installed packages. Force overflow on [identical signatures with different copy rules](docs/measurements.md#complete-replies). Collect the original bytes once without replay. Read a frame without repainting.
+
+## Session calls — keep accepted work with its owner
+
+- [ ] Bind the schema reader to the actual instance. Include exports generated by target-specific macros. Replace the binary at the same path between discovery and binding. Reject stale descriptors before dispatch. Edits: schema producer, reader and dynamic binding.
 - [ ] Replace the local [submission loop](docs/boundary.md#when-another-attempt-is-safe). Recover from explicit refusal even after a successful schema read. Never retry if the call was cancelled, invocation threw or the receipt was invalid. Collect and release through the accepting owner. Deliver the last pending read before worker exit. Edits: TS selection and session adapter.
-- [ ] Share collection and cleanup. Interrupt allocation, copy, decoding and [handle transfer](docs/boundary.md#who-cleans-up). Require one execution, exact bytes on success and all releases. Keep both causes if cleanup also fails. Verify buffer reuse, competing opens and the next operation. Edits: TS reply handling, exports and adapters.
+- [ ] Apply shared collection to receipts. Interrupt copy, decoding and [handle transfer](docs/boundary.md#who-cleans-up). Release the reply and any unclaimed handle once. Preserve cleanup failures alongside the original error. Use a delivered handle after reply release. Edits: session adapter and handle registration.
 
 ## Rust — generate TypeScript from wire types
 
 - [ ] Replace the decoder's list with ordered Rust members and their wire values. Check the values against the current union until [its writer changes](docs/compatibility.md#rust-to-typescript), then derive the union from them. Accept every serialized member. Reject unknowns and invalid fields. Type-only imports must load no runtime code. Edits: Rust derive, file carrier enum and catalog decoder.
 - [ ] Generate commands and frames. Compare shipped files with a clean build instead of checking banners. Compile required imports separately because both builds can omit the same export. Exchange real messages in isolated and combined builds. Edits: [declaration graph](docs/compatibility.md#rust-to-typescript), protocol exports and freshness checks.
 
-## Both packages — generate callable bindings for existing users
+## Batch calls — adapt within the release limits
 
-Batch and frame calls require shared opening, copying and collection. Do not wait for session submission or full `ts-rs` replacement.
-
-Edits: `rust/crates/native-boundary/examples/ffi.rs`, packaged generator, batch and frame bindings and schema reader. Generate host tables and Rust checks from [target signatures](docs/compatibility.md#foreign-calls). Generate typed calls from the [operation and its protocol](docs/compatibility.md#one-owner-per-fact).
-
-- [ ] Generate valid symbol keys and map arguments and results separately, including Deno pointers. Reject unsupported results before writing files. Import the module and check each factory's returned table for own keys, including raw Rust identifiers and `__proto__`.
-- [ ] Replace handwritten length conversions. Check sliced views and scalar sizes at the callee. Block dispatch on wrong counts or missing roles. Replace the binary at the same path and require rejection of stale descriptors.
-- [ ] Replace handwritten batch and frame calls. Run a generated batch through both installed packages. Force overflow on [identical signatures with different copy rules](docs/measurements.md#complete-replies). Collect the original bytes once without replay. Read a frame without repainting.
 - [ ] Generate [automatic selection](docs/boundary.md#how-a-call-chooses-its-path) for batch calls. Omit unused routes from single-path builds. Test [adaptation with both paths available](docs/boundary.md#verification), then remove a prerequisite. Compare dispatch, recovery and [total work](docs/measurements.md#avoidable-work) with forced calls. Edits: generator and binding adapters.
-- [ ] Offer a narrower native interface for the same typed batch call. Compare [what JS and the binary reveal together](docs/boundary.md#release-exposure) with the option off and on, including fallback. Report the cost and any lost routes. Edits: release generator, adapters and binding benchmarks.
+- [ ] Offer a narrower native interface for the same typed batch call. Compare [what JS and the binary reveal together](docs/boundary.md#release-exposure) with the option off and on. Reject builds where another operation or fallback exposes a withheld detail. Report the cost and any lost routes. Edits: release generator, adapters and binding benchmarks.
 
 ## Independent coverage
 

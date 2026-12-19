@@ -17,13 +17,15 @@ Unless specified otherwise, measured 2026-12-11 on Bun 1.4.5 (and Node 26.13.1 w
 
 Start at the answer the caller consumes. Count crossings, passes, allocations, copies, wakeups and bytes kept alive. Separate what the contract requires from what the chosen representation requires. A full snapshot must materialize the requested output. A count can often stay at the producer. A borrowed view can eliminate a copy while retaining an entire allocation. A measured best time is no physical lower bound.
 
+For 10× lower latency, the change must remove 90% of the original elapsed time. For 100× it must remove 99%. If the unchanged work on the critical path already exceeds the target, change where the answer is computed or what crosses. Preserve the requested result. Do not sum overlapping stages.
+
 Compare automatic selection with the best eligible fixed path on fresh inputs. Include the cost of deciding, cache misses, transitions under pressure, tail latency under contention and recovery after pressure drops. Keep inputs and promised effects equal. Discard a shortcut that changes the answer or leaves extra work for the caller. Report trade-offs where no path wins across [all relevant costs](boundary.md#verification).
 
 ## Release exposure
 
 Identify the JS and native artifacts for each build. Benchmark the same call with the [exposure option](boundary.md#release-exposure) off and on. Hold inputs, permissions and promised results fixed. Include automatic selection, forced paths and failure.
 
-Report [cost](boundary.md#verification), lost routes and which names, operation links, signatures and layouts each artifact reveals alone and together. Fewer symbols or bytes alone cannot prove less exposure. The timings below omit this comparison.
+Report [cost](boundary.md#verification), lost routes and which names, operation links, signatures and layouts each artifact reveals alone and together. Repeat with a second operation that shares a withheld detail. Fewer symbols or bytes alone cannot prove less exposure. The timings below omit this comparison.
 
 **Control, macOS arm64, 2026-12-19.** In one release-profile development bridge, all four names in the generated FFI table occurred in the native bytes and external definitions. Bun 1.4.5 bound all four and read the ABI. The binary also exported two other C operations and the addon registration function. The byte-identical addon exposed two callable properties and an ABI constant on Bun and Node 26.15.1. Those property names were absent from the external definitions. Both addons reported the same ABI and evaluated an empty batch. Checking either table alone misses part of the interface. This is a visibility check on a development artifact. No exposure or performance gain measured.
 
@@ -787,6 +789,11 @@ After rebuilding the independent development addon, fresh processes on both reco
 **Error identity.** At `7048ecb`, two consumer installations matched the local JS and declarations. Throwing an aggregate on one forced route returned the same object as throwing its first cause on one route and the aggregate on the next. Both helpers retried after clean refusal and after injected close failure. Throwing an error proxy on a forced synchronous route triggered its prototype trap.
 
 **Attempt count.** At `1aa5efc` on the same hosts and installations, the first loader threw A. Returning B from the dependency check, throwing B there and throwing B inside the alternate produced the same summary and ordered causes. Only the last entered the alternate.
+
+**Route capture and async handoff.** At `3d3632b`, two installations matched the local JS and declarations. Injected loaders on Bun 1.4.5 and Node 26.15.1 (2026-12-19) gave the following results. No native resource was acquired.
+
+- Replace the first slot with a getter that returns the original route and rewrites the second slot. After refusal both helpers entered the replacement. With ordinary slots both entered the requested alternate.
+- Return a binding with a throwing `then` getter from an async loader. One getter read caused a second open. The result reported success with the alternate. Returning the same binding inside a plain object, returning a symbol or removing the getter each took one open and delivered the first result.
 
 **Warning after recovery.** Both installed copies matched the local JS. Both helpers returned the alternate and the original error. Reading `recoveredFrom.message` ran a throwing getter once and prevented delivery. An ordinary message or skipping the read allowed delivery. One run per case and host, with no native resource or warning sink.
 

@@ -8,6 +8,8 @@ Neither package replaces `ts-rs` or provides a general foreign function interfac
 
 Use `openBindingAsync` for a loader that returns a promise. Use `openBinding` only for a loader that returns a ready binding immediately. With JavaScript or a broad return type such as `unknown`, the synchronous helper can report success with a pending promise.
 
+Pass a plain array of routes. Getters can change the next route during validation. If a binding can have a `then` property, return `{ binding }` from the async code that creates it. A promise can read `then` on a bare binding and [trigger fallback](docs/measurements.md#construction-and-generated-bindings) after acquisition.
+
 ```ts
 import { openBinding } from "native-boundary/open";
 

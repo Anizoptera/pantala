@@ -20,7 +20,7 @@ Before ranking work, check delivery order, real entry points and permissions (`.
 
 [Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Replace qualifying copies together. Reconsider when a use, failure or premise changes.
 
-Before scheduling work, trace each installed caller from input through release, including warnings after success. At open, acceptance and delivery, name the decision each caller deletes and how to detect a bypass. Settle design and order first. Keep prerequisites, migration and package checks with each delivery. Never wait for unrelated coverage.
+**Before ordering deliveries**, trace each installed caller from input through release, including warnings after success. At open, acceptance and delivery, name the decision each caller deletes and how to detect a bypass. Put shared work first only where its absence breaks that call's contract. Keep migration and package checks with each delivery.
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, reuse and a narrower result before adding a part. Restructure separately only to remove a specific obstacle. State the earliest result that would support or overturn the choice. Keep the constraint, alternatives and reason beside the deciding code.
 
@@ -28,7 +28,7 @@ Before scheduling work, trace each installed caller from input through release, 
 
 **Keep policy out of adapters.** Never probe a forbidden route. Prove [automatic selection](docs/boundary.md#how-a-call-chooses-its-path) by changing one deciding fact on the ordinary call. Forced calls bypass selection. Before claiming parity, [check](docs/boundary.md#verification) affected snapshots, in-place changes, reuse and native wakes.
 
-**Before retry, fallback or loader diagnostics**, read [opening a binding](docs/boundary.md#opening-a-binding). Trace effects from the first input read. Count opens, submissions and releases even on cancellation. Errors cannot prove attempts. [Separate execution from collection](docs/boundary.md#when-another-attempt-is-safe). A short buffer never authorizes replay. Never repeat an uncertain effect. Reserve recovery capacity within the original budget.
+**Before changing a loader, retry, fallback or warning**, read [opening a binding](docs/boundary.md#opening-a-binding). Trace effects from the first input read through promise resolution and handoff. Count opens, submissions and releases even on cancellation. Errors cannot prove attempts. [Separate execution from collection](docs/boundary.md#when-another-attempt-is-safe). A short buffer never authorizes replay. Never repeat an uncertain effect. Reserve recovery capacity within the original budget.
 
 **Pin live state to its owner.** [Prepare inputs before handle lookup](docs/boundary.md#preserve-the-answer). Test [interruptions across opens and transports](docs/boundary.md#verification). Only live calls may collect. Check [handle transfer, reply release and owner death](docs/boundary.md#who-cleans-up) separately. Never free storage while anyone can still access it.
 
