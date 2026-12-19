@@ -139,6 +139,8 @@ Direct dispatch needs no registry, scheduler or heap allocation of its own. UI c
 
 Keep acceptance, effects, delivery and release independent. An accepted call can still be running. A completed write can lose its reply. A delivered handle can outlive that reply. A single success flag loses all three distinctions.
 
+**Match completions to attempts.** A call can survive a refusal, so its identity alone cannot identify a submission. Use the existing callback identity where it suffices. For recycled slots match the owner and generation too. A shared wake only signals that the queue may have work. Match each completion in the queue independently. A direct return needs no lookup.
+
 **Session read.** Keep the operation name, prepared input and live handles together across attempts. Exclude routes that cannot use **every** handle. Resolve the [command and decoder](compatibility.md#foreign-calls) on the selected binding before passing raw keys. Reducing the stream's previous entry to a number any earlier loses its owner.
 
 Before entering the producer, reserve the [pending call](#closing-with-work-in-flight) against close and record the selected binding there. A receipt can arrive after cancellation or replacement. Attach it to that same call on acceptance. A clean refusal ends only that attempt. Recheck all owners and admission before dispatching elsewhere. An exception during submission cannot release a reservation for work that may still be running.
@@ -445,7 +447,7 @@ For a stateful batch, repeat with identical binaries backed by separate tables. 
 
 **Handle routing.** Use identical schemas and keys. Force refusal during creation, use and shutdown separately. With shared state, require permitted recovery. With separate tables, require zero submissions to the wrong table. Check reads, shutdown and release independently. Change only the owner of the second handle in a two-handle call. Checking the receiver alone must fail this test.
 
-For native notifications, deliver a wake during registration, a duplicate and another after release. Count native reads and releases per accepted receipt. A settled promise hides late access. Separately make the status read throw and supply an unknown status with valid bytes. Require rejection through the call, one cleanup and no replay in both cases.
+For native notifications, deliver a wake during registration, a duplicate and another after release with the slot reused. Count native reads and releases per accepted receipt. A stale completion must leave the new reply available to its own call. A settled promise hides late access. Separately make the status read throw and supply an unknown status with valid bytes. Require rejection through the call, one cleanup and no replay in both cases.
 
 **Snapshots.** Change live input between publication and read. Expect the previous answer until the next publication, then the new one. Idle reads hide repeated execution.
 
