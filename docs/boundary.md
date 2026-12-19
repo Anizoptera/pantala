@@ -20,14 +20,15 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 **Proposed selector contract.** Generate each typed factory from the consumer's permitted constructors and their [prerequisites](#binding-and-execution). Reference the same acquisition from every branch that uses it. Two constructors on one host can acquire different resources. The [installed generator](#package-adoption) checks those links and emits direct calls for fixed choices or private selection code for alternatives. Callers import the factory. Keep live state with its actual owner across package copies.
 
-**Inside a generated factory**, the adapter can certify refusal on a missing file after read-only discovery. A malformed check or a throw during construction must stop selection.
+**Inside a generated factory**, the adapter may certify refusal after read-only discovery confirms a missing file. Validate the result once into local values. A malformed verdict or throw during construction stops selection. If discovery can run caller code, recheck admission before opening even on a fixed route.
 
 ```ts
-// Discovery validates its result. The constructor owns rollback on failure.
+// The constructor owns rollback on failure. Discovery consumes no input.
 const opened = select(routes, (route, attempt) => {
-  const file = route.resolveFile();
+  const file = validateDiscovery(route.resolveFile());
   if (file.kind === "missing") return attempt.refused(file.error);
   if (file.kind !== "found") return attempt.failed(file.error, []);
+  attempt.requireAdmission();
   const binding = route.openChecked(file.path);
   return attempt.ready(binding, () => binding.close());
 });
@@ -419,9 +420,10 @@ Keep a second owner live. From the survivor, check the lost owner's resources be
 
 **Proposed design.** Generate only the delivery rules the operation promises. Reading the latest state, consuming an event and awaiting completion have [different effects](measurements.md#lifecycle-sources).
 
-- **Acknowledged pull.** For one event in flight, the producer keeps the last acknowledged position and one immutable pending event with its cursor. Keep exclusive read access through publication. A pull from the old position returns the same event. Only the matching acknowledgement advances delivery. Reject foreign or invalid cursors without disturbing the pending event. Copying bytes, releasing the reply or inspecting history cannot acknowledge it.
+- **Acknowledged pull.** For one event in flight, the producer owns the last acknowledged position and the read state (unread, pending event with cursor, end or failure). Hold exclusive read access through publication. Only the pending event's cursor advances the position. Pulling from the last acknowledged position returns the same immutable event while pending. Reject invalid or foreign cursors without changing either reader. Copying, reply release and inspection never acknowledge delivery.
+  When a pull acknowledges one event and requests the next, those effects can finish separately. If the second reply disappears, the accepted cursor still names the position to resume from. Repeating it must not skip the new event. Distinguish cancellation before acknowledgement from interruption after it. Use the producer's terminal result where retained.
 - **Live state.** Join the current value and later updates in one producer operation. A change between a separate read and subscribe can disappear. Return a coherent starting revision before callbacks run. Deliver later updates outside the lock. A latest-value reader can skip intermediate states. An ordered reader needs a position tied to the producer instance. On loss or replacement, report the gap. Replay only retained events or obtain a fresh snapshot where allowed. A snapshot cannot restore missing events.
-- **Shared completion.** Where several waiters need the same outcome, keep one settled result with its owner. Waiting again must neither rerun work nor consume another waiter's answer. A one-use handle still transfers once. Ending observation detaches only that reader.
+- **Shared completion.** Keep one settled outcome with its owner. Detaching ends only that wait. Repeated observation must neither rerun work nor consume another waiter's answer. Keep any exclusive handle with its release obligation apart from the shared outcome. Transfer it once to the designated recipient or release it if unclaimed. Sharing a promise that resolves to the handle would give each observer the same authority.
 
 ## Release exposure
 
@@ -439,7 +441,9 @@ Direct symbols can preserve fast typed calls. Opaque names still reveal arity, l
 
 ## Verification
 
-Trace each [caller requirement](../HLD.md) to an installed client that would expose its loss. Check independent uses and their promised combinations. A declaration and binding can disagree about the same field. Verify installed use and deletion separately. Generated tables, local patches, unused exports and hidden fallbacks cannot prove adoption.
+Trace each [caller requirement](../HLD.md) to an installed client that would expose its loss. Check independent uses and promised combinations. A declaration and binding can disagree about the same field. Verify installed use and deletion separately. Generated tables, local patches, unused exports and hidden fallbacks cannot prove adoption.
+
+**Prove progress as well as restraint.** Where an action must happen once, check the intended recipient and the next distinct result. Zero transfers pass a duplicate check. A stuck reader can replay forever. Change only the authority to advance and check both sides at the owner.
 
 Distinguish what triggers a fault from what happens afterwards. An [injected close failure](measurements.md#construction-and-generated-bindings) can expose a forbidden retry. To claim an ordinary call leaks or repeats a write, reproduce the trigger without substitution and observe ownership or the write at the producer. Keep the recovery check even when only injection reaches the fault.
 
