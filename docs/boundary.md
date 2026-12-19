@@ -212,7 +212,9 @@ Classify each selected signature once. Keep the Rust spelling and scope, ordered
 
 **One owner per shared open.** Mark the shared open pending before checking dependencies or entering a loader. Keep it pending across attempts. On [synchronous reentry](measurements.md#construction-and-generated-bindings), fail the nested call without fallback. A pending open has no outcome yet and cannot certify clean refusal. Only the current open can publish or clear its slot. A late completion releases its own acquisition. Reentrant close starts shutdown and returns the pending close without blocking the loader.
 
-Share only compatible opens. The owner receives the binding once. Each waiter keeps its own permissions, deadline and cancellation. Recheck eligibility before handoff and after a yield before dispatch. A waiter cannot borrow another's permissions or cancel its work. Once accepted, keep the receipt on its original owner through cancellation, collection and release.
+Share an acquisition only when callers may use the same result and lifetime. Keep each waiter's remaining routes, permissions, deadline and cancellation with that waiter. A shared refusal ends one attempt. It cannot grant everyone the first waiter's fallback. Before each probe or open require a live owner authorized for that step. Continue each waiter's search in its permitted order. Recheck eligibility before handoff and after a yield before dispatch.
+
+The owner receives the binding once. Lend it only to eligible waiters. One waiter cannot cancel another's work. Once accepted, keep the receipt on its original owner through cancellation, collection and release.
 
 The last waiter leaving ends demand from those callers. Only an independently authorized owner, such as a process cache, can still accept the result. Otherwise stop new attempts, request cancellation where supported and release any late acquisition once. Keep cleanup failures with the open's owner even when nobody awaits the answer.
 
@@ -443,7 +445,9 @@ Before adding, changing or removing a check, name the caller failure other check
 
 **Selection.** Run the same policy alone and through the ordinary call. Trace the loaded artifact, opens, accepted submissions, delivery and releases per input. Force one route and make it refuse. The call must fail. With automatic selection disable the preferred route, then all eligible routes. Check every cause on exhaustion, cleanup and the next call. Verify the order and number of actual entries even on success. A repeated open can return the same answer and cause. Credit only the route that delivered.
 
-**Adaptation.** Open once with two eligible routes to the same state. Reverse a caller priority across ordinary calls, then restore it. Require dispatch to follow that priority without reopening and ignore an unrelated change. Finish earlier work on its original owner. Repeat with one forced route and require zero alternate setup. Changing the startup order alone tests only the loader.
+**Adaptation.** Preserve what the client promises about its route. If a binding identifies one transport for its lifetime, silently switching would mislabel results. Keep that binding fixed. Exercise switching through an installed client that delegates the choice. Never add a user control just to drive a test.
+
+Open once with two eligible routes to the same state. Reverse and restore a live priority where supported. Otherwise vary a real eligibility constraint. Check actual dispatch on each ordinary call, ignore unrelated changes and finish earlier work on its original owner. Repeat with one forced route and require zero alternate setup. Changing startup order tests only the loader. Removing a route proves eligibility checks alone.
 
 Test automatic ranking separately. Vary the input or resource limit across a [measured change in preference](measurements.md#avoidable-work). If the same route wins throughout, keep it. A switch alone proves no benefit. Remove a prerequisite separately to test recovery.
 
@@ -455,7 +459,9 @@ For a stateful batch, repeat with identical binaries backed by separate tables. 
 
 **Shared open.** On a cold eligible route with satisfied prerequisites, force one loader and require one entry on success or failure. Reenter from that loader and require nested failure with zero nested entries. In automatic mode allow the working alternate only after clean refusal by the outer attempt. Repeat without reentry. Check the cached outcome. A blocked route or cache hit must add no loader entries.
 
-For a shared async open, cancel one waiter and use the binding from the other. Repeat with permission revoked instead of cancellation. Only the eligible waiter gets access. Cancel the last waiter in a separate run and finish acquisition late. Check who can still claim the binding and who releases it. Replace a pending open, finish the old one last and verify both release and the next cache hit.
+For a shared async open, cancel one waiter and use the binding from the other. Repeat with permission revoked instead of cancellation. Only the eligible waiter gets access. Repeat before clean refusal with only one waiter allowed to try the alternate. Remove that waiter and require no alternate probe absent other authority. Keep it and require recovery for it alone. Reverse arrival order to expose a decision inherited from the first waiter.
+
+Cancel the last waiter separately and finish acquisition late. Check who can still claim the binding and who releases it. Replace a pending open, finish the old one last and verify both release and the next cache hit.
 
 **Attempt history.** Reuse the same cause across a blocked route, a failed check and a failed open. Check route labels and order against actual entries. A blocked route never entered its loader. [Keep its cause as a separate step](measurements.md#construction-and-generated-bindings) even when the first loader reported the same dependency. With nested errors, require the original references in order and zero getter reads. Dropping a cause also avoids reading it.
 
@@ -510,7 +516,9 @@ Derive local and release packages from the same manifest and compiled output. In
 
 **Proposed factory build.** Pack the generator with its matching selector implementation and types. Emit shared support once per consumer output tree, only for factories that need it. Use relative imports within that tree. A fixed route needs no alternate discovery or ranking. Preserve its validation, ownership and cleanup. Only the consumer supplies constructors, paths and allowed routes. No application input belongs in the reusable archive. A package upgrade replaces embedded policy only after regeneration and rebuild.
 
-Generate into fresh staging before replacing a working set. If required support is missing or incompatible, fail without mixing generations. After generation the client needs neither a deep import into the generator package nor a public selector. Separate builds can still reach the same native table. Enforce [admission](#closing-with-work-in-flight) at the shared owner even when each build has its own JS module.
+**Publish one complete generation.** Stage the files and their ownership information together. Check required support and imports before switching. A sequence of file renames can leave a new caller with old support. Where the build owns the tree, publish a completed directory through one reference and resolve it once per build. Keep the previous tree while readers use it. For fixed paths, serialize participating readers and writers and restore the previous set on failed replacement. Never overwrite an intervening local edit.
+
+After generation the client needs neither a deep import into the generator package nor a public selector. Separate builds can still reach the same native table. Enforce [admission](#closing-with-work-in-flight) at the shared owner even when each build has its own JS module.
 
 Share the resulting archive among consumers. Separate builds where targets, features or release settings differ. Keep one writer per generated tree. Run independent clients in parallel with separate mutable state. Reuse build products, never a live binding across isolation checks.
 
