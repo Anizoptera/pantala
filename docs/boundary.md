@@ -170,7 +170,9 @@ Use a local answer only while its owner can establish permission, the requested 
 3. **Choose at the earliest sufficient point.** Eliminate impossible branches at build time. Bind invariant choices once. Use cheap call facts such as existing form, size, destination capacity and queue pressure only where they can change the decision. Follow required priorities. Within delegated choices use measured rankings or a validated compatible path outside measured classes. Dispatch directly with one eligible path.
 4. **Recover within the same call.** Apply the rules below. Exclude only the failed dependency at its actual scope. A missing addon can leave standalone FFI usable. A stale shared library invalidates both bindings to it. Try each eligible alternative once per unchanged state. Further attempts require progress and remaining budget. Return a typed reason on exhaustion.
 
-**Report what the caller lost.** An equivalent route needs no loss marker. Disclose any permitted loss in the typed answer or event even on success. A warning can go unread. If the producer cannot establish what survived, report the uncertainty and safe next action without claiming an exact answer or replaying an uncertain effect.
+**Report what the caller lost.** Compare what each step delivered with the operation's promises. Keep any permitted loss with the affected typed value or event even on success. An equivalent fallback adds no loss. A first choice can still lose information. Private attempt history and warnings cannot tell the caller what survived. If that is uncertain, report uncertainty and a safe next action without claiming an exact answer or replaying an uncertain effect.
+
+An exact copy preserves any loss already in its input. An exact [snapshot](#delivery-and-observation) can restore current state while leaving a gap in ordered events. Evaluate each reader's promise separately. Never carry a previous call's loss into an unrelated answer.
 
 ## Binding and execution
 

@@ -130,6 +130,8 @@ For a batch with both implementations, generate both bindings from one operation
 
 ## Proof of coverage
 
+**Wire compatibility.** For each existing protocol, feed the new reader messages from the unchanged writer and the old reader messages from the new writer. Cover requests, replies and callbacks where supported. Compare decoded fields, effects and promised bytes with independent examples. Two updated endpoints can agree on a renamed field while an old reader silently uses a default. Use a distinct nondefault value to expose that loss. [Package upgrade checks](boundary.md#package-adoption) alone can rebuild both endpoints together.
+
 Cross the foreign calls above with the host's public interfaces. Include [Bun](https://bun.com/docs/runtime/ffi) function pointers, linked symbols, view lengths and runtime C compilation, [Node](https://nodejs.org/api/ffi.html) callback liveness, memory access and executable-memory restrictions, and [Deno](https://docs.deno.com/runtime/fundamentals/ffi/) structs, callbacks and permissions (read 2026-12-19). Track runtime, execution target, OS, architecture, ABI and permitted dependencies separately.
 
 Take expected cases from the pinned interfaces, upstream clients and each supported host version. Include a consuming call, target, prerequisites and expected result. Derive the report from those cases. A missing result stays visible even when the implementation advertises nothing. Count direct or recovered results toward parity only when equivalent to the required result. Report [permitted losses](boundary.md#how-a-call-chooses-its-path) separately. A refusal proves a limit, even when required for safety.
