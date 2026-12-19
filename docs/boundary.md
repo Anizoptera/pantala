@@ -200,7 +200,7 @@ Classify each selected signature once. Keep the Rust spelling and scope, ordered
 
 ### Execution and lifetime
 
-**One owner per shared open.** The dependency owner stores the pending attempt before entering the loader. Refuse [synchronous reentry](measurements.md#construction-and-generated-bindings). A reentrant close waits for cleanup. Only the attempt still in that slot can publish or clear it. A late completion must release its own acquisition and leave a newer open alone.
+**One owner per shared open.** Mark the shared open pending before checking dependencies or entering a loader. Keep it pending across attempts. On [synchronous reentry](measurements.md#construction-and-generated-bindings), fail the nested call without fallback. A pending open has no outcome yet and cannot certify clean refusal. Only the current open can publish or clear its slot. A late completion releases its own acquisition. Reentrant close starts shutdown and returns the pending close without blocking the loader.
 
 For shareable bindings the owner receives the binding once. Compatible async callers wait for access, each with its own cancellation. Leaving cannot cancel another waiter's work or release its binding. After a yield, check eligibility again before dispatch. Once accepted, keep the receipt on its original owner through cancellation, collection and release.
 
@@ -429,11 +429,11 @@ For a stateful batch, repeat with identical binaries backed by separate tables. 
 
 **Recovery.** Fail setup at startup and on first use after discovery. Fail close after both successful and failed schema reads. Require zero alternate opens and submissions after failed cleanup. Repeat setup failure with clean refusal and require delivery through an eligible alternate in the same call. Check both outcomes through the same cache. Force a single inner route with a working outer alternative. After a [startup write followed by a trap](measurements.md#wasm-ownership-and-initialization), check the changed byte, original cause and zero alternate opens.
 
-**Shared open.** Force one route. Reenter the same synchronous open from its loader, then let the outer attempt succeed or fail. Require refusal of the nested call, one loader entry and the outer outcome on the next cache hit. Repeat without reentry. For a shared async open, cancel one waiter and use the binding from the other. Replace a pending open, complete the old one last and verify both release and the next cache hit.
+**Shared open.** Reenter the same synchronous open from its loader. Require nested failure with zero nested entries. Force one route and require one entry on success or failure. With a working alternate, require a second entry only after clean refusal by the outer attempt. Repeat without reentry. Each cache hit must return the outer outcome. For a shared async open, cancel one waiter and use the binding from the other. Replace a pending open, complete the old one last and verify both release and the next cache hit.
 
 **Attempt history.** Reuse the same cause across a blocked route, a failed check and a failed open. Check route labels and order against actual entries. A blocked route never entered its loader. [Keep its cause as a separate step](measurements.md#construction-and-generated-bindings) even when the first loader reported the same dependency. With nested errors, require the original references in order and zero getter reads. Dropping a cause also avoids reading it.
 
-**Delivery.** After recovery, make a cause getter and the warning sink throw independently. For a shared binding, reenter from the warning. Require one open of the working route, delivery to each caller and eventual release. Cancel during input conversion and between attempts. Count submissions even when the caller sees cancellation. A rejected promise can hide accepted work.
+**Delivery.** Exercise warnings after discovery and first-use recovery separately. Make a cause getter and the reporter throw independently. Reenter from the warning. Require one open of the shared binding, delivery to each caller and eventual release. Count each caller's submissions. A cached setup can survive while the [first request disappears](measurements.md#construction-and-generated-bindings). Cancel during input conversion and between attempts. A rejected promise can hide accepted work.
 
 **Shared state.** Interrupt delivery from a second open, a legacy entry point and [another transport sharing the state](measurements.md#complete-replies). Check both results and the next operation. Fail cleanup and require both causes. An [independent copy](measurements.md#binding-identity) must still work.
 
@@ -446,6 +446,8 @@ For a stateful batch, repeat with identical binaries backed by separate tables. 
 For native notifications, deliver a wake during registration, a duplicate and another after release. Count native reads and releases per accepted receipt. A settled promise hides late access. Separately make the status read throw and supply an unknown status with valid bytes. Require rejection through the call, one cleanup and no replay in both cases.
 
 **Snapshots.** Change live input between publication and read. Expect the previous answer until the next publication, then the new one. Idle reads hide repeated execution.
+
+**State updates.** Hold a nested reference across a real change. Check the update through that reference and preserve caller-only fields. Lock an unchanged field, then a field that must change alongside another. Require success first and no partial writes on refusal. Include [values normalized or omitted in transit](measurements.md#complete-replies). Equal JSON can hide a replaced object. Check the next mutation after failed delivery.
 
 **Live delivery.** Publish once during subscription. Require the change in the initial value or a later update. Stall an ordered reader past retention and require an explicit gap. Where snapshot recovery is offered, restore from a fresh snapshot with the gap visible. Withdraw permission and require no snapshot or silent resumption. Separately replace the producer at the same position and reject the old cursor. End one wait and finish another. Hold a cancellable call open and verify the stop reaches its owner before that call returns.
 

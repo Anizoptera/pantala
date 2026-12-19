@@ -22,7 +22,7 @@ Applications set permissions, allowed effects and acceptable losses. Producers d
 
 - [ ] **Replace exception-based retries** with one [selector](docs/boundary.md#opening-a-binding) in the first ready migration below. Reuse route validation. Keep one pending outcome per attempt and one ordered history per open. Return ready, refused or failed to the parent. The second installation must reuse this policy.
   - Pass the same error before acquisition and after a [startup write](docs/measurements.md#wasm-ownership-and-initialization). Only explicit clean refusal allows the outer loader to retry. Check [attempts and original causes](docs/boundary.md#verification) even when the answer matches.
-  - Interrupt [handoff](docs/boundary.md#package-adoption). Reject bare returns and mismatched outcomes. Release each unclaimed binding once. Failed cleanup stops fallback.
+  - Keep each acquisition with its release action before checking it. Interrupt [handoff](docs/boundary.md#opening-a-binding) before and after the adapter reports ready. Reject bare returns and mismatched outcomes. Release each unclaimed acquisition once. Failed cleanup stops fallback.
   - Keep original causes in the loader client. On forced failure, exhaustion and successful recovery, inspect [public errors and warnings](docs/boundary.md#release-exposure) directly. Require a safe next action without exposing the injected private cause.
   - Edits: `src/open.ts`, loader tests, package exports and the adopting callers below.
 
@@ -30,11 +30,12 @@ For each installation, run those cases through its [installed entry](docs/bounda
 
 ### Sync installation
 
-Migrate these callers together to installed `acquireBinding` and shared submission policy. Startup alone misses retries during callback setup.
+Migrate these callers together to installed `acquireBinding` and shared submission policy. Apply [shared open rules](docs/boundary.md#execution-and-lifetime) before any caller loads a dependency. Reenter while pending with a working alternate. Require zero nested opens. Reenter from a warning after publication and require reuse.
 
-- [ ] **Metadata.** Cache the pending open before loading. Reject promises and sync reentry. Publish before warning. A throwing or reentrant reporter must preserve the [answer](docs/measurements.md#runtime-permissions) without another open.
+- [ ] **Metadata.** Reject promises. With a throwing reporter, keep [known and unknown keys](docs/measurements.md#runtime-permissions) distinct from unavailable metadata without another open.
 - [ ] **Service factories.** Keep direct and selected calls working. Reuse the [shared host](docs/measurements.md#shared-dependencies) without sharing fresh owners. Refuse one factory cleanly and use another. Fail after native publication but before handoff. Require zero replacement constructors and check the next lookup.
 - [ ] **Schema.** Replace the dependency callback with [shared observations](docs/boundary.md#opening-a-binding). Stop on malformed checks. Keep direct FFI after clean bridge refusal. Block both FFI paths after runtime denial. Fail cleanup after successful and failed reads and on first use. Preserve every cause. Require zero alternate opens or submissions after failed cleanup, even on cache hits.
+  - With clean rollback, throw from the warning after discovery and after callback setup separately. Require one [submission per request](docs/measurements.md#construction-and-generated-bindings) and no repeated setup on the next call.
 - [ ] Keep [every handle owner](docs/boundary.md#handle-arguments) through shutdown. With identical schemas and keys, change only the owner of a stream's previous entry. Require recovery on shared state after refusal and zero submissions to unrelated tables.
 - [ ] **Prepare by name on the [dispatch binding](docs/compatibility.md#foreign-calls).** Include target-specific macro exports. On reopen and fallback both ways, vary version, command and [reply codes](docs/measurements.md#construction-and-generated-bindings) separately. Require zero incompatible submissions. Verify the command received and distinguish failure from an empty catalog with identical bytes.
 - [ ] **Admission.** Reserve the [pending call](docs/boundary.md#state-and-lifetime) before dispatch. Close between submission and receipt. Require zero replacement attempts and [no early release](docs/boundary.md#closing-with-work-in-flight). Never retry cancellation, thrown invocation or invalid receipt.
@@ -75,7 +76,7 @@ Ship [allocation-free exact copy](docs/boundary.md#validate-the-final-write) wit
 
 Edits: Rust crate, tests, each adopting writer and its manifest.
 
-## Both packages — generate batch and frame calls
+## Both packages — generate calls that return bytes
 
 - [ ] **Generate a typed call through both installed packages** with the first ready caller below. Extend [symbol generation](docs/boundary.md#generating-bindings) to derive the call, host tables and Rust checks from [one operation](docs/compatibility.md#proposed-operation-model). Reject conflicting result rules before emission.
   - At each adoption check [keys and mappings](docs/compatibility.md#foreign-calls), sliced views and scalar sizes at the callee. Block dispatch on wrong counts or missing roles. Leave only input and the requested action at the call site. Delete local status decoding, length conversions and cleanup decisions.
@@ -83,8 +84,21 @@ Edits: Rust crate, tests, each adopting writer and its manifest.
 
 - [ ] **Evaluate a batch.** Share opening across selectable routes. Keep [one state owner across batches](docs/boundary.md#handle-arguments). Force overflow on [identical signatures with different copy rules](docs/measurements.md#complete-replies). While the exact writer holds a reply, submit through a second open on the same thread and table. Require busy without execution, copy or discard by the competitor. Preserve uncertainty on legacy failure. Deliver the original bytes once and check the next mutation.
 - [ ] **Read or render a frame.** Keep both calls direct. Resize before presentation. A read must keep the previous cells and dimensions. Render once, change the view during overflow and collect the original bytes without repainting.
+- [ ] **Read selected text.** Use the frame's text collector. Replace the selection with equally long text during overflow. Return the original once, then the replacement. Distinguish empty text from a failed read even when the diagnostic fails.
+- [ ] **Apply a state update.** Collect the logic ticket separately from text. Preserve [held references and caller fields](docs/boundary.md#verification). Refuse invalid bytes or a blocked change without partial writes. Check the next update advances once.
 
-Edits: `rust/crates/native-boundary/examples/ffi.rs`, packaged generator, TS reply handling, adapters and bindings.
+Edits: `rust/crates/native-boundary/examples/ffi.rs`, packaged generator, TS reply handling, adapters, bindings and state writeback.
+
+## Batch calls — adapt within the release limits
+
+Per-call selection and reduced exposure can ship independently after the installed batch call. Neither needs frame generation.
+
+- [ ] **Prepare alternatives before synchronous dispatch.** During async open, bind the [required calls](docs/boundary.md#binding-and-execution) to their owners. A forced route must skip alternate setup. Fail the second acquisition after the first succeeds. On clean refusal keep a sufficient first route. On failure unwind both attempts without publishing a client. Edits: generated client, bridge loader and close.
+- [ ] **Select on each batch** in the installed library using those prepared calls. Open once with two eligible routes to the same table. Reverse and restore the application's required priority. Require synchronous dispatch to follow it without reopening. Revoke one route and require the other to deliver. Close and check each release.
+  - [Rank only delegated choices](docs/boundary.md#verification). Switch where measured input or resource costs reverse the ranking. Keep a consistent winner. Test loss of a prerequisite separately.
+  - With separate tables, require [one sequence across calls](docs/measurements.md#binding-identity) even without handle arguments. Stop if neither route reaches the original state.
+  - Compare startup, retained memory, dispatch, recovery and [work through close](docs/measurements.md#avoidable-work) with forced calls. Omit unused routes from single-path builds. Edits: generator and binding adapters.
+- [ ] Offer a narrower native interface for the same installed batch call. Compare [what JS and the binary reveal together](docs/boundary.md#release-exposure) with the option off and on. Reject builds where another operation or fallback exposes a withheld detail. Report the cost and any lost routes. Edits: release generator, adapters and binding benchmarks.
 
 ## Rust — replace `ts-rs` without changing the wire
 
@@ -97,19 +111,8 @@ Edits: `rust/crates/native-boundary/examples/ffi.rs`, packaged generator, TS rep
 ## Both packages — call JS from Rust
 
 - [ ] Generate a typed call that Rust initiates and consume its JS result in Rust. Use a Rust type with a field skipped only on serialization. Repeat with JS as caller. Check inferred arguments and results against [actual Rust reads and writes](docs/compatibility.md#proposed-operation-model). A notification cannot prove a return value. Edits: operation generator, callback adapters and installed client.
-- [ ] Share that Rust type across declarations and bindings. Generate each alone and both together in clean builds. Rename the field in Rust alone. Require the new name only where the field crosses the wire. Neither standalone build may require the other output. Edits: declaration references and generated signatures.
 - [ ] Match [asynchronous Rust requests to JS](docs/boundary.md#execution-and-lifetime) with their replies. Share byte and item limits across requests. At capacity, cancel one and deliver its late reply. Require cleanup without waiting for queue space, no early capacity reuse and delivery to the other request. Check owner death separately. Edits: request ownership, dispatch and completion.
-
-## Batch calls — adapt within the release limits
-
-Per-call selection and reduced exposure can ship independently after the installed batch call. Neither needs frame generation.
-
-- [ ] **Prepare alternatives before synchronous dispatch.** During async open, bind the [required calls](docs/boundary.md#binding-and-execution) to their owners. A forced route must skip alternate setup. Fail the second acquisition after the first succeeds. On clean refusal keep a sufficient first route. On failure unwind both attempts without publishing a client. Edits: generated client, bridge loader and close.
-- [ ] **Select on each batch** in the installed library using those prepared calls. Open once with two eligible routes to the same table. Reverse and restore the application's required priority. Require synchronous dispatch to follow it without reopening. Revoke one route and require the other to deliver. Close and check each release.
-  - [Rank only delegated choices](docs/boundary.md#verification). Switch where measured input or resource costs reverse the ranking. Keep a consistent winner. Test loss of a prerequisite separately.
-  - With separate tables, require [one sequence across calls](docs/measurements.md#binding-identity) even without handle arguments. Stop if neither route reaches the original state.
-  - Compare startup, retained memory, dispatch, recovery and [work through close](docs/measurements.md#avoidable-work) with forced calls. Omit unused routes from single-path builds. Edits: generator and binding adapters.
-- [ ] Offer a narrower native interface for the same installed batch call. Compare [what JS and the binary reveal together](docs/boundary.md#release-exposure) with the option off and on. Reject builds where another operation or fallback exposes a withheld detail. Report the cost and any lost routes. Edits: release generator, adapters and binding benchmarks.
+- [ ] Share the callback's Rust type across declarations and bindings. Generate each alone and both together in clean builds. Rename the field skipped on serialization in Rust alone. Require the new name only where the field crosses the wire. Neither standalone build may require the other output. Edits: declaration references and generated signatures.
 
 ## Foreign calls and callbacks
 

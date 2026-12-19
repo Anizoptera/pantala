@@ -33,7 +33,7 @@ Close the binding after its last use. Keep the operation outside the loader. If 
 
 The package has no built-in Wasm loader. Instantiation can [change imported memory before trapping](docs/measurements.md#wasm-ownership-and-initialization) without calling the host. If that write matters, stop fallback at every level.
 
-The helpers keep no cache. If callers share a binding, mark the open pending before entering the loader. Refuse synchronous reentry while pending. Store the outcome before issuing a warning. Otherwise a loader or warning handler can [open the same resource twice](docs/measurements.md#construction-and-generated-bindings).
+The helpers keep no cache. If callers share a binding, mark the open pending before entering the loader. Stop synchronous reentry before calling either helper. Throwing inside a two-route loader can start the alternate. Store the outcome before issuing a warning. Otherwise a loader or warning handler can [open the same resource twice](docs/measurements.md#construction-and-generated-bindings).
 
 You own the returned binding. Keep reporting failures from interrupting delivery. Use known route names. Reading the first error's message through `result.recoveredFrom` can run loader code and throw. Treat the whole result as private diagnostics, even on recovery. For public reporting, [build a separate error](docs/boundary.md#release-exposure) without attaching the original.
 
