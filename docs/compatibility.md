@@ -29,6 +29,12 @@ The generator starts from the requested public types and operations. Follow only
 | Argument or result mapping | Source or destination, conversion and lifetime. A span links a native address or [offset in a specific memory](#wasm-bindings) to its count, unit and storage owner. A [handle](boundary.md#handle-arguments) names its kind and which resource table must resolve it. |
 | Producer protocol | Which [outputs must succeed together](boundary.md#validate-the-final-write). For each step and observed result, the [effect, remaining ownership and permitted next steps](boundary.md#when-another-attempt-is-safe). |
 
+**Generate the decision with the call.** The producer defines the meaning of each result for that step. The generator links the step to its result cases once. Each case must distinguish which outputs are valid, what took effect, who still owns the reply and how to continue. Reject overlapping cases that demand different actions on the same observations. Require another producer signal or preserve uncertainty.
+
+For example, the batch writer can reserve 1 for busy because its shortest success is `[]` (two bytes). Decode that refusal before comparing length with capacity. It grants no claim on the other call's bytes. The same value can be a valid length elsewhere. A legacy writer reports busy and failure alike, so it cannot certify a clean refusal from that code.
+
+Emit fixed decisions as direct code. Bind instance-specific codes and actions once on the [receiving binding](#foreign-calls). Only the [call owner](boundary.md#state-and-lifetime) can combine the decoded result with live cancellation, capacity and remaining time to authorize another attempt.
+
 For work that can outlive a call, name who can confirm acceptance, stop, outcome and the end of each borrow. Link each fact to the observation that establishes it. A synchronous return can establish several at once. If [cancellation only stops delivery](measurements.md#task-records-and-host-work), retain the executor's [cleanup path](boundary.md#closing-with-work-in-flight). Exclude that route before dispatch when the operation requires an actual stop it cannot provide.
 
 For [live results](boundary.md#delivery-and-observation), derive cursor scope, acknowledgement and permitted loss from the producer protocol. The same bytes can identify a read-only position or acknowledge consumption. Reject a latest-value route for an operation that promises every event.

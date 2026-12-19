@@ -256,6 +256,7 @@ Keep the effect and the reply separate. A mutation can commit before allocation,
 | Complete with initialized length | Deliver exactly those bytes, including zero. |
 | Needs space with required length and proof that execution is safe | Grow within budget and execute only under the recovery rules above. |
 | Reply held with required length and owner | Supply the space and collect that reply from its owner. Never execute again. |
+| Refused before execution | Keep any other call's claim intact. Apply [retry rules](#when-another-attempt-is-safe) only after the [producer's result](compatibility.md#proposed-operation-model) establishes refusal. |
 | Failed | Preserve effect status and release unused resources. Never interpret a failure sentinel as a size. |
 
 Check representability, units, capacity and limits before allocating or reading. A short write may leave a prefix or nothing. Never expose a prefix as a complete answer. A repeated short result must make bounded progress. Reject a changed length for a fixed reply. Decode only after validating the final write.

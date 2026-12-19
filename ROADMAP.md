@@ -4,19 +4,23 @@
 
 Applications set permissions, allowed effects and acceptable losses. Producers define outcomes and ownership. The library [chooses a permitted path](docs/boundary.md#how-a-call-chooses-its-path), binds the operation to its instance and [keeps accepted work there through release](docs/boundary.md#state-and-lifetime). Final package names, publication and deployment need [separate approval](HLD.md#who-decides).
 
-**Proposed order.** Take the first ready delivery per package. A hold blocks only the affected integration.
+**Starting point.** The [current loaders](README.md#when-fallback-is-safe) leave retry safety to callers. Batch and frame clients already use [generated symbol tables](docs/boundary.md#generating-bindings). They still interpret results and manage held bytes by hand.
 
-- **TypeScript.** Stop [unsafe retries](docs/measurements.md#construction-and-generated-bindings) through first use. Upgrade the sync callers together. The async bridge can ship independently.
-- **Rust.** Generate file carrier values first to remove manual lists in both languages. Share the writers' existing copy checks independently. Neither needs a JS loader.
-- **Both.** Replace handwritten batch and frame calls before expanding host coverage. Batch needs the async bridge. Frame needs neither loader migration. Both can reuse existing writers.
+**Proposed order.** Take the first ready delivery per package. A hold blocks only the affected integration. Keep [truth and safety ahead of convenience and breadth](HLD.md#who-decides).
+
+- **TypeScript.** Stop [unsafe retries](docs/measurements.md#construction-and-generated-bindings) through first use. Upgrade the sync installation together, then collect replies on the accepting binding. The async bridge can ship independently.
+- **Rust.** Generate file carrier values first to remove manual lists in both languages. Extend that declaration work to the full `ts-rs` surface. Share copy checks independently. Neither needs a JS loader.
+- **Both.** Generate complete batch and frame calls before expanding host coverage. Batch needs the async bridge. Frame needs neither loader migration. Both can reuse existing writers without waiting for Rust declaration parity. Keep [Wasm](docs/compatibility.md#wasm-bindings) as a proposed target and use its ownership cases to challenge shared rules.
 
 **For each delivery**, run the [required clients](docs/compatibility.md#proof-of-coverage) against [installed packages](docs/boundary.md#package-adoption) outside the checkout in [host priority order](HLD.md). Verify what ran and remove the caller's duplicate decisions. Preserve wire behavior. Test automated migration and both upgrade orders for API changes. Check permitted losses, effects, uncertainty and safe next steps.
 
-**From the first binding**, omit unused host code. Compare [exposure](docs/measurements.md#release-exposure) and [work through cleanup](docs/measurements.md#avoidable-work) for the same answer and effects. Check [responsiveness](docs/boundary.md#execution-and-lifetime), cancellation and release separately.
+**From the first binding**, keep fixed calls direct and omit unused host code. Target 10× to 100× by removing crossings, conversions and repeated execution. Compare [work through cleanup](docs/measurements.md#avoidable-work) and [exposure](docs/measurements.md#release-exposure) for the same answer and effects. Only the consumer may trade resources for less exposure. Check first useful output, [responsiveness](docs/boundary.md#execution-and-lifetime), cancellation and release separately.
 
 ## TypeScript — open a usable binding or explain the failure
 
-Ship one [selector](docs/boundary.md#opening-a-binding) with the first adopting installation. Reuse route validation. Automate migration of imports, callbacks, derived types and refusal tests. Retire only the replaced export. Rebuild embedded clients. Incompatible pairs must fail before loader entry.
+Ship one [selector](docs/boundary.md#opening-a-binding) with the first adopting installation. Reuse route validation. Build one ordered attempt history per open. Attach cleanup failures to the attempt that caused them. Return the decision to the outer caller so it never guesses from an error or its position.
+
+Automate migration of imports, callbacks, derived types and refusal tests. Flag unproven rollback instead of translating a throw to a refusal. Retire only the replaced export. Rebuild embedded clients. Incompatible pairs must fail before loader entry. Use the inferred binding in an installed client. Reject a bare return and a mismatched attempt result before handoff.
 
 For both loaders, [verify recovery and attempt history](docs/boundary.md#verification). Use the same error for a clean refusal and an uncertain failure. Only the refusal permits fallback. A [nested startup write](docs/measurements.md#wasm-ownership-and-initialization) must stop the outer retry. Interrupt [handoff](docs/boundary.md#package-adoption) at each step. Release each unclaimed binding once and stop on failed cleanup.
 
@@ -44,7 +48,7 @@ For both loaders, [verify recovery and attempt history](docs/boundary.md#verific
 
 ## Rust — derive file carrier values once
 
-- [ ] From the file carrier enum, generate the Rust list in declaration order and the TypeScript membership check with the installed derive. Match the [existing union](docs/compatibility.md#rust-to-typescript) without taking over its output file. Accept every serialized member in the catalog and payload decoders. Reject unknowns and invalid fields. Edits: derive, file carrier enum and decoders.
+- [ ] Derive the ordered Rust list and TypeScript membership check from the file carrier enum. Keep runtime values outside the [existing union's output tree](docs/compatibility.md#rust-to-typescript) while the old exporter owns it. Compare Rust iteration order with declaration order and TS membership with serialized values. Accept every member in the catalog and payload decoders. Reject unknowns and invalid fields. Edits: installed derive, file carrier enum and decoders.
 
 ## Rust — copy a complete reply or write nothing
 
@@ -56,24 +60,24 @@ Ship [allocation-free exact copy](docs/boundary.md#validate-the-final-write) wit
 
 Edits: Rust crate, tests, each adopting writer and its manifest.
 
-## Rust — replace `ts-rs` without changing the wire
-
-- [ ] Replace `ts-rs` for commands and frames with the installed trait and derive from one dependency. Exchange real messages in isolated and combined builds. Type-only imports must load no runtime code.
-  - Generate package imports, recursive declarations and deterministic shared files. Reject conflicting writers before writing. Replace generator banner checks with a clean build comparison and compile independently required imports.
-  - Edits: [declaration graph](docs/compatibility.md#rust-to-typescript), export settings, protocol exports, migration tooling and freshness checks.
-- [ ] Cover the [published and source clients](docs/compatibility.md#rust-to-typescript) separately without `ts-rs`. Mix manual and derived types. Check each integration and both wire directions. Edits: Rust traits, derives and feature integrations.
-- [ ] Replace each permitted client's `ts-rs` exports with the installed generator one connected set at a time. Derive the carrier union from its values when its set moves. Verify [adoption and full removal](docs/compatibility.md#binding-compatibility) separately. Edits: client dependencies, imports, generated files and build checks.
-
 ## Both packages — generate batch and frame calls
 
-Generate host tables, Rust checks and typed calls from the [operation model](docs/compatibility.md#proposed-operation-model). Check [keys and mappings](docs/compatibility.md#foreign-calls). Verify sliced views and scalar sizes at the callee. Block dispatch on wrong counts or missing roles.
+Start with either ready caller through both installed packages. Generate host tables, Rust checks and the typed call from the [operation, signature, mappings and producer protocol](docs/compatibility.md#proposed-operation-model). Leave input and the requested action at the call site. Remove local status decoding, length conversions and cleanup decisions. Reject conflicting result rules before emission. Check [keys and mappings](docs/compatibility.md#foreign-calls), sliced views and scalar sizes at the callee. Block dispatch on wrong counts or missing roles.
 
 Use [one private collector](docs/boundary.md#validate-the-final-write) with each producer's exact-copy protocol. Existing compatible writers need no ABI change. Interrupt allocation, copy and decoding. For each caller verify its discard result, release, both causes on cleanup failure, buffer reuse, competing opens and the next operation.
 
-- [ ] Replace the handwritten batch call, length conversions and collection through both installed packages. Share opening across selectable routes. Keep [one state owner across batches](docs/boundary.md#handle-arguments). Force overflow on [identical signatures with different copy rules](docs/measurements.md#complete-replies). Deliver the original bytes without replay.
-- [ ] Replace handwritten frame calls, length conversions and collection through both installed packages. Keep fixed calls direct. Change the frame during overflow. Deliver the original bytes without repainting.
+- [ ] **Evaluate a batch.** Share opening across selectable routes. Keep [one state owner across batches](docs/boundary.md#handle-arguments). Force overflow on [identical signatures with different copy rules](docs/measurements.md#complete-replies). While the exact writer holds a reply, submit through a second open on the same thread and table. Require busy without execution, copy or discard by the competitor. Preserve uncertainty on legacy failure. Deliver the original bytes once and check the next mutation.
+- [ ] **Read or render a frame.** Keep both calls direct. Resize before presentation. A read must keep the previous cells and dimensions. Render once, change the view during overflow and collect the original bytes without repainting.
 
 Edits: `rust/crates/native-boundary/examples/ffi.rs`, packaged generator, TS reply handling, adapters and bindings.
+
+## Rust — replace `ts-rs` without changing the wire
+
+- [ ] Replace `ts-rs` for commands and frames with the installed trait and derive from one dependency. Exchange real messages in isolated and combined builds. Type-only imports must load no runtime code.
+  - Index declarations by defining type, specialization and wire direction before following references. Generate package imports, recursive declarations and deterministic shared files. Reject conflicting writers before writing. Replace generator banner checks with a clean build comparison and compile independently required imports.
+  - Edits: [declaration graph](docs/compatibility.md#rust-to-typescript), export settings, protocol exports, migration tooling and freshness checks.
+- [ ] Cover the [published and source clients](docs/compatibility.md#rust-to-typescript) separately without `ts-rs`. Mix manual and derived types. Check each integration and both wire directions. Edits: Rust traits, derives and feature integrations.
+- [ ] Replace each permitted client's `ts-rs` exports with the installed generator one connected set at a time. Derive the carrier union from its values when its set moves. Verify [adoption and full removal](docs/compatibility.md#binding-compatibility) separately. Edits: client dependencies, imports, generated files and build checks.
 
 ## Batch calls — adapt within the release limits
 
