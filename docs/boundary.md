@@ -18,7 +18,18 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 **Installed API.** The [current helpers](../README.md#when-fallback-is-safe) accept one route or an ordered pair. The sync helper treats any return as success. The async helper does the same for any fulfilled promise. Both can retry after failed cleanup.
 
-**Proposed contract.** Give the sync and async helpers new names on `native-boundary/open`. Retire the old names when callers migrate. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). With a static ESM import, a missing export stops the client before it runs a loader.
+**Proposed contract.** Use `acquireBinding` and `acquireBindingAsync` on `native-boundary/open`. Retire the old names when callers migrate. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). A missing static ESM export stops the client before loader entry.
+
+```ts
+const opened = acquireBinding(routes, (route, attempt) => {
+  const file = route.resolveFile();
+  if (!file.ok) return attempt.refused(file.error); // No acquisition yet.
+  const binding = route.openChecked(file.path);
+  return attempt.ready(binding, () => binding.close());
+});
+```
+
+Each route has a stable label and references any shared prerequisites. Read the [owner's cached outcome](#binding-and-execution) directly. No entry means untested. A current refusal blocks dependent routes. A failed or malformed check stops selection. Drop the optional error callback. [A falsy value can otherwise authorize an open](measurements.md#construction-and-generated-bindings).
 
 Only a clean refusal from the acquiring adapter permits another open. Never submit work inside a loader.
 
@@ -43,13 +54,15 @@ Stop on an unclassified throw, rejection or invalid outcome. A loader can report
 
 Failed cleanup stops the current call. While ownership remains uncertain, isolate the affected resource. A cache hit must not turn that failure into permission to retry. An independent owner stays usable. Expire a clean refusal when its prerequisite changes.
 
-**Check the result of each attempt.** The selector provides fresh `ready`, `refused` and `failed` callbacks per attempt. Each stores its arguments and returns a unique token. The loader must call one callback once and return its token. Reject missing, duplicate, late or foreign results. An identity check rejects a promise from a sync loader without reading `then` or any tag.
+**Check the result of each attempt.** The selector owns one pending outcome per loader entry. Exactly one of `ready(binding, release)`, `refused(cause)` or `failed(cause, cleanupErrors)` fills it and returns a fresh symbol. The loader returns that symbol. Matching it by identity rejects a promise from a sync loader without reading `then` or any tag.
 
-An async loader resolves with the token, such as a symbol. Wrap the binding inside any async factory that creates it. Waiting until after `await` is too late. Promise resolution can already have run [the binding's `then` getter](measurements.md#construction-and-generated-bindings).
+Accept only the matching result while the attempt is live. A missing, duplicate or foreign result before handoff cancels transfer. After handoff, a late callback cannot change the result or release the delivered binding. The adapter must release any separate late acquisition.
 
-**Check readiness in the adapter.** Even `ready(pendingPromise)` produces a valid token. Check the exports and ABI, factory result or decoded schema before calling `ready`. The selector cannot safely inspect or release arbitrary JS values.
+Resolve an async loader with the symbol. Wrap the binding inside any async factory that creates it. Waiting until after `await` is too late. Promise resolution can already have run [the binding's `then` getter](measurements.md#construction-and-generated-bindings).
 
-The adapter owns the binding and its release action until the selector accepts the result and hands it to the caller. Close, failure or an invalid return cancels the transfer. Release each unclaimed binding once, even if it arrives late. Never let a late result replace a newer binding.
+**Check readiness in the adapter.** Even `ready(pendingPromise, release)` produces a valid symbol. Check the exports and ABI, factory result or [bound schema](compatibility.md#foreign-calls) before calling `ready`. The selector cannot safely inspect arbitrary JS values.
+
+The adapter owns each acquisition until the selector records it through `ready`. The selector must then hand it off or run its release action once, including on close or invalid return. Repeating `ready` for the same acquisition creates no second release. A borrowed host can outlive the call. Preserve release errors alongside the failure.
 
 Return the selected route or failed step with its history. Keep stable route labels and causes in the history. Leave live bindings and loader closures with their owners. Derive `recoveredFrom` from the history. For multiple failed attempts, preserve each cause in entry order in a fresh aggregate, even if identical or nested. [The same errors can hide different histories](measurements.md#construction-and-generated-bindings).
 

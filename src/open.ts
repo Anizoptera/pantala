@@ -88,8 +88,9 @@ export function openBinding<R extends NonNullable<unknown>, T>(
   }
   if (alternate === undefined) return { ok: false, error: first };
   try {
-    // The first open may reveal a missing prerequisite. Check it before
-    // entering the alternate. A throw alone cannot prove cleanup succeeded.
+    // The first open can expose a shared failure. Only undefined should let
+    // the alternate run. This truthiness check also admits false from JS.
+    // Neither the check nor the first throw establishes clean rollback.
     const unavailable = failedDependency?.(alternate);
     if (unavailable) return exhausted(first, unavailable);
     return { ok: true, value: open(alternate), recoveredFrom: first };

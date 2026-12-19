@@ -108,6 +108,25 @@ for (const check of ["available", "blocked", "throws"] as const) {
   });
 }
 
+test.todo("a malformed dependency check cannot authorize the alternate", () => {
+  const events: string[] = [];
+  const result = openBinding(
+    ["first", "alternate"],
+    (route) => {
+      events.push(route);
+      if (route === "first") throw new Error("unavailable");
+      return route;
+    },
+    // @ts-expect-error JS can return false despite the Error | undefined contract.
+    () => {
+      events.push("check");
+      return false;
+    },
+  );
+  expect(events).toEqual(["first", "check"]);
+  expect(result.ok).toBe(false);
+});
+
 for (const kind of ["nested", "identical"] as const) {
   test.todo(`two clean refusals keep both attempts in order with ${kind} causes`, () => {
     const first = new Error("first");

@@ -790,6 +790,8 @@ After rebuilding the independent development addon, fresh processes on both reco
 
 **Attempt count.** At `1aa5efc` on the same hosts and installations, the first loader threw A. Returning B from the dependency check, throwing B there and throwing B inside the alternate produced the same summary and ordered causes. Only the last entered the alternate.
 
+**Dependency check.** At `f8b49c6`, two installations matched the local JS and declarations. On Bun 1.4.5 and Node 26.15.1 (2026-12-19), returning `null`, `false`, `0` or `""` after a first refusal opened the alternate just like `undefined`. An object or promise became the second cause. Returning or throwing an error blocked entry. A forced route or successful first open skipped the check. The malformed returns were injected in JS.
+
 **Incompatible loader contracts.** In two clients at `deb0ca9`, both installed helpers accepted a returned refusal object as a binding. Throwing triggered fallback. Both loaders ran when they tried to call a missing callback. Neither reached the simulated acquisition if the callback came first. Both reached it if the callback came last.
 
 Static imports of a missing export or subpath failed before the client ran. Importing the installed name reached the loader. These checks used new client code with old packages and injected JS loaders on Bun 1.4.5 and Node 26.15.1 (2026-12-19). They cover neither native cleanup nor bundled clients.
@@ -804,6 +806,8 @@ Static imports of a missing export or subpath failed before the client ran. Impo
 **Nested recovery.** On Bun 1.4.5 and Node 26.15.1 (2026-12-19), a bundled session client used the installed helper with injected host operations. Fail schema reading or let it succeed and fail callback setup on first use. Vary only whether close throws. Also fail close alone after a successful read. Each case stopped a forced route. With two routes, even a failed close allowed the alternate to submit and release once per call on two successive calls. In the callback case the second call reused the failed setup.
 
 With clean rollback, reenter the public call once from the warning handler. Schema recovery opened the alternate twice instead of once. Reentry during callback recovery kept one setup attempt. A throwing warning stopped the first call before submission in both cases. Only a throw during schema recovery caused the next call to repeat discovery. These checks cover JS decisions. No native resource was acquired.
+
+**Schema reuse.** On the same hosts, an injected session binding assigned operation 1 to a catalog request. Change only the next binding's number to 2. The client still sent 1 after reopening at the same path and after switching in either direction on zero receipt. With matching numbers each route received the expected operation. The receiving adapter stopped at invocation. This checks JS dispatch without replacing a native binary.
 
 **@deprecated** Raw identifier input to the local offline generator. With an explicit unmangled C function taking and returning `u32`, selecting `read_word` generated parseable TS. Selecting `r#type` emitted an invalid unquoted key. Selecting `type` instead reported a missing declaration. Bun's TS parser checked the generated text on the same host. No compiled symbol was tested.
 

@@ -70,7 +70,11 @@ Cover the operations in [ffi-rs 1.3.7](https://registry.npmjs.org/ffi-rs/1.3.7),
 
 Build one ordered signature from a compiled export, foreign declaration or validated runtime descriptor. Preserve calling convention, target layout, direction and pointer ownership. Keep the Rust identifier, exported symbol and JS property distinct. Check collisions after mapping, emit own data properties and reject unsupported names before writing. [Source spelling can break generated syntax](measurements.md#construction-and-generated-bindings).
 
-Check required roles and protocol version before preparing calls. Read the schema from the bound instance or revalidate it there. A different binary can replace the file at the same path. Never call it with stale descriptors. Finding a symbol proves nothing about its signature. For ABI facts the library cannot verify, require a trusted declaration or an explicit unsafe contract with the caller.
+Check required roles and protocol version before preparing calls. Finding a symbol proves nothing about its signature. For ABI facts the library cannot verify, require a trusted declaration or an explicit unsafe contract with the caller.
+
+**Bind the schema to the instance.** Keep the operation name until route selection. The binding owns its operation numbers, signatures, status codes and layouts. Read them through a fixed interface on that instance. After a reopen or route switch, verify compatibility there before using any descriptor. A path can name a different binary. Matching symbols can still [select the wrong operation](measurements.md#construction-and-generated-bindings).
+
+For a session with a fixed schema, reject incompatible routes before dispatch. Compare the fields the call needs, including reply decoding. An unused optional symbol can differ. Keep the accepting binding through release. Test a changed number with identical symbols after reopening and after refusal in each direction. Require zero calls with the stale number.
 
 Distinguish a scalar size from a count tied to a particular pointer. Record the argument it measures and the unit. Derive a byte count from the [actual view](measurements.md#construction-and-generated-bindings), including its offset and bounds. Check explicit prefix lengths separately. Never infer these relationships from `usize`, parameter order or a host's type names. Derive the TS tuple, result, host tables and signature checks from this same description.
 

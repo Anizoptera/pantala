@@ -18,15 +18,17 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 
 **Before choosing or reporting what comes next**, check the order at the repo root, real entry points and permissions (`.private/consumers.md` if present). Search beyond familiar loaders. Future or paused uses can challenge a design. They never count as adoption or permission to integrate.
 
-Start with the first eligible change per package. Report independent work separately. A hold blocks only that integration.
+Start with the first eligible change per package. Report independent work separately. A hold blocks only that integration. Split a delivery when one part protects a live call and only the rest needs a later component.
 
 [Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Replace qualifying copies together. Reconsider when a use, failure or premise changes.
 
-**Before ordering work**, trace each installed caller from input through release, including warnings after success. Separate a failing guarantee from a working rule callers can share. Name the decisions they can delete at open, acceptance and delivery. Keep migration, failure cases and package checks together. Rewrite any adoption task a local fix or silent fallback could pass. Block work only on changes the call needs.
+**Before adding or ranking a task**, trace installed calls from input through release, including warnings. Separate defects from working rules callers can share. Settle design choices now. Put ownership in the design and evidence in measurements. Queue only the change, its actual prerequisites and the caller result that proves it. For adoption, name what callers delete at open, acceptance and delivery. Keep migration, failure cases and package checks together. A local fix or silent fallback must fail the adoption check.
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, reuse and a narrower result before adding a part. Restructure separately only to remove a specific obstacle. State the earliest result that would support or overturn the choice. Keep the constraint, alternatives and reason beside the deciding code.
 
 ## Calls and recovery
+
+**Reopening or switching routes?** [Verify the schema on the actual binding](docs/compatibility.md#foreign-calls) before dispatch. Matching symbols can select the wrong operation.
 
 **Keep policy out of adapters.** Never probe a forbidden route. Prove [automatic selection](docs/boundary.md#how-a-call-chooses-its-path) by changing one deciding fact on the ordinary call. Forced calls bypass selection. Before claiming parity, [check](docs/boundary.md#verification) affected snapshots, in-place changes, reuse and native wakes.
 

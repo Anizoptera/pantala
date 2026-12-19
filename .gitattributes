@@ -1,5 +1,5 @@
 # Scope warnings to the observed cases. Unlisted cases have no verdict here.
-src/open.ts deprecated=routes:accessor,sync:promise,async:handoff-retry,rollback:retry,nested:order,nested:accessor,attempts:identity,attempts:prerequisite,thrown:prototype
+src/open.ts deprecated=routes:accessor,sync:promise,async:handoff-retry,rollback:retry,nested:order,nested:accessor,attempts:identity,attempts:prerequisite,dependency:falsy,thrown:prototype
 rust/crates/native-boundary/examples/ffi.rs deprecated=key:__proto__,key:raw-identifier,buffer:result,deno:opaque
 # Preserve the programs behind docs/measurements.md byte for byte.
 bench/run.ts deprecated=coverage
