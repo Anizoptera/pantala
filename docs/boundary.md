@@ -20,7 +20,7 @@ For binding construction, pass an ordered pair of permitted routes or a single f
 
 Read the array’s own route slots once before opening anything. Reject missing or unreadable slots before calling the adapter. Iteration, inherited properties and changes during an open cannot authorize another attempt.
 
-**Proposed construction contract.** The selector snapshots the permitted routes and owns the ordered attempts. Both entry points use the same decision. The adapter that acquires a resource reports one tagged outcome.
+**Proposed construction contract.** The selector snapshots the permitted routes. Both entry points use the same decision. Record each attempt at entry with its route and finish it with one outcome. A skipped route references the failed prerequisite separately. Only the adapter that owns acquisition can certify a clean refusal.
 
 | Adapter outcome | Selector action |
 |---|---|
@@ -28,11 +28,11 @@ Read the array’s own route slots once before opening anything. Reject missing 
 | Refused with a cause and no outstanding acquisition | Try the next eligible route while active. Keep the refusal for diagnostics. |
 | Failed with a cause and any rollback errors | Stop. Keep every cause, including when the alternate would work. |
 
-An existing loader can translate a thrown error to refusal only where its contract guarantees no live acquisition on that exit. If it can also throw during cleanup, report that distinction at the resource owner. Neither the exception class nor a message identifies which exit ran.
+Stop on an unclassified throw, rejection or invalid outcome. A loader may translate a throw to refusal only on an exit that guarantees no outstanding acquisition or uncertain effect. A failed operation on an already owned host can leave that host usable. Never unload an owner still registered with the runtime.
 
-The synchronous entry requires the outcome immediately. The asynchronous entry awaits it. Reject a bare promise or thenable at the synchronous boundary without reading a binding's `then` property. The adapter owns late completion and disposal until handoff. Rejecting a promise cannot stop work that already started.
+Require an immediate, library-created outcome for synchronous opens. Keep the binding inside it. Validate the outcome by identity without reading `then` on arbitrary objects. A bare promise is invalid. The asynchronous entry awaits the outcome. The adapter owns any late settlement and disposal until handoff. The selector cannot release a resource hidden in an invalid return value.
 
-Each attempt pairs the actual route with its outcome. A blocked alternate references the loader's prerequisite failure without adding an attempt. Derive diagnostics from these pairs. Keep nested errors intact and report a shared observation once by identity. Do not interrogate an error's `errors` property or label routes by its array indices. [Caller code can run and reorder or hide causes](measurements.md#construction-and-generated-bindings). A successful fallback carries `recoveredFrom`.
+Derive route labels and `recoveredFrom` from the attempts. For two failed attempts, create a fresh aggregate with both causes in entry order, even if identical or nested. A skipped prerequisite adds no attempt. Keep causes opaque. Never traverse a thrown object's prototype, coerce it or inspect its `errors` to decide recovery. [One attempt and two can return the same error](measurements.md#construction-and-generated-bindings).
 
 The caller owns the selected binding. A session must stop admitting work when close starts, including close during argument preparation. Keep the reference alive through admitted calls and release it once after shutdown. Waiting for all reads before requesting shutdown can deadlock a read that needs shutdown to wake it.
 
@@ -216,7 +216,7 @@ Private destinations kept live and exclusive by construction need no repeated st
 - **Storage.** Choose an exclusive destination, a non-escaping borrow without reentry, a copy or transfer with the matching deallocator. Check empty spans, offsets, overflow, alignment, aliasing and detachment before forming references. On Bun materialize the backing buffer before taking a pointer. Check error returns and throws. Keeping a view alive cannot guarantee address stability. Copy or reject storage that can move or race.
 - **Values.** Preserve integer range, JS result type, signed zero, nonfinite numbers, missing fields and identity where required. Compare direct values, packed options and existing typed columns, including the cost to build what the caller consumes.
 - **Text.** Use explicit lengths for embedded NUL. Keep raw UTF-16 when lone surrogates matter. For valid UTF-8 count one UTF-16 unit per lead byte plus one per four-byte sequence. Slice bytes by byte offsets and JS strings by code units. Preserve leading U+FEFF. A small slice can retain the whole pool.
-- **Trees.** Compare existing text, a tree walk and direct construction from the same producer state. Validate tags, bounds, depth and full consumption. Preserve key indices independently of JS enumeration order. Define own data properties even for `__proto__`. See [counterexamples](measurements.md#counterexamples-to-check-before-reusing-a-benchmark).
+- **Trees.** Compare existing text, a tree walk and direct writers from the same producer state. Check each direction against originals, including JS → Rust tape. Validate tags, bounds, depth and full consumption. Preserve key indices independently of JS enumeration order. Define own data properties even for `__proto__`. See [counterexamples](measurements.md#counterexamples-to-check-before-reusing-a-benchmark).
 - **Handles.** Expose opaque IDs with explicit close and disposal. Validate exact integer representation, owner, kind, slot, occupancy and generation before access. Grow within limits or report exhaustion. Invalidate on close, reclaim after last use and retire before generation wrap.
 - **Dispatch.** A handle checked at method entry can expire before native code runs. Reject implicit coercion, including in error messages. Validate primitive types and ranges before narrowing. Finish any caller-controlled work before acquiring the live handle. If a callback can close it during use, revoke new access immediately and defer reclamation until the last use ends. Repeated disposal must never release the same allocation twice.
 
@@ -234,7 +234,7 @@ For pending work track reservations, published ranges, cancellation and outstand
 
 A wake identifies work to check. Only a live call may read its result. Allow a wake during registration without retaining unmatched receipts. Keep fallible reads inside the call's cleanup path. Reject unknown completion states even when the bytes look valid. An accepted call with an unreadable outcome is unsafe to replay.
 
-Publish useful, independently valid results as soon as the contract allows. Distinguish provisional progress from committed output. Report a prefix only for ordered completion. Notify after publication. One wake can cover many ranges. Recheck for work when disarming it. Pause must stop new work without spinning or blocking cancellation.
+Bound pending bytes and items for streams and Rust requests to JS. Settle once across reentry, iterator return and late replies. Publish useful, independently valid results as soon as the contract allows. Distinguish provisional progress from committed output. Report a prefix only for ordered completion. Notify after publication. One wake can cover many ranges. Recheck for work when disarming it. Pause must stop new work without spinning or blocking cancellation.
 
 Close the abort registration race, propagate cancellation to children, remove listeners on settlement and discard abandoned results. Return a worker slot when execution ends. Reuse output storage only after consumption or discard and the last access ends. Keep the host alive through delivery and the library loaded through the last deallocation.
 
@@ -246,9 +246,17 @@ In a process-wide receipt table, record the admitting host on the reserved slot 
 
 Keep a second owner live. From the survivor, check the lost owner's resources before and after termination, then repeat with a replacement. A worker exit proves nothing about retained resources.
 
-## Optional release privacy
+## Release exposure
 
-Derive opaque operation IDs and minimal exports from the same declaration when requested. Keep maps and detailed diagnostics separate. Exclude payloads, paths, debug data and internal names from shipped traces and errors, including fallback. Preserve actionable codes. Check packed artifacts against a planted disclosure and charge any extra indirection to the call.
+Keep the consumer call small and typed. A one-line import can still ship an entire algorithm. Keep internal rules, schemas and dispatch tables on the producer side when JS gains nothing from them. Preserve public names and required runtime values.
+
+**Proposed representation.** The release selects [operations](compatibility.md#one-owner-per-fact), permitted routes and any internal details to withhold. Each route references its required native entry points, addon properties, signatures, layouts, metadata and diagnostics by identity. At generation, link each fact to its operation and every artifact that reveals it. Count shared facts once across all shipped routes, including unused fallbacks. Keep this mapping private. The runtime needs only the permitted bindings.
+
+**Choose the release before the call.** Exclude forbidden disclosures before packaging. Among valid builds prefer [whole-call efficiency](#verification), removing gratuitous detail in either mode. A consumer can opt to remove specified details even at extra cost. Optimize within that constraint. Retain every compatible automatic route. Refuse an impossible combination instead of falling back outside it. A runtime flag cannot retract shipped code.
+
+Direct symbols can preserve fast typed calls. Opaque names still reveal arity, layouts and call sites. When those matter, group calls behind a narrower native interface and keep dispatch and decoding there. Charge any extra crossings, copies and lost specialization. Preserve public names and required host entry points. Never promise secrecy from a process that can observe the call.
+
+**Test the pair.** Inspect native exports and strings, live addon keys, JS descriptors, declarations, maps, lazy chunks and fallback failures independently of generation. Plant a forbidden name on either side alone and split a recognizable operation across both. The check must catch each, including after a forced failure. Keep private maps, paths, payloads and nested diagnostics out of public errors. Preserve actionable codes, effect status and safe next actions. [Compare exposure and cost together](measurements.md#release-exposure).
 
 ## Verification
 
@@ -275,7 +283,7 @@ Use the compiler for type promises and real hosts for behavior. Exercise malform
 
 For in-place updates, compare the original and bridged operations through a held reference. Include a caller-only field and an unrelated read-only field. Block a later change and check the entire state and next call. Corrupt a byte inside a valid string so replacement decoding would still parse. Report intentional differences on failure separately from success parity.
 
-For [performance decisions](measurements.md), locate avoidable work across both sides first. Compare first useful and final latency, stalls, throughput, CPU work, copies, peak and retained memory, startup and shipped size where they can change the choice. Include selection, probes, scheduling, adaptation and cleanup.
+For [performance decisions](measurements.md), locate avoidable work across both sides first. Compare [release exposure](#release-exposure), first useful and final latency, stalls, throughput, CPU work, copies, peak and retained memory, startup and shipped size where they can change the choice. Include selection, probes, scheduling, adaptation and cleanup.
 
 ### Package adoption
 

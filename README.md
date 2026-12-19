@@ -6,7 +6,7 @@ The [compatibility targets](docs/compatibility.md) describe what full replacemen
 
 Applications define the [answer and allowed effects](HLD.md). Pass one permitted route to force it. Pass two distinct routes in preference order only when **every** failure leaves the first route fully cleaned up and safe to abandon. Both helpers can try the alternate even after failed cleanup. Forcing one route prevents that retry but removes recovery. This API cannot guarantee both fallback and stopping on failed rollback.
 
-Use `openBindingAsync` for a loader returning a promise. Use `openBinding` only with a known synchronous loader. JavaScript can pass a pending promise through as a successful binding.
+Use `openBindingAsync` for a loader returning a promise. Use `openBinding` only with a known synchronous loader. JavaScript and widened TypeScript results can pass a pending promise through as a successful binding.
 
 ```ts
 import { openBinding } from "native-boundary/open";
@@ -18,7 +18,7 @@ function connect(load: (route: "preferred" | "alternate") => { close(): void }) 
 }
 ```
 
-Close the returned binding after its last use. A successful fallback includes `recoveredFrom`. Never infer the attempted route from an error's array position. Nested loader errors can reverse that order or hide a cause.
+Close the returned binding after its last use. A successful fallback includes `recoveredFrom`. Record the route at loader entry if you need diagnostics. [Failure handling](docs/measurements.md#construction-and-generated-bindings) can run user code on thrown objects, reverse nested errors or hide a cause. An error array cannot identify the attempts.
 
 The optional third argument to `openBinding` reports an observed [dependency failure](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation) for the alternate, or `undefined` if none is known. Never wrap submission in an open. A lost answer can hide accepted work.
 

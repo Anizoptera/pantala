@@ -9,6 +9,12 @@ Compare from identical producer state. Include the incumbent, equivalent local o
 
 Unless specified otherwise, measured 2026-12-11 on Bun 1.4.5 (and Node 26.13.1 where named), macOS arm64, Rust `serde_json` 1 (`preserve_order`, `float_roundtrip`): wall time on a loaded host, median of 5 rounds. Rerun `bench/` on another Bun version or platform before extrapolating. Check process isolation per harness.
 
+## Release exposure
+
+For each binding benchmark, identify the paired native and JS artifacts once per build. Compare the same operation with the [exposure option](boundary.md#release-exposure) off and on. Hold inputs, permissions and promised results fixed. Include automatic selection, forced paths and failure. Report which internal names, operation links, signatures and layouts remain observable on each side and together, alongside [cost](boundary.md#verification) and any lost routes. A smaller package or fewer symbols alone cannot establish less exposure. Mark missing comparisons unmeasured. Historical timings below do not compare this option.
+
+**Control, macOS arm64, 2026-12-19.** In one release-profile development bridge, all four names in the generated FFI table occurred in the native bytes and external definitions. Bun 1.4.5 bound all four and read the ABI. The binary also exported two other C operations and the addon registration function. The byte-identical addon exposed two callable properties and an ABI constant on Bun and Node 26.15.1. Those property names were absent from the external definitions. Both addons reported the same ABI and evaluated an empty batch. Checking either table alone misses part of the interface. This is a visibility check on a development artifact. No exposure or performance gain measured.
+
 ## Fixed-shape object (options)
 
 8 fields (4 numbers, 4 booleans; two runs): as a `#[repr(C)]` struct in a shared buffer 7–9 ns in and 10 ns out, against 754–759 ns and 98–101 ns as JSON. **@deprecated** The napi walk (677–684 ns in) computes a different, unchecked checksum. Exclude it from this comparison.
@@ -763,6 +769,10 @@ At `d85ab93` (2026-12-19), the installed `native-boundary/open` JavaScript and d
 - Return an unresolved promise to `openBinding`. Before resolution it reports success with that exact promise. The async entry delivers its resolved value.
 - Force a refusal and only one route runs. Permit both and either entry tries the alternate even when the first throws an aggregate containing acquisition and close failures. This establishes a missing distinction in the API, not a native leak.
 - Throw A, then an aggregate containing B followed by A. Both entries return the second error with B first. A getter for `errors` ran once per open. Returning an object whose `includes` reports true hid A entirely. Throwing the same error twice returned it once. Independent plain errors stayed ordered.
+
+At `7048ecb` on the same host versions (2026-12-19), two consumer installations matched the local JS and declarations. In each, forcing one route to throw an aggregate and permitting two routes that threw its first cause then that aggregate returned the identical error object. Throwing an error proxy on a forced synchronous route triggered its prototype trap. Both entry points opened the alternate after an injected close failure as well as after clean refusal. These are selector observations with controlled loaders.
+
+A three-byte subview of a 64-byte buffer reported 42 after shadowing `byteLength` on the view. The intrinsic typed array getter still returned three on both hosts. This distinguishes [three possible lengths](compatibility.md#foreign-calls) without passing invalid lengths to native code. It establishes no reachability through a caller that allocates its own private views.
 
 With the existing `ffi` example, pass a fixed unmangled C function taking a byte pointer. Import the emitted Bun table and call `viewSource`. A `u32` or named opaque pointer result yields one wrapper. Naming the function `__proto__` yields no own key and no wrapper. Results of `*mut u8` or `*const u32` emit `buffer`, which Bun rejects for missing bounds. An unsupported `f32` fails generation. Two runs on the same Bun host, no native invocation.
 

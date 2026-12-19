@@ -2,9 +2,9 @@
 
 Read [HLD.md](HLD.md) before design. Keep only the maintainer's rulings and main parts there. Put ownership, stored state and recovery in [the design](docs/boundary.md). Label proposals. Keep [README.md](README.md) accurate for installed callers. Correct these owners before changing work order or code.
 
-**Before choosing or recommending work, read [ROADMAP.md](ROADMAP.md) in order.** Start with the first eligible delivery. A hold blocks only the work it covers. Fix a failure on the ordinary call before extending the API for misuse or a hypothetical caller.
+**Before choosing work, read [ROADMAP.md](ROADMAP.md).** Take the first eligible delivery. Fix failures on ordinary calls before hypothetical misuse. A hold blocks only the affected integration. Never make one package wait for unrelated coverage in another.
 
-**Could the task pass without the package?** If so, attach it to the delivery it enables. For adoption, name the typed calls, the decisions independent callers delete and the effect that exposes a bypass. For required compatibility, name the installed client that fails without it. Resolve design and ranking first. Keep only ordered edits and observable results in the roadmap.
+**Before queuing work, remove the package from the proposed result.** If the task still passes, fold it into the delivery it enables. Name the call, the decision its users delete and the effect that exposes a bypass. For compatibility require a working installed client. Resolve scope, design and order first. Keep only edits and acceptance in the roadmap.
 
 **Resolve risks inside that delivery.** Start a quality pass with the last unresolved caller failure. Reproduce it before polishing tools or adding another capability. Trace it to the deciding code. Fix losses, replay and handle lifetime across affected consumers, including local repairs that do not generalize. Check the next effect. Distinguish injected failures from reachable defects. If a design fails, keep the need open unless evidence rules it out too.
 
@@ -16,7 +16,9 @@ Before importing a consumer, follow its build to the owning guide and launcher e
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, existing facilities and narrower results before adding a part. Name the unmet promise and the earliest observation that would overturn the choice. Restructure separately only to clear a specific obstacle.
 
-**Before generating bindings**, separate [wire values from native signatures](docs/compatibility.md). Verify both at use. Matching declarations can hide missing fields or unusable symbols.
+**Before generating or replacing bindings**, read [compatibility](docs/compatibility.md). Trace the declaration through the installed client. A clean export can omit a root. A matching signature can hide a missing symbol. Separate feature coverage, adoption and dependency removal.
+
+**Before designing, testing or benchmarking a binding**, check [what JS and the binary reveal together](docs/boundary.md#release-exposure). An unused fallback can disclose the whole interface. Keep TS small. Trade efficiency for lower exposure only by opt-in.
 
 **Before claiming runtime parity**, [trace each input from load through settlement](docs/boundary.md#verification). Give a forced comparison only its named route. Refuse it and require failure. Repeat through the ordinary call with one route disabled, then all. Credit only the route that delivered. Count effects on ordinary reads and retries.
 
@@ -26,7 +28,7 @@ For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real wr
 
 **Keep policy out of adapters.** Run the same selection and recovery rules headlessly and through the ordinary call. Change one deciding fact, break the preferred path and check what actually ran. Forced routes bypass selection. [Count attempts](docs/boundary.md#when-a-fallback-loop-earns-a-shared-implementation) even on failure. Never probe a path the application forbids.
 
-**Before retry or fallback**, trace effects from the first input read. Break acquisition and rollback separately. A throw alone proves neither refusal nor release. Cancel inside conversion and between attempts. Count submissions even on cancellation. A short buffer alone cannot authorize replay. Separate execution from collection. Never replay an uncertain effect. Reserve recovery capacity within the original budget.
+**Before retry or fallback**, trace effects from the first input read. Break acquisition and rollback separately. Count actual attempts, submissions and releases even on cancellation. Never infer them from nested errors. Cancel inside conversion and between attempts. Separate execution from collection. A short buffer cannot authorize replay. Never replay an uncertain effect. Reserve recovery capacity within the original budget.
 
 **Pin live state to its owner.** Trace all access there, including legacy calls. Interrupt delivery through a second open and across [transports sharing state](docs/measurements.md#complete-replies). Check both outcomes and the next effect. Fail cleanup too and require both causes. Keep [independent copies](docs/measurements.md#binding-identity) usable.
 
@@ -36,7 +38,7 @@ For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real wr
 
 **On a native wake, only a live call may collect.** [Interrupt registration and collection](docs/boundary.md#verification). A settled promise hides late reads.
 
-**Before freeing storage**, establish who can still access it. Never free live storage. Verify [owner death](docs/boundary.md#who-cleans-up) from a survivor without relying on final callbacks. For release builds check what the shipped interface and failures reveal.
+**Before freeing storage**, establish who can still access it. Never free live storage. Verify [owner death](docs/boundary.md#who-cleans-up) from a survivor without relying on final callbacks.
 
 ## Rules
 
@@ -47,6 +49,6 @@ For [retained state](docs/boundary.md#synchronous-utf-8-replies), test a real wr
 - **Before using a benchmark, run `git check-attr deprecated -- <file>` on driver and cases.** Read the warnings in `docs/measurements.md`. Prove the final report rejects a missing route and a wrong answer of the right type. Keep `bench/` byte-identical for reproduction. Never ship a probe or rank a broken case. A changed program needs a new study and replacement figures.
 - **Before exposing a primitive**, check real client code against the packed API for inference, JS misuse, tree-shaking and size. Keep non-obvious constraints, alternatives and reasons inside the implementation they govern.
 - **Before adding, changing or removing a check**, name the loss other guarantees miss. Keep only checks that distinguish it from valid changes within the [feedback limits](docs/boundary.md#verification). Preserve automatic discovery for empty suites. Observe completion directly. A delay or passing retry proves nothing.
-- **On a known defect**, mark the exact case with `test.todo`. Bun counts `test.failing` as a pass even on an unrelated throw. Run `bun test --todo` on the affected file and inspect each failure. Report these separately. Restore ordinary assertions with the fix.
+- **Known defect?** Mark the affected cases in `.gitattributes` and failing Bun assertions with `test.todo`. Assert the caller's lost guarantee. Keep a working control. Run `bun test --todo` on that file and inspect each mismatch. An unrelated throw can satisfy `test.failing`. Remove each marker only with its passing fix.
 - **No exception or panic crosses the boundary;** `unsafe` stays in one audited module.
 - Toolchain versions come only from `.tool-versions` and `rust-toolchain.toml`.
