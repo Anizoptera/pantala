@@ -19,10 +19,13 @@ test("a forced route cannot acquire a fallback through iteration", async () => {
     throw failure;
   };
   const sync = openBinding(only, refuse);
-  const asyncResult = await openBindingAsync(only, async (route) => refuse(route));
   expect(!sync.ok && sync.error).toBe(failure);
+  // The same failure twice cannot tell which loader actually ran.
+  expect(attempts).toEqual(["only"]);
+  attempts.length = 0;
+  const asyncResult = await openBindingAsync(only, async (route) => refuse(route));
   expect(!asyncResult.ok && asyncResult.error).toBe(failure);
-  expect(attempts).toEqual(["only", "only"]);
+  expect(attempts).toEqual(["only"]);
 });
 
 test("an inherited fallback blocks acquisition even on the first route", async () => {
