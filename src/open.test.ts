@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test";
 import { openBinding, openBindingAsync } from "./open";
 
+function expectBothCauses(error: Error, first: Error, second: Error) {
+  // Equal messages can hide a substituted cause. A correct prefix can hide a third.
+  if (!(error instanceof AggregateError)) throw new Error("expected both failures");
+  expect(error.errors).toHaveLength(2);
+  expect(error.errors[0]).toBe(first);
+  expect(error.errors[1]).toBe(second);
+}
+
 test("a forced route cannot acquire a fallback through iteration", async () => {
   const only: [string] = ["only"];
   const failure = new AggregateError([new Error("ABI mismatch"), new Error("close failed")]);
@@ -102,22 +110,22 @@ for (const check of ["available", "blocked", "throws", "blocked by nested cause"
       return;
     }
     expect(events).toEqual(["values", "check direct"]);
-    if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost causes");
+    if (result.ok) throw new Error("opened a blocked route");
     // A nested dependency is still a separate decision after bridge refusal.
-    expect(result.error.errors).toHaveLength(2);
-    expect(result.error.errors[0]).toBe(bridge);
-    expect(result.error.errors[1]).toBe(check === "throws" ? checkFailure : dependency);
+    expectBothCauses(result.error, bridge, check === "throws" ? checkFailure : dependency);
   });
 }
 
 test("only undefined from a dependency check authorizes the alternate", () => {
-  for (const invalid of [false, null, 0, NaN, "", {}, Promise.reject(new Error("denied"))]) {
+  // Exercise the rejection first so a failed assertion cannot leave it unobserved.
+  for (const invalid of [Promise.reject(new Error("denied")), false, null, 0, NaN, "", {}]) {
     const attempts: string[] = [];
+    const first = new Error("unavailable");
     const result = openBinding(
       ["first", "alternate"],
       (route) => {
         attempts.push(route);
-        if (route === "first") throw new Error("unavailable");
+        if (route === "first") throw first;
         return route;
       },
       // @ts-expect-error JS callers can return a malformed verdict.
@@ -125,6 +133,8 @@ test("only undefined from a dependency check authorizes the alternate", () => {
     );
     expect(attempts).toEqual(["first"]);
     if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost check");
+    expect(result.error.errors).toHaveLength(2);
+    expect(result.error.errors[0]).toBe(first);
     expect(result.error.errors[1]).toBeInstanceOf(TypeError);
     expect(result.error.errors[1].cause).toBe(invalid);
   }
@@ -140,10 +150,8 @@ for (const kind of ["nested", "identical"] as const) {
       throw route === "raw" ? first : second;
     });
     expect(attempts).toEqual(["raw", "wrapped"]);
-    if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost attempts");
-    expect(result.error.errors).toHaveLength(2);
-    expect(result.error.errors[0]).toBe(first);
-    expect(result.error.errors[1]).toBe(second);
+    if (result.ok) throw new Error("both routes refused");
+    expectBothCauses(result.error, first, second);
   });
 }
 
@@ -161,12 +169,17 @@ test("a promise cannot report synchronous success or authorize another open", ()
 
   const first = new Error("unavailable");
   const rejected = Promise.reject(new Error("load failed"));
+  const fallbackAttempts: string[] = [];
   const fallback = openBinding(["first", "alternate"], (route): unknown => {
+    fallbackAttempts.push(route);
     if (route === "first") throw first;
     return rejected;
   });
+  expect(fallbackAttempts).toEqual(["first", "alternate"]);
   if (fallback.ok || !(fallback.error instanceof AggregateError)) throw new Error("lost failure");
+  expect(fallback.error.errors).toHaveLength(2);
   expect(fallback.error.errors[0]).toBe(first);
+  expect(fallback.error.errors[1]).toBeInstanceOf(TypeError);
   expect(fallback.error.errors[1].cause).toBe(rejected);
 });
 
@@ -212,9 +225,8 @@ test("failure reporting preserves both causes without reading aggregate accessor
   });
   expect(attempts).toEqual(["first", "second"]);
   // Dropping the opaque cause would also leave the getter untouched.
-  if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost failures");
-  expect(result.error.errors[0]).toBe(first);
-  expect(result.error.errors[1]).toBe(nested);
+  if (result.ok) throw new Error("both routes refused");
+  expectBothCauses(result.error, first, nested);
   expect(reads).toBe(0);
 });
 
@@ -314,7 +326,6 @@ test("independent failures with identical messages survive in order, even after 
     return Promise.reject(route === "a" ? first : second);
   });
   expect(attempts).toEqual(["a", "b"]);
-  if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost failures");
-  expect(result.error.errors[0]).toBe(first);
-  expect(result.error.errors[1]).toBe(second);
+  if (result.ok) throw new Error("both routes refused");
+  expectBothCauses(result.error, first, second);
 });
