@@ -70,6 +70,8 @@ Cover the operations in [ffi-rs 1.3.7](https://registry.npmjs.org/ffi-rs/1.3.7),
 
 Build one ordered signature from a compiled export, foreign declaration or validated runtime descriptor. Preserve calling convention, target layout, direction and pointer ownership. Keep the Rust identifier, exported symbol and JS property distinct. Check collisions after mapping, emit own data properties and reject unsupported names before writing. [Source spelling can break generated syntax](measurements.md#construction-and-generated-bindings).
 
+Import the generated module and inspect each factory's returned table. Check own keys for raw Rust identifiers and `__proto__`. Register pointer arguments and results independently on each host, including Deno. Reject unsupported results before writing files. A valid module can still omit a symbol or fail registration.
+
 Check required roles and protocol version before preparing calls. Finding a symbol proves nothing about its signature. For ABI facts the library cannot verify, require a trusted declaration or an explicit unsafe contract with the caller.
 
 **Bind the schema to the instance.** Keep the operation name until route selection. The binding owns its operation numbers, signatures, status codes and layouts. Read them through a fixed interface on that instance. After a reopen or route switch, verify compatibility there before using any descriptor. A path can name a different binary. Matching symbols can still [select the wrong operation](measurements.md#construction-and-generated-bindings).

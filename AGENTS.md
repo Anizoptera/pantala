@@ -18,11 +18,13 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 
 **Before choosing or reporting what comes next**, check the order at the repo root, real entry points and permissions (`.private/consumers.md` if present). Search beyond familiar loaders. Future or paused uses can challenge a design. They never count as adoption or permission to integrate.
 
-Start with the first eligible change per package. Report independent work separately. A hold blocks only that integration. Split a delivery when one part protects a live call and only the rest needs a later component.
+Start with the first eligible delivery per package. A hold blocks only that integration. Split independent deliveries so a later dependency cannot delay a caller fix. Report them separately.
 
 [Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Replace qualifying copies together. Reconsider when a use, failure or premise changes.
 
-**Before adding or ranking a task**, trace installed calls from input through release, including warnings. Separate defects from working rules callers can share. Settle design choices now. Put ownership in the design and evidence in measurements. Queue only the change, its actual prerequisites and the caller result that proves it. For adoption, name what callers delete at open, acceptance and delivery. Keep migration, failure cases and package checks together. A local fix or silent fallback must fail the adoption check.
+**Before adding or ranking work**, trace installed calls from input through release, including warnings. Separate defects from working rules callers can share. Resolve design choices first. Put ownership in the design and evidence in measurements. Queue only implementation, its dependencies and proof at the caller.
+
+**Read each adoption task alone.** If a local fix, unused export or silent fallback could pass, rewrite it. Name the callers and which decisions they delete at open, acceptance or delivery. Require migration, failure checks and proof the installed package ran in the same task.
 
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, reuse and a narrower result before adding a part. Restructure separately only to remove a specific obstacle. State the earliest result that would support or overturn the choice. Keep the constraint, alternatives and reason beside the deciding code.
 

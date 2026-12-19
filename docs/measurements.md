@@ -817,6 +817,14 @@ With the existing `ffi` example, pass a fixed unmangled C function taking a byte
 
 On macOS arm64, register `getenv` without invoking it. The generator emits `ptr` for both opaque argument and result. Node 26.15.1 accepted both. Deno 2.9.9 rejected either position independently. Both accepted `pointer` and rejected a bogus argument in two runs each. Both registered `buffer` in either position with `pointer` in the other. Registration proves no ownership. A [Deno buffer result](https://docs.deno.com/runtime/fundamentals/ffi/#supported-types) represents a pointer or null (read 2026-12-19).
 
+### Loader type checks
+
+TypeScript 7.1.2, strict mode, declaration prototypes only (2026-12-19). With the [proposed call](boundary.md#opening-a-binding), returning plain `symbol` inferred `Result<unknown>` and allowed an unrelated symbol. Returning `Outcome<Binding>` from generic `ready` and `Outcome<never>` on failure preserved both binding methods in sync and async declarations. Bare bindings and unrelated symbols failed compilation.
+
+A release parameter typed `() => void` accepted an async function. Requiring `() => undefined` rejected a valid `close(): void` wrapper too. Inferring the callback first and checking its return type rejected visible promises on the sync path and accepted that wrapper. Widening the async function to `() => void` before the call bypassed the check.
+
+Excluding `PromiseLike` rejected a binding with a throwing `then` getter typed `never`. Excluding `Promise` instead accepted that binding and rejected a direct `Promise` argument. Neither proves readiness at runtime.
+
 ### Foreign declaration checks
 
 The [ffi-rs 1.3.7](compatibility.md#foreign-calls) archive's `index.d.ts` and `index.js` matched `scripts/types.d.ts` and `scripts/type.js` at `d93e174` byte for byte (2026-12-19). With TypeScript 7.1.2, `--strict --noEmit`, define a two-`I32` sum returning `I32`. The compiler accepted `sum([])` and `sum(["one", false])`. Assigning `sum([1, 2])` to either `string` or `never` failed. Assigning synchronous `load` results for `Float` and `I16` to `never` succeeded. A positive assignment to `number` alone misses both errors. This checks types only.

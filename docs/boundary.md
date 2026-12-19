@@ -60,9 +60,20 @@ Accept only the matching result while the attempt is live. A missing, duplicate 
 
 Resolve an async loader with the symbol. Wrap the binding inside any async factory that creates it. Waiting until after `await` is too late. Promise resolution can already have run [the binding's `then` getter](measurements.md#construction-and-generated-bindings).
 
-**Check readiness in the adapter.** Even `ready(pendingPromise, release)` produces a valid symbol. Check the exports and ABI, factory result or [bound schema](compatibility.md#foreign-calls) before calling `ready`. The selector cannot safely inspect arbitrary JS values.
+**Preserve the binding type.** Use a private `unique symbol` key in the declaration only. Let `ready` infer the binding. Both failure paths return `Outcome<never>` so they add no possible binding type. A [plain symbol loses inference](measurements.md#loader-type-checks).
+
+```ts
+declare const bindingType: unique symbol;
+type Outcome<Binding> = symbol & { readonly [bindingType]: Binding };
+```
+
+**Check readiness in the adapter.** Reject a known `Promise` argument to `ready` at compile time. In JS even `ready(pendingPromise, release)` produces a valid symbol. Check exports and ABI, factory result or [bound schema](compatibility.md#foreign-calls) before calling `ready`. Never read `then` to test a binding.
 
 The adapter owns each acquisition until the selector records it through `ready`. The selector must then hand it off or run its release action once, including on close or invalid return. Repeating `ready` for the same acquisition creates no second release. A borrowed host can outlive the call. Preserve release errors alongside the failure.
+
+**Check the release callback passed to `ready`.** Infer the function before checking `ReturnType`. Allow `void` for sync opens and `void | Promise<void>` for async opens. A [callback typed `() => void` can still return a promise](measurements.md#loader-type-checks).
+
+The adapter must check native release status and throw on failure. Require `undefined` on sync return or after awaiting async release. Otherwise stop and report uncertain cleanup. If a sync callback returns a promise, capture any later rejection too. Never repeat release to check whether it finished.
 
 Return the selected route or failed step with its history. Keep stable route labels and causes in the history. Leave live bindings and loader closures with their owners. Derive `recoveredFrom` from the history. For multiple failed attempts, preserve each cause in entry order in a fresh aggregate, even if identical or nested. [The same errors can hide different histories](measurements.md#construction-and-generated-bindings).
 
@@ -323,7 +334,9 @@ Before adding, changing or removing a check, name the caller failure other check
 
 **Adaptation.** Keep both routes available. Change an input or resource condition that should change the choice, then restore it. Check dispatch on each call and finish earlier work on its original owner. Repeat with an irrelevant change. A fixed preference can pass every outage test.
 
-**Recovery.** Fail setup at startup and again on first use after successful discovery. For each, allow cleanup, then make it fail. Only clean refusal permits fallback. Repeat through the same cache. Require zero alternate opens and submissions after failed cleanup. Reuse the same cause across a blocked route, a failed check and a failed open. Check the caller's labels against actual entries.
+**Recovery.** Fail setup at startup and on first use after discovery. Fail close after both successful and failed schema reads. Repeat with clean rollback and through the same cache. Require zero alternate opens and submissions after failed cleanup. Only clean refusal permits fallback.
+
+**Attempt history.** Reuse the same cause across a blocked route, a failed check and a failed open. Repeat with nested causes. Check route labels and order against actual entries. A blocked route never entered its loader.
 
 **Delivery.** After recovery, make a cause getter and the warning sink throw independently. For a shared binding, reenter from the warning. Require one open of the working route, delivery to each caller and eventual release. Cancel during input conversion and between attempts. Count submissions even when the caller sees cancellation. A rejected promise can hide accepted work.
 
@@ -365,3 +378,7 @@ Install the exact candidate through an isolated local registry in each affected 
 Check type inference and require the compiler to reject invalid calls. Test plain JavaScript misuse, unused imports, shipped size and Rust builds with default features disabled.
 
 Run old and new clients against both package versions. Compatible pairs must give the usual result. Incompatible pairs must fail before any effect. Count loader entries in the shipped client too. A source import alone cannot prove how the bundle behaves. Test automated migration for breaking public changes. Package checks grant no publishing authority.
+
+**Loader clients.** Exercise the [opening contract](#opening-a-binding) through file conversion, metadata, service factories, schema reads and the first catalog request. Keep direct factory calls and synchronous calls after async open. Force refusal, exhaust eligible routes, then restore access. Check recovery after the refusal expires. Count forbidden opens even when the answer is correct.
+
+**Handoff.** Check inferred binding methods in sync and async clients. Reject bare returns and visible async cleanup in sync loaders. Repeat in JS and with widened types. Close during open. Require one release per unclaimed acquisition, no read of the binding's `then` property and continued use of delivered bindings.
