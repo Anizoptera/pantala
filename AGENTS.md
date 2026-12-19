@@ -16,7 +16,7 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 
 **Before choosing or reporting priorities**, check the order at the repo root, real entry points and permissions (`.private/consumers.md` if present). Search beyond familiar loaders. Future or paused uses can challenge a design. They grant no permission or adoption credit.
 
-**Take the first ready delivery per package.** If one integration stalls, what can still ship? Split and report independent deliveries. Migrate all callers that share an incompatible upgrade together.
+**Take the first ready delivery per package.** Share the implementation. Give independent upgrades separate tasks and verdicts so one blocked caller cannot stall the others. Migrate all callers that share an incompatible upgrade together.
 
 **Reproduce that delivery's last unresolved caller failure first.** It outranks tooling, new features and hypothetical misuse. Separate injected faults from reachable failures. Fix shared and local causes. Check for loss, replay and invalid handles through the next call. A failed design alone cannot disprove the need.
 
@@ -29,6 +29,8 @@ Move reusable decisions into the library so callers can delete their copies. Fix
 **Write the ordinary call first.** Name the answer, effects and owner. Try deletion, reuse and a narrower result before adding a part. Restructure separately only to remove a specific obstacle. State the earliest result that would support or overturn the choice. Keep the constraint, alternatives and reason beside the deciding code.
 
 ## Calls and recovery
+
+**Changing a copy or collector?** [Separate writes from release](docs/boundary.md#validate-the-final-write). Break each output in turn. Check every destination and who can still collect.
 
 **Reopening or switching routes?** Before dispatch, including shutdown, verify [the binding's schema](docs/compatibility.md#foreign-calls) and [access to every input handle](docs/boundary.md#handle-arguments). The right command can still hit the wrong object.
 

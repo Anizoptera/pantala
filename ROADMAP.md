@@ -6,7 +6,7 @@ Generate each call from [one operation definition](docs/compatibility.md#propose
 
 **Proposed order.** Stop [retry after failed cleanup](docs/measurements.md#construction-and-generated-bindings) first. A second open can hide a live resource. Start with the sync callers. They share an installation and the schema reader supplies session dispatch. File conversion upgrades independently.
 
-Take the first ready delivery per package. Rust starts with exact copy. Type generation needs neither loaders nor copy support. Bindings need no `ts-rs` migration. A hold blocks only the affected integration.
+Take the first ready delivery per package. Rust exact copy can ship alongside the loaders. Type generation needs neither. Bindings need no `ts-rs` migration. A hold blocks only the affected integration.
 
 **For each delivery**, test installed artifacts outside the checkout. For API changes, test migration and both upgrade orders. Run [required clients](docs/compatibility.md#proof-of-coverage) in [host priority order](HLD.md). Missing output or safe refusal cannot count as support. Check errors for effects, uncertainty and safe next steps. Respect [approval limits](HLD.md).
 
@@ -23,6 +23,16 @@ Both [loaders](docs/boundary.md#opening-a-binding) must capture routes without g
 
 - [ ] Migrate file conversion to installed `acquireBindingAsync`. Use its retry decision and route history instead of labeling failures by position. Fail ABI validation and close together. Require both causes under one route and no second open. After a clean refusal, restore access and retry on the next call. Verify [handoff](docs/boundary.md#package-adoption) and synchronous conversion after open. Edits: `src/open.ts`, tests, package files, converter dependency and loader.
 
+## Rust — copy a complete reply or write nothing
+
+Ship [allocation-free exact copy](docs/boundary.md#validate-the-final-write) with the first ready writer. Prefer receipts because they exercise two outputs. Test without default features and build under `no_std`. Preserve legacy prefix writes.
+
+- [ ] Replace the receipt writer's local validation and copies with one installed crate call for payload and cursor. Reject either bad length without changing either buffer. Copy the same receipt successfully. Verify empty success and separate release.
+- [ ] Replace the batch writer's length check and copy with the installed crate. Refuse spare capacity without consuming the reply. Verify exact collection and discard from the issuing thread.
+- [ ] Replace the exact-length check and copy in the ticket writer shared by text and logic with the installed crate. Refuse a stale ticket and a wrong length. Copy or discard the current reply without disturbing the other slot.
+
+Edits: Rust crate, tests, each adopting writer and its manifest.
+
 ## Session calls — use the right object and never replay accepted work
 
 - [ ] Bind the [schema to the opened instance](docs/compatibility.md#foreign-calls), including target-specific macro exports. Resolve the catalog operation by name in the installed binding. Change only its number on reopen and on fallback in each direction. Reject incompatible bindings before dispatch. Verify delivery on a compatible binding. Edits: schema producer, reader, dynamic binding and session adapter.
@@ -32,20 +42,18 @@ Both [loaders](docs/boundary.md#opening-a-binding) must capture routes without g
 
 Edits: TS selection, session adapter, handle creation and native table registration.
 
-## Rust — copy a complete reply or write nothing
-
-- [ ] Replace the batch, ticket and receipt writers' exact-copy checks with the installed crate's [allocation-free copy](docs/boundary.md#validate-the-final-write). Check all spans together. Reject a bad cursor without changing either destination. Then copy the same reply successfully. Preserve empty successes, legacy prefix writes and each producer's release rules. Test without default features and build under `no_std`. Edits: crate, tests, producer manifests and writers.
-
 ## Both packages — generate batch and frame calls
 
-- [ ] Replace handwritten batch and frame calls, length conversions and collectors with generated calls through both installed packages. Force overflow on [identical signatures with different copy rules](docs/measurements.md#complete-replies). Return the original bytes once without replay or repaint.
-  - Generate host tables, Rust checks and typed calls from the [operation model](docs/compatibility.md#proposed-operation-model). Check [keys and mappings](docs/compatibility.md#foreign-calls). Verify sliced views and scalar sizes at the callee. Block dispatch on wrong counts or missing roles.
-  - Use shared opening only for selectable routes. Keep fixed calls direct. Use exact copy and [one private collector](docs/boundary.md#validate-the-final-write). Preserve both discard conventions.
-  - Interrupt allocation, copy and decoding. Check all releases and both causes if cleanup fails. Verify buffer reuse, competing opens and the next operation.
+Generate host tables, Rust checks and typed calls from the [operation model](docs/compatibility.md#proposed-operation-model). Check [keys and mappings](docs/compatibility.md#foreign-calls). Verify sliced views and scalar sizes at the callee. Block dispatch on wrong counts or missing roles.
+
+Use [one private collector](docs/boundary.md#validate-the-final-write) with each producer's exact-copy protocol. Existing compatible writers need no ABI change. Interrupt allocation, copy and decoding. For each caller verify its discard result, release, both causes on cleanup failure, buffer reuse, competing opens and the next operation.
+
+- [ ] Replace the handwritten batch call, length conversions and collection through both installed packages. Share opening across selectable routes. Force overflow on [identical signatures with different copy rules](docs/measurements.md#complete-replies). Deliver the original bytes without replay.
+- [ ] Replace handwritten frame calls, length conversions and collection through both installed packages. Keep fixed calls direct. Change the frame during overflow. Deliver the original bytes without repainting.
 
 Edits: `rust/crates/native-boundary/examples/ffi.rs`, packaged generator, TS reply handling, adapters and bindings.
 
-### Reuse the collector for session receipts
+### Session receipts
 
 - [ ] Replace the session adapter's receipt loop with the installed collector on the accepting binding. Interrupt copy, decoding and [handle transfer](docs/boundary.md#who-cleans-up). Release the reply and any unclaimed handle once. Preserve both failures if cleanup fails. Use a delivered handle after reply release. Edits: TS collector, session adapter and handle registration.
 

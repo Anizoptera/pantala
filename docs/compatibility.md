@@ -27,7 +27,7 @@ The generator starts from the requested public types and operations. Follow only
 | Implementation of that operation | Required capabilities and a first step. Each step links a symbol to its target signature, argument sources and producer protocol. |
 | Target signature | Calling convention, ordered ABI parameter types and result layout. |
 | Argument or result mapping | Source or destination, conversion and lifetime. A span links its pointer, count and unit. A [handle](boundary.md#handle-arguments) names its kind and which resource table must resolve it. |
-| Producer protocol | For each step and observed result, the [effect, remaining ownership and permitted next steps](boundary.md#when-another-attempt-is-safe). |
+| Producer protocol | Which [outputs must succeed together](boundary.md#validate-the-final-write). For each step and observed result, the [effect, remaining ownership and permitted next steps](boundary.md#when-another-attempt-is-safe). |
 
 An identical ABI can carry a scalar size or a buffer length. Share the signature and keep the mappings separate. A direct value needs no receipt. A held reply needs the matching collector and discard rule. Require explicit mappings for facts absent from the source, including foreign protocols. Never infer them from a function name.
 

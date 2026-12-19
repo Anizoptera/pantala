@@ -266,15 +266,23 @@ Stage changed fields and apply them only after every destination passes. Preserv
 
 Validate the destination and final byte count where their meaning is known. Keep storage, count and encoding failures distinct. The call owner adds effect status and the safe next action. Preserve each existing caller's error convention.
 
-**Proposed exact copy.** The producer supplies one fixed array of source and destination pairs per reply. Each pair holds an immutable byte slice and a destination with its length. The crate checks every length and rejects null nonempty destinations before writing any bytes. Two independent copies could write the payload before rejecting the cursor. Skip empty spans.
+**Proposed exact copy.** The producer passes one fixed array of writes for the whole reply. Each write pairs an immutable byte slice with a destination and its byte count. The crate checks the entire array before the first write. Each count must equal the corresponding slice length. Reject short and oversized counts, including zero for a nonempty source. Reject null destinations for nonempty writes. Skip empty writes only after validation.
+
+Two independent calls could write the payload before rejecting the cursor. Return one result for the whole reply. On failure identify the invalid destination and reason. The producer translates that result to its existing wire format.
 
 Use borrowed destinations where valid mutable slices already exist. For raw destinations keep the caller's obligation explicit at the audited unsafe entry. Storage must be live, writable and disjoint from sources and other destinations through the copy. A length check cannot make a pointer safe. Write directly into uninitialized output without reading it. Keep the operation allocation-free under `no_std`.
 
-The producer checks the owner and ticket before copy and decides when to retire the reply. A failed check leaves all destinations and the claim intact. A successful copy can consume a ticket or leave a receipt requiring separate release. Legacy prefix writers retain their own contract. A zero capacity discard is an explicit protocol action, distinct from copying an empty value.
+The producer checks ownership and interprets discard **before** calling exact copy. A refusal leaves the claim and every destination intact. Preserve [legacy writers](measurements.md#complete-replies) that accept spare capacity or return a prefix.
+
+| Producer | Successful copy | Discard or release |
+|---|---|---|
+| Same-thread batch slot | Consume and return the held byte count | Zero capacity discards and returns the held count. |
+| Ticket for a specific thread and slot | Consume and return the copied byte count | Zero capacity discards the matching ticket and returns zero. |
+| Receipt with payload and optional cursor | Return success and retain the reply. Empty output is valid. | Release separately, even after copy failure. |
 
 **Proposed collection.** Use one private collector in generated batch and frame calls. Both consume the reply on successful copy. A session receipt still needs release. Matching length checks alone cannot justify a public ticket API.
 
-Keep the owner, announced lengths and release obligation together. Check destinations before entering native code. The adapter reports whether the copy succeeded and what the caller still owns. A successful discard may return zero or the held length.
+Keep the owner, announced lengths and release obligation together. Check destinations before entering native code. The adapter reports whether the copy succeeded and what the caller still owns.
 
 | Ownership after the attempt | Action before settlement |
 |---|---|
@@ -362,6 +370,8 @@ Before adding, changing or removing a check, name the caller failure other check
 For native notifications, deliver a wake during registration, a duplicate and another after release. Count native reads and releases per accepted receipt. A settled promise hides late access. Separately make the status read throw and supply an unknown status with valid bytes. Require rejection through the call, one cleanup and no replay in both cases.
 
 **Snapshots.** Change live input between publication and read. Expect the previous answer until the next publication, then the new one. Idle reads hide repeated execution.
+
+**Exact copy.** Populate every output with at least two source bytes. An empty cursor hides partial writes. Fill all destinations with known bytes and reserve one extra byte each. Vary one count at a time by one byte in each direction. Zero can mean discard. Require refusal and unchanged bytes everywhere. Retry the same claim with exact lengths. Check the bytes and [remaining ownership](#validate-the-final-write). Test empty success and explicit discard separately where supported.
 
 **Buffer reuse.** Verify fresh bytes in the original storage before the next write. A copy can preserve the answer and bypass constructor counts. Vary spare capacity while keeping the delivered range fixed. Interrupt the pending reply. Allocation size alone cannot identify its owner or prove dispatch.
 
