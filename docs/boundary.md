@@ -161,7 +161,7 @@ Give each primitive one TS subpath or Cargo feature on each side that needs it. 
 
 ## How a call chooses its path
 
-Start with what the producer already has and what the caller will actually use. A local answer can avoid dispatch. Computing a count at the source can avoid moving a tree. Batching saves crossings but may delay the first useful answer. Compare complete calls, including any work displaced to later reads.
+Use a local answer only while its owner can establish permission, the requested snapshot and every required effect. Equal bytes cannot replace a fresh read or an acknowledgement. Otherwise compute just the requested result where the data lives. A count need not move a tree. Batching saves crossings but may delay the first useful answer. Compare complete calls, including work displaced to later reads.
 
 1. **Derive only reachable paths.** Use the [authoritative declaration](compatibility.md#one-owner-per-fact) for each fact. Compare compatible combinations of implementation, representation, transport, execution and delivery. Ranking transports alone can discard the only viable combination.
 2. **Check the whole path.** Apply permissions and disclosure limits before probes or loads. Match each step's output and lifetime to the next through disposal. Exclude paths that can break a guarantee or lose more than the application allows across all steps. Preserve capacity and input for promised recovery. Reject infeasible paths before consuming input. [Discovery, permission and binding can disagree](measurements.md#runtime-permissions).
@@ -230,7 +230,7 @@ Batch related I/O, fuse passes and share equivalent work only when effects, isol
 
 **Narrow authority and limits on every branch.** A retry, callback or child can use only its delegated permissions and remaining time. Keep the earliest applicable deadline on the owner's monotonic clock. Admission, setup and waits all spend it. Across unrelated clocks pass only the remaining duration. Keep enforcing the original deadline because transit also takes time. Expiry requests cancellation. A checkpoint bound says nothing about when a blocked worker will run.
 
-Charge attempts and work against [one budget](measurements.md#lifecycle-sources). Reserve live items and bytes against shared capacity. Two children can each fit the limit and exceed it together. Return unused reservations on refusal. Charge accepted work until the corresponding use ends, even if a waiter leaves.
+Charge attempts and work against [one budget](measurements.md#lifecycle-sources). Reserve known item and byte costs before expensive conversion. If size emerges during conversion, reserve each increment before retaining it. Two children can each fit the limit and exceed it together. Return unused reservations on refusal or interrupted preparation. Charge accepted work until the corresponding use ends, even if a waiter leaves.
 
 Race or combine results only with defined acceptance, aggregation, conflict resolution and commit authority. Safe retry after refusal does not establish safe overlap. Never race uncoordinated mutations. Keep each outstanding attempt distinguishable until its last use. A winner, first error or abandoned wait leaves the owner responsible for draining the others, including late replies. Cancel losers. Transfer responsibility only when the successor accepts it.
 
@@ -488,9 +488,9 @@ Derive local and release packages from the same manifest and compiled output. In
 
 **Build once per distinct input set.** Compile package entries and generator inputs into empty output. Pack the emitted JS and declarations together. Copying only entry files loses private imports. Reusing an old output directory can ship removed modules. Load the installed files directly on each host and compile an external client against the declarations. A bundler can resolve imports that the host rejects.
 
-**Proposed factory build.** Pack the generator with its matching selector implementation and types. The generator emits that support once beside the factories in each consumer output tree. Use relative imports within that tree. Only the consumer supplies its constructors, paths and allowed routes. No application input belongs in the reusable archive. A package upgrade replaces embedded policy only after regeneration and rebuild.
+**Proposed factory build.** Pack the generator with its matching selector implementation and types. Emit shared support once per consumer output tree, only for factories that need it. Use relative imports within that tree. A fixed route needs no alternate discovery or ranking. Preserve its validation, ownership and cleanup. Only the consumer supplies constructors, paths and allowed routes. No application input belongs in the reusable archive. A package upgrade replaces embedded policy only after regeneration and rebuild.
 
-Generate into fresh staging before replacing a working set. Missing or incompatible support must fail the build without mixing generations. After generation the client needs neither a deep import into the generator package nor a public selector. Separate builds can still reach the same native table. Enforce [admission](#closing-with-work-in-flight) at the shared owner even when each build has its own JS module.
+Generate into fresh staging before replacing a working set. If required support is missing or incompatible, fail without mixing generations. After generation the client needs neither a deep import into the generator package nor a public selector. Separate builds can still reach the same native table. Enforce [admission](#closing-with-work-in-flight) at the shared owner even when each build has its own JS module.
 
 Share the resulting archive among consumers. Separate builds where targets, features or release settings differ. Keep one writer per generated tree. Run independent clients in parallel with separate mutable state. Reuse build products, never a live binding across isolation checks.
 

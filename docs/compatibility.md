@@ -35,7 +35,7 @@ For Rust values, both outputs reference the same [declaration by type, specializ
 
 For example, the batch writer can reserve 1 for busy because its shortest success is `[]` (two bytes). Decode that refusal before comparing length with capacity. It grants no claim on the other call's bytes. The same value can be a valid length elsewhere. A legacy writer reports busy and failure alike, so it cannot certify a clean refusal from that code.
 
-Emit fixed decisions as direct code. Bind instance-specific codes and actions once on the [receiving binding](#foreign-calls). Only the [call owner](boundary.md#state-and-lifetime) can combine the decoded result with live cancellation, capacity and remaining time to authorize another attempt.
+Derive argument checks, callable types and dispatch from the same mappings. A separate validator can admit a combination the callee cannot handle. Emit only reachable cases. A single fixed implementation needs no selector, but still needs any live permission and owner checks. Bind instance-specific codes and actions once on the [receiving binding](#foreign-calls). Only the [call owner](boundary.md#state-and-lifetime) can combine the decoded result with live cancellation, capacity and remaining time to authorize another attempt.
 
 For work that can outlive a call, name who can confirm acceptance, stop, outcome and the end of each borrow. Link each fact to the observation that establishes it. A synchronous return can establish several at once. If [cancellation only stops delivery](measurements.md#task-records-and-host-work), retain the executor's [cleanup path](boundary.md#closing-with-work-in-flight). Exclude that route before dispatch when the operation requires an actual stop it cannot provide.
 

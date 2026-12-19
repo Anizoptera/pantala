@@ -29,42 +29,41 @@ Preserve wire compatibility. Hide incidental details, honor observable behavior 
 | [Dispatch](docs/boundary.md#when-another-attempt-is-safe) | Check all owners and permissions before ranking. Keep direct calls local. For work that outlives dispatch, reserve one pending call across attempts. Match each receipt to its submission and track effects, delivery, transfer and release separately. |
 | [Job control](docs/boundary.md#who-decides-what) | Reuse the enclosing runtime's cancellation and capacity controls where they reach the executor. Report call outcomes to it. A binding cannot declare the whole job complete. |
 
-Start with [unsafe retries](README.md#when-fallback-is-safe). A second open can repeat a write. Run independent Rust and TypeScript work in parallel. Neither proposal blocks these deliveries.
+### Independent starts
 
-- **TypeScript.** Prioritize unsafe fallback in each ready installation. Upgrade sync callers together through first use. Session collection depends only on sync submission. The async bridge ships independently. Deliver progress and cancellation with the first streaming caller.
-- **Rust.** Replace manual file carrier lists first. Share copy checks independently of declaration generation and JS loaders. Standalone type exports can proceed without callbacks or a loader migration.
-- **Both.** Replace handwritten calls before expanding host coverage. Batch needs the async bridge. Frame, selection and state updates can use existing writers independently. Rust requests to JS need callback support. Checking shared Rust types requires both generators.
+Neither proposal gates these deliveries. Run ready work in parallel.
+
+- **TypeScript.** Stop [unsafe retries](README.md#when-fallback-is-safe) first. A second open can repeat a write. Either installation can introduce the shared generator. Migrate each as soon as its factory builds. Upgrade sync callers together through first use.
+- **Rust.** Start with file carrier values. Exact copy and standalone declarations can proceed independently of each other and JS loaders.
+- **Foreign calls.** Establish required calls before generating each host's bindings, starting with Bun. Foreign clients need neither Rust declarations nor a completed migration of unrelated callers.
+
+### What depends on what
+
+Session collection needs the accepting binding from sync submission. Introduce the shared collector with the first compatible receipt or byte writer. Deliver progress and cancellation with the first streaming caller. Batch needs the async bridge. Frame, selection and state updates can use existing writers independently. Rust requests to JS need callbacks. Only the combined type check needs both generators.
 
 ### Acceptance for each delivery
 
 | Applies to | Evidence required separately for each delivery |
 |---|---|
 | [Package adoption](docs/boundary.md#package-adoption) | Start from independently required client calls, roots and effects before generation. Run [installed clients](docs/compatibility.md#proof-of-coverage) outside the checkout in parallel against one archive per build input set. Disable the shared path to expose stale copies. Identify what ran and which caller decisions disappeared. Compatible upgrades work in either order. Incompatible pairs fail before effects. |
-| Typed calls | Consume the inferred result without casts. Exclude accidental [`never`](docs/measurements.md#foreign-declaration-checks) and unchecked `any`. Reject wrong arity and argument types at compile time. Repeat invalid inputs from JS and require zero native entries. |
+| Typed calls | Consume inferred results without casts. Exclude accidental [`never`](docs/measurements.md#foreign-declaration-checks) and unchecked `any`. Reject wrong arity, types and incompatible combinations at compile time where expressible. Repeat invalid inputs from JS and require zero native entries. Change one mapping and verify both checks and the callee agree. |
 | Recovery | Errors identify effects, uncertainty and safe next actions. Disclose [permitted loss](docs/boundary.md#how-a-call-chooses-its-path) even on success. Withdraw permission before discovery and again between attempts. Require zero further probes, opens or ordinary submissions on that route. Finish owed cleanup. Exact delivery clears stale loss. |
 | Failure containment | Trap a JS exception and a Rust unwind at their respective entries, including callbacks. Check the original cause, affected state, release and next call. Where survival of a native abort is required, verify [isolation](docs/boundary.md#when-another-attempt-is-safe) separately. |
-| Bindings | Fixed calls stay direct. Builds omit unused host code. [Consumer limits](HLD.md#what-callers-get) hold on fallback. Observe first useful output, [longest loop interruption](docs/boundary.md#execution-and-lifetime), cancellation and release separately under bursts. Compare [work through cleanup](docs/measurements.md#avoidable-work), retained memory and [exposure](docs/measurements.md#release-exposure) against the incumbent and equivalent reduced answers. Preserve results and effects. |
+| Bindings | Fixed calls stay direct. Builds omit unused host code. [Consumer limits](HLD.md#what-callers-get) hold on fallback. Under bursts observe first useful output, tail latency, [longest loop interruption](docs/boundary.md#execution-and-lifetime), cancellation and release separately. Compare [work through cleanup](docs/measurements.md#avoidable-work), retained memory and [exposure](docs/measurements.md#release-exposure) against the incumbent and equivalent reduced answers. Preserve results and effects. |
 
 ## TypeScript — stop unsafe fallback in both installations
 
-- [ ] **Reproduce each unsafe retry through its installed loader.** Interrupt after a write and during cleanup. Trace outer retries and the next call too. For existing helpers, allow a second route only if every first-route failure is safe. Preserve required recovery after clean refusal through the shared selector below. Edits: loader callers and their tests.
-
-### Shared work with the first adopting installation
-
-Keep both existing exports working for compatible callers. The required path uses generated factories even when no new loader is public.
-
-- [ ] **Replace exception-based retries** with one [selector](docs/boundary.md#opening-a-binding) in the first ready migration below. Reuse route validation. Keep one pending outcome per attempt and one ordered history per open. Return ready, refused or failed to the parent. The second installation must reuse this policy.
+- [ ] **Replace exception-based retries in both installations, starting with either ready caller.** Close each migration separately. Require the ordinary call through its generated factory to recover on clean refusal with an eligible alternate and stop after a startup write or failed cleanup. Delete local retry decisions. Preserve both existing exports without requiring a new public loader.
+  - [ ] Reproduce each unsafe retry through its installed loader before migration. Interrupt after a write and during cleanup. Trace outer retries and the next call. Use two routes with an existing helper only if every first-route failure is safe. Edits: loader callers and tests.
+  - [ ] Implement one private [selector](docs/boundary.md#opening-a-binding) with the first migration. Reuse route validation. Keep one pending outcome per attempt and one ordered history per open. Return ready, refused or failed to the parent. Edits: `src/open.ts`, private selector, loader tests and adopting callers.
   - [ ] Pass the same error before acquisition and after a [startup write](docs/measurements.md#wasm-ownership-and-initialization). Only explicit clean refusal allows the outer loader to retry. Check [attempts and original causes](docs/boundary.md#verification) even when the answer matches.
   - [ ] Keep each acquisition with its release action before checking it. Interrupt [handoff](docs/boundary.md#opening-a-binding) before and after the adapter reports ready. Reject bare, duplicate and foreign outcomes. Require zero reads of a binding's throwing `then` getter. Release unclaimed acquisitions once. Failed cleanup stops fallback.
   - [ ] Where async opens are shared, cancel one waiter and use the binding from the other. Replace a pending open and finish the old one last. Require one release of the old acquisition and reuse of the replacement. Keep independent opens separate.
   - [ ] Keep original causes in the loader client. On forced failure, exhaustion and successful recovery, inspect [public errors and warnings](docs/boundary.md#release-exposure) directly. Require a safe next action without exposing the injected private cause.
 
-  Edits: route validation in `src/open.ts`, private selector, loader tests and adopting callers.
-
-- [ ] **Pack the [factory generator and private support](docs/boundary.md#package-adoption).** Build fresh JS and declarations. Verify removed modules and consumer inputs stay absent. Resolve every public subpath from an [unrelated installation](docs/measurements.md#construction-and-generated-bindings) without exposing the selector. Edits: generator, `tsconfig.build.json`, `package.json`, `scripts/pack-local.ts`.
-- [ ] **Generate the first typed factory in the adopting build.** Link permitted constructors to one private selector per output tree. Keep retry decisions there. Remove the selector from a disposable generator installation. Generation must fail without changing working output. Restore it and require an inferred binding, recovery on refusal and no retry after failed cleanup. Edits: consumer build, factory inputs and installed client.
-
-- [ ] **Automate migration per installation.** Rewrite imports, callbacks, derived types and refusal tests together. On uncertain rollback require a source location and no partial migration. Require no changes on a second run. Regenerate and rebuild embedded clients. Run the selector cases through each migrated entry. Old clients must still work with the new package. Delete the private module after generation and require the unbundled factory import to fail before loader entry. Edits: migration tool and affected clients.
+  - [ ] **Pack the [generator and private support](docs/boundary.md#package-adoption).** Include all dependencies of the fresh JS and declarations. Exclude removed modules and consumer inputs. Resolve every public subpath from an [unrelated installation](docs/measurements.md#construction-and-generated-bindings) without exposing the selector. Edits: generator, `tsconfig.build.json`, `package.json`, `scripts/pack-local.ts`.
+  - [ ] **Generate a typed factory in each adopting build.** Share one selector per output tree where needed. Remove it from a disposable generator installation. Generation requiring it must fail without changing working output. Restore it and check inference and recovery. Remove it from generated output and require dependent imports to fail before loader entry. A fixed direct build must still work without it. Edits: consumer build, factory inputs and installed client.
+  - [ ] **Automate migration per installation.** Rewrite imports, callbacks, derived types and refusal tests together. On uncertain rollback require a source location and no partial migration. Require no changes on a second run. Regenerate and rebuild embedded clients. Run the selector cases through each migrated entry. Old clients must still work with the new package. Edits: migration tool and affected clients.
 
 ### Sync installation
 
@@ -78,7 +77,8 @@ Keep both existing exports working for compatible callers. The required path use
 - [ ] **Prepare by name on the [dispatch binding](docs/compatibility.md#foreign-calls).** Include target-specific macro exports. On reopen and fallback both ways, vary version, command and [reply codes](docs/measurements.md#construction-and-generated-bindings) separately. Require zero incompatible submissions. Verify the command received and distinguish failure from an empty catalog with identical bytes.
 - [ ] **Admission.** Reserve the [pending call](docs/boundary.md#state-and-lifetime) before dispatch. Close between submission and receipt. Require zero replacement attempts and [no early release](docs/boundary.md#closing-with-work-in-flight). Never retry cancellation, thrown invocation or invalid receipt.
   - [ ] Cancel during argument conversion and close a handle there in a separate run. Require zero entries into the requested operation. After clean refusal, revoke an input owner before retry. Require no reread of the input or dispatch through the revoked owner.
-  - [ ] Fill shared byte and item limits separately across producers that each fit alone. Require no excess starts and allow cancellation while full. Recover capacity after refusal or last use. [Expire the deadline](docs/boundary.md#verification) during admission and after acceptance separately. Require no start in the first case and cancellation with cleanup in the second. A retry must never restart the clock.
+  - [ ] Fill shared byte and item limits separately across producers that each fit alone. Require no conversion for a known excess, no excess starts and cancellation while full. Recover capacity after interrupted conversion, refusal or last use.
+  - [ ] [Expire the deadline](docs/boundary.md#verification) during admission and after acceptance separately. Require no start in the first case and cancellation with cleanup in the second. A retry must never restart the clock.
 - [ ] **Submission.** Replace the session retry loop with [installed policy](docs/boundary.md#when-another-attempt-is-safe). Trace the first catalog request. Recover in that call after clean refusal with an eligible alternate.
 - [ ] **Cancellation.** Cancel before the receipt arrives. If accepted, require the [stop to reach the original work](docs/measurements.md#lifecycle-sources) while the read is still pending. Deliver a late stop after replacement and verify the replacement still works.
 - [ ] **Settlement.** Replace the binding mid-call. Decode, cancel and release on the accepting owner. Reenter close and finish shutdown and the last use in both orders. After failed shutdown, require one release once the last access ends. If access remains uncertain, [isolate the resource](docs/boundary.md#closing-with-work-in-flight) and report it.
@@ -88,7 +88,7 @@ Edits: selection, tests, consumer dependencies, loaders, factories, caches, sche
 
 ### Independent async installation
 
-- [ ] Migrate the development bridge to its installed async factory. Keep the application's transport preference and synchronous conversion and batch calls. Use the library's retry decision and route history instead of labeling errors by position.
+- [ ] Migrate the development bridge to the async factory generated in its build. Keep the application's transport preference and synchronous conversion and batch calls. Use the library's retry decision and route history instead of labeling errors by position.
   - [ ] Fail ABI validation. After verified clean refusal require the compatible alternate in automatic mode only. Fail close too and require both causes under one route and no second open. A successful close alone cannot rule out startup effects.
   - [ ] After clean refusal, convert through the alternate. Restore access and require the [preferred route](docs/measurements.md#binding-identity) on the next open.
 
@@ -102,7 +102,7 @@ Edits: selection, tests, consumer dependencies, loaders, factories, caches, sche
 
 ### Stream delivery
 
-- [ ] Deliver the first usable result before completion where promised. Pause the reader at capacity. Require bounded queues, cancellation while full and [cleanup on owner death](docs/boundary.md#who-cleans-up). Publish while disarming a wake. Require delivery without a later event. Edits: stream producer, wake and drain adapters.
+- [ ] Deliver the first usable result before completion where promised. Pause the reader at capacity. Require bounded queues, cancellation while full and [cleanup on owner death](docs/boundary.md#who-cleans-up). Compare one wake per burst with individual wakes. Deliver every promised range, including publication during disarm without a later event. Edits: stream producer, wake and drain adapters.
 - [ ] For subscriptions, [publish during registration and interrupt one reader](docs/boundary.md#verification). Verify ordered delivery or explicit gaps independently of latest-state reads. Replace the producer at the same position. Reject the old cursor. Require permission for snapshot recovery and keep the gap visible. Edits: subscription and cursor handling.
 
 ## Rust — derive file carrier values once
@@ -119,15 +119,25 @@ Edits: selection, tests, consumer dependencies, loaders, factories, caches, sche
 
 Edits: Rust crate, tests, each adopting writer and its manifest.
 
+## Rust — replace `ts-rs` without changing the wire
+
+- [ ] Replace `ts-rs` for commands and frames with the installed trait and derive from one dependency. Exchange real messages in isolated and combined builds. Type-only imports must load no runtime code.
+  - [ ] Build the [declaration graph](docs/compatibility.md#rust-to-typescript) from requested roots. An unrelated inline cycle must not block export. Request it and require its path before any write. Compile ordinary recursion and a generic whose argument grows at each reference. Check nested types and distinct concrete overrides.
+  - [ ] Generate package imports and deterministic shared files. Reject conflicting writers before writing. Replace banner checks with clean and incremental build comparisons. Compile independently required imports. Drop a required root from both outputs and require detection.
+
+  Edits: [declaration graph](docs/compatibility.md#rust-to-typescript), export settings, protocol exports, migration tooling and freshness checks.
+- [ ] Cover the [published and source clients](docs/compatibility.md#rust-to-typescript) separately without `ts-rs`. Mix manual and derived types. Check each integration and both wire directions. Distinguish omitted, null, invalid and present fields. Check large integers beyond JS precision against the declared mapping and original wire bytes. Require exact recovery wherever promised. Edits: Rust traits, derives and feature integrations.
+- [ ] Replace each permitted client's `ts-rs` exports with the installed generator one connected set at a time. Derive the carrier union from its values when its set moves. Verify [adoption and full removal](docs/compatibility.md#binding-compatibility) separately. Edits: client dependencies, imports, generated files and build checks.
+
 ## Both packages — generate calls that return bytes
 
 - [ ] **Generate a typed call through both installed packages** with the first ready caller below. Extend [symbol generation](docs/boundary.md#generating-bindings) to derive the call, host tables and Rust checks from [one operation](docs/compatibility.md#proposed-operation-model). Before emission reject conflicting result rules, missing releases and collectors on the wrong owner. An unknown runtime status must stop replay.
   - [ ] Reject unconditional [recovery cycles](docs/compatibility.md#proposed-operation-model). Nest two refusing paths and require exhaustion without repeated entries. Preserve bounded continuation after acknowledged progress.
   - [ ] At each adoption check [keys and mappings](docs/compatibility.md#foreign-calls), sliced views and scalar sizes at the callee. Block dispatch on wrong counts or missing roles. Leave only input and the requested action at the call site. Delete local status decoding, length conversions and cleanup decisions.
-  - [ ] Reuse the [private collector](docs/boundary.md#validate-the-final-write) across compatible writers without changing their ABI. Interrupt allocation, copy and decoding. Check each discard result, release, both causes on cleanup failure, buffer reuse, competing opens and the next operation.
+  - [ ] Share the [private collector](docs/boundary.md#validate-the-final-write) across compatible writers without changing their ABI. Compare direct destination writes with retained collection where both preserve the result. Inspect the original storage before reuse. Interrupt allocation, copy and decoding. Check each discard, release, both causes on cleanup failure, competing opens and the next operation.
 
 - [ ] **Evaluate a batch.** Share opening across selectable routes. Keep [one state owner across batches](docs/boundary.md#handle-arguments). Force overflow on [identical signatures with different copy rules](docs/measurements.md#complete-replies). While the exact writer holds a reply, submit through a separately built client on the same thread and table, including legacy and alternate transports. Require busy without execution, copy or discard by the competitor. Preserve uncertainty on legacy failure. Deliver the original bytes once and check the next mutation.
-- [ ] **Read or render a frame.** Keep both calls direct. Resize before presentation. A read must keep the previous cells and dimensions. Render once, change the view during overflow and collect the original bytes without repainting. After the next presentation require the new cells and dimensions.
+- [ ] **Read or render a frame.** Keep both calls direct. Compare a local read where the owner can prove [snapshot identity](docs/boundary.md#how-a-call-chooses-its-path). Resize before presentation. A read must keep the previous cells and dimensions. Render once, change the view during overflow and collect the original bytes without repainting. After the next presentation require the new cells and dimensions.
 - [ ] **Read selected text.** Use the frame's text collector. Grow the unselected frame while keeping the selection fixed. Require no frame transfer or repaint. Replace the selection with equally long text during overflow. Return the original once, then the replacement. Distinguish empty text from a failed read even when the diagnostic fails.
 - [ ] **Apply a state update.** Collect the logic ticket separately from text. Preserve [held references and caller fields](docs/boundary.md#verification). Refuse invalid bytes or a blocked change without partial writes. Check the next update advances once.
 
@@ -149,17 +159,7 @@ Per-call selection and reduced exposure can ship independently after the install
 - [ ] Support direct and worker calls, notifications and returning callbacks. Capture native errors on the calling thread. Require a live return path under reentry. Hold a callback past cancellation and require its last access before unload. Edits: callbacks, worker dispatch and completion.
 - [ ] Generate a typed call that Rust initiates and consume its JS result in Rust. Use a Rust type with a field skipped only on serialization. Repeat with JS as caller. Check inferred arguments and results against [actual Rust reads and writes](docs/compatibility.md#proposed-operation-model). A notification cannot prove a return value. Edits: operation generator, callback adapters and installed client.
 - [ ] Match [asynchronous Rust requests to JS](docs/boundary.md#execution-and-lifetime) with their replies. Share byte and item limits across requests. At capacity, cancel one and deliver its late reply. Require cleanup without waiting for queue space, no early capacity reuse and delivery to the other request. Check owner death separately. Edits: request ownership, dispatch and completion.
-
-## Rust — replace `ts-rs` without changing the wire
-
-- [ ] Replace `ts-rs` for commands and frames with the installed trait and derive from one dependency. Exchange real messages in isolated and combined builds. Type-only imports must load no runtime code.
-  - [ ] Build the [declaration graph](docs/compatibility.md#rust-to-typescript) before emission. Compile ordinary recursion and a generic whose argument grows at each reference. Check the nested field type and distinct concrete overrides. Reject impossible inline cycles with their path before writing.
-  - [ ] Generate package imports and deterministic shared files. Reject conflicting writers before writing. Replace banner checks with clean and incremental build comparisons. Compile independently required imports. Drop a required root from both outputs and require detection.
-
-  Edits: [declaration graph](docs/compatibility.md#rust-to-typescript), export settings, protocol exports, migration tooling and freshness checks.
 - [ ] Share the callback's Rust type across declarations and bindings. Generate each alone and both together in clean builds. Rename the field skipped on serialization in Rust alone. Require the new name only where the field crosses the wire. Neither standalone build may require the other output. Edits: declaration references and generated signatures.
-- [ ] Cover the [published and source clients](docs/compatibility.md#rust-to-typescript) separately without `ts-rs`. Mix manual and derived types. Check each integration and both wire directions. Distinguish omitted, null, invalid and present fields. Check large integers beyond JS precision against the declared mapping and original wire bytes. Require exact recovery wherever promised. Edits: Rust traits, derives and feature integrations.
-- [ ] Replace each permitted client's `ts-rs` exports with the installed generator one connected set at a time. Derive the carrier union from its values when its set moves. Verify [adoption and full removal](docs/compatibility.md#binding-compatibility) separately. Edits: client dependencies, imports, generated files and build checks.
 
 ## Foreign calls and callbacks
 
