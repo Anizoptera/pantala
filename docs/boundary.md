@@ -451,6 +451,8 @@ A wake identifies work to check. Only a live call may read its result. Allow a w
 
 Route cancellation to the pending request until acceptance, then to the accepted work. If acceptance wins the race, carry the stop request across that handoff. Never queue a stop behind the call it must unblock. A delayed stop for a retired attempt must leave its replacement alone.
 
+**Scope each stop to the work it may cancel.** Keep the request on the pending call and address accepted work by its receipt or private cancellation token. Starting another call cannot clear the request. A shared wake can signal readiness, but each result still needs its own recipient. A shared stop flag is valid only when the request covers every affected call. If a route cannot stop one call independently, offer detachment only where the caller permits work to continue.
+
 For [streams](#delivery-and-observation) and Rust requests to JS, queue references to charged entries. Keep unread bytes charged after dequeue. Store terminal status on the pending call so a full queue cannot block it.
 
 **Keep ordered delivery possible under load.** Reserve items and bytes in delivery order before starting parallel work. A later result must never occupy the last space or worker needed to produce a missing predecessor. For unknown sizes, use bounded chunks where permitted or produce in order under the limit. Refuse impossible reservations. Never park all workers waiting for space.
@@ -503,6 +505,8 @@ Trace each [caller requirement](../HLD.md) to an installed client that would exp
 **Start from required calls, even when no output exists.** Take them from [independent inputs](compatibility.md#proof-of-coverage) and the caller's launch configuration. Match observations by installation, operation, direction, target, build and permitted mode where these change the promise. Keep absent results visible. A forced call cannot fill an automatic result. Omit a required host or client together with its tests and require the missing use to surface. Removing an optional input must preserve the promised alternatives.
 
 **Check effects per call and owner.** A combined count can hide two attempts by one caller and none by another. Trace the arguments the ordinary caller actually supplies. A handle-free read cannot exercise authority transfer. A call without cancellation cannot prove a pending stop. Require the intended transfer and forbid duplicates.
+
+For independent calls sharing an executor, hold A at a cancellable point. Start B before and after requesting A's stop in separate runs. Require B's full answer and A's promised stop. Check each recipient, committed range and release after the executor confirms last access. A single [batch probe](measurements.md#async-results-and-cancellation) cannot expose a stop that also cancels B or one that B clears.
 
 Revoke one route before discovery and between attempts. Forbid its probes and entries. Cancel the whole call separately. Verify actual stop where promised. Hide warnings and fail cleanup together. The delivered outcome must still disclose effects, uncertainty and permitted losses.
 

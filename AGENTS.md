@@ -13,11 +13,11 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 | Design, generate, pack, test or measure bindings | Enforce [exposure limits](docs/boundary.md#release-exposure) before emission and across shipped artifacts, unused fallbacks and reachable errors. Only consumers can trade efficiency for less exposure. |
 | Change an API or callback | Test [installed clients](docs/boundary.md#package-adoption) in both upgrade orders. Compare rebuilt bundles with old controls. Reject incompatible package pairs before loader entry. Check inference, JS misuse, tree-shaking and size. For [callbacks](docs/boundary.md#native-calls-to-js), close during registration and return. Document shipped behavior in [README](README.md). |
 | Change a contract, test, check or defect marker | [Keep only checks that catch a distinct caller failure](docs/boundary.md#verification). Remove the required effect and require failure. Check forbidden effects per call. Distinguish failures where evidence first differs. Mark missing guarantees. |
-| Benchmark, measure memory, cite figures or change defaults | Apply [methods and exclusions](docs/measurements.md) before using [benchmark tables](docs/benchmarks.md). Cite figures only from those sources. Preserve `bench/` byte for byte. [Count avoidable work](docs/measurements.md#avoidable-work) before tuning. |
+| Benchmark, measure memory, cite figures or change defaults | Apply [methods and exclusions](docs/measurements.md) before using [benchmark tables](docs/benchmarks.md). Trace each verdict to the fields and completion signal that route checks. Carry exclusions into summaries. Cite figures only from those sources. Preserve `bench/` byte for byte. [Count avoidable work](docs/measurements.md#avoidable-work) before tuning. |
 
 ## Choose work by what callers gain
 
-**Before choosing or reporting priorities**, check the current order against [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
+**Before choosing or reporting priorities**, open the current work order at the repository root. Check its first deliverables against [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
 
 **Review each delivery with consumer edits withheld.** Trace the [installed call](docs/boundary.md#package-adoption) through cleanup before its first dependent switch. Adoption requires an authorized switch and a new call or deleted decision per caller. Disable shared behavior at import or generation. Fallback can hide its absence.
 
@@ -35,7 +35,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 ## Calls and recovery
 
-**Sharing opens, bounding work or changing async submission, cancellation or close?** Check [waits](docs/boundary.md#execution-and-lifetime) and [full queues](docs/boundary.md#closing-with-work-in-flight) without cancellation. Stop can hide deadlock. Interrupt handoff before receipt. Cancel one waiter, then the last. Vary retry rights. Hold shutdown and last use in turn. Require owner evidence before release even for stale handles.
+**Sharing opens, bounding work or changing async submission, cancellation or close?** Check [waits](docs/boundary.md#execution-and-lifetime) and [full queues](docs/boundary.md#closing-with-work-in-flight) without cancellation. Stop can hide deadlock. Interrupt handoff before receipt. Cancel one waiter, then the last. Separately stop one of two independent calls sharing an executor. Check both effects. Vary retry rights. Hold shutdown and last use in turn. Require owner evidence before release even for stale handles.
 
 **Generating a read, copying, collecting or streaming?** [Prove each read](docs/compatibility.md#which-values-can-be-read) with stale bytes present. [Break each output](docs/boundary.md#validate-the-final-write). Check destinations, collection and release rights even on success. [Lose delivery](docs/boundary.md#delivery-and-observation). On acknowledged pulls require replay after inspection, then progress after acknowledgement.
 

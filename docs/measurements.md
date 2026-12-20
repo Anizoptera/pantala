@@ -5,7 +5,7 @@ Use the [benchmark tables](benchmarks.md) to choose candidates or [reproduce a r
 > [!CAUTION]
 > Keep `bench/` byte-identical for reproduction. Never ship a probe. Before using a result, run `git check-attr deprecated -- <file>` on the driver and cases. Read the [counterexamples](#counterexamples-to-check-before-reusing-a-benchmark). Exclude broken cases. A changed program needs a new study and new figures.
 
-Make the final report reject a missing route and a wrong answer of the right type. A skipped case, printed failure or missing answer invalidates the comparison even on exit 0.
+Make the final report reject a missing route and a wrong answer of the right type and size. Trace what each route checks and when it stops observing. A skipped case, printed failure or missing answer invalidates the comparison even on exit 0. Carry exclusions into recommendations wherever they appear.
 
 For live JS memory on Bun, call `Bun.gc(true)`, then add `heapSize` and `extraMemorySize` from the same `heapStats()` sample. Measure growth across many retained items. The `bun:jsc` value `memoryUsage().current` misreported live objects here.
 
@@ -45,6 +45,22 @@ Report [cost](boundary.md#verification), lost routes and which names, operation 
 **Control, macOS arm64, 2026-12-19.** In one release-profile development bridge, all four names in the generated FFI table occurred in the native bytes and external definitions. Bun 1.4.5 bound all four and read the ABI. The binary also exported two other C operations and the addon registration function. The byte-identical addon exposed two callable properties and an ABI constant on Bun and Node 26.15.1. Those property names were absent from the external definitions. Both addons reported the same ABI and evaluated an empty batch. Checking either table alone misses part of the interface. This is a visibility check on a development artifact. No exposure or performance gain measured.
 
 ## Counterexamples to check before reusing a benchmark
+
+### Async results and cancellation
+
+**@deprecated** for the claims below. The [async timings](benchmarks.md#async-completion-routes) describe the archived programs only. These limits follow from the source at `a0d5d01` (read 2026-12-20).
+
+| Claim | What escapes the check | Evidence needed |
+|---|---|---|
+| Every bulk write ran | [FFI](../bench/async/bulk.ts) and [napi](../bench/async/bulkn.ts) skip comparison at batch size one. Other sizes reuse the first batch's warm-up output. | Change inputs or poison destinations after warm-up. Omit the first measured write and require failure even for one element. |
+| Early results are usable | [Chunk delivery](../bench/design/design.ts) timestamps the first callback and inspects values only after the terminal one. | Read the published prefix before allowing another write. |
+| Correct value | [Per-job](../bench/async/async.ts) checks skip object field `b` and accept any string of the expected length. [Bulk strings](../bench/async/s.ts) check lengths or just the final offset. | Change a middle field, an interior offset and one character without changing the total size. Check the delivered values. |
+| Exactly one completion | The duplicate counter sees only paths through `settle`. A promise can hide a second completion. The cancel case samples after 500 ms and checks only the first slot beyond the completed prefix. | Count producer completions and deliveries per request through drain. Check all promised untouched bytes after last access. |
+| Independent cancellation | [Design](../bench/design/src/lib.rs) shares a callback and resets one stop flag on every run. The [bulk worker](../bench/async/src/lib.rs) also reads one flag across batches. | [Overlap independent calls](boundary.md#verification) and check stop, delivery and release separately. |
+| Idle CPU | [The sample](../bench/async/idle.ts) starts 20 ms after submission without observing completion. | Observe the final drain before starting the CPU interval. |
+| Safe termination | [Worker handshakes](../bench/async/shutdown.ts) record replies but wait a fixed time after requesting termination. [Awaiting termination](../bench/async/s.ts) alone still cannot establish native last access. | Observe shutdown and final access from a surviving owner before reuse. |
+
+With the archived checks alone, two blank outputs yielded zero errors at batch size one and two errors at size two in both drivers. Changing only `b` passed where changing `a` failed. With one completed item, `[1, 0, 9]` counted as untouched after completion just like `[1, 0, 0]`. These are counterexamples to the checks. They say nothing about how often native writes fail.
 
 ### String retention
 

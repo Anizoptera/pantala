@@ -339,9 +339,9 @@ Batching tiny objects into one call saves little: per object, 724 ns alone again
 
 > **@deprecated** as storage or cancellation patterns. In `bench/async/src/lib.rs`, `submit_bulk`, `m_bulk` and the byte-output branch of `m_strings` send addresses to another thread. The numeric napi path takes its count from the input without checking output capacity. A reference does not prevent transfer, resizing or concurrent writes. The bulk cancellation flag is global. Treat the results as costs for those exact setups only. The same lifetime restriction applies to `bench/design/src/lib.rs`’s `run`.
 
-Bun unless marked. Compare like delivery contracts. These timings omit the cost of choosing a route and recovering from failure.
+Bun unless marked. Compare like delivery contracts. These timings omit selection and recovery. Apply the [limits on value and completion checks](measurements.md#async-results-and-cancellation) to both the summary and the per-runtime figures.
 
-| Route | Latency p50 (parked worker) | Per job, 100 000 in flight | Scope or trade-off |
+| Route | Latency p50 | Per job (bulk amortized) | Scope or trade-off |
 |---|---|---|---|
 | bulk over napi: input and output arrays, one threadsafe function per batch | Bun 1.1–5.8 µs, Node 3.1–3.7 µs | 0.5–1.13 ns | grouped jobs, amortized per job |
 | bulk over `dlopen`, threadsafe `JSCallback` per batch | 1.1–1.5 µs | 0.5–1.6 ns | `--no-addons` |
@@ -355,7 +355,9 @@ Bun unless marked. Compare like delivery contracts. These timings omit the cost 
 | waiter `Worker` blocked in an FFI wait, `Atomics.notify` → main `Atomics.waitAsync` + drain | 9.0 µs | 158 ns | extra worker hop |
 | `Worker` that makes the synchronous call and `postMessage`s back | 9.0 µs | 450 ns | can wrap a synchronous interface |
 
-One persistent Rust worker thread; JS submits `(id, x)` with a synchronous call, the worker returns `x + 1`, JS resolves one promise per job. `lat`: 2000 sequential awaited jobs (after 200 warm-up), p50/p99 per job. `thr`: 100 000 jobs in flight, wall time per job. `stress`: 1 000 000 jobs in waves of 100 000, each result checked; RSS growth over the run (in-flight bookkeeping, not a leak test). Three fresh processes per cell (median shown), one for stress. Every cell: 0 wrong, 0 duplicate, 0 left pending.
+In `async.ts` JS submits `x` and expects `x + 1` for numeric jobs. Each job has a promise. `lat` measures p50/p99 across 2000 sequential awaited jobs after 200 warm-ups. `thr` measures wall time per job with 100 000 in flight. `stress` checks 1 000 000 results in waves of 100 000 and records RSS growth including bookkeeping. Three fresh processes per cell (median shown), one for stress.
+
+**@deprecated** for [exactly-once delivery and complete payload checks](measurements.md#async-results-and-cancellation). The reported wrong, duplicate and pending counts were zero. Only routes through the pending map check duplicate IDs. String and object checks miss same-size corruption.
 
 | Route | Bun lat p50 / p99 | Bun thr | Bun stress | Node lat p50 / p99 | Node thr | Node stress |
 |---|---|---|---|---|---|---|
@@ -374,18 +376,20 @@ One persistent Rust worker thread; JS submits `(id, x)` with a synchronous call,
 | `Worker` makes the call, `postMessage` | 9.04 / 14.2 µs | 450 ns | 437 ns | — | — | — |
 
 - Submitting 1000 jobs per `dlopen` call (`batch`) instead of one: 179–191 ns per job on every drain route, against 157–160 ns: no gain.
-- Floors: Rust thread → Rust thread round trip through `std::sync::mpsc` 4.2 µs (park and wake); one `setImmediate` yield in Bun 332 ns.
-- Spin-then-park worker on the per-job doorbell route (one run each): spin 10 µs → 1.5 / 13.9 µs, 167 ns; 50 µs → 1.0 / 5.0 µs, 154 ns; 200 µs → 1.0 / 5.5 µs, 146 ns. CPU in the idle second after the last job: parked 2 ms, spin 50 µs then park 2 ms, spin forever 1004 ms.
+- Reference costs: Rust thread → Rust thread round trip through `std::sync::mpsc` 4.2 µs (park and wake); one `setImmediate` yield in Bun 332 ns.
+- Spin-then-park worker on the per-job doorbell route (one run each): spin 10 µs → 1.5 / 13.9 µs, 167 ns; 50 µs → 1.0 / 5.0 µs, 154 ns; 200 µs → 1.0 / 5.5 µs, 146 ns. **@deprecated** as [idle CPU](measurements.md#async-results-and-cancellation). In the sampled second the parked process used 2 ms, spin 50 µs then park 2 ms, spin forever 1004 ms.
 
-Bulk route (`bulk.ts`): 1 000 000 inputs in one `Float64Array`, Rust writes `x + 1` into a JS-owned output array and rings one threadsafe `JSCallback` per batch; spin-then-park worker. Three fresh processes each, all 1 000 000 results checked, 0 wrong: batch 1000 → 1.16, 1.59, 1.15 ns per job; batch 100 000 → 0.59, 0.53, 0.56 ns; batch of one, 2000 sequential → p50 1.50, 1.17, 1.08 µs, p99 11.1, 11.3, 6.0 µs.
+**@deprecated** for [proof of every bulk write](measurements.md#async-results-and-cancellation). Both bulk drivers skip value checks for batches of one. Larger batches check final values on output reused from warm-up. A reported zero can hide a missing write.
 
-Bulk route over napi (`bulkn.ts`: `bulk(xs, out, tag)`, both arrays held by `napi_create_reference` until a napi threadsafe function releases them and calls `bell(tag)`), three fresh processes each, 0 wrong: Node batch 1 p50/p99 3.71/14.3, 3.33/16.5, 3.08/12.7 µs; batch 1000 0.94, 0.83, 0.76 ns per job; batch 100 000 0.51, 0.52, 0.49 ns. Bun batch 1 1.13/5.63, 5.75/14.4, 1.58/15.3 µs; batch 1000 0.92, 0.73, 0.95 ns; batch 100 000 0.55, 0.53, 0.48 ns.
+Bulk route (`bulk.ts`): up to 1 000 000 inputs in one `Float64Array`, Rust writes `x + 1` into a JS-owned output array and rings one threadsafe `JSCallback` per batch; spin-then-park worker. Three fresh processes each, 0 wrong reported: batch 1000 → 1.16, 1.59, 1.15 ns per job; batch 100 000 → 0.59, 0.53, 0.56 ns; batch of one, 2000 sequential → p50 1.50, 1.17, 1.08 µs, p99 11.1, 11.3, 6.0 µs.
+
+Bulk route over napi (`bulkn.ts`: `bulk(xs, out, tag)`, both arrays held by `napi_create_reference` until a napi threadsafe function releases them and calls `bell(tag)`), three fresh processes each, 0 wrong reported: Node batch 1 p50/p99 3.71/14.3, 3.33/16.5, 3.08/12.7 µs; batch 1000 0.94, 0.83, 0.76 ns per job; batch 100 000 0.51, 0.52, 0.49 ns. Bun batch 1 1.13/5.63, 5.75/14.4, 1.58/15.3 µs; batch 1000 0.92, 0.73, 0.95 ns; batch 100 000 0.55, 0.53, 0.48 ns.
 
 Bun, batch 1000, `dlopen` bulk and napi bulk alternating in fresh processes (five pairs): 1.29/0.65, 1.09/0.69, 1.28/0.75, 1.36/0.76, 1.15/0.87 ns per job; napi faster in 5 of 5. A sixth napi run outside the pairs: 1.13 ns. The two differ in the doorbell (threadsafe `JSCallback` against napi threadsafe function) and in how the arrays are passed (`ptr()` against `napi_get_typedarray_info`); which one costs the difference is not isolated.
 
-String results in bulk (`s.ts`, napi; 100 batches × 1000 strings of 1 KB, three fresh processes each, every string checked): completion builds a JS string array with `napi_create_string_latin1` — Bun 106.8, 107.7, 107.4; Node 210.9, 237.4, 245.7 ns per string. Rust writes bytes + end offsets into JS-owned arrays, JS decodes each with `TextDecoder("latin1")` — Bun 159.1, 154.5, 160.9; Node 203.1, 211.5, 214.0. Same, nothing decoded — Bun 65.9, 65.7, 64.7; Node 63.9, 59.9, 61.4.
+String results in bulk (`s.ts`, napi, 100 batches × 1000 strings of 1 KB, three fresh processes each). The probe checks string lengths or only the final offset for lazy reads. Building a JS string array with `napi_create_string_latin1` took 106.8, 107.7, 107.4 ns per string on Bun and 210.9, 237.4, 245.7 on Node. Rust writes bytes + end offsets into JS-owned arrays, JS decodes each with `TextDecoder("latin1")` — Bun 159.1, 154.5, 160.9; Node 203.1, 211.5, 214.0. Same, nothing decoded — Bun 65.9, 65.7, 64.7; Node 63.9, 59.9, 61.4.
 
-Cancellation (`s.ts`, `CASE=cancel`): one 10 000 000-job napi bulk batch, `cancel(1)` right after submit, flag checked every 1024 jobs. Bun: 1 completion, 0 done (3 of 3). Node: 1 completion, done 0, 1024, 0. Finished prefix correct and the first unfinished slot untouched in all six.
+**@deprecated** as proof of settlement. In `s.ts`, `CASE=cancel` requests cancellation right after submitting one 10 000 000-job napi batch. The worker checks every 1024 jobs. At the 500 ms sample each run had one callback. Completed jobs were 0, 0, 0 on Bun and 0, 1024, 0 on Node. The finished prefix and first unfinished slot passed in all six.
 
 `Worker.terminate()` 20 ms after a worker submitted a napi bulk batch that sleeps 200 ms before writing (`ASYNCX_BULK_SLEEP_MS=200`): exit 0, 10 of 10, Bun and Node.
 
@@ -510,7 +514,9 @@ Node (`node-napi.mjs`, same module, literal args, median of 5; ns): `nop` 10.1; 
 
 **@deprecated** `extra/mv.ts` reads a saved address before checking it. [Compare addresses without dereferencing the old one](measurements.md#pointer-handle-and-tree-controls). In two runs, 1000 arrays of 1–256 B showed no stale bytes or changed addresses after 20 rounds of 600 000 allocations and full GC. This cannot establish pointer lifetime.
 
-Termination (`exit/` `layer.ts`, `async/shutdown.ts`):
+Termination (`exit/` `layer.ts`, `async/shutdown.ts`)
+
+**@deprecated** as proof of worker exit. The handshake cases observe the worker's reply, then call `terminate()` and wait a fixed interval. Survival cannot establish [last access](measurements.md#async-results-and-cancellation).
 
 | Case | Outcome |
 |---|---|
@@ -561,7 +567,7 @@ One library arms every cleanup hook: C `atexit`, a napi env cleanup hook, an unr
 
 One run of the `async/` probes in an OrbStack VM (Linux 7.2, aarch64, 14 CPUs), `rust:1-slim` container, Bun 1.4.5, no Node. A VM's scheduler is not bare-metal Linux, and each probe ran once or three times, so these rows are observations only; nothing in `HLD.md` is decided from them.
 
-- Floors: Rust thread round trip 15.2 µs (macOS 4.2 µs); `setImmediate` yield 366 ns. Idle CPU: parked 2, spin forever 1005, spin 50 µs then park 2 ms/s.
+- Rust thread round trip 15.2 µs (macOS 4.2 µs), `setImmediate` yield 366 ns. **@deprecated** as [idle CPU](measurements.md#async-results-and-cancellation). Sampled CPU for parked, spin forever and spin 50 µs then park was 2, 1005 and 2 ms/s respectively.
 - Per-job routes, three processes each, lat p50/p99 µs and thr ns: threadsafe `JSCallback` doorbell + drain 1.54/28.3, 1.50/15.0, 20.9/41.2; 204, 234, 254. Same with spin 50 µs: 1.42/51.4, 10.9/25.4, 6.37/31.9; 209, 229, 233. napi tsfn promise per job: 1.50/3.87, 1.50/3.67, 1.83/32.6; 203, 201, 203. napi tsfn doorbell + napi drain: 2.12/35.8, 18.7/38.8, 1.67/9.29; 287, 292, 320. Latency split into fast and slow processes.
 - Bulk, batch 1000, `dlopen`/napi alternating: 1.12/1.02, 1.15/1.00, 1.32/1.26, 1.20/1.34, 1.21/1.30 ns per job. napi batch 1: 8.33/60.1, 7.04/29.0, 8.25/25.3 µs; batch 100 000: 0.67, 0.67, 0.58 ns.
 - Bulk strings, ns per string: napi-built array 135.4, 127.1, 120.3; bytes + decode 228, 188, 163.3.
@@ -572,7 +578,7 @@ One run of the `async/` probes in an OrbStack VM (Linux 7.2, aarch64, 14 CPUs), 
 > [!CAUTION]
 > **@deprecated** `slab_*` and `locked_*` as handle implementations. Both truncate fractional IDs in `unpack`. The unlocked slab also accepts unoccupied slots and can overwrite live ones. These timings exclude the missing checks. The batch probe uses one global cancel flag and callback, so it cannot establish isolation between concurrent calls.
 
-Handles are called through a JS class method on 64 live objects (4 000 000 calls × 5 rounds, median). Batches run 1 000 000 jobs on a Rust thread writing into a JS-owned `Float64Array`, ringing a threadsafe `JSCallback` per chunk and at the end; every result is checked. Cancel runs 1 µs jobs and calls `cancel()` 50 ms in, while the JS thread awaits. A first run typed the raw-pointer handle as `usize`, which crosses as a `BigInt`: 3.45 ns per call, discarded; the runs below type it `ptr`.
+Handles are called through a JS class method on 64 live objects (4 000 000 calls × 5 rounds, median). Batches run 1 000 000 jobs on a Rust thread writing into a JS-owned `Float64Array`, ringing a threadsafe `JSCallback` per chunk and at the end. Chunk runs check values after the final callback. **@deprecated** The raw label “first result usable” measures [first notification](measurements.md#async-results-and-cancellation) only. Cancel runs 1 µs jobs and measures from `cancel()` after a 50 ms delay to the final callback. It reports the worker’s count without checking output. A first run typed the raw-pointer handle as `usize`, which crosses as a `BigInt`: 3.45 ns per call, discarded; the runs below type it `ptr`.
 
 Run 1:
 ```

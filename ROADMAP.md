@@ -12,11 +12,13 @@ Start these in parallel. Arrows show dependencies within each group.
 
 | Start | What it unlocks |
 |---|---|
-| [TS factories](#typescript-factories) around existing methods | Sync open → [catalog](#catalog-submission) → [session](#session-collection-after-sync-submission). Async open → [conversion and batch](#both-packages--generate-calls-that-return-bytes). Neither open waits for the other. |
+| [TS factories](#typescript-factories) around existing methods | Sync open → [catalog](#catalog-submission) → [session](#session-collection-after-sync-submission). Async open → [conversion and batch](#both-packages--generate-calls-that-return-bytes). Neither open waits for the other. Include [stream delivery](#stream-delivery) with the first streaming call. |
 | [Rust crate](#crate-packaging) | Core → [exact writes](#rust--copy-a-complete-reply-or-write-nothing). Wire mappings → carrier values and [standalone declarations](#rust--replace-ts-rs-without-changing-the-wire) independently. With TS generation → [typed commands](#both-packages--send-a-command-from-js). |
 | [Bun directory read](#bun-directory-read) | Exercise foreign signatures, borrowed memory and cleanup without Rust. Share TS packaging with factories. |
 
-With each result, install the [candidate](#release-candidates) outside the checkout. Start [TS](#typescript-adoption) or [Rust adoption](#rust-adoption) as soon as its installed call and permission allow. Neither adoption nor full parity blocks another package.
+For each usable result, install its [distribution archive](docs/boundary.md#package-adoption) outside the checkout under the working name. Exercise the call without workspace paths or build tools at runtime. Edits: manifests, guides, migration and packaging.
+
+Start [TS](#typescript-adoption) or [Rust adoption](#rust-adoption) as soon as its installed call and permission allow. Neither adoption nor full parity blocks another package.
 
 For each delivery, use [required calls](docs/compatibility.md#proof-of-coverage) to select [operation facts](docs/compatibility.md#proposed-operation-model). Reject mixed targets, [unguarded reads](docs/compatibility.md#which-values-can-be-read) and [cycles that reset their budget](docs/compatibility.md#ownership-and-progress). Apply [shared checks](docs/boundary.md#verification) through cleanup and next use. Compare [exposure](docs/boundary.md#release-exposure) and [whole-call cost](docs/measurements.md#avoidable-work) against the incumbent and equivalent smaller answers.
 
@@ -73,12 +75,6 @@ Extend [standalone declarations](#rust--replace-ts-rs-without-changing-the-wire)
 - [ ] Give published and source clients the remaining [trait, attribute and integration mappings](docs/compatibility.md#rust-to-typescript) through the installed crate without `ts-rs`. Check each client separately. Mix manual and derived types in both directions. Distinguish omitted, null, invalid and present fields. Check integers beyond JS precision against original bytes. Require exact recovery where promised. Edits: Rust traits, derives and feature integrations.
 - [ ] Replace in-memory, manual and test-driven exports with the installed crate's [declaration graph](docs/compatibility.md#rust-to-typescript). Vary environment and programmatic overrides independently. Compare declarations, paths, imports, formatting and failures with the corresponding original client. Edits: Rust export API and compatibility clients.
 
-## Release candidates
-
-For each usable result, exercise its [distribution archive](docs/boundary.md#package-adoption) under the working name without workspace paths or build tools at runtime. Edits: manifests, guides, migration and packaging.
-
-- [ ] **Prepare final names separately.** Check both registries before name selection. Only after approval rebuild and repeat the installed calls under final names, including macros and generated imports. Edits: package names and references.
-
 ## Both packages — send a command from JS
 
 - [ ] **Send a typed command and receive frames through the installed binding.** Use the [Rust wire definitions](docs/compatibility.md#shared-types-in-installed-calls) and an existing producer. Keep JSON text and host conversions out of the call site. Build without standalone declarations, then with them. Change one input name and check the nondefault value in Rust. Reject a malformed frame after one execution. Edits: operation mappings, generator and installed client.
@@ -101,9 +97,20 @@ Compare direct and retained writes on original storage before reuse. Fuse only i
 - [ ] **Open a live session through the installed binding.** Add authority and cancellation to [submission](#catalog-submission). Interrupt [handle transfer](docs/boundary.md#who-cleans-up). Require release of unclaimed handles and use of delivered ones after reply release. Contrast an empty session payload with end of stream. Edits: collector, session binding and handle registration.
   - [Interrupt wakes](docs/boundary.md#verification), reuse the slot and repeat stale completions. Fail status reads. Check recipients and releases without replay.
   - Cancel or close during conversion, before receipt and after acceptance. Require zero early entries, stop on the accepting instance and [release after shutdown and last use](docs/boundary.md#closing-with-work-in-flight) in either order. Include failed shutdown and reentry.
+  - [Stop one call on a shared executor](docs/boundary.md#verification). Start a second call on either side of the stop request. Require the promised stop, the second result in full and both releases.
   - Exhaust shared bytes and items separately. Refuse known excess before conversion. Cancel while full. Recover capacity only when safe. Expire the deadline on either side of acceptance.
   - Change [argument form](docs/boundary.md#what-survives-a-refusal) after refusal and mutate the source. Require one read and the promised value on retry. Invalidate capture and require no second entry.
 - [ ] **Recover an [acknowledged pull](docs/boundary.md#delivery-and-observation) through the installed adapter.** Lose delivery on either side of acknowledgement. Require the first event before acceptance, the second on repeat afterwards. Inspect history and reject a foreign cursor of matching width without advancing. Vary issuer width. Check end, failure and source reads separately. A [late stop](docs/measurements.md#lifecycle-sources) must spare the next read. Edits: cursor mapping, pull and cancellation.
+
+## Stream delivery
+
+Exercise each delivery mode with its first installed caller. Require cancellation under load. A single pull need not support subscriptions or shared completion.
+
+- [ ] **Stream ordered progress through the installed binding.** Read the first published range while later work is held. A [notification alone](docs/measurements.md#async-results-and-cancellation) cannot pass. Drain on single and burst wakes. Wake during disarm without another event. Edits: producer, admission, wake and drain adapters.
+  - Offer the last range first under [tight byte and item limits](docs/measurements.md#ordered-delivery). Require delivery in order without cancellation. With spare capacity complete ranges out of order.
+  - Signal end before the middle arrives. Require success only after delivery. Lose the middle permanently and require an explicit gap or failure. At [capacity](docs/boundary.md#closing-with-work-in-flight) pause data but allow cancellation, terminal status and [owner death cleanup](docs/boundary.md#who-cleans-up).
+- [ ] **Subscribe without a gap.** [Publish during registration](docs/boundary.md#verification). Require the initial revision and updates from one operation. Stall past retention. Allow snapshot recovery for one reader, deny it for another. Preserve ordered gaps and reject a replaced producer's cursor at the same position. Edits: producer, subscriptions and cursors.
+- [ ] **Share completion.** Detach one waiter, deliver to the other and wait again. Require one execution and the same result. Use an exclusive handle after reply release. Withdraw its sole recipient before transfer and require one release instead. Edits: completion owner and installed client.
 
 ## Both packages — generate calls that return bytes
 
@@ -126,16 +133,6 @@ Both changes depend only on the installed batch call.
 - [ ] **Select per delegated batch.** Prepare [alternatives](docs/boundary.md#binding-and-execution) at async open. Force one without alternate setup. Keep a sufficient first route on second refusal. Unwind on failure. [Vary permission, priority and cost separately](docs/boundary.md#verification) without reopening. Require synchronous dispatch and [one sequence across calls](docs/measurements.md#binding-identity) even without handle arguments. Compare forced calls through close. Edits: generator, loader, installed adapters and close.
 - [ ] **Offer a narrower batch interface.** Compare [combined disclosure](docs/boundary.md#release-exposure) with the option off and on. Reject leaks through other operations or fallback. Report cost and lost routes. Edits: release generator, adapters and benchmarks.
 
-## Stream delivery
-
-Include progress and cancellation with the first streaming caller.
-
-- [ ] **Stream ordered progress through the installed binding.** Drain on single and burst wakes. Wake during disarm without another event. Deliver early without skipping gaps. Edits: producer, admission, wake and drain adapters.
-  - Offer the last range first under [tight byte and item limits](docs/measurements.md#ordered-delivery). Require delivery in order without cancellation. With spare capacity complete ranges out of order.
-  - Signal end before the middle arrives. Require success only after delivery. Lose the middle permanently and require an explicit gap or failure. At [capacity](docs/boundary.md#closing-with-work-in-flight) pause data but allow cancellation, terminal status and [owner death cleanup](docs/boundary.md#who-cleans-up).
-- [ ] **Subscribe without a gap.** [Publish during registration](docs/boundary.md#verification). Require the initial revision and updates from one operation. Stall past retention. Allow snapshot recovery for one reader, deny it for another. Preserve ordered gaps and reject a replaced producer's cursor at the same position. Edits: producer, subscriptions and cursors.
-- [ ] **Share completion.** Detach one waiter, deliver to the other and wait again. Require one execution and the same result. Use an exclusive handle after reply release. Withdraw its sole recipient before transfer and require one release instead. Edits: completion owner and installed client.
-
 ## Foreign calls and callbacks
 
 - [ ] **Bind libraries and the current process** from headers, compiled exports and [runtime declarations](docs/compatibility.md#typed-and-dynamic-calls). On Bun call linked symbols, function pointers and runtime C. Swap tuples between symbols. Require compiler rejection and zero native entries from JS. Mutate the original descriptor after preparation. Require the original callee and result. Edits: signatures, resolution and adapters.
@@ -153,9 +150,8 @@ A foreign library or a Rust producer can introduce [native calls to JS](docs/bou
 
 ## Both packages — call JS from Rust
 
-- [ ] **Consume a typed JS answer in Rust.** Generate the [callback](#callbacks) without standalone declarations. Check argument inference against Rust writes and the returned value against Rust reads. Edits: generator, callback adapters and installed client.
+- [ ] **Consume a typed JS answer in Rust.** Generate the [callback](#callbacks) and declarations from one Rust type, separately and together. Check argument inference against Rust writes and the returned value against Rust reads. Change the [same input field](docs/compatibility.md#shared-types-in-installed-calls) as in the forward call. Require its new name on the callback reply alone. Edits: generator, declarations, signatures, callback adapters and installed client.
 - [ ] **Deliver concurrent requests.** Saturate bytes and items separately. Cancel one. Require cleanup without queue space, no premature reuse and delivery to the other. Recycle a slot before a stale reply. Check owner death. Edits: request ownership, dispatch and completion.
-- [ ] **Generate declarations and callback bindings from one Rust type.** Build separately and together. Change the [same input field](docs/compatibility.md#shared-types-in-installed-calls) as in the forward call. Require its new name on the callback reply alone. Edits: declarations and signatures.
 
 ## Host parity
 
@@ -219,6 +215,10 @@ Edits: adopting writers, manifests and caller tests.
 ### Declarations
 
 - [ ] Replace each authorized client's `ts-rs` exports one connected set at a time, including commands and frames. Derive the carrier union from its values when its set moves. Verify [adoption and full removal](docs/compatibility.md#binding-compatibility) separately. Edits: dependencies, imports, generated files and build checks.
+
+## Final package names
+
+- [ ] **Prepare final names separately.** Check both registries before name selection. Only after approval rebuild and repeat the installed calls under final names, including macros and generated imports. Edits: package names and references.
 
 ## Conditional work
 
