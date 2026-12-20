@@ -14,7 +14,7 @@ export type Opening = {
   steps: Attempt[];
   causes: unknown[];
   awaitingCheck?: boolean;
-  withdrawn?: (() => void)[] | undefined;
+  settleWithdrawals(): void;
   cleanup?: ReleaseFailure | undefined;
 };
 
@@ -222,12 +222,6 @@ export function openingSignal(source?: AbortSignal) {
   }
 }
 
-export function settleWithdrawals(opening?: Opening) {
-  if (!opening?.withdrawn) return;
-  for (const settle of opening.withdrawn) settle();
-  opening.withdrawn = undefined;
-}
-
 // Suspend only for host discovery. Enter, project and hand off in the same
 // continuation so there is no intermediate promise carrying an unowned service.
 // Only a caller supplying a sharing group can get its unfinished history back.
@@ -249,7 +243,7 @@ export async function acquireFresh<
       const check = discover(route);
       // The host can cancel a borrower and then throw. Only the wait on
       // a returned prerequisite can safely outlive that borrower.
-      settleWithdrawals(opening);
+      opening?.settleWithdrawals();
       let blocked: string | undefined;
       if (typeof check === "object") {
         if (opening) opening.awaitingCheck = true;
@@ -260,12 +254,12 @@ export async function acquireFresh<
       // Discovery may have yielded or called the host since the first check.
       const denied = blocked === undefined && route.authorize && !route.authorize();
       // A caller lost during authorization never joined the sibling's startup.
-      settleWithdrawals(opening);
+      opening?.settleWithdrawals();
       const result = owner.attempt(route, denied ? deniedReason : blocked);
       // Only a clean refusal ends this attempt here. A ready service can
       // still need rollback if no borrower accepts it during publication.
       if (result) return result;
-      settleWithdrawals(opening);
+      opening?.settleWithdrawals();
     } catch (cause) {
       if (opening) opening.awaitingCheck = false;
       return owner.checkFailed(route, cause);

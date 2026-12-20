@@ -1,6 +1,6 @@
 import type { Attempt, Binding, BindingResult, incompatible } from "./binding";
 import type { Opening, ReleaseFailure } from "./acquire";
-import { acquireFresh, deniedHandoff, failure, openingSignal, settleWithdrawals } from "./acquire";
+import { acquireFresh, deniedHandoff, failure, openingSignal } from "./acquire";
 import { Withdrawal } from "./withdrawal";
 import { exposeShared } from "./ownership";
 
@@ -10,6 +10,7 @@ type Shared<T extends object> = BindingResult<ReturnType<typeof exposeShared<T>>
 type Pending<T extends object> = Opening & {
   stop: Withdrawal | undefined;
   waiting: Set<(result: Published<T>) => void>;
+  withdrawn?: (() => void)[] | undefined;
   withdrawnSteps?: readonly Attempt[];
 };
 type Ready<T extends object> = {
@@ -19,6 +20,12 @@ type Ready<T extends object> = {
 };
 type Failure = Extract<BindingResult<never>, { ok: false }>;
 type Published<T extends object> = Ready<T> | Failure | Opening;
+
+function settleWithdrawals<T extends object>(this: Pending<T>) {
+  if (!this.withdrawn) return;
+  for (const settle of this.withdrawn) settle();
+  this.withdrawn = undefined;
+}
 
 // Only shared delivery needs to defer the error until release.
 function denial(kind: "refused" | "failed", steps: readonly Attempt[], causes: unknown[]) {
@@ -67,7 +74,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
     if (current === group) current = "result" in outcome ? outcome : undefined;
     for (const deliver of group.waiting) deliver(outcome);
     if ("result" in outcome) group.cleanup = returnReservation(outcome);
-    settleWithdrawals(group);
+    group.settleWithdrawals();
   }
 
   function reuse(ready: Ready<T>, signal?: Withdrawal): Result<T> {
@@ -94,6 +101,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
       causes: [],
       stop: signal && new Withdrawal(),
       waiting: new Set(),
+      settleWithdrawals,
     };
     const group = current;
     return new Promise((resolve) => {
