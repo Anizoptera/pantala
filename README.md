@@ -94,6 +94,12 @@ Use `native-boundary/commands` inside the producer adapter for a command table w
 
 Call `commands.call(0n, operation, bytes)` for a read without a handle. Only a canonical zero refuses submission. A throw or invalid receipt stops the call. Each accepting instance owns its wakeups, status codes, cancellation and release. Use `receive` for synchronous handle construction after reply release. A failed handoff releases the reference. Keep the returned owner in a `CommandLease` until shutdown and outstanding calls finish.
 
+## Bind services on a process-owned host
+
+Use `pinService(load)` from `native-boundary/open` for one lazy, synchronous acquisition per installation. Call the returned reader to borrow the original service, including its constructors and async methods. The host owns its lifetime. Use `reader.optional()` only where a clean refusal permits an independent route. Set `retry: "clean"` only when a later call can safely retry a temporary refusal. A sibling's `assertIdle` can guard startup before a dependent reader caches anything.
+
+Use `borrowService(primary, alternate, report)` only for interchangeable, retry-safe lookups. Reporting cannot change the answer. Select the host **before** calling `constructService(create)` for a fresh owner. A throw during construction vetoes outer fallback because native code may already have published the owner. Never put a product operation inside a lookup.
+
 ## Open a binding
 
 **Pass one route unless every unmarked failure is safe to retry.** Both helpers stop on [`BindingCleanupError`](#when-fallback-is-safe). An ordinary throw permits the alternate even if the loader wrote data or failed to clean up. TypeScript cannot check native effects.
