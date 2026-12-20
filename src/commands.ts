@@ -1,7 +1,6 @@
 import { Buffer } from "node:buffer";
 import { isPromise, pendingWork, synchronous } from "./release";
-import { isNativeError } from "node:util/types";
-import { openBinding, blocksBindingFallback, rollbackBinding } from "./open";
+import { openBinding, blocksBindingFallback, pinService, rollbackBinding } from "./open";
 import { commandFfi, checkedSchema, checkedReceipt, completedStatus } from "./command-ffi";
 
 type NativeFfiArgument = number | bigint | Uint8Array | null;
@@ -271,39 +270,28 @@ export function bindCommands<Operation extends string>(
   type Route = Routes<Operation>[number];
   const { readFfiSchema, loadFfi } = commandFfi<Operation>(host, directSymbols);
   // Keep the codes with the instance that accepts and settles a receipt.
-  type Refusal = { failure: Error };
-  let binding: Binding | Refusal | undefined;
-  let ffi: Binding | Refusal | undefined;
+  const selection: Selection<Operation> = {
+    alternate() {
+      const second = routes[1];
+      return !selection.refusal && second !== undefined ? carrierFor(second) : undefined;
+    },
+  };
+  let values: (() => Binding) | undefined;
   let opening = false;
 
   // Both paths publish once. Keep the packed loader's rollback verdict even
   // if the first use happens much later than schema discovery.
-  function initialize<T>(load: () => T): T | Refusal {
-    opening = true;
-    try {
-      return load();
-    } catch (cause) {
-      return {
-        failure: isNativeError(cause)
-          ? cause
-          : new Error("Command initialization failed", { cause }),
-      };
-    } finally {
-      opening = false;
-    }
-  }
   function valueBinding(
     load: LoadValues<Operation>,
     discovery?: CommandSchema<Operation>,
   ): Binding {
-    binding ??= initialize(() => {
+    values ??= pinService(() => {
       const value = load();
       if (isPromise(value)) pendingWork(value);
       checkedSchema(value.schema, discovery);
-      return value;
+      return (selection.values = value);
     });
-    if ("failure" in binding) throw binding.failure;
-    return binding;
+    return values();
   }
   // Value discovery already opens dispatch. FFI only supplies the signatures
   // needed to open it, so a successful schema read cannot retire a prior refusal.
@@ -313,8 +301,8 @@ export function bindCommands<Operation extends string>(
     preferred = valueBinding(route);
     return preferred.schema;
   }
-  let refusal: Error | undefined;
   const schema = prepare(readSchema);
+  const ffi = pinService(() => loadFfi(schema));
 
   function prepare<T>(
     open: Parameters<typeof openBinding<Route, T>>[1],
@@ -330,12 +318,12 @@ export function bindCommands<Operation extends string>(
       if (!blocksBindingFallback(ready.error)) token?.check();
       throw ready.error;
     }
-    if (!refusal && ready.recoveredFrom) {
-      refusal = ready.recoveredFrom;
+    if (!selection.refusal && ready.recoveredFrom) {
+      selection.refusal = ready.recoveredFrom;
       // A reporter can call back before the recovered carrier is published.
       opening = true;
       try {
-        synchronous(host.reportRecovery?.(refusal));
+        synchronous(host.reportRecovery?.(selection.refusal));
       } catch {
         /* Reporting cannot undo recovery. */
       } finally {
@@ -346,12 +334,49 @@ export function bindCommands<Operation extends string>(
   }
 
   function carrierFor(route: Route) {
-    if (route !== "ffi") return valueBinding(route, schema);
-    ffi ??= initialize(() => loadFfi(schema));
-    if ("failure" in ffi) throw ffi.failure;
-    return ffi;
+    opening = true;
+    try {
+      return route === "ffi" ? ffi() : valueBinding(route, schema);
+    } finally {
+      opening = false;
+    }
   }
 
+  return commandCalls<Operation>(
+    schema,
+    (token) => {
+      if (opening) throw new Error("Command initialization is already in progress");
+      return (preferred ??= prepare(carrierFor, token));
+    },
+    selection,
+  );
+}
+
+// Keep runtime selection unreachable from a fixed import. A literal route
+// alone prevents retries but still bundles every development adapter.
+export function bindDirectCommands<K extends string>(
+  host: Pick<CommandHost, "schemaSymbol" | "open" | "wakeup">,
+): CommandBinding<K> {
+  const { readFfiSchema, loadFfi } = commandFfi<K>(host, directSymbols);
+  const schema = readFfiSchema();
+  return commandCalls<K>(
+    schema,
+    pinService(() => loadFfi(schema)),
+  );
+}
+
+interface Selection<K extends string> {
+  alternate(): Dispatch<K> | undefined;
+  refusal?: Error;
+  values?: Dispatch<K>;
+}
+
+function commandCalls<Operation extends string>(
+  schema: CommandSchema<Operation>,
+  primary: (token?: CommandCancellation) => Dispatch<Operation>,
+  selection?: Selection<Operation>,
+): CommandBinding<Operation> {
+  const attempts = selection ? [primary, selection.alternate] : [primary];
   function submit(
     token: CommandCancellation | undefined,
     resource: 0n | CommandLease | CommandKey,
@@ -363,22 +388,14 @@ export function bindCommands<Operation extends string>(
   ): CommandReference {
     // Retry only after clean setup refusal or an explicit zero. A setup error alone
     // cannot prove cleanup. A thrown invocation may already have transferred ownership.
-    if (opening) throw new Error("Command initialization is already in progress");
     // Shutdown keeps the key and table without acquiring a closing lease.
     const key = resource === 0n ? undefined : "owner" in resource ? resource.owner : resource;
     const reference = key?.receipt ?? 0n;
     if (key && !key.tableId) throw new Error("Pass the native reference with its owning table");
-    if (!preferred) {
+    for (const open of attempts) {
       token?.check();
-      preferred = prepare(carrierFor, token);
-    }
-    for (const route of routes) {
-      let carrier = preferred;
-      if (route !== routes[0]) {
-        if (refusal) break;
-        token?.check();
-        carrier = carrierFor(route);
-      }
+      const carrier = open(token);
+      if (!carrier) break;
       token?.check();
       if (resource !== 0n && "owner" in resource) resource.check();
       const { tableId, operations } = carrier.schema;
@@ -389,7 +406,9 @@ export function bindCommands<Operation extends string>(
       if (receipt !== 0n) return { receipt, tableId, [accepting]: carrier };
     }
 
-    throw new Error("no native carrier accepted the command operation", { cause: refusal });
+    throw new Error("no native carrier accepted the command operation", {
+      cause: selection?.refusal,
+    });
   }
 
   async function receive<T>(
@@ -429,7 +448,7 @@ export function bindCommands<Operation extends string>(
         dispose = token?.listen(() => carrier.cancel(receipt));
         result = await carrier.result(receipt);
         // FFI validates status before allocating. Values arrive as a complete reply.
-        if (carrier === binding) {
+        if (carrier === selection?.values) {
           const status = completedStatus(result.status, carrier.schema, schema);
           if (status !== result.status) result = { ...result, status };
         }
