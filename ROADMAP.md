@@ -8,7 +8,7 @@ The deliveries and order below are proposals. Only the maintainer can change [ca
 
 ## First usable results
 
-Start with [metadata and identifier conversion](#typescript-factories) in TS. In Rust, [carrier values](#rust-carrier-values) and [command declarations](#rust--replace-ts-rs-without-changing-the-wire) share type mappings. [Exact writes](#rust--copy-a-complete-reply-or-write-nothing) need neither. Run independent work in parallel. Enable only the requested outputs.
+Start with [metadata and the conversion and batch bridge](#typescript-factories) in TS. In Rust, [carrier values](#rust-carrier-values) and [command declarations](#rust--replace-ts-rs-without-changing-the-wire) share type mappings. [Exact writes](#rust--copy-a-complete-reply-or-write-nothing) need neither. Run independent work in parallel. Enable only the requested outputs.
 
 For each result, use an outside client with [installed artifacts](docs/boundary.md#package-adoption) under working names. Preserve existing imports. Try crate-generated TS before requiring a separate package. Edits: manifests, guides and packaging.
 
@@ -25,8 +25,10 @@ Wrap existing methods with the [installed factory](docs/boundary.md#opening-a-bi
 Use the [same error](docs/measurements.md#construction-and-generated-bindings) after clean refusal and after a write. Only refusal allows fallback. Fail validation and release together. Require both causes and no retry through a parent or cache, even on a fixed route. Check [actual entries](docs/boundary.md#selection-and-recovery-checks) with a working alternate.
 
 - [ ] **Read metadata through an installed sync factory.** Import without loading. In fixed Bun and selectable builds distinguish known, unknown and unavailable. Block reentrant acquisition. Reenter from a warning and reuse the published binding without closing it.
+  - Withhold the single-key reader and the matrix reader in turn. Neither [incomplete binding](docs/measurements.md#construction-and-generated-bindings) may enter the cache as ready. An unrelated export must be dispensable.
   - Withhold the common file. Require zero loader entries. Restore it. The same process must retain the failure and a fresh process must succeed.
-- [ ] **Convert an identifier synchronously after async open.** Check the result and route on preferred, recovered and forced opens. Carry a binding with a throwing `then` through construction and forwarding. Require zero getter reads and one transfer or release.
+- [ ] **Convert an identifier and evaluate a batch synchronously after async open.** Use existing methods. Match both results to one transport label on preferred, recovered and forced opens. Force unavailable FFI without addon entry.
+  - Keep conversion working but break the [batch protocol](docs/measurements.md#binding-identity). Reject that candidate before handoff. Carry a binding with a throwing `then` through construction and forwarding. Require zero getter reads and one transfer or release.
   - Close one bridge twice. Release only what it owns, once. Require no further entries through it and continued use of its sibling. Withhold both files before first use, then restore one. A new open in the same process must recover.
 
 Apply [waiter and cycle checks](docs/boundary.md#selection-and-recovery-checks) only where async opens [share an acquisition](docs/boundary.md#execution-and-lifetime).
@@ -75,10 +77,10 @@ Edits: producer exports, `rust/crates/native-boundary/examples/ffi.rs`, generato
 
 ## Batch calls — adapt within the release limits
 
-Start both changes once the installed batch call works. Check combined methods when conversion is available.
+Start both changes once the [generated batch call](#generate-calls-that-return-bytes) works. Check combined methods when generated conversion is available.
 
 - [ ] **Select per delegated batch.** Prepare [alternatives](docs/boundary.md#binding-and-execution) at async open. Force one without alternate setup. Keep a sufficient first route on second refusal. Unwind on failure. [Vary permission, priority and cost separately](docs/boundary.md#verification) without reopening. Require synchronous dispatch and [one sequence across calls](docs/measurements.md#binding-identity) even without handle arguments. Compare forced calls through close. Edits: generator, loader, installed adapters and close.
-  - Permit separate routes for conversion and batches. Require both when independent. Withhold the only batch route and reject an incomplete ready binding. For shared state, refuse incompatible owners.
+  - In a [delegating client](docs/boundary.md#selection-and-recovery-checks) with no fixed transport promise, offer conversion and batches on separate routes. Require both when independent. Reject incomplete coverage and incompatible state owners.
 - [ ] **Offer a narrower batch interface.** Compare [combined disclosure](docs/boundary.md#release-exposure) with the option off and on. Reject leaks through other operations or fallback. Report cost and lost routes. Edits: release generator, adapters and benchmarks.
 
 ## Services on a shared host
@@ -153,9 +155,8 @@ Only switch authorized installations. [Migrate](docs/boundary.md#package-adoptio
 
 ### Independent async installation
 
-- [ ] **Switch the bridge to the installed async factory.** Replace retry and positional errors with route history. Keep conversion and batches synchronous and native dependencies out of the public client.
+- [ ] **Switch the bridge to the installed async factory.** Replace retry and positional errors with route history. Repeat [both methods through close](#typescript-factories) on the ordinary bridge. Keep native dependencies out of the public client.
   - Prefer FFI on Bun and Node-API on Node and Deno. Remove the preferred file, then both. Require alternate delivery, then both causes. Restore in-process and check [fresh open](docs/measurements.md#binding-identity).
-  - Match both methods to labels on automatic, recovered and forced opens. Force unavailable FFI without addon entry. Close and require zero entries.
   - Fail ABI validation. Pending or failed cleanup blocks fallback. Keep both causes under one route.
 
   Edits: factory inputs, manifests, bridge loader and clients.
@@ -164,6 +165,7 @@ Only switch authorized installations. [Migrate](docs/boundary.md#package-adoptio
 
 Check outer retries through the schema reader and service factory even when only the loader changes. Switch affected callers together if a mixed client can retry after failed cleanup, misread a result or lose ownership.
 
+- [ ] **Repair development export validation independently of migration.** Derive readiness from the required binding interface. Omit each required member, including inherited ones, from an otherwise valid export set. Require rejection before caching. Keep the intact case working and preserve freshness checks. Edits: development guard, binding contract and loader checks.
 - [ ] **Switch the sync loader.** Delete local retries and positional route labels. Break reporting and check [all three metadata answers](docs/measurements.md#runtime-permissions). Repeat the missing file check with a stale binary. Edits: dependencies, loaders, caches and callers.
 
   - **Production.** Type-check and run fixed Bun FFI against the production binary. Exclude selector code, types and development loaders. Keep product decisions in Rust. Interrupt handoff and require one release.
