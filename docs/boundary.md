@@ -98,19 +98,21 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 ### From installation to the ordinary call
 
-At installation define the interface, permitted adapters in preference order, lifetime and reporting policy once. Import without host I/O. Each adapter supplies its prerequisites, binding and release. The library owns selection and rollback. Fixed builds call one adapter directly. Async setup or rollback requires async open even for synchronous methods.
+**Bind once at the client's entry point.** Use its [typed exports or generated checks](#resolving-the-interface), permitted implementations in preference order, lifetime and reporting policy. Resolve deployment facts there. Import without host I/O. Keep project names, paths and domain conventions in that client. The installed library supplies the host operations, selection and rollback. Fixed builds call one adapter directly. Async setup or rollback requires async open even for synchronous methods.
+
+Each private typed adapter declares its prerequisites and producer protocol. Give it only the resolved inputs and authority for one attempt. It binds the requested members on one instance and returns an [acquisition outcome](#acquisition-outcomes) with ownership and release. Never retry inside it or turn failure into absence. Sync and async factories share these decisions. Only the latter may suspend.
 
 **Cached host.** `backendMetadataSupport(id)` and `backendMetadataSupportMatrix()` borrow the same binding as other services. Share the process file check across constructors and direct readers. Keep the [open outcome](#execution-and-lifetime) private to its JS environment. [Warn once](#what-callers-see) on recovery. The application keeps its domain and error conventions.
 
 Both routes capture the [two readers](measurements.md#metadata-reads) together. Run only the requested reader. Pass the whole key through the existing string conversion. A null-terminated key can select the wrong entry. An echoed key can merge distinct inputs. Never use it to identify the request. Parse JSON only for the matrix, which omits detail fields. Return a fresh answer because callers can mutate it.
 
-**Fresh bridge.** Each `await openBridge()` resolves the files anew. On success call `value.plain(id)` and `value.evaluate(batch)` synchronously, then `value.close()` in `finally`. A fresh service can borrow a cached host. One label covers both methods.
+**Fresh bridge.** Each `await openBridge()` resolves the files anew. On success call `value.plain(id)` and `value.evaluate(batch)` synchronously. Close on every exit. If work and close both fail, retain both causes in that order. A throw from `finally` alone hides the work failure. A fresh service can borrow a cached host. One label covers both methods.
 
 The addon binds `plain` directly. FFI binds a byte writer plus conversion. Both require a compatible [batch ABI](measurements.md#binding-identity) and a way to finish held replies. The client needs no ABI branch, retry, error relabeling or partial-open cleanup.
 
 The [result](#what-callers-see) wraps the service even on async success. The process owner retains the release action and lends only the declared interface. Omitting `close` in a TS type would still expose it in JS. A fresh service owns one admission state across its methods and any acquisitions transferred to it. Closing it twice has the same effect as closing it once. A borrowed addon survives both.
 
-The library supplies ordinary host operations. Keep producer-specific protocols in typed adapters. An adapter gets only its own inputs and returns one [acquisition outcome](#acquisition-outcomes). Never let it try another route or collapse failure into absence.
+**Handoff is the last check.** After any user code or yield, check that the attempt still owns the slot, the instance is current for this request and the recipient remains authorized. Publish without another callback in between. If handoff fails, unwind the unpublished acquisition. A clean inner refusal cannot authorize a retry until the enclosing owner has also accounted for its effects and releases.
 
 ### Resolving the interface
 
@@ -170,7 +172,7 @@ Reject promises as ready bindings in types and at runtime without [reading `then
 
 Each route has a stable label and references shared prerequisites by identity. Two constructors on one host can acquire different resources. Use [the dependency owner's outcome](#binding-and-execution) directly. An empty entry means untested. A current refusal blocks only dependent routes. A failed or malformed check stops selection. An optional error callback [loses the distinction](measurements.md#construction-and-generated-bindings) between a skipped route and a failed open.
 
-**Keep permission separate from availability.** Omit a forbidden probe. A missing runtime facility can rule out a route before construction. An available module can still [deny the operation](measurements.md#runtime-permissions). After entry, even an access error needs the adapter's account of effects and cleanup. Never classify it by message. Revoking one route leaves independent permitted routes eligible only while the call itself remains active.
+**Keep permission separate from availability.** Omit a forbidden probe. A missing runtime facility can rule out a route before construction. An available module can still [deny the operation](measurements.md#runtime-permissions). A cached handle can remain callable after revocation. Check live authority before use, including on cache hits. Keep responsibility for earlier releases. After entry, even an access error needs the adapter's account of effects and cleanup. Never classify it by message. Revoking one route leaves independent permitted routes eligible only while the call itself remains active.
 
 Keep submission outside the loader. Retrying construction could otherwise repeat accepted work.
 
@@ -182,7 +184,7 @@ Construction itself can [change shared state](measurements.md#shared-dependencie
 
 On failure, release dependents before their owners. If a callback might still run, keep its library alive. Finish independent releases even if one fails. Return every cleanup failure with the original cause. A failed close after a successful schema read also stops selection.
 
-Count effects from initialization itself. A [Wasm module can write imported memory before its start function traps](measurements.md#wasm-ownership-and-initialization), even without a host callback. Check for lasting changes as well as leaked resources. Closing a binding cannot undo a published write.
+Count effects from initialization itself. [Resolving a missing native symbol can run an initializer](measurements.md#native-initialization). A [Wasm module can write imported memory before its start function traps](measurements.md#wasm-ownership-and-initialization), even without a host callback. Check for lasting changes as well as leaked resources. Closing a binding cannot undo a published write.
 
 For a caller-supplied route list, capture the ordered identities once from own data properties before opening anything. Reject missing, unreadable or accessor slots without calling getters. [Reading the first getter can replace the second route](measurements.md#construction-and-generated-bindings). Ignore iterators, inherited values and subsequent changes. Proxies can intercept descriptor reads. If the list is untrusted, check its identities against the application's permissions before any probe.
 
@@ -234,6 +236,20 @@ Keep direct factory signatures independent of the selector. Preserve existing ex
 Report the [failed dependency](measurements.md#shared-dependencies) at its actual scope. The general loader and direct schema reader share a process-owned file check. A failed file blocks both. A clean shim refusal still allows direct schema FFI. Denial of their shared FFI runtime blocks both FFI paths. A successful read does not say which path will [accept work](#state-and-lifetime).
 
 For the [metadata installation](measurements.md#runtime-permissions), key dependencies by what actually loads. Bun's host values require both FFI and an addon shim. Direct batch FFI needs no addon. Node's linked values require FFI, the matching module ABI and an active environment. Before registration, unwind the bridge then the library on clean refusal. Successful registration pins both to that environment even if creating or validating exports fails. Cache that failure without registering again. Never share JS exports across environments.
+
+### Runtime coverage
+
+Preserve these [client choices](measurements.md#runtime-permissions) for equivalent permitted routes. The order describes compatibility. It establishes neither relative speed nor a requirement to port either client.
+
+| JS host | Cached metadata | Fresh batch bridge |
+|---|---|---|
+| Bun | Fixed production FFI with its shim. Development prefers that path, then Node-API. | Direct FFI without a shim, then Node-API. |
+| Node.js | Development prefers Node-API, then enabled FFI with the registered value bridge. | Node-API, then enabled FFI with this bridge's 64-bit size mapping. |
+| Deno | Exercise borrowing with a portable installed reader. No metadata deployment assumed. | Node-API, then Deno FFI. Check the grant for each file separately. |
+
+On each host exercise fixed and selectable acquisition, sync and async setup, independent release and [both Wasm directions](compatibility.md#wasm-bindings). Cross only legal combinations. Keep a negative control for an unavailable route. A forbidden route gets no probe. A permitted route denied by its host gets the actual failed step. Never widen permissions or prompt to make a fallback work. Separate discovery, initialization, symbol resolution, protocol checks and first use in the [evidence](#selection-and-recovery-checks).
+
+Keep slow discovery, compilation and loading off a latency-sensitive loop. Prepare a synchronous binding on its owning environment before serving requests or run the whole operation on a worker when async delivery is allowed. A prewarmed success cannot establish cold-call responsiveness. Include setup in [the cost](measurements.md#avoidable-work).
 
 ## How a call chooses its path
 

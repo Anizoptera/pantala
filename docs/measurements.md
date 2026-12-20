@@ -184,7 +184,17 @@ This deliberate switch tests ownership. The ordinary loader selects at open. Wit
 
 Both route orders gave these results with separate tables. With one shared table every step reached the same state. Refusing only the first stream read sent the next read to A with a stream key from A and an entry key from B. The probe checks [JS routing](boundary.md#handle-arguments). It does not show that a deployed session uses separate tables.
 
+### Native initialization
+
+**A failed bind can run code (macOS arm64, 2026-12-20).** A C library wrote one marker from its initializer and a second from an integer function returning 17. In fresh processes Bun 1.5.0, Node 26.15.1 and Deno 2.9.9 delivered both markers and 17. Requesting a missing symbol in that library produced the first marker before throwing on all three. A missing file produced neither marker. Node gave `ERR_FFI_CALL_FAILED` for both failures. Two runs agreed. No claim about unloading or other libraries follows.
+
+Check the delivered value independently of entry. With `result` and `returns` but no `return` on Node, both markers survived and JS received `undefined`. Adding `return: "int32"` restored 17. Keep the missing path inside the permitted directory. With permission for the original file alone, Deno rejected the other path before file discovery.
+
 ### Runtime permissions
+
+**Deno checks the file (2.9.9, same platform and date).** In a bundled development client with both files readable and prompts disabled, vary [FFI permission](https://docs.deno.com/runtime/fundamentals/node/#use-packages-with-native-addons) for the addon and shared library. With both grants or the addon alone, automatic open delivered via Node-API. With only the library it delivered via FFI. With neither it returned two denials. Forced opens succeeded exactly for the granted files. Each success converted the known identifier, returned an empty batch, closed twice and rejected both methods afterwards. Two fresh runs per case agreed. These calls exercise the existing bridge, not the proposed selector.
+
+**Revocation can leave a callable binding.** With the marker library on that Deno build, revoke the file grant after opening. The permission query changed from granted to prompt. A fresh open failed with `NotCapable`, yet the original call still returned 17. Without revocation both returned 17. Two runs agreed. Treat [current authority](boundary.md#binding-and-execution) separately from a cached open.
 
 Module discovery alone can pick an unusable fallback. With both files from [the binding probe](#binding-identity) present, open automatically, then force each route independently as a control. Check a known conversion, a domain error, repeated close and rejection after close. Two fresh processes per setting agreed on macOS arm64 with empty `NODE_OPTIONS`, 2026-12-12.
 
@@ -354,6 +364,12 @@ Local test modules compiled from WAT with `wasm-tools parse` 1.263.0. Bun 1.4.5 
 Both helpers retried even when initialization changed host state. The same trap without a callback left two different byte values. Only the adapter can establish [clean refusal](boundary.md#opening-a-binding).
 
 **Nested opens.** On the same hosts with the packed helpers at `a4272a2`, force the last module above inside a loader and rethrow its error. Repeat by throwing that exact object without instantiating. Both outer helpers failed with one route and delivered the alternate once with two. The imported byte was 88 after initialization and 0 in the control. Forcing only the inner route leaves the [outer retry](boundary.md#opening-a-binding) intact.
+
+**The same names can carry different values.** Two fresh runs per host on macOS arm64 (2026-12-20, Bun 1.5.0, Node 26.15.1, Deno 2.9.9) used small WAT modules. The [JS import and export lists](https://www.w3.org/TR/wasm-js-api-2/#modules) showed the same names and kinds throughout. Each `read` passed its argument to JS, then added one to the reply in Wasm.
+
+- With `i32`, JS received 17, returned 22 and the caller got 23. With `i64` both sides used BigInt. Changing just the import result to `i64` and narrowing back to `i32` inside the module kept the export type. Instantiation succeeded and JS received 17 **before** the Number reply caused a TypeError.
+- Returning `Promise.resolve(22)` to the synchronous `i32` import delivered **1** to the caller without throwing. Entry and a numeric result can both survive a broken callback.
+- With a one-page unshared memory, the original view over `memory.buffer` kept 65,536 bytes on the ordinary call and fell to zero after growth inside JS. Both delivered 23. A data segment followed by a startup trap left byte 88 without entering JS on all three hosts.
 
 ### Lifecycle sources
 

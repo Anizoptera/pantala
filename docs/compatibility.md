@@ -318,9 +318,9 @@ Copy the name and inode before advancing or closing. Yield owned entries. Keep b
 
 ### Wasm bindings
 
-**Proposed target.** An [operation](#proposed-operation-model) can have a native implementation, a WebAssembly (Wasm) implementation or both. Generate only selected bindings. Bind JS calls to module exports and host callbacks to declared imports. A native symbol alone gives Wasm no implementation.
+**[Support both directions](../HLD.md).** Bind JS calls to WebAssembly (Wasm) exports and Wasm calls to declared JS imports. Either direction can stand alone. An [operation](#proposed-operation-model) can have a native implementation, a Wasm implementation or both. A native symbol alone gives Wasm no implementation.
 
-Share selection, recovery and release rules. Generate argument mappings per target. Keep direct calls direct. Never force a common byte format or copy. Omit Wasm artifacts and branches from native-only builds. A scalar export can work without linear memory.
+Share selection, recovery and release rules. Generate only selected bindings and their argument mappings. Keep direct calls direct. Never force a common byte format or copy. Native-only builds omit Wasm. Wasm-only builds need no native loader. A scalar export can work without linear memory.
 
 **Resolve storage and state independently.** A compiled module supplies code. Its instance supplies bound functions. Resolve each byte range against the declared memory and each handle against its [owning table](boundary.md#handle-arguments). Two instances can [share bytes and still issue conflicting keys](measurements.md#wasm-ownership-and-initialization). Never pass a process address as an offset.
 
@@ -330,7 +330,9 @@ Use the target's integer widths and signedness. Offset zero can hold data. Treat
 
 After possible growth, including reentry, recreate views from the current buffer. [Growth can detach a view or leave it with stale bounds](measurements.md#wasm-ownership-and-initialization). A fresh view cannot restore a freed allocation. Copy before expiry for independent values. Reject a route that cannot keep a promised live view valid.
 
-**Before instantiation**, verify the module's required imports, exports and signatures against the target declarations. Grant only permitted imports. Include access to shared storage in that decision. Check protocol compatibility before dispatch. Apply [open failure rules](boundary.md#opening-a-binding) even when no instance returns.
+**Check signatures before instantiation.** [Names and kinds can match when only a callback's return width changed](measurements.md#wasm-ownership-and-initialization). Resolve function indices through the module's imports, definitions and type section. Check each required export and every import, including limits, sharing and mutability where relevant. Check fixed artifacts at build time and bind the result to those exact bytes. For replaceable inputs validate the same stable bytes used to compile, or require equivalent evidence from their trusted producer. A path or an unverified declaration cannot identify the compiled module.
+
+Build the import object from captured, permitted bindings. Include storage access in that decision. Keep imports alive before startup can call them. [Contain callback failures](boundary.md#native-calls-to-js) and validate the JS reply before Wasm coerces it. A promise cannot supply an immediate integer. Observe any late rejection without delivering a second answer. Check protocol compatibility before dispatch. Apply [open failure rules](boundary.md#opening-a-binding) even when no instance returns.
 
 For a batch with both implementations, generate both bindings from one operation in an installed test client. Run the [create sequence](measurements.md#binding-identity) through each. Require an actual Wasm export to notify a host import. Check [ownership, growth, recovery](boundary.md#verification) and the next ID. This proves generation. Adoption requires a permitted caller to remove local code or gain a previously unavailable call.
 
