@@ -83,7 +83,7 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 ## Opening a binding
 
-**Why the factory must know what took effect.** A loader can throw [the same error](measurements.md#construction-and-generated-bindings) before acquisition or after a lasting write. The first case can permit fallback. The second must stop. The [current helpers](../README.md#when-fallback-is-safe) receive no distinguishing fact. A new error class or a longer list of known failures cannot supply it.
+**Only the acquiring adapter can certify a clean refusal.** A loader can throw [the same error](measurements.md#construction-and-generated-bindings) before acquisition or after a lasting write. The [existing helpers](../README.md#when-fallback-is-safe) receive no distinguishing fact. Preserve their compatible uses. Never implement generated recovery by nesting their two-route calls. The inner helper can retry before its parent sees the failure.
 
 **Proposed selector contract.** Generate each typed factory from the consumer's permitted constructors and their [prerequisites](#binding-and-execution). Reference the same acquisition from every branch that uses it. Two constructors on one host can acquire different resources. The [installed generator](#package-adoption) checks those links and emits direct calls for fixed choices or private selection code for alternatives. Callers import the factory. Keep live state with its actual owner across package copies.
 
@@ -97,7 +97,7 @@ Each route has a stable label and references its shared prerequisites. Use [the 
 
 **Keep permission separate from availability.** Omit a forbidden probe. A missing runtime facility can rule out a route before construction. An available module can still [deny the operation](measurements.md#runtime-permissions). After entry, even an access error needs the adapter's account of effects and cleanup. Never classify it by message. Revoking one route leaves independent permitted routes eligible only while the call itself remains active.
 
-Only a clean refusal from the acquiring adapter permits another open. Never submit work inside a loader.
+Keep submission outside the loader. Retrying construction could otherwise repeat accepted work.
 
 **Own each resource as soon as acquisition succeeds.** Before the next fallible step, keep the resource and its release action together. A local variable suffices for one handle. Transfer responsibility at registration or handoff. A failed factory must leave a registered host with the runtime.
 
@@ -128,7 +128,7 @@ Keep ordered steps for diagnostics. Refer to reused observations and preserve ca
 | Clean refusal with a cause, no release still owed by the attempt, no uncertain effect and no change that makes retry unsafe | Try the next eligible route while active. Keep the refusal for diagnostics. |
 | Failed with a cause and any rollback errors | Stop. Keep every cause, including when the alternate would work. |
 
-Stop on an unclassified throw, rejection or invalid outcome. Only the acquiring adapter can certify clean refusal. If it cannot account for initialization effects or release, it must report failure.
+Stop on an unclassified throw, rejection or invalid outcome. If the adapter cannot account for initialization effects or release, it must report failure.
 
 **Return a decision with the failure**, including for a [forced inner route](measurements.md#wasm-ownership-and-initialization). Report refusal only when every permitted route either lacks a known prerequisite or has a clean refusal, including reused results. Propagate failure immediately.
 
@@ -500,11 +500,13 @@ Keep a check only if it catches a material failure other safeguards miss or loca
 
 For generated compile checks, compile the same output against matching and incompatible producers. A matching build alone succeeds even with empty output. Change only the disputed type and require a type mismatch. A broken fixture or missing compiler proves nothing.
 
-**Known defects.** Mark only affected cases in `.gitattributes` until verified fixed. Keep a failing test only if a correct implementation of the current contract could pass it alongside its controls. Requiring a getter's error forces a forbidden read. Check refusal, reads and loader entries separately. In Bun use `test.todo` and inspect the mismatch with `bun test --todo <file>`. An unrelated throw can satisfy `test.failing`.
+**Known defects.** Scope `deprecated` in [Git attributes](../.gitattributes) to the affected path and cases. Remove it only when those cases pass there or the path is gone. A replacement can work while an old bundle still retries. Keep a failing test only if correct behavior can satisfy it alongside its controls. Requiring a getter's error forces a forbidden read. Check refusal, reads and loader entries separately. In Bun use `test.todo` and inspect the mismatch with `bun test --todo <file>`. An unrelated throw can satisfy `test.failing`.
 
 **When the interface hides the deciding fact**, keep the counterexample in [measurements](measurements.md#construction-and-generated-bindings) and test the safe use of the current API. Require the missing distinction on the replacement. For example, pass the same error to `refused` in one run and throw it in another. Require recovery only after refusal. Count effects, deliveries and releases independently.
 
-**Selection.** Run the same policy alone and through the ordinary call. Trace the loaded artifact, opens, accepted submissions, delivery and releases per input. Force one route and make it refuse. The call must fail. With automatic selection disable the preferred route, then all eligible routes. Check every cause on exhaustion, cleanup and the next call. Verify the order and number of actual entries even on success. A repeated open can return the same answer and cause. Credit only the route that delivered.
+**Selection.** Run the same policy alone and through the ordinary call. Trace the loaded artifact, opens, accepted submissions, delivery and releases per input. Force a route to refuse. Require failure. Under automatic selection disable the preferred route, then all routes. Check each cause, cleanup and next use. Count entries in order even on success. Credit only the route that delivered.
+
+Offer a cheaper reduced answer beside an exact one. Require exact, then remove it and check the permitted loss on the value with warnings disabled. Reject forbidden combined losses and unresolved trade-offs before consuming input. With equivalent peers withdraw and restore C in the [three-way example](#binding-and-execution). Require B, A, B.
 
 **Adaptation.** Preserve what the client promises about its route. If a binding identifies one transport for its lifetime, silently switching would mislabel results. Keep that binding fixed. Exercise switching through an installed client that delegates the choice. Never add a user control just to drive a test.
 
@@ -524,7 +526,7 @@ For a shared async open, cancel one waiter and use the binding from the other. R
 
 Cancel the last waiter separately and finish acquisition late. Check who can still claim the binding and who releases it. Replace a pending open, finish the old one last and verify both release and the next cache hit.
 
-**Attempt history.** Compare the entire sequence of route labels and cause references against observed checks and opens. [A blocked route adds a step](measurements.md#construction-and-generated-bindings) but no loader entry. Repeat with one shared error, distinct errors with equal messages and nested errors. Require zero getter reads. Checking a prefix misses extra failures. Checking reads alone misses dropped causes.
+**Attempt history.** Hold both causes fixed. Block the alternate at its prerequisite, then allow entry and fail it with that same cause. Require one open, then two. Compare the entire sequence of route labels, [checks and entries](#opening-a-binding) against observed calls. Repeat with one shared error, distinct errors with equal messages and nested errors. Require zero getter reads. A correct error list can hide a forbidden open.
 
 **Delivery.** Exercise warnings after discovery and first-use recovery separately. Make a cause getter and the reporter throw independently. Reenter from the warning. Require one open of the shared binding, delivery to each caller and eventual release. Count each caller's submissions. A cached setup can survive while the [first request disappears](measurements.md#construction-and-generated-bindings). Cancel during input conversion and between attempts. A rejected promise can hide accepted work.
 
@@ -562,6 +564,8 @@ Compare what each implementation received, including intermediate events. Observ
 Measure the whole lane. Allow 8–15× headroom on CI. Benchmarks, release checks and deep studies stay separate. They cannot substitute for routine proof. Never cut fidelity or cleanup to meet a budget. A timeout protects against a hang. Only the result, event or drain establishes readiness.
 
 Use the compiler for type promises and real hosts for behavior. Exercise malformed inputs and lifecycle sequences at the unsafe boundary. Use fuzzing, Miri where applicable and release panic settings for their distinct failure modes.
+
+**Containment.** Exercise throws and unwinds both ways on direct and worker paths. Overwrite native errors during cleanup. Require the original cause, correct release and safe next use. Where [isolation](#when-another-attempt-is-safe) is required, exclude local addresses and in-process routes. Kill the child after a write. Require survival without replay.
 
 For [performance decisions](measurements.md), locate avoidable work across both sides first. Compare [release exposure](#release-exposure), first useful and final latency, stalls, throughput, CPU work, copies, peak and retained memory, startup and shipped size where they can change the choice. Include selection, probes, scheduling, adaptation and cleanup.
 

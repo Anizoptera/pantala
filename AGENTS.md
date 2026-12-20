@@ -21,7 +21,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Review each delivery with consumer edits withheld.** Trace the [installed call](docs/boundary.md#package-adoption) through cleanup before its first dependent switch. Adoption requires an authorized switch and a new call or deleted decision per caller. Disable shared behavior at import or generation. Fallback can hide its absence.
 
-**Reproduce the last caller failure before tools or features.** Check trigger and effect. [Injection](docs/boundary.md#verification) proves handling only. Fix shared causes at origin and local bypasses on adoption. Keep repairs as controls. Check loss, replay and handle lifetime through next use. Failed designs leave needs open.
+**Before extending or replacing a path, check its [marked failures](.gitattributes).** Reproduce the last caller failure before tools or features. [Injection](docs/boundary.md#verification) proves handling only. Fix shared causes at origin and local bypasses on adoption. Keep controls through next use. A safe replacement cannot clear a warning on the old path.
 
 [Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Replace every qualifying copy. Reconsider when a use, failure or premise changes.
 
@@ -29,7 +29,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before blocking on a proposal, trace the build and call without it**, including embedded copies. Schedule independent work first. Migrate incompatible callers together per installation.
 
-**Check each task alone.** Pair [promises and failures](docs/boundary.md#verification) with edits and evidence at first risk. Omit a caller or host with its tests. Expose the gap. Remove optional inputs separately. Check links, combinations, adoption and deletion independently. Keep evidence in measurements.
+**Read each task alone.** Name the caller result, edits and failure that would disprove it. Link [shared checks](docs/boundary.md#verification) once. A failed design leaves the need open. Omit a caller or host with its tests and expose the gap. Remove optional inputs separately. Check links, combinations, adoption and deletion independently. Keep evidence in measurements.
 
 **Write the ordinary call first.** Name the answer, effects and owner. For each [public choice](docs/boundary.md#what-to-share), name what callers lose without it. Try deletion, reuse and a narrower result. Restructure separately only to remove a specific obstacle. State what would support or overturn the choice first. Keep constraints, alternatives and reasons beside the deciding code.
 
@@ -45,7 +45,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Changing a loader, cache, retry, fallback or warning?** Read [opening a binding](docs/boundary.md#opening-a-binding). Trace input effects through promise resolution and handoff. At startup and first use, [fail cleanup and reenter from loaders and warnings](docs/boundary.md#verification) with a working alternate. Pending work cannot authorize retry. Count opens, submissions and releases even on cancellation. Errors cannot prove attempts. [Separate execution from collection](docs/boundary.md#when-another-attempt-is-safe). Never replay on a short buffer alone or repeat an uncertain effect. Reserve recovery capacity within the original budget.
 
-**Pin live state to its owner.** [Prepare inputs before handle lookup](docs/boundary.md#preserve-the-answer). [Interrupt calls across opens and transports](docs/boundary.md#verification) with shared and separate state. Only live calls may collect. Check [handle transfer, reply release and owner death](docs/boundary.md#who-cleans-up) separately. Never free storage while anyone can still access it.
+**Pin live state to its owner through the next use.** [Prepare inputs before handle lookup](docs/boundary.md#preserve-the-answer). [Interrupt calls across opens and transports](docs/boundary.md#verification) with shared and separate state. Only live calls may collect. Check [handle transfer, reply release and owner death](docs/boundary.md#who-cleans-up) separately. Never free storage while anyone can still access it.
 
 ## Rules
 

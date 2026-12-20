@@ -98,7 +98,9 @@ Migrate one connected set of declarations at a time. Keep one writer per output 
 
 Compare clean and shipped trees and compile independently required imports. Identical incomplete trees can both omit a public root.
 
-For a finite vocabulary, derive the ordered output values from serializable variants and their wire spellings. Use that list for membership in producer output. Input aliases belong only where the reader accepts them. Compare order separately and check actual wire values against both the list and the declaration. Type equality cannot detect a shared omission or a reorder.
+**Finite wire values.** The derive resolves one ordered list of serializable variants and their output spellings. Project Rust values and TS membership from it without requiring declaration export. When the same writer owns the TS type, derive its union from the values. A type-only export still needs no runtime module. Input aliases belong only where the reader accepts them.
+
+An enum alone does not establish a finite list of strings. A payload or custom serializer can change the shape. Require evidence for the mapping or reject that projection without blocking unrelated declarations. Compare order separately and check actual wire values against both the list and the type. Type equality cannot detect a shared omission or a reorder.
 
 Build incremental output from all surviving roots. Dropping one root must keep a shared definition until its last reference disappears. Compare paths and contents with a clean export after each change. [Publish the set together](boundary.md#package-adoption). For mixed trees the writer needs the paths and prior contents of its own outputs or evidence equivalent to them. A banner alone cannot distinguish a local edit. On uncertain ownership or changed contents report the conflicting path before writing. Preserve unrelated files and the previous working output on failure.
 

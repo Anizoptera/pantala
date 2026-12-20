@@ -39,7 +39,7 @@ You own the returned binding. Keep reporting failures from interrupting delivery
 
 The optional third argument to `openBinding` checks the alternate's dependencies after the first open fails. Return an `Error` to block the alternate. Only `undefined` allows it. Keep this check synchronous. The helper does not await a promise.
 
-If both steps fail, `error.errors` on the returned `AggregateError` keeps both causes in order, even when identical or nested. Record loader entries separately. The second cause can come from the dependency check before the alternate runs. [Older copies](docs/measurements.md#construction-and-generated-bindings) can drop repeated causes or allow fallback on `false`.
+When the helper combines two failures, `AggregateError.errors` keeps both causes in order, even when identical or nested. Count entries inside the loader. A blocked dependency and a failed alternate can yield the same two causes. Even one loader can throw its own aggregate. [Older copies](docs/measurements.md#construction-and-generated-bindings) can drop repeated causes or allow fallback on `false`.
 
 ## Local use
 
