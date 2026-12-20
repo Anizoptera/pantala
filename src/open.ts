@@ -84,7 +84,7 @@ function synchronousResult<T>(value: T, first?: Error): Opened<T> {
   }
   const error = unexpectedPromise(
     value,
-    "Synchronous loader returned a promise. Await error.cause and close any binding. Use openBindingAsync.",
+    "Synchronous loader returned a promise. Await error.cause. Close only a binding you own. Use openBindingAsync for async loaders.",
   );
   return first ? exhausted(first, error) : { ok: false, error };
 }
