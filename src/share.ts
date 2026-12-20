@@ -1,6 +1,13 @@
 import type { Attempt, Binding, BindingResult, incompatible } from "./binding";
-import type { Opening, ReleaseFailure } from "./acquire";
-import { acquireFresh, deniedHandoff, failure, openingSignal, Withdrawal } from "./acquire";
+import type { Denial, Opening, ReleaseFailure } from "./acquire";
+import {
+  acquireFresh,
+  denialFailure,
+  deniedHandoff,
+  failure,
+  openingSignal,
+  Withdrawal,
+} from "./acquire";
 import { exposeShared } from "./ownership";
 
 type Service<T> = T & { close(): void };
@@ -23,14 +30,14 @@ type Published<T extends object> = Ready<T> | Failure;
 function declined(
   steps: readonly Attempt[],
   signal: Withdrawal | undefined,
-  denied: Failure | undefined,
+  denied: Denial | undefined,
   cleanup: ReleaseFailure | undefined,
   causes: unknown[] = [],
 ) {
   const status = steps.at(-1)?.status;
   const failed =
-    cleanup || denied?.error.kind === "failed" || status === "failed" || status === "check failed";
-  if (denied) causes.push(...denied.error.causes);
+    cleanup || denied?.kind === "failed" || status === "failed" || status === "check failed";
+  if (denied) causes.push(...denied.causes);
   if (signal?.aborted) causes.push(signal.reason);
   if (cleanup) causes.push(cleanup.cause);
   return failure(
@@ -73,7 +80,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
     const denied = deniedHandoff(binding, ready.result.steps, "reuse");
     if (!denied && !signal?.aborted) return lease(ready);
     const cleanup = returnReservation(ready);
-    if (denied && !signal?.aborted && !cleanup) return denied;
+    if (denied && !signal?.aborted && !cleanup) return denialFailure(denied);
     return declined(cleanup ? ready.result.steps : (denied?.steps ?? []), signal, denied, cleanup);
   }
 
@@ -109,7 +116,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
           else withdraw();
         }
       }
-      let denied: Failure | undefined;
+      let denied: Denial | undefined;
       function withdraw() {
         resolve(declined(group.steps, signal, denied, group.cleanup, group.causes.slice()));
       }

@@ -2,6 +2,7 @@ import {
   acquireCached,
   acquireFresh,
   alternatives,
+  denialFailure,
   deniedHandoff,
   failure,
   hostBinding,
@@ -212,7 +213,8 @@ export function cachedBinding<T extends object>(
       } catch {
         /* Reporting cannot undo publication. */
       }
-      return deniedHandoff(binding, settled.steps, "open") ?? settled;
+      const denied = deniedHandoff(binding, settled.steps, "open");
+      if (denied) return denialFailure(denied);
     }
     return settled;
   };

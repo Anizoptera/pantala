@@ -132,29 +132,45 @@ export function reuse<T extends object>(binding: Binding<T>, settled: BindingRes
     }
     return settled;
   }
-  return deniedHandoff(binding, settled.steps, "reuse") ?? settled;
+  const denied = deniedHandoff(binding, settled.steps, "reuse");
+  return denied ? denialFailure(denied) : settled;
+}
+
+// A borrower can withdraw during authorization and release can still fail.
+// Build the public error only when all causes are known.
+export type Denial = {
+  kind: "refused" | "failed";
+  steps: readonly Attempt[];
+  causes: unknown[];
+};
+
+export function denialFailure({ kind, steps, causes }: Denial) {
+  return failure(kind, steps, causes);
 }
 
 export function deniedHandoff<T extends object>(
   binding: Binding<T>,
   steps: readonly Attempt[],
   phase: "open" | "reuse",
-) {
+): Denial | undefined {
   const route = offersFor(binding).routes[steps.length - 1];
   if (route?.authorize) {
     try {
       if (route.authorize()) return;
       // Startup already ran on initial publication. A denial on reuse
       // blocks a new borrower without executing the producer again.
-      if (phase === "open") return failure("failed", steps, [new Error(deniedReason)]);
-      return failure(
-        "refused",
-        [{ route: route.label, status: "blocked", reason: deniedReason }],
-        [],
-      );
+      if (phase === "open") return { kind: "failed", steps, causes: [new Error(deniedReason)] };
+      return {
+        kind: "refused",
+        steps: [{ route: route.label, status: "blocked", reason: deniedReason }],
+        causes: [],
+      };
     } catch (cause) {
-      if (phase === "open") return failure("failed", steps, [cause]);
-      return failure("failed", [{ route: route.label, status: "check failed" }], [cause]);
+      return {
+        kind: "failed",
+        steps: phase === "open" ? steps : [{ route: route.label, status: "check failed" }],
+        causes: [cause],
+      };
     }
   }
 }
