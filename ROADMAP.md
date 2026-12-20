@@ -47,8 +47,6 @@ Reuse the [installed reader and bridge](docs/measurements.md#installed-binding-c
 
 Use the [shared file check](#typescript-factories) independently of service construction. Edits: generator, schema binding, submission and collection.
 
-- [ ] **Bound simultaneous submissions.** [Individual allocations](docs/measurements.md#cancellation-across-the-boundary) do not bound their sum. Exhaust the caller's byte and item budgets separately across direct and addon calls. Require zero copies on known overflow, the original snapshot on acceptance and capacity back on refusal or last use. Keep stops possible under pressure. Edits: submission and admission.
-
 - [ ] **Read a catalog without a session.** Bind [command, decoder and release](docs/compatibility.md#binding-identity) to the accepting instance. On reopen or fallback, remap compatible codes and refuse incompatible versions before dispatch. An [early wake](docs/measurements.md#callback-delivery) must deliver once on acceptance and never trigger collection on refusal. Replacement must spare existing work. Identical bytes under different reply codes must distinguish failure from empty.
 
 ## Independent bindings
