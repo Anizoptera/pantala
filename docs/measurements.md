@@ -471,6 +471,16 @@ Cancel 2,048 borrowers on one signal before startup on a warm Wasm plan. From th
 
 Reading every error cost more overall on Node. On Bun, retaining 16,384 results in batches of 512 took 1,942 → 456–457 live bytes per result before inspection and 1,922 → 1,551–1,552 after reading each error in a loop (two processes per build). The minified clients below each grew by 136 bytes, including cached readers that share failure reporting.
 
+**Withdraw between routes.** Block the first Wasm module on a signature mismatch. Let one sibling finish the alternate while cancelling the other 2,048 borrowers on one signal. Require only the blocked step and both causes for each withdrawal. Using the same timing method, 168a003 → packed 040e8d8 gave these upper medians in ms.
+
+| Runtime | Abort returns | Results delivered | All errors read |
+|---|---:|---:|---:|
+| Bun | 9.594 → 0.307 | 9.684 → 0.363 | 9.699 → 8.366 |
+| Node | 3.689 → 0.789 | 3.797 → 0.861 | 3.894 → 4.380 |
+| Deno | 11.163 → 0.758 | 11.229 → 0.824 | 11.267 → 5.701 |
+
+With 128 withdrawals, frozen histories fell from 128 to one and errors built before inspection from 128 to zero. Reading all errors still produced 128 distinct objects. Isolating history sharing (9195607 → 040e8d8) in the Bun retention check before startup reduced unread results from 456–458 to 394 live bytes each. It added 25 minified bytes to the shared opener and none to fresh or cached clients.
+
 **Check fixed builds separately.** Bundle an outside entry exporting `read` with external input variables using Bun's minified Node target. Keeping choice in `prefer` and file scheduling in fresh opens excludes async filesystem imports from fixed readers. Separating lifetime handling removes revocation and in-flight accounting from cached reads. Compare the cost for closable clients too. These are emitted bytes only.
 
 | Client | 56d1b45 | feee36e | db276b9 | 97a6569 |
