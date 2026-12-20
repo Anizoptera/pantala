@@ -132,46 +132,27 @@ export function reuse<T extends object>(binding: Binding<T>, settled: BindingRes
     }
     return settled;
   }
-  const denied = deniedHandoff(binding, settled.steps, "reuse");
-  return denied ? denialFailure(denied) : settled;
+  return deniedHandoff(binding, settled.steps, "reuse", failure) ?? settled;
 }
 
-// A borrower can withdraw during authorization and release can still fail.
-// Build the public error only when all causes are known.
-export type Denial = {
-  kind: "refused" | "failed";
-  steps: readonly Attempt[];
-  causes: unknown[];
-};
-
-export function denialFailure({ kind, steps, causes }: Denial) {
-  return failure(kind, steps, causes);
-}
-
-export function deniedHandoff<T extends object>(
+export function deniedHandoff<T extends object, R>(
   binding: Binding<T>,
   steps: readonly Attempt[],
   phase: "open" | "reuse",
-): Denial | undefined {
+  deny: (kind: "refused" | "failed", steps: readonly Attempt[], causes: unknown[]) => R,
+) {
   const route = offersFor(binding).routes[steps.length - 1];
   if (route?.authorize) {
     try {
       if (route.authorize()) return;
-      // Startup already ran on initial publication. A denial on reuse
-      // blocks a new borrower without executing the producer again.
-      if (phase === "open") return { kind: "failed", steps, causes: [new Error(deniedReason)] };
-      return {
-        kind: "refused",
-        steps: [{ route: route.label, status: "blocked", reason: deniedReason }],
-        causes: [],
-      };
     } catch (cause) {
-      return {
-        kind: "failed",
-        steps: phase === "open" ? steps : [{ route: route.label, status: "check failed" }],
-        causes: [cause],
-      };
+      if (phase === "open") return deny("failed", steps, [cause]);
+      return deny("failed", [{ route: route.label, status: "check failed" }], [cause]);
     }
+    // Startup already ran on initial publication. A denial on reuse
+    // blocks a new borrower without executing the producer again.
+    if (phase === "open") return deny("failed", steps, [new Error(deniedReason)]);
+    return deny("refused", [{ route: route.label, status: "blocked", reason: deniedReason }], []);
   }
 }
 

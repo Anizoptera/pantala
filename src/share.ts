@@ -1,13 +1,6 @@
 import type { Attempt, Binding, BindingResult, incompatible } from "./binding";
-import type { Denial, Opening, ReleaseFailure } from "./acquire";
-import {
-  acquireFresh,
-  denialFailure,
-  deniedHandoff,
-  failure,
-  openingSignal,
-  Withdrawal,
-} from "./acquire";
+import type { Opening, ReleaseFailure } from "./acquire";
+import { acquireFresh, deniedHandoff, failure, openingSignal, Withdrawal } from "./acquire";
 import { exposeShared } from "./ownership";
 
 type Service<T> = T & { close(): void };
@@ -24,6 +17,12 @@ type Ready<T extends object> = {
 };
 type Failure = Extract<BindingResult<never>, { ok: false }>;
 type Published<T extends object> = Ready<T> | Failure | Opening;
+
+// Only shared delivery needs to defer the error until release.
+function denial(kind: "refused" | "failed", steps: readonly Attempt[], causes: unknown[]) {
+  return { kind, steps, causes };
+}
+type Denial = ReturnType<typeof denial>;
 
 // Keep the shared attempt intact. Permission checks and release can each
 // withdraw a borrower, so add its private reason only after cleanup.
@@ -77,10 +76,11 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
     // Permission renewal can close the last sibling. Reserve before calling
     // out. Only a failed final release implicates the original startup.
     ready.borrowers++;
-    const denied = deniedHandoff(binding, ready.result.steps, "reuse");
+    const denied = deniedHandoff(binding, ready.result.steps, "reuse", denial);
     if (!denied && !signal?.aborted) return lease(ready);
     const cleanup = returnReservation(ready);
-    if (denied && !signal?.aborted && !cleanup) return denialFailure(denied);
+    if (denied && !signal?.aborted && !cleanup)
+      return failure(denied.kind, denied.steps, denied.causes);
     return declined(cleanup ? ready.result.steps : (denied?.steps ?? []), signal, denied, cleanup);
   }
 
@@ -124,7 +124,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
         signal?.forget(cancel);
         if (!("result" in outcome))
           return "error" in outcome && !signal?.aborted ? resolve(outcome) : withdraw();
-        if (!signal?.aborted) denied = deniedHandoff(binding, outcome.result.steps, "open");
+        if (!signal?.aborted) denied = deniedHandoff(binding, outcome.result.steps, "open", denial);
         if (denied || signal?.aborted) (group.withdrawn ??= []).push(withdraw);
         else {
           outcome.borrowers++;
