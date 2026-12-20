@@ -7,7 +7,7 @@ type Service<T> = T & { close(): void };
 type Result<T> = BindingResult<Service<T>>;
 type Shared<T extends object> = BindingResult<ReturnType<typeof exposeShared<T>>>;
 type Pending<T extends object> = Opening & {
-  stop: AbortController;
+  stop: AbortController | undefined;
   waiting: Set<(result: Published<T>) => void>;
 };
 type Ready<T extends object> = {
@@ -80,7 +80,14 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
   return (signal?: AbortSignal): Promise<Result<T>> => {
     if (signal?.aborted) return Promise.resolve(failure("cancelled", [], [signal.reason]));
     if (current && "result" in current) return Promise.resolve(reuse(current, signal));
-    current ??= { steps: [], causes: [], stop: new AbortController(), waiting: new Set() };
+    // An unsignalled first borrower stays through discovery. Later borrowers
+    // can still withdraw, but none can cancel the group's work.
+    current ??= {
+      steps: [],
+      causes: [],
+      stop: signal && new AbortController(),
+      waiting: new Set(),
+    };
     const group = current;
     return new Promise((resolve) => {
       function cancel() {
@@ -91,7 +98,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
           // The last withdrawal still receives any rollback failure. A new
           // generation may proceed without waiting for the old check to finish.
           current = undefined;
-          group.stop.abort(signal?.reason);
+          group.stop?.abort(signal?.reason);
         } else if (group.waiting.delete(deliver)) {
           if (group.entered) (group.withdrawn ??= []).push(withdraw);
           else withdraw();
@@ -114,7 +121,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
       group.waiting.add(deliver);
       signal?.addEventListener("abort", cancel, { once: true });
       if (group.waiting.size === 1)
-        void acquireFresh(binding, mismatch, exposeShared, group.stop.signal, group).then(
+        void acquireFresh(binding, mismatch, exposeShared, group.stop?.signal, group).then(
           (result) => publish(group, result),
           (cause) => publish(group, failure("failed", [], [cause])),
         );
