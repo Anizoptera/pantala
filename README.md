@@ -113,6 +113,8 @@ Close the binding after its last use if `load` transfers ownership. Leave a borr
 
 ## When fallback is safe
 
+After a successful read, use `closeBinding(() => handle.close())` from `native-boundary/open` for a synchronous release. Call it once. Failure or incomplete cleanup throws `BindingCleanupError` even though the read succeeded.
+
 In a synchronous adapter use `rollbackBinding(error, () => handle.close())` from `native-boundary/open` when setup fails. Supply independent releases in cleanup order. Return each close result directly so a pending promise stays visible. Clean rollback rethrows the original failure. A throw or non-void result blocks fallback and preserves the original and cleanup errors in order. Never use rollback to turn uncertain work into a clean refusal.
 
 When adapting a binding result to an older loader from the same installation, throw its original error. Only a clean refusal permits fallback. A failed or cancelled open and a promise returned to a synchronous loader stop outer selection even through a cached error or an exhausted pair. Wrapping the error yourself loses that decision.

@@ -18,6 +18,14 @@ export class BindingCleanupError extends AggregateError {
   }
 }
 
+export function closeBinding<R>(release: () => R & (R extends void ? void : never)): void {
+  try {
+    releaseOnce(release);
+  } catch (cause) {
+    throw new BindingCleanupError([cause], "Binding close failed. Do not retry.", { cause });
+  }
+}
+
 export function rollbackBinding<const R extends [() => void, ...(() => void)[]]>(
   failure: unknown,
   ...releases: R & (ReturnType<R[number]> extends void ? R : never)
