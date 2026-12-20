@@ -9,7 +9,8 @@ type OneRouteOrRetrySafePair<R> = readonly [only: R] | readonly [preferred: R, a
 export class BindingCleanupError extends AggregateError {
   // A normal aggregate can represent two clean refusals. Inspecting its
   // causes or prototype could run loader code while deciding whether to retry.
-  #cleanupFailed = true;
+  // oxlint-disable-next-line no-unused-private-class-members -- The private brand check below needs presence only.
+  #cleanupFailed: undefined;
 
   static is(error: unknown): error is BindingCleanupError {
     return typeof error === "object" && error !== null && #cleanupFailed in error;
