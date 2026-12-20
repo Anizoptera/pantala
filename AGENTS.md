@@ -25,7 +25,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 [Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Replace every qualifying copy. Reconsider when a use, failure or premise changes.
 
-**Same result, different safe actions?** Vary one fact through direct calls, fallback, release and warnings. Fix the first lossy handoff. Define writer, representation and expiry there. [Shared hosts](docs/boundary.md#opening-a-binding) need not share ownership.
+**Same result, different safe actions?** Vary one fact through direct calls, fallback, release and warnings. Check [wire names](docs/compatibility.md#rust-to-typescript) in each direction. Fix the first lossy handoff. Define writer, representation and expiry. [Shared hosts](docs/boundary.md#opening-a-binding) need not share ownership.
 
 **Before blocking on a proposal, trace the build and call without it**, including embedded copies. Schedule independent work first. Migrate incompatible callers together per installation.
 
@@ -35,7 +35,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 ## Calls and recovery
 
-**Changing async submission, cancellation or close?** Interrupt [handoff before receipt](docs/boundary.md#closing-with-work-in-flight). For shared work cancel one waiter, then the last. Vary retry rights. Hold shutdown and last use in turn. Require owner evidence before release. Cancellation or stale handles can hide live work.
+**Sharing opens, bounding work or changing async submission, cancellation or close?** Check [waits](docs/boundary.md#execution-and-lifetime) and [full queues](docs/boundary.md#closing-with-work-in-flight) without cancellation. Stop can hide deadlock. Interrupt handoff before receipt. Cancel one waiter, then the last. Vary retry rights. Hold shutdown and last use in turn. Require owner evidence before release even for stale handles.
 
 **Generating a read, copying, collecting or streaming?** [Prove each read](docs/compatibility.md#which-values-can-be-read) with stale bytes present. [Break each output](docs/boundary.md#validate-the-final-write). Check destinations, collection and release rights even on success. [Lose delivery](docs/boundary.md#delivery-and-observation). On acknowledged pulls require replay after inspection, then progress after acknowledgement.
 

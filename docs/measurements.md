@@ -21,6 +21,21 @@ Compare automatic selection with the best eligible fixed path on fresh inputs. I
 
 For Wasm, separate compilation, instantiation and calls on a live instance. Count transfers across memories, growth and retained pages. Compare with native calls under the same permissions and delivery guarantees. No default target ranking (not run).
 
+## Ordered delivery
+
+**Finite model, 2026-12-20.** For [ordered streams](boundary.md#closing-with-work-in-flight), take three results of sizes 1, 2 and 1 with room for two bytes. Hold the last result first. The first fits and drains. The middle now needs two bytes and only one is free. The last cannot drain before the middle. Reserving for the first alone still allows this stall.
+
+Compare all orders of three results of one or two bytes each, with one to three slots and byte limits from the largest result to their sum. Admit the first fitting offer, retry skipped offers and immediately drain the contiguous prefix. Stop when no offer fits or all results drain. Count each held result against both limits.
+
+| Admission rule | Stalls in 522 cases | First offer admitted first |
+|---|---:|---:|
+| Admit anything that fits | 299 | 522 |
+| Also protect the next result | 10 | 334 |
+| Reserve all missing predecessors together | 0 | 270 |
+| Leave room for each predecessor in turn | 0 | 326 |
+
+For the last rule, scan backwards including the proposed result. Subtract held items and bytes from capacity. Each missing result must fit what remains because earlier results can drain before it starts. Independently enumerating all completion orders under the same limits gave 326 cases with a legal order starting with the first offer. This assumes known sizes, independent production and immediate consumption. The model measures neither throughput nor worker availability. A more expensive check can lose despite admitting more work.
+
 ## Release exposure
 
 Identify the JS, native and Wasm artifacts in each build. Benchmark the same call with the [exposure option](boundary.md#release-exposure) off and on. Hold inputs, permissions and promised results fixed. Include automatic selection, forced paths and failure.

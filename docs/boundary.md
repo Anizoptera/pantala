@@ -87,6 +87,8 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 **Proposed selector contract.** Generate each typed factory from the consumer's permitted constructors and their [prerequisites](#binding-and-execution). Reference the same acquisition from every branch that uses it. Two constructors on one host can acquire different resources. The [installed generator](#package-adoption) checks those links and emits direct calls for fixed choices or private selection code for alternatives. Callers import the factory. Keep live state with its actual owner across package copies.
 
+**What the author supplies.** Link each constructor to its prerequisites, readiness check and ownership on success and failure. Reuse known host contracts. An opaque constructor must establish clean refusal itself or selection stops on failure. A wrapper cannot infer this from a throw. Apply the application's permissions and preferences to those links. Generate selection, shared checks, rollback and reporting so the author writes no retry loop.
+
 **Inside a generated factory**, the adapter may certify refusal after read-only discovery confirms a missing file. Validate the result once into local values. A malformed verdict or throw during construction stops selection. If discovery can run caller code, recheck admission before opening even on a fixed route.
 
 Keep the decision in generated control flow where possible. Across a private return boundary use a union. Only success carries the binding and its release obligation. Only a proven refusal leaves another route eligible. Failure carries the original cause and any cleanup errors. Check the producer's result before forming the union. An arbitrary returned object cannot certify rollback.
@@ -248,6 +250,10 @@ Classify each selected signature once. Keep the Rust spelling and scope, ordered
 **One owner per shared open.** The cache slot identifies the pending open or the published owner. Reserve it before checking dependencies and keep it pending across attempts. On [synchronous reentry](measurements.md#construction-and-generated-bindings), fail the nested call without fallback. A pending open cannot certify clean refusal. Only the matching open may publish or clear its slot. A displaced completion releases its own acquisition. Reentrant close starts shutdown and returns the pending close without blocking the loader.
 
 Share only acquisitions with compatible results and lifetimes. After a shared refusal, resume each [waiter](#state-and-lifetime) at its own next choice. The first arrival cannot choose for the rest. Before each probe or open require a live owner authorized for that step. Recheck eligibility before handoff and after a yield before dispatch.
+
+**A shared open must never wait for itself.** Resolve fixed prerequisites in dependency order. Reject a required cycle before entry. Before joining pending acquisitions, check whether the target already depends directly or indirectly on the requester. Record the dependency atomically with the check and remove it when the wait ends. Use the pending entries. A stack of callers misses cycles between independently started opens. Independent observers need no dependency links.
+
+Fail a circular wait without certifying refusal or clearing another owner's slot. Keep independent sharing and alternatives that avoid the cycle. Require adapters to declare waits on other opens they need to finish. A promise alone cannot expose hidden dependencies inside arbitrary code.
 
 The owner receives the binding once. Lend it only to eligible waiters. One waiter cannot cancel another's work. Once accepted, keep the receipt on its original owner through cancellation, collection and release.
 
@@ -445,7 +451,13 @@ A wake identifies work to check. Only a live call may read its result. Allow a w
 
 Route cancellation to the pending request until acceptance, then to the accepted work. If acceptance wins the race, carry the stop request across that handoff. Never queue a stop behind the call it must unblock. A delayed stop for a retired attempt must leave its replacement alone.
 
-For [streams](#delivery-and-observation) and Rust requests to JS, queue references to charged entries. Keep unread bytes charged after dequeue. Store terminal status on the pending call so a full queue cannot prevent settlement. A cursor represents a contiguous prefix. For out-of-order publication retain disjoint ranges and advance the prefix only across adjacent committed ranges. Keep provisional progress separate.
+For [streams](#delivery-and-observation) and Rust requests to JS, queue references to charged entries. Keep unread bytes charged after dequeue. Store terminal status on the pending call so a full queue cannot block it.
+
+**Keep ordered delivery possible under load.** Reserve items and bytes in delivery order before starting parallel work. A later result must never occupy the last space or worker needed to produce a missing predecessor. For unknown sizes, use bounded chunks where permitted or produce in order under the limit. Refuse impossible reservations. Never park all workers waiting for space.
+
+For out-of-order completion keep disjoint committed ranges and advance the cursor only across a contiguous prefix. Keep provisional progress separate. Track the producer's final position independently. Success requires delivery through that position. If the owner confirms a missing range cannot arrive, report the gap or failure and release stranded ranges after last use. A terminal signal alone cannot fill a gap.
+
+Ordered reservation can delay work unnecessarily. For known bounds, a [more permissive check](measurements.md#ordered-delivery) can admit later results if each missing predecessor can still fit in turn. Use it only where extra parallelism repays the check. In-order producers need no range index.
 
 Publish each usable result before notifying. Serialize the empty check and clearing the wake flag with publication, or clear and recheck with matching synchronization. Otherwise a producer can see an outstanding wake just as the reader goes idle. Drain outside the lock. Pause must stop new work without spinning or blocking cancellation. Settle once across reentry, iterator return and late replies.
 

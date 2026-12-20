@@ -98,7 +98,9 @@ Migrate one connected set of declarations at a time. Keep one writer per output 
 
 Compare clean and shipped trees and compile independently required imports. Identical incomplete trees can both omit a public root.
 
-**Finite wire values.** The derive resolves one ordered list of serializable variants and their output spellings. Project Rust values and TS membership from it without requiring declaration export. When the same writer owns the TS type, derive its union from the values. A type-only export still needs no runtime module. Input aliases belong only where the reader accepts them.
+**Finite wire values.** Keep one ordered list of variants with their emitted spelling and accepted names where applicable. Project Rust values and TS membership from it without requiring declaration export. When the same writer owns the TS type, derive its union from the values. A type-only export still needs no runtime module. Input aliases belong only where the reader accepts them.
+
+Membership can merge equal spellings. Recovering a variant requires a unique answer. Resolve names after renames, skips and aliases in each direction. Where identity is promised, check each encoded variant against the actual reader. If two meanings remain possible, name both variants and the spelling and reject that projection before writing. Preserve valid aliases for one variant and independent output-only uses.
 
 An enum alone does not establish a finite list of strings. A payload or custom serializer can change the shape. Require evidence for the mapping or reject that projection without blocking unrelated declarations. Compare order separately and check actual wire values against both the list and the type. Type equality cannot detect a shared omission or a reorder.
 

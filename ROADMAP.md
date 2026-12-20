@@ -17,7 +17,7 @@ For each library task, build only the [operation facts](docs/compatibility.md#pr
 
 ## First usable packages
 
-Start [TS factories](#typescript-factories), [Rust carrier values](#crate-packaging) and [Bun directory reads](#bun-directory-read) in parallel to remove unsafe retry, duplicated vocabulary and raw memory handling. [Exact writes](#rust--copy-a-complete-reply-or-write-nothing) and [standalone declarations](#rust--replace-ts-rs-without-changing-the-wire) need no JS loader.
+Start [TS factories](#typescript-factories), [Rust carrier values](#crate-packaging) and [Bun directory reads](#bun-directory-read) in parallel. Deliver safe recovery, one wire vocabulary and owned directory entries. Share [TS packaging](docs/boundary.md#package-adoption) across both TS deliveries. [Exact writes](#rust--copy-a-complete-reply-or-write-nothing) need only the core. [Standalone declarations](#rust--replace-ts-rs-without-changing-the-wire) share Rust type mappings and need no JS loader.
 
 Prepare [candidates](#release-candidates) per usable result. Start [TS](#typescript-adoption) or [Rust adoption](#rust-adoption) as soon as its dependency and permission allow. Neither adoption nor full parity blocks another package.
 
@@ -27,7 +27,7 @@ Use the first installed factory to replace unsafe retry. Preserve [compatible us
 
 #### Shared factory build
 
-Generate [acquisition through release](docs/boundary.md#opening-a-binding) around existing methods. Resolve fixed choices at build time. For alternatives share each acquisition once across branches. Revoke during discovery and require no entry until restored.
+Generate [acquisition through release](docs/boundary.md#opening-a-binding) around existing methods. Use an outside client that supplies constructor facts and policy without a retry loop. Resolve fixed choices at build time. Acquire each shared prerequisite once across branches. Revoke one route during discovery. Require no entry there until restored and preserve independent eligible alternatives.
 
 Exercise each [marked loader failure](.gitattributes) in its affected factory. Keep a working alternate except when testing exhaustion. A fixed route must report the same outcome to its parent.
 
@@ -41,13 +41,13 @@ Exercise each [marked loader failure](.gitattributes) in its affected factory. K
 Edits: generator, private selector, route validation in `src/open.ts`, package and build configuration, `scripts/pack-local.ts` and installed clients.
 
 - [ ] **Read metadata through an installed sync factory.** In fixed Bun and selectable builds distinguish known, unknown and unavailable. Block reentrant acquisition. Reuse the published result from a warning. Close once.
-- [ ] **Convert an identifier synchronously after installed async open.** Use preferred and recovered bindings. Reverse [waiter order](docs/boundary.md#verification). Check independent retry rights and one late release.
+- [ ] **Convert an identifier synchronously after installed async open.** Use preferred and recovered bindings. Reverse [waiter order](docs/boundary.md#verification). Check independent retry rights and one late release. Share one prerequisite between independent opens. Reject [self-waits and mutual waits](docs/boundary.md#execution-and-lifetime) without cancellation, another open or loss of unrelated waiters.
 
 ### Crate packaging
 
 Install [dependencies first](docs/boundary.md#package-adoption) in an isolated registry. Alias the dependency in an outside client. Enable derive and export separately. Keep the default `no_std` core free of host, parser and macro dependencies. Edits: workspace, manifests and packaging.
 
-- [ ] **Decode file carriers with the installed derive.** Generate ordered Rust values and TS membership from one enum without declaration export. Compare actual serialized spellings, including aliases, renames and skips. Reject unsupported payloads. Edits: derive, value export and clients.
+- [ ] **Decode file carriers with the installed derive.** Generate ordered Rust values and TS membership from one enum without declaration export. Check [wire names](docs/compatibility.md#rust-to-typescript) against serialization and decoding after renames and skips. Accept aliases for one variant. Reject ambiguous identity where required and unsupported payloads. Edits: derive, value export and clients.
 
 ### Bun directory read
 
@@ -116,7 +116,9 @@ Both changes depend only on the installed batch call.
 
 Include progress and cancellation with the first streaming caller.
 
-- [ ] **Stream progress through the installed binding.** Publish ranges out of order. Drain on single and burst wakes. Wake during disarm without another event. Deliver early without skipping gaps. At [capacity](docs/boundary.md#closing-with-work-in-flight) pause data but allow cancellation, terminal status and [owner death cleanup](docs/boundary.md#who-cleans-up). Edits: producer, wake and drain adapters.
+- [ ] **Stream ordered progress through the installed binding.** Drain on single and burst wakes. Wake during disarm without another event. Deliver early without skipping gaps. Edits: producer, admission, wake and drain adapters.
+  - Offer the last range first under [tight byte and item limits](docs/measurements.md#ordered-delivery). Require delivery in order without cancellation. With spare capacity complete ranges out of order.
+  - Signal end before the middle arrives. Require success only after delivery. Lose the middle permanently and require an explicit gap or failure. At [capacity](docs/boundary.md#closing-with-work-in-flight) pause data but allow cancellation, terminal status and [owner death cleanup](docs/boundary.md#who-cleans-up).
 - [ ] **Subscribe without a gap.** [Publish during registration](docs/boundary.md#verification). Require the initial revision and updates from one operation. Stall past retention. Allow snapshot recovery for one reader, deny it for another. Preserve ordered gaps and reject a replaced producer's cursor at the same position. Edits: producer, subscriptions and cursors.
 - [ ] **Share completion.** Detach one waiter, deliver to the other and wait again. Require one execution and the same result. Use an exclusive handle after reply release. Withdraw its sole recipient before transfer and require one release instead. Edits: completion owner and installed client.
 
