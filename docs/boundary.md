@@ -67,13 +67,13 @@ Generate only outcomes the operation permits. When [loss](#how-a-call-chooses-it
 
 Keep pointers and transport choices out of domain calls. A loader can constrain construction to one permitted route. Expert controls may narrow authority or request richer delivery. Name irreversible effects explicitly, support preview where meaningful and require explicit commitment. Treat types, order, timing guarantees, errors, ownership and defaults as observable.
 
-Group exports by caller need. Use a TS subpath or Cargo feature where clients need independent inclusion. Unused features must ship no code and initialize nothing. Keep private helpers with their users. Never create an empty counterpart. Keep Rust layout and span checks usable under `no_std` without allocation or a host.
+Group exports by caller need. Use a TS subpath or Cargo feature where clients need independent inclusion. Excluded features ship no code. Include permitted fallbacks in the [exposure review](#release-exposure) even when they never run. Initialize only what the call or its promised recovery needs. Keep private helpers with their users. Never create an empty counterpart. Keep Rust layout and span checks usable under `no_std` without allocation or a host.
 
 ## What to share
 
 **Who owns the rule?** Change one permission, preference or lifetime in a real call. If the same rule still works, the library owns it and its failure cases, even with one caller. Ask the application only for constraints the library cannot infer.
 
-Keep the requirements fixed and disable one dependency. The shared call must still do everything the local call can. Compare the simplest local version, including configuration and error handling. If the caller still makes the same choice in a callback, the library has only moved the loop.
+Keep the requirements fixed and disable one dependency. Preserve every permitted result the local call can deliver safely. Compare the simplest local version, including configuration and error handling. If the caller still makes the same choice in a callback, the library has only moved the loop.
 
 **What needs to be public?** Show the client call that fails or forces callers to duplicate policy without the export. Try the host facility, a narrower answer or an existing operation first. Check success, failure and cleanup. [Required compatibility](compatibility.md) needs a working client even without a local adopter.
 
@@ -140,7 +140,7 @@ The parent uses that result directly, including on [first submission](measuremen
 
 Pass the outer call's [remaining budget and choices](compatibility.md#proposed-operation-model) through nested opens. A fresh call gets its own choices, subject to still-valid cached outcomes.
 
-Failed cleanup stops the current call. While ownership remains uncertain, isolate the affected resource. A cache hit must not turn that failure into permission to retry. An independent owner stays usable. Expire a clean refusal when its prerequisite changes.
+Failed cleanup stops the current call. While ownership remains uncertain, isolate the affected resource. A cache hit must not turn that failure into permission to retry. An independent owner stays usable. Expire a clean refusal with its observation. A process pinned to one generation cannot pick up a file replacement mid-run.
 
 ### Handwritten loader callbacks
 
@@ -179,15 +179,16 @@ Format warnings from trusted route labels, failure codes and remedies. Keep orig
 
 Use TypeScript symbol references to migrate imports, aliases and derived callback types together. Report unresolved uses by location and leave the installation unchanged if any remain. Rewrite a proven clean refusal. Flag uncertain cleanup. Turning every throw into a refusal permits retry after failed cleanup. Reapplying a successful migration must produce no edits.
 
-The caller owns the selected binding. A session must stop admitting work when close starts, including close during argument preparation. Keep the reference alive through admitted calls and release it once after shutdown. Waiting for all reads before requesting shutdown can deadlock a read that needs shutdown to wake it.
+Only the current owner can close a binding. A session must stop admitting work when close starts, including close during argument preparation. Keep the reference alive through admitted calls and release it once after shutdown. Waiting for all reads before requesting shutdown can deadlock a read that needs shutdown to wake it.
 
 **Limit each refusal to the [failed dependency](measurements.md#shared-dependencies).** The loader records what failed and how long the observation holds. Skip only routes that still need that dependency. Transport names alone cannot tell which routes share it. A second copy of this information can skip a usable route or reopen a failed one.
 
-| Caller | What decides the next open |
-|---|---|
-| Independent files, asynchronous open | After clean refusal try the other permitted file. Start fresh on the next open because access can return. |
-| Process binding, synchronous open | Resolve the common file once. Share the value bridge outcome across its factories. A clean factory refusal leaves other factories eligible. |
-| Schema reader over that binding | Keep direct FFI after a clean bridge refusal. Skip it after a shared runtime refusal. Keep submission outside this choice. |
+| Example call | State the factory needs | What survives the call |
+|---|---|---|
+| `backendMetadataSupport(id)` | Lazily resolve the common file and its freshness. Keep a separate slot for the binding because direct readers need only the file. | The process owns both outcomes, including failures. Lookups borrow the binding. An unknown ID says nothing about availability. |
+| `await openBridge()` then `bridge.plain(input)` | Try independent files in permitted order after clean refusal. Give each open its own methods, route label and close authority. | Close in the caller's `finally`. A later open can see restored access. Shared module code or [native state](#handle-arguments) does not merge close rights. |
+| Service from a shared host | Reuse the host outcome. Construct each requested fresh service separately. | A clean factory refusal leaves siblings eligible. Closing one service leaves the host alive. |
+| Schema read | Reuse the file outcome. Keep submission outside route selection. | Shared runtime denial blocks direct FFI. Clean bridge refusal leaves it eligible. |
 
 For the schema reader, vary only the failed dependency and check whether the library tries direct FFI. A successful read does not tell which path will [accept work](#state-and-lifetime).
 
@@ -249,7 +250,11 @@ Classify each selected signature once. Keep the Rust spelling and scope, ordered
 
 ### Execution and lifetime
 
-**One owner per shared open.** The cache slot identifies the pending open or the published owner. Reserve it before checking dependencies and keep it pending across attempts. On [synchronous reentry](measurements.md#construction-and-generated-bindings), fail the nested call without fallback. A pending open cannot certify clean refusal. Only the matching open may publish or clear its slot. A displaced completion releases its own acquisition. Reentrant close starts shutdown and returns the pending close without blocking the loader.
+**Choose storage by lifetime.** A fresh open keeps its attempt local, even across `await`. For a shared acquisition keep one slot on the owner per dependency and generation. Use a field for a fixed dependency. A path alone cannot identify an owner. Two independent opens can use the same file.
+
+**Only the matching attempt can settle a pending slot.** Reserve the empty slot before checking dependencies. Keep it pending across attempts, then publish the binding, clean refusal or failure [before reporting](#opening-a-binding). A displaced completion releases its own acquisition. Reentrant close starts shutdown and returns the pending close without blocking the loader.
+
+On [synchronous reentry](measurements.md#construction-and-generated-bindings), fail the nested call without fallback. A pending open cannot certify clean refusal. Only shared asynchronous acquisition needs a set of live waiters. Keep each waiter's remaining choices, authority and cancellation there.
 
 Share only acquisitions with compatible results and lifetimes. After a shared refusal, resume each [waiter](#state-and-lifetime) at its own next choice. The first arrival cannot choose for the rest. Before each probe or open require a live owner authorized for that step. Recheck eligibility before handoff and after a yield before dispatch.
 
@@ -273,7 +278,7 @@ Check [state shared across calls](#handle-arguments) before ranking routes. Keep
 
 For [calls into JS](#native-calls-to-js), check the return path before dispatch. A one-way wake cannot supply a synchronous answer.
 
-Keep synchronous work on the event loop bounded to a few microseconds. A worker can use a synchronous binding for longer work when the caller permits asynchronous delivery. Never turn a promised synchronous return into a promise. For asynchronous work submit briefly, bound outstanding work and support cancellation. An async wrapper around blocking work still blocks.
+A worker can use a synchronous binding for longer work when the caller permits asynchronous delivery. Never turn a promised synchronous return into a promise. For asynchronous work submit briefly, bound outstanding work and support cancellation. An async wrapper around blocking work still blocks.
 
 Account for bursts across calls, conversions and callbacks. Move work exceeding 2–3 ms off the loop or split it into cancellable steps that yield. Target frames under 4 ms, preferably 2 ms. Warn above 8 ms of continuous blocking and treat over 32 ms as an error. Frame budgets do not license a blocking native call.
 
@@ -558,6 +563,8 @@ For a shared async open, cancel one waiter and use the binding from the other. R
 
 Cancel the last waiter separately and finish acquisition late. Check who can still claim the binding and who releases it. Replace a pending open, finish the old one last and verify both release and the next cache hit.
 
+When opens depend on other pending opens, share one prerequisite between independent callers. Introduce a self-wait, then a mutual wait. Require rejection without cancellation, another open or loss of unrelated waiters.
+
 **Attempt history.** Hold both causes fixed. Block the alternate at its prerequisite, then allow entry and fail it with that same cause. Require one open, then two. Compare the entire sequence of route labels, [checks and entries](#opening-a-binding) against observed calls. Repeat with one shared error, distinct errors with equal messages and nested errors. Require zero getter reads. A correct error list can hide a forbidden open.
 
 **Delivery.** Exercise warnings after discovery and first-use recovery separately. Make a cause getter and the reporter throw independently. Reenter from the warning. Require one open of the shared binding, delivery to each caller and eventual release. Count each caller's submissions. A cached setup can survive while the [first request disappears](measurements.md#construction-and-generated-bindings). Cancel during input conversion and between attempts. A rejected promise can hide accepted work.
@@ -634,7 +641,7 @@ Derive local and release packages from the same manifest and compiled output. In
 
 For alternatives, check constructor links before publishing. Keep selection private. Emit repeated support once per output tree with relative imports or share a dependency when ownership requires it. Ship matching code and types. Keep consumer constructors, paths and permitted routes out of the reusable archive.
 
-**Publish one complete generation.** The writer resolves requested roots to one set of outputs indexed by destination. Reject colliding writers. Derive deletions from previously owned paths absent from the new set. Stage bytes and ownership evidence together. Check imports and support before switching. A sequence of file renames can leave a new caller with old support.
+**Publish one complete generation.** The writer resolves all surviving roots to one set of outputs indexed by destination. Reject colliding writers. Only a complete root set can authorize deletion of previously owned paths missing from that set. A single-root export cannot prune siblings. Stage bytes and ownership evidence together. Check imports and support before switching. A sequence of file renames can leave a new caller with old support.
 
 - **Build-owned tree.** Publish a completed directory through one reference. Each build resolves it once and keeps that directory through its last read. A failed switch leaves the old reference intact.
 - **Fixed paths.** Serialize participating readers and writers. Before replacing files, save the prior contents and which paths were absent. Recover an interrupted replacement before admitting readers. Restore only files still matching the interrupted write. On a conflicting edit, preserve both versions and identify the path. Independent readers outside this protocol can see mixed files.

@@ -10,7 +10,7 @@ Neither package replaces `ts-rs` or provides a general foreign function interfac
 
 Throw or reject on failure. Both helpers treat a returned failure object as a binding.
 
-- **Ready binding** — use `openBinding`. A returned promise stops selection. The `TypeError` keeps the promise as its cause. On the alternate, this error is the second cause in the aggregate. Await the promise and close any binding it acquired. Never retry while the outcome is unknown. The helper does not read `then` to detect custom thenables.
+- **Ready binding** — use `openBinding`. A returned promise stops selection. The `TypeError` keeps the promise as its cause. On the alternate, this error is the second cause in the aggregate. Await the promise and close any binding it transferred to you. Never retry while the outcome is unknown. The helper does not read `then` to detect custom thenables.
 - **Promise** — use `openBindingAsync`. If the binding might have a `then` property, return `{ binding }` where you create it. A promise can read `then` and [trigger fallback](docs/measurements.md#construction-and-generated-bindings) before the helper receives the binding.
 
 Pass a plain array of permitted routes. Both helpers reject missing, inherited or accessor slots before opening. Supply trusted arrays. A proxy can intercept descriptor reads.
@@ -25,7 +25,7 @@ function connect(load: (route: "preferred") => { close(): void }) {
 }
 ```
 
-Close the binding after its last use. Keep the operation outside the loader. If the reply is lost, retrying the loader can [repeat the operation](docs/boundary.md#when-another-attempt-is-safe).
+Close the binding after its last use if `load` transfers ownership. Leave a borrowed binding with its owner. Keep the operation outside the loader. If the reply is lost, retrying the loader can [repeat the operation](docs/boundary.md#when-another-attempt-is-safe).
 
 ## When fallback is safe
 
@@ -35,7 +35,7 @@ The package has no built-in Wasm loader. Instantiation can [change imported memo
 
 The helpers keep no cache. If callers share a binding, mark the open pending before entering the loader. Stop synchronous reentry before calling either helper. Throwing inside a two-route loader can start the alternate. Store the outcome before issuing a warning. Otherwise a loader or warning handler can [open the same resource twice](docs/measurements.md#construction-and-generated-bindings).
 
-You own the returned binding. Keep reporting failures from interrupting delivery. Use known route names. Reading the first error's message through `result.recoveredFrom` can run loader code and throw. Treat the whole result as private diagnostics, even on recovery. For public reporting, [build a separate error](docs/boundary.md#release-exposure) without attaching the original.
+Keep reporting failures from interrupting delivery or cleanup. Use known route names. Reading the first error's message through `result.recoveredFrom` can run loader code and throw. Treat the whole result as private diagnostics, even on recovery. For public reporting, [build a separate error](docs/boundary.md#release-exposure) without attaching the original.
 
 The optional third argument to `openBinding` checks the alternate's dependencies after the first open fails. Return an `Error` to block the alternate. Only `undefined` allows it. Keep this check synchronous. The helper does not await a promise.
 

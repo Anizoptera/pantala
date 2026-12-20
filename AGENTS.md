@@ -25,11 +25,13 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 [Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Distinguish repeated logic from a need for a public API. Replace qualifying copies on authorized adoption. Reconsider when a use, failure or premise changes.
 
-**Same result, different safe actions?** Vary one fact through direct calls, fallback, release and warnings. Check [wire names](docs/compatibility.md#rust-to-typescript) in each direction. Fix the first lossy handoff. Define writer, representation and expiry. [Shared hosts](docs/boundary.md#opening-a-binding) need not share ownership.
+**Same result, different safe actions?** Vary one fact through direct calls, fallback, release and warnings. Check [wire names](docs/compatibility.md#rust-to-typescript) against each actual writer and reader. Generated outputs can agree on the same omission. Fix the first lossy handoff. Define writer, representation and expiry.
 
 **Order independent results first.** Include embedded copies. Migrate together only where mixed versions break a promise. Read each task alone, then check dependencies and [order across methods](docs/boundary.md#ordered-operations). Name the result, edits and failure that would disprove it. Apply [shared checks](docs/boundary.md#verification) at first use. Link them once. A failed design leaves the need open. Keep evidence in measurements.
 
 ## Calls and recovery
+
+**Before requiring a cache or waiters**, change a dependency between calls. Which success or failure survives? Who may close what? Neither async nor a [shared host](docs/boundary.md#opening-a-binding) implies a shared acquisition.
 
 **Sharing opens, bounding work or changing submission, cancellation or close?** Check [waits](docs/boundary.md#execution-and-lifetime) and [full queues](docs/boundary.md#closing-with-work-in-flight) without cancellation. Stop can hide deadlock. [Interrupt handoff and isolate cancellation](docs/boundary.md#verification) for shared waiters and independent calls.
 
