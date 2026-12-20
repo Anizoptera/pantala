@@ -409,7 +409,7 @@ Before ranking routes, exclude any that cannot use **all** input handles. A stre
 
 **Check implicit state too.** Even [creating objects without passing a key](measurements.md#binding-identity) can advance a shared sequence. Store one owner per shared table on the binding. All operations that use that table must keep reaching it across calls. Collecting a reply does not end this obligation. Treat an opaque batch as a whole. Never parse it to guess whether switching is safe. Independent operations remain free to switch.
 
-After [input preparation](#preserve-the-answer) and before each invocation, check liveness and hold each resource through its last use. Pass raw keys only to the selected adapter. Keep the owner through shutdown too. Closing admission must still let the owner stop and release the resource.
+Reject a closed owner before [input preparation](#preserve-the-answer). Even a rejected call can run getters. Check liveness again before each invocation because a getter can close the owner. Hold each resource through its last use. Pass raw keys only to the selected adapter. Keep the owner through shutdown too. Closing admission must still let the owner stop and release the resource.
 
 ## When another attempt is safe
 
@@ -579,7 +579,7 @@ Return a worker slot when execution ends. Reuse output storage only after consum
 
 Prefer resources the host reclaims automatically. Where resources outlive their owner, a surviving supervisor or the next opener needs an ownership record and exclusive proof that old writers cannot return. Reclaim idempotently. Age or a PID alone cannot prove abandonment. If ownership is uncertain, isolate the resource and report it. Never promise delivery after death.
 
-In a process-wide receipt table, record the admitting host on the reserved slot before dispatch. Background execution can finish on a different thread. Retire the slot even if no result arrived, prevent late publication and keep other hosts' slots usable. Releasing a reply must preserve ownership of any handle it returned.
+In a process-wide receipt table, record the admitting host on the reserved slot before dispatch. Background execution can finish on a different thread. Retire the slot even if no result arrived, prevent late publication and keep other hosts' slots usable. Releasing a reply must preserve any returned handle. Releasing the handle first must leave the reply and its capacity reachable for host cleanup.
 
 Keep a second owner live. From the survivor, check the lost owner's resources before and after termination, then repeat with a replacement. A worker exit proves nothing about retained resources.
 
