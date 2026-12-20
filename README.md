@@ -119,7 +119,9 @@ In a synchronous adapter use `rollbackBinding(error, () => handle.close())` from
 
 When adapting a binding result to an older loader from the same installation, throw its original error. Only a clean refusal permits fallback. A failed or cancelled open, pending synchronous work and failed service cleanup stop outer selection even through a cached error or an exhausted pair. Wrapping the error yourself loses that decision. Keep operations outside loaders. An ordinary application exception carries no retry decision.
 
-For existing `native-boundary/open` loaders, throw `new BindingCleanupError([failure, cleanup], "Binding cleanup failed", { cause: failure })` when rollback fails. Include just the cleanup error if acquisition succeeded. Both helpers stop on this error, including when a nested alternate failed to close. Preserve it through caches and rethrows. Use `BindingCleanupError.is(error)` before translating a failure into unavailability. Keep the loader and selector on the same installed copy. An ordinary throw still permits retry under the legacy contract.
+Before caching a failure as unavailable or replacing it with a diagnostic, check `blocksBindingFallback(error)` from `native-boundary/open`. If true, preserve and rethrow that error. False means this installation has no veto. The producer must still allow retry. Keep loaders and selectors on the same installed copy.
+
+Use `BindingCleanupError.is(error)` only to identify cleanup failures. Existing loaders can throw `new BindingCleanupError([failure, cleanup], "Binding cleanup failed", { cause: failure })` after failed rollback. Include just the cleanup error if acquisition succeeded. Pending work and lost handoffs can block fallback without a cleanup error.
 
 **@deprecated** Automatic retry after incomplete cleanup or an uncertain effect. Use one route if initialization or async handoff can leave uncertain effects or cannot reliably mark failed cleanup. Check outer loaders and later calls too.
 
