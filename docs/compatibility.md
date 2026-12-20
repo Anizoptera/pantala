@@ -33,6 +33,7 @@ For Rust values, both outputs reference the same [definition by type, specializa
 
 | Stored once | Contents |
 |---|---|
+| Binding | References to the requested operations and their shared constraints. Methods with one [transport label](boundary.md#opening-a-binding) share a transport choice. References to the same state owner constrain dispatch separately. |
 | Public operation | Input and output types, promised effects, delivery, ownership and permitted losses. Specify which results survive [delivery or cleanup failure](boundary.md#what-callers-see). Name [shared state](boundary.md#handle-arguments) even without a key. Specify [when inputs are read and which methods must run in order](boundary.md#ordered-operations). |
 | Implementation of that operation | Entry step, required capabilities and allowed execution and delivery modes. Share prerequisite references across implementations. |
 | Step | Action, dependencies, ordered mappings and result cases. A native invocation references its entry point and signature. A release names the acquisition it ends. |

@@ -29,7 +29,7 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 **Same result, different safe actions?** Vary one fact through direct calls, fallback, release and warnings. Fix the first lossy handoff. Define writer, representation and expiry.
 
-**Order independent results first.** Include embedded copies. Migrate together only where mixed versions break a promise. Read each task alone, then check dependencies and [order across methods](docs/boundary.md#ordered-operations). Name the result, edits and failure that would disprove it. Apply [shared checks](docs/boundary.md#verification) at first use. Link them once. A failed design leaves the need open. Keep evidence in measurements.
+**Before splitting work, withhold the later task.** Remove a required method while another still works. Can the [whole binding](docs/boundary.md#opening-a-binding) still pass? Check shared promises and [order across methods](docs/boundary.md#ordered-operations) at first handoff. Order independent results first. Include embedded copies. Migrate together only where mixed versions break a promise. Each task names the result, prerequisites, edits and failure that disproves it. Link [shared checks](docs/boundary.md#verification) once at first use. A failed design leaves the need open. Keep evidence in measurements.
 
 ## Calls and recovery
 

@@ -93,9 +93,11 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 |---|---|---|
 | Permitted constructors, preference, reuse lifetime and reporting policy | Installation | Reachable routes and the [owner of each observation](#execution-and-lifetime) |
 | One construction step with its prerequisites, readiness evidence and release or transfer | Host adapter or producer | Call order, rollback of untransferred acquisitions and whether another step can run |
-| Required methods and their contracts | Binding author | Eligible routes per method. Keep route-specific methods private. |
+| Required methods and promises shared across them | Binding author | Eligible routes for the whole binding. Keep route-specific methods private. |
 
-Combine routes for independent methods. Methods that share state must reach the same [owner](#handle-arguments), even across package copies. A binding that promises ready methods must cover them all before handoff. A lazy method must declare how it reports unavailability.
+**Select at the scope of the promise.** One transport label for the life of a binding requires that transport to cover all its ready methods. Methods that share state must reach the same [owner](#handle-arguments), even across transports or package copies. Combine permitted routes for independent methods. Closing a binding stops admission through all its methods and releases each owned acquisition once when safe. A lazy method must declare how it reports unavailability.
+
+Derive readiness checks from the [requested interface](compatibility.md#one-owner-per-fact). A [partial check](measurements.md#construction-and-generated-bindings) cannot justify publishing or caching a wider type. Before handoff, withhold a required sibling or change its protocol while the first method still works. Reject that candidate. Try a complete alternate only after clean refusal. Removing an unrelated export must leave the requested binding usable.
 
 Reuse known host adapters. For a custom step, expose only that step's inputs and observe its outcome. Never give it the next route. If it hides a partial acquisition, it must settle it or report failure. An opaque throw stops selection. A fixed route calls its constructor directly. Alternatives reference shared [prerequisites](#binding-and-execution) by identity. Two constructors on one host can acquire different resources.
 
@@ -194,7 +196,7 @@ Only the current owner can close a binding. A session must stop admitting work w
 | Example call | State the factory needs | What survives the call |
 |---|---|---|
 | `backendMetadataSupport(id)` | Lazily resolve the common file and its freshness. Keep a separate slot for the binding because direct readers need only the file. | The process owns both outcomes, including failures. Lookups borrow the binding. An unknown ID says nothing about availability. |
-| `await openBridge()` then `bridge.plain(input)` | Try independent files in permitted order after clean refusal. Give each open its own methods, route label and close authority. | Close in the caller's `finally`. A later open can see restored access. Shared module code or [native state](#handle-arguments) does not merge close rights. |
+| `await openBridge()` then `bridge.plain(input)` and `bridge.evaluate(batch)` | Check both methods and the [batch protocol](measurements.md#binding-identity) on one route. Try independent files in permitted order after clean refusal. | Each open owns its label and close authority. Close in the caller's `finally`. A later open can see restored access. Shared code or [state](#handle-arguments) does not merge close rights. |
 | Service from a shared host | Reuse the host outcome. Construct each requested fresh service separately. | A clean factory refusal leaves siblings eligible. Closing one service leaves the host alive. |
 | Schema read | Reuse the file outcome. Keep submission outside route selection. | Shared runtime denial blocks direct FFI. Clean bridge refusal leaves it eligible. |
 
