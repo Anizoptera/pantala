@@ -48,6 +48,8 @@ For fresh ownership use `await openService(binding, signal)`. Cancellation can e
 
 Use `const borrow = shareService(binding)` when overlapping readers must see the **same instance**. Each `await borrow(signal)` gets its own close right. Cancellation before handoff withdraws just that request. The last close releases the instance. A new group opens independently. Share only between callers with the same authority, interface and permitted alternatives.
 
+For either call, omit the signal or pass `controller.signal` and cancel with `controller.abort(reason)`. Dispatching an event alone does not cancel. Passing the controller itself returns `failed` before discovery or reuse.
+
 Closing a borrower blocks its saved methods even during a permission check. A sibling can keep the instance alive. A call already inside the producer can finish.
 
 Check `error.effect` before deciding whether to repeat an open. Startup can write memory before cancellation or permission loss prevents delivery. In that case expect `uncertain` even after successful cleanup. A `ready` step means initialization succeeded. Only an `ok` result gives you the service.

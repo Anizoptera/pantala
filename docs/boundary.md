@@ -654,6 +654,8 @@ Cancel the last waiter during read-only discovery. Require cancellation to settl
 
 Separate cancellation from event delivery. Stop propagation in an earlier listener and abort during discovery. Require zero startup effects after the last withdrawal. Dispatch an `abort` event without cancelling and require the real prerequisite to decide entry. Repeat with independent and shared opens, including callers reusing one signal.
 
+Pass a controller instead of its signal from JavaScript. Require a failed result before discovery, while another open is pending and on reuse. A failed result alone can hide a rejected compile with no listener. Check for attempts and unhandled rejections too.
+
 Withdraw inside startup, between a write and delivery, and during rollback. Check the [actual write and cancellation reason](measurements.md#installed-binding-clients) with and without a surviving sibling. Repeat with startup and rollback both throwing. Every waiter present at entry must see those failures and only its own cancellation reason. Settle after rollback, before waiting for any alternate's discovery.
 
 Repeat with successful startup but no recipient. Withdraw or deny access between startup and delivery. Fail the unclaimed service’s close and reverse departure order. Require one release and its failure for every affected waiter. Keep one borrower eligible and require a working service until its own close.
