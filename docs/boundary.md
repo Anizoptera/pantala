@@ -1,6 +1,6 @@
 # Boundary design
 
-Use the [package guide](../README.md) for available APIs. This design explains how to meet the [caller contract](../HLD.md). Proposed mechanisms do not imply shipped support.
+Start with the [caller contract](../HLD.md). The [system design](#who-decides-what) below is proposed. The [package guide](../README.md) describes shipped APIs.
 
 ## What to share
 
@@ -56,7 +56,7 @@ Before opening anything, capture the ordered route identities once from own data
 
 **A fixed factory owns its one attempt directly.** Keep the acquisition and release action together until transfer. If validation or handoff fails, release once when safe and preserve both causes. Return the same ready, refused or failed decision to the parent. A fixed route removes local choice but an outer caller can still retry.
 
-**For alternatives the selector owns one ordered history per open.** Append a step with the route label before calling out. Store causes by reference, even if identical or nested. Only **Entered** counts as a loader invocation.
+**For alternatives the selector owns one ordered history per open.** Assign a slot per distinct acquisition within the request. Branches reaching the same acquisition reference that slot. Mark it pending before calling out and fill it once. Record labelled steps in order, referring to reused outcomes. Keep causes by reference, even if identical or nested. Only **Entered** counts as a loader invocation.
 
 - **Blocked.** Record the failed prerequisite. Skip only routes that require it.
 - **Check failed.** Record the check and cause. Stop.
@@ -124,14 +124,20 @@ For the schema reader, vary only the failed dependency and check whether the lib
 
 ## Who decides what
 
-The application supplies domain implementations and constraints on engines, delivery and release. The library enforces those constraints across selection, fallback and cleanup. The roles below can share a function. Split them only where the decisions vary independently.
+The application names the answer, permitted effects, losses and limits. The producer supplies the implementation and meaning of each outcome. The library turns these facts into a typed call. Split decisions where they change independently. A row need not be a module or runtime object.
 
-| Authority | Owns | Must stay outside |
+| Who needs the result | Sole writer and handoff | Failure this prevents |
 |---|---|---|
-| Operation declaration | Types, effects, ownership, replay and delivery promises | Runtime detection and route order |
-| Selection policy | Which complete paths qualify, their order and permitted recovery given observed facts | I/O, native calls and UI state |
-| Host adapter | Probe, bind, invoke, observe and release its resources | Choosing a substitute or retrying the operation |
-| Call owner | Admission to the binding, remaining budget, progress, cancellation and evidence of commitment and release across attempts | Redefining success or deciding the enclosing job's outcome |
+| Type-only client | The Rust exporter resolves [wire definitions](compatibility.md#rust-to-typescript) into declarations. Bindings can use the same definitions directly. | Requiring a loader or reinterpreting generated TS to bind a call |
+| Binding author | The generator links the [operation](compatibility.md#proposed-operation-model) to implementations and emits only reachable checks, factories and calls. The [writer](#package-adoption) publishes them together. | Mixing target facts, partial generations or independent copies of policy |
+| Caller opening a service | The [factory](#opening-a-binding) owns each acquisition until release or transfer. The receiving binding alone publishes [prepared calls](compatibility.md#foreign-calls). | Mistaking discovery for authority to dispatch |
+| Caller choosing a path | [Selection](#how-a-call-chooses-its-path) takes constraints and observations and returns an eligible action or reason to stop. The adapter alone performs host I/O and reports what happened. | Recovery hidden inside adapters, outside the caller's authority or budget |
+| Caller awaiting a result | The [call owner](#state-and-lifetime) admits attempts, applies producer outcomes and settles once. The executor confirms acceptance, effects, stop and last access. | Treating a cancelled wait as rollback or release |
+| Caller retaining a result | The [issuing owner](#who-cleans-up) transfers each live resource separately. The [reader](#delivery-and-observation) acknowledges progress independently of releasing reply storage. | Invalidating a delivered handle or skipping an unread event |
+
+**Follow one catalog read.** Discovery may use binding A. A clean submission refusal leaves the prepared input and live handles with the call. If B can access every required table, select B's own command and decoder. Once B accepts, even a replacement C at the same path cannot collect, interpret, stop or release B's receipt. A [wrong decoder can turn a failure into an empty catalog](measurements.md#construction-and-generated-bindings).
+
+**Remove whatever the operation does not use.** A bounded conversion on a fixed binding needs a validated input, destination and checked return. No choice history, receipt, queue or acknowledgement survives. A foreign call can start from an ABI declaration without a Rust type.
 
 When a [job runtime owns the work](measurements.md#lifecycle-sources), it decides supervision, priority and job completion. The binding takes only the authority needed for this operation. Return evidence about this call to that runtime. Reuse its cancellation and capacity controls where they cover the actual work. A retry or callback does not need its own job just to keep a resource alive.
 
@@ -152,7 +158,9 @@ Direct dispatch needs no registry, scheduler or heap allocation of its own. UI c
 | Accepted work | Keep any receipt with the [prepared call](compatibility.md#foreign-calls) on the accepting binding. Collect and cancel there. Track the reply and any returned handle separately. | Confirm consumption, release or transfer for each. Isolate resources if ownership is uncertain. |
 | Live handle | The issuing binding pairs the key with its [owner](#handle-arguments). Each admitted call keeps all its handles alive. | Close stops admission. Release after the last use. A confirmed transfer moves ownership. |
 
-Keep acceptance, effects, delivery and release independent. An accepted call can still be running. A completed write can lose its reply. A delivered handle can outlive that reply. A single success flag loses all three distinctions.
+**Represent a pending attempt by what it can still do.** Before submission it holds the prepared call and reservations. Refusal ends that attempt after rollback. Acceptance replaces the pending submission with the executor's receipt or direct result. Unknown acceptance keeps the original owner and blocks resubmission. Never construct an accepted result from cancellation, timeout or a wake.
+
+Track effects independently of that transition. Use a single status for one atomic effect. When effects can separate, keep each producer-confirmed position or result. A pull can commit an acknowledgement and fail to deliver the next event. A later refusal cannot erase an earlier write. Keep cancellation, delivery and outstanding releases beside the attempt only where their lifetimes differ.
 
 **Match completions to attempts.** A call can survive a refusal, so its identity alone cannot identify a submission. Use the existing callback identity where it suffices. For recycled slots match the owner and generation too. A shared wake only signals that the queue may have work. Match each completion in the queue independently. A direct return needs no lookup.
 
@@ -172,7 +180,7 @@ For new fallible calls use Rust `Result` and an inferred TS union `{ ok: true, v
 
 Keep pointers and transport choices out of domain calls. A loader can constrain construction to one permitted route. Expert controls may narrow authority or request richer delivery. Name irreversible effects explicitly, support preview where meaningful and require explicit commitment. Treat types, order, timing guarantees, errors, ownership and defaults as observable.
 
-Give each primitive one TS subpath or Cargo feature on each side that needs it. Unused features must ship no code and initialize nothing. Keep private helpers with their users. Never create an empty counterpart. Keep Rust layout and span checks usable under `no_std` without allocation or a host.
+Group exports by caller need. Use a TS subpath or Cargo feature where clients need independent inclusion. Unused features must ship no code and initialize nothing. Keep private helpers with their users. Never create an empty counterpart. Keep Rust layout and span checks usable under `no_std` without allocation or a host.
 
 ## How a call chooses its path
 
@@ -191,7 +199,9 @@ An exact copy preserves any loss already in its input. An exact [snapshot](#deli
 
 **Proposed selection structure.** Check each prerequisite once while the observation holds. Generate branches for known routes. For dynamic bindings, each ordered candidate references shared prerequisites and the [operation steps](compatibility.md#one-owner-per-fact) it implements. Keep recovery choices at the step that can refuse. A working schema reader need not accept a submission. A single ranking per library loses that distinction.
 
-Advance past refusals without restarting discovery. Never materialize every combination of independent choices. For example, two routes can share a library and only one requires an addon. Keep one observation per dependency. A failed addon removes one route. Replacing the library invalidates both prepared calls for new work. Existing receipts still belong to the old instance.
+**Share observations, never a caller's permission.** Store a dependency's outcome at its owner with the generation or event that invalidates it. A route refers to the observations it needs. A failed addon removes only dependent routes. Replacing a shared library invalidates both prepared calls for new work. Existing receipts stay with the old instance.
+
+**Check the whole path before committing.** Work backwards from delivery and release. A fast entry with no legal release cannot win. Discovery itself needs a safe exit. Share a continuation only for equivalent owners, permissions, remaining budgets and loss allowances. Walk choices on demand without storing every combination. Resume after refusal without repeating valid discovery.
 
 **Separate open-time fallback from per-call choice.** [The first successful open](measurements.md#binding-identity) supplies one binding. For a fixed route, use its prepared call directly. When a synchronous operation needs alternatives that require async setup, finish that setup before publishing the client. Never block on an import or silently turn the call into a promise.
 
@@ -199,7 +209,9 @@ The generated client holds references to that operation's [prepared calls](compa
 
 Prepare extra routes only when selection or recovery can use them. A clean refusal removes that option. Publish only if the remaining routes meet the promise. On failed setup or abandoned publication, unwind owned acquisitions and end borrows. On close, stop new calls across all routes and release each acquisition once after its last use. Include unused preparation in startup and retention costs.
 
-Where the caller delegates, prefer a path that is no worse on any relevant measure and better on at least one. Keep slower paths for independent recovery. Resolve trade-offs such as latency versus retained memory by the caller's limits and priorities. Break ties in the validated compatible order. Live feedback may change future calls only. Include [observation and switching costs](measurements.md#avoidable-work) before adding live sampling.
+For delegated choices in a measured class, consider eligible paths in caller priority order, breaking ties in validated order. Take the first that no eligible path beats (no worse on every relevant measure and better on one). Compare against the whole eligible set, including later choices. Cache comparisons only while costs hold and reuse pays for storage. Recheck eligibility on refusal. Live feedback affects future calls only. Include [observation and switching costs](measurements.md#avoidable-work) before adding sampling.
+
+For example, minimize two costs with ties in A, B, C order. With A (3, 2), B (1, 4) and C (2, 1), only C beats A on both. Choose B. Keeping A over B and then C over A loses B's priority. Withdraw C and A wins again. The costs illustrate the rule.
 
 For example, the application may specify a private search path and require one warning per process. The adapter opens the file and emits the warning. The library can reuse the resolution, suppress duplicate warnings and expire a refusal when its scope ends. A new open may retry an inaccessible file even while a process-wide warning stays suppressed.
 
@@ -259,7 +271,9 @@ Race or combine results only with defined acceptance, aggregation, conflict reso
 
 The producer determines whether it needs a notification, a synchronous answer or a reply it can await. Call directly only on an allowed thread in the owning environment. Use a matched request and reply where asynchronous delivery is allowed. Never hold a lock or exclusive borrow across reentrant JS, or block the thread needed to deliver the reply.
 
-The binding owns the callback while native code can enter it. Establish that ownership before registration because registration itself can invoke JS. A call-local borrow suffices when the producer cannot retain the callback. Otherwise keep the registration until the producer rules out further entries. A failed registration alone cannot prove that a published callback was withdrawn.
+The binding owns the callback while native code can enter it. A call-local borrow suffices when the producer cannot retain it. Otherwise publish a registration holding the owning environment, callable, withdrawal action and active uses before registration can invoke JS. Close stops new work. Only confirmed withdrawal ends the producer's right to enter. A failed registration alone cannot prove withdrawal.
+
+For deferred answers, insert the pending invocation under its registration and request identity before posting to JS. Match the reply there even after cancellation. A late reply can discharge cleanup but cannot complete a reused request. A notification needs no reply slot.
 
 Track active invocations separately. Closing from inside JS must not wait on its own return. Keep the callback and library alive until new entries are impossible and existing calls have returned. For borrowed results, keep their storage through the producer's last use, even after JS returns. If withdrawal is uncertain, [isolate the resource](#closing-with-work-in-flight).
 
@@ -340,7 +354,9 @@ Interpret status per entry point before doing size arithmetic. A legacy writer c
 
 For fixed records the compiler identifies mutable arguments. The caller owns the original objects. Compare only what the producer can change. An unsigned integer has one zero. A list of strings has length and ordered elements. Treating a lost sign or an omitted array annotation as a change can erase caller data or reject a legal update.
 
-Stage changed fields and apply them only after every destination passes. Preserve nested stores and unrelated read-only fields. Replace a value list only when its contents change. A snapshot cannot tell whether the producer assigned an equal list. [A blocked multi-field change](measurements.md#complete-replies) can be atomic even when the original function partially writes before throwing.
+Group destinations by original object and field. If two paths alias, their promised final values must agree, even when one path looks unchanged. Stage each change once. Preserve nested stores and unrelated read-only fields. Replace a value list only when its contents change. A snapshot cannot tell whether the producer assigned an equal list.
+
+[Validate every destination](measurements.md#complete-replies) before applying any write. This gives atomic writeback only where the owner can guarantee stable writable storage and no reentry through commit. An arbitrary setter can mutate another field and throw. Require an owner-supplied atomic update or refuse that path before dispatch when those guarantees are missing. Restoring field values cannot undo an external effect.
 
 ### Validate the final write
 
@@ -409,7 +425,9 @@ A wake identifies work to check. Only a live call may read its result. Allow a w
 
 Route cancellation to the pending request until acceptance, then to the accepted work. If acceptance wins the race, carry the stop request across that handoff. Never queue a stop behind the call it must unblock. A delayed stop for a retired attempt must leave its replacement alone.
 
-For [streams](#delivery-and-observation) and Rust requests to JS, charge queued inputs and unread results to those limits. Track a contiguous prefix with a cursor. For out-of-order delivery, track the actual published ranges. Keep provisional progress separate from committed output. Publish each usable result as soon as permitted, then notify. One wake can cover many ranges. Recheck for work when disarming it. Pause must stop new work without spinning or blocking cancellation. Settle once across reentry, iterator return and late replies.
+For [streams](#delivery-and-observation) and Rust requests to JS, queue references to charged entries. Keep unread bytes charged after dequeue. Store terminal status on the pending call so a full queue cannot prevent settlement. A cursor represents a contiguous prefix. For out-of-order publication retain disjoint ranges and advance the prefix only across adjacent committed ranges. Keep provisional progress separate.
+
+Publish each usable result before notifying. Serialize the empty check and clearing the wake flag with publication, or clear and recheck with matching synchronization. Otherwise a producer can see an outstanding wake just as the reader goes idle. Drain outside the lock. Pause must stop new work without spinning or blocking cancellation. Settle once across reentry, iterator return and late replies.
 
 Close the abort registration race and propagate cancellation to owned children. A departing observer releases only its wait. Keep a way to publish the final outcome and discard abandoned results even when normal delivery is cancelled or full. Cancellation and shutdown must never wait for queue space. Remove listeners on settlement. Detach registrations before invoking callbacks outside the lock because abort can reenter.
 
@@ -537,7 +555,7 @@ Derive local and release packages from the same manifest and compiled output. In
 
 For alternatives, pack matching selector code and types with the generator. Emit shared support once per consumer output tree using relative imports. Only the consumer supplies constructors, paths and allowed routes. Keep application inputs out of the reusable archive. An upgrade replaces embedded policy only after regeneration and rebuild.
 
-**Publish one complete generation.** The writer stages files and ownership evidence together. Check imports and support before switching. A sequence of file renames can leave a new caller with old support.
+**Publish one complete generation.** The writer resolves requested roots to one set of outputs indexed by destination. Reject colliding writers. Derive deletions from previously owned paths absent from the new set. Stage bytes and ownership evidence together. Check imports and support before switching. A sequence of file renames can leave a new caller with old support.
 
 - **Build-owned tree.** Publish a completed directory through one reference. Each build resolves it once and keeps that directory through its last read. A failed switch leaves the old reference intact.
 - **Fixed paths.** Serialize participating readers and writers. Before replacing files, save the prior contents and which paths were absent. Recover an interrupted replacement before admitting readers. Restore only files still matching the interrupted write. On a conflicting edit, preserve both versions and identify the path. Independent readers outside this protocol can see mixed files.

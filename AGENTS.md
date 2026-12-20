@@ -6,7 +6,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 | Before you | Read and apply |
 |---|---|
-| Choose or revise a design | Label proposals. Keep only product rulings and main parts in HLD. Define [ownership and recovery](docs/boundary.md#state-and-lifetime). Trace borrowed rules to [their sources](docs/measurements.md#lifecycle-sources) and back. Apply findings here. Reading grants no edit rights. Check which caller failures survive each revised claim. |
+| Design or review | HLD holds only rulings and main parts. Label proposals. Define [handoffs and recovery](docs/boundary.md#who-decides-what). Vary the owner or generation. Recheck caller failures. Trace borrowed rules to [sources](docs/measurements.md#lifecycle-sources) and back. Apply here. Reading grants no edit rights. |
 | Change shared operation, loader or buffer rules | Test assumptions against [native and Wasm](docs/compatibility.md#wasm-bindings). Separate code, state, storage and view lifetimes. Count effects during initialization. |
 | Import or migrate a consumer | [Check the launcher, resolved module and loaded binary](docs/boundary.md#package-adoption). A package can import itself and hide a broken archive. The wrong binary can mimic ABI drift. |
 | Generate or replace bindings | [Trace required roots, types and symbols](docs/compatibility.md#proof-of-coverage) from target to installed use. [Interrupt publication](docs/boundary.md#package-adoption). Cross old and new wire readers and writers. Vary [types behind names](docs/boundary.md#generating-bindings) and [protocols behind signatures](docs/compatibility.md#one-owner-per-fact). Separate [coverage, adoption and removal](docs/compatibility.md). |
@@ -29,7 +29,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before blocking work on a proposal, remove it from the caller's path.** Trace [build inputs through installation and failure](docs/boundary.md#package-adoption), including generated and embedded copies. Use existing permissions and no unapproved exports. Schedule surviving work independently.
 
-**Before queuing work**, trace each [promise and failure](docs/boundary.md#verification) through delivery, cleanup and next use. Queue decided changes with edits, decisions removed and outcomes. Attach checks to the change they judge. Verify each link, combination, adoption and deletion separately. Keep owners, writers and expiry in design, evidence in measurements.
+**Before queuing work**, define each fact, its writer, representation and expiry in design. Fix losses at origin. Pair each [promise and failure](docs/boundary.md#verification) with edits, decisions removed and checks through delivery, cleanup and next use. Verify links, combinations, adoption and deletion separately. Keep evidence in measurements.
 
 **Write the ordinary call first.** Name the answer, effects and owner. For each [public choice](docs/boundary.md#what-to-share), name what callers lose without it. Try deletion, reuse and a narrower result. Restructure separately only to remove a specific obstacle. State what would support or overturn the choice first. Keep constraints, alternatives and reasons beside the deciding code.
 

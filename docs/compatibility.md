@@ -23,7 +23,7 @@ Start from requested declarations and operations and follow only their reference
 
 **Join at the operation, before emitting host code.** The Rust exporter supplies the requested wire definitions and target signatures. The binding generator resolves references from each implementation to those definitions, the producer's result rules and the application's permitted constructors. Foreign declarations supply signatures directly. An open-only factory needs no wire definitions. A runtime descriptor supplies only facts unknown at generation and undergoes the same checks before binding.
 
-Keep references local to one build and target. Resolve by defining identity, never by position across builds. Reject missing, ambiguous or incompatible references before publication. Generate checks and calls together. A second handwritten host table can drift.
+**Build only the graph reachable from the requested roots.** Resolve names once per target and configuration. Give types, signatures, steps and dependencies distinct local indices. Store ordered fields, arguments and alternatives in slices. Share definitions by reference. Across builds match by defining identity and compatible contract, never by index. Reject missing, ambiguous or incompatible links before publication.
 
 **Use the producer's target configuration.** A [source scan](boundary.md#generating-bindings) can miss a macro export or include a disabled symbol. Emit signature facts alongside the selected definitions, compile the checks in the producer's scope and verify symbols against the resulting binary. A build host's layout cannot stand in for the target's.
 
@@ -32,12 +32,13 @@ For Rust values, both outputs reference the same [declaration by type, specializ
 | Stored once | Contents |
 |---|---|
 | Public operation | Input and output types, promised effects, delivery, ownership and permitted losses. Specify which results remain usable on [delivery or cleanup failure](boundary.md#what-callers-see). Name any [state shared across calls](boundary.md#handle-arguments), including tables used without an explicit key. |
-| Implementation of that operation | Required capabilities and a first step. Link each step to its target entry point, signature, argument sources and producer protocol. Choose where it runs separately. |
+| Implementation of that operation | Entry step, required capabilities and allowed execution and delivery modes. Share prerequisite references across implementations. |
+| Step | Action, dependencies, ordered mappings and result cases. A native invocation references its entry point and signature. A release names the acquisition it ends. |
 | Target signature | Calling convention, ordered ABI parameter types and result layout. |
 | Argument or result mapping | Source or destination, conversion and lifetime. A span links a native address or [offset in a specific memory](#wasm-bindings) to its count, unit and storage owner. A [handle](boundary.md#handle-arguments) names its kind and issuing table. Specify whether the caller borrows access or receives ownership. |
-| Producer protocol | Which [outputs must succeed together](boundary.md#validate-the-final-write). For each step and observed result, the [effect, remaining ownership and permitted next steps](boundary.md#when-another-attempt-is-safe). |
+| Producer result case | Observable status or range, valid [output group](boundary.md#validate-the-final-write), effects, losses, [claims created, transferred or consumed](boundary.md#when-another-attempt-is-safe) and permitted next steps, delivery or failure. |
 
-**Generate the decision with the call.** The producer defines the meaning of each result for that step. The generator links the step to its result cases once. Each case must distinguish which outputs are valid, what took effect, who still owns the reply and how to continue. Reject overlapping cases that demand different actions on the same observations. Require another producer signal or preserve uncertainty.
+**Generate the decision with the call.** The producer defines what can follow each observation. The application may narrow those choices. Before emission reject any declared result without a handler and overlapping cases that demand different actions on the same observations. Require another producer signal or preserve uncertainty.
 
 For example, the batch writer can reserve 1 for busy because its shortest success is `[]` (two bytes). Decode that refusal before comparing length with capacity. It grants no claim on the other call's bytes. The same value can be a valid length elsewhere. A legacy writer reports busy and failure alike, so it cannot certify a clean refusal from that code.
 
@@ -49,7 +50,9 @@ For [live results](boundary.md#delivery-and-observation), the producer defines c
 
 An identical ABI can carry a scalar size or a buffer length. Share the signature and keep the mappings separate. A direct value needs no receipt. A held reply needs the matching collector and discard rule. Require explicit mappings for facts absent from the source, including foreign protocols. Never infer them from a function name.
 
-Before emitting a binding, follow each permitted outcome through delivery or failure. Reject a missing release, a collector with the wrong owner or an unhandled status. Unknown wire results must stop replay. Compile the links into the call. Do not ship a second registry for the caller to interpret. Hold the [signature and count](measurements.md#complete-replies) fixed, change the protocol, then check the next call and which bytes remain owned.
+**Check ownership through branches.** Each acquisition gives its owner specific rights and obligations, such as copying and releasing a receipt. Follow each result with its live claims, starting with the caller's borrows. A collect, release or transfer requires the corresponding right on that path. A consuming copy ends the claim. A receipt copy leaves release due. At a join, an action must be valid on every incoming path unless an observed result distinguishes them. Reject use after transfer, missing release and double discard. Unknown status stops replay and isolates uncertain claims.
+
+Visit each reachable pairing of step and claim state once. Track acquisition sites and kinds, never concrete handles or unbounded cursor values. A loop carrying multiple live acquisitions at one site needs a bounded owner for them. If ownership depends on runtime identity, emit the check there. Compile the links into the call without shipping a second registry. Hold [signature and count](measurements.md#complete-replies) fixed, change only consumption and check which bytes remain owned.
 
 **Bound recovery across nested choices.** Two fallback loops can each enter the other once and still repeat forever if reentry resets their history. Keep remaining alternatives with the call owner. Reject unconditional retry cycles before emission. Permit revisits only on [progress within budget](boundary.md#how-a-call-chooses-its-path), such as advancing an acknowledged cursor. Waiting for a wake need not spend another attempt.
 
