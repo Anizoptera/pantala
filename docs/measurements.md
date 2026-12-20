@@ -351,6 +351,20 @@ In the same revision, synchronous `load` passes the address of Rust's zero-sized
 
 **JS dispatch, Bun 1.4.5 (2026-12-20).** Queue two sends, a cancellation command and a poll on one session. Throw during the first conversion. Change the second prompt immediately after enqueue. In two runs the session read neither command before returning, rejected the first and read the changed prompt once. Holding the second reply blocked cancellation and polling, which entered in order after release. This used the existing JS caller with an injected recording binding. It establishes [when the caller reads and dispatches](boundary.md#ordered-operations), not native execution.
 
+#### Command conversion
+
+**Reading a field twice changed the result (2026-12-20).** Bun 1.5.0 serialized a start command for the cached local debug diagnostic server. Each case used a fresh process, a file range starting at 4, then completion and shutdown. The first frame distinguished acceptance from a protocol decode error. This measures the JSON path over standard input, without a native adapter or a rebuild.
+
+| End field in JS | Sent in JSON | First answer |
+|---|---|---|
+| Missing or `undefined` | Absent | Started |
+| `null`, `NaN` or `Infinity` | `null` | Expected an unsigned integer |
+| 3 | 3 | Range must be ordered |
+| 4, 9 or 4294967295 | Same number | Started |
+| 4294967296 | Same number | Outside the unsigned 32-bit range |
+
+A getter returned 9 on its first read and 3 thereafter. Serializing the command sent 9. Checking the field with `Number.isInteger` first sent 3. Separately, a nested `toJSON` returned an endpoint of 9 for its property key and 3 for the empty key. Encoding the range separately passed the empty key. Both changes turned a start into rejection. A plain endpoint of 9 survived both. UTF-8 conversion of the original text preserved all three answers.
+
 ### Shared dependencies
 
 **Factory ownership ([Beacon](#lifecycle-sources), source read 2026-12-19).** One host caches a service it lends. A different factory on that host creates a new job owner per call and publishes a weak reference before completing the wrapper. A later error could leave the previous reference displaced. This [recovery risk](boundary.md#opening-a-binding) follows from source order. No wrapper failure was observed.

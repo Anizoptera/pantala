@@ -25,7 +25,7 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 [Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Distinguish repeated logic from a need for a public API. Replace qualifying copies on authorized adoption. Reconsider when a use, failure or premise changes.
 
-**Before requiring rejection**, name who can decide and what the caller must receive. [Compare an invalid invocation, a valid error reply and a damaged reply](docs/compatibility.md#who-rejects-a-call). Blocking all three before entry breaks protocols. Check each [wire direction](docs/compatibility.md#rust-to-typescript) against its writer and reader. Generated outputs can agree on the same omission.
+**Before deriving, converting or rejecting an argument**, trace both directions through the [actual writer and reader](docs/compatibility.md#which-codec-decides-the-shape). Hold types fixed and vary the codec. Count reads. A precheck can [change the command](docs/measurements.md#command-conversion). [Compare an invalid invocation, a valid error reply and a damaged reply](docs/compatibility.md#who-rejects-a-call). Name who decides and what reaches the caller. Generated outputs can agree on the same omission.
 
 **Design from the ordinary call back to its author.** At generation, open, dispatch and release, name who writes each deciding fact, how it reaches the next owner and when it expires. Vary one fact through direct calls, fallback, release and warnings. If identical records require different actions, fix the first lost distinction before adding cases. Keep fixed facts out of live selection.
 

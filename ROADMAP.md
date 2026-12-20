@@ -26,7 +26,7 @@ Bind existing methods [from installation through first use](docs/boundary.md#fro
 Share [attribute and direction rules](docs/compatibility.md#rust-author-interfaces) without coupling the outputs. Edits: `rust/crates/native-boundary`, optional derive crate, exports and feature wiring.
 
 - [ ] **Decode file carriers.** Generate [ordered Rust values and TS membership](docs/compatibility.md#finite-wire-values) beside a recursively exported `ts-rs` tree without rewriting it. Accept a read alias without emitting it. Reject ambiguous identity and detect a variant missing from both lists against real serialization.
-- [ ] **Exchange commands and frames.** Replace `ts-rs` for selected roots in memory. Keep the legacy declaration usable when the writer omits a nullable field. Give a standalone TS client the actual command input and frame output. It must handle a reversed range rejection and the next valid completion. A sibling enabling Serde must leave declarations intact.
+- [ ] **Exchange commands and frames.** Replace `ts-rs` in memory for these roots. Give a standalone TS client [the actual input and output shapes](docs/compatibility.md#which-codec-decides-the-shape). Distinguish two uses of one type where only one reader accepts null. Preserve legacy declarations across writer omissions and sibling Serde features. Handle a reversed range rejection and the next valid completion.
 
 ### First Bun call
 
@@ -40,7 +40,7 @@ Share [attribute and direction rules](docs/compatibility.md#rust-author-interfac
 
 Use the [command and frame definitions](#rust-values-and-declarations) and an existing session for [`await session.send(command)`](docs/compatibility.md#shared-types-in-installed-calls). Deliver both parts together. Neither needs full declaration compatibility or a new session transport.
 
-- [ ] **Generate a typed call from the [Rust definitions](#rust-values-and-declarations).** Link arguments, reply cases and effects at the [operation](docs/compatibility.md#proposed-operation-model). Reuse an existing producer with or without standalone declarations. A renamed input must reach Rust. Deliver domain rejection but never resubmit on damaged output. Edits: mappings and generator.
+- [ ] **Generate a typed call from the [Rust definitions](#rust-values-and-declarations).** Link arguments, reply cases and effects at the [operation](docs/compatibility.md#proposed-operation-model) with or without standalone declarations. The existing producer must receive [one unchanged command](docs/measurements.md#command-conversion) even after a route refuses before dispatch. A renamed input must reach Rust. Deliver domain rejection but never resubmit on damaged output. Edits: mappings and generator.
 - [ ] **Preserve [session order](docs/boundary.md#ordered-operations).** Queue commands, cancellation and a poll. A conversion failure must unblock the next turn. Delayed input reads and terminal frames must respect the session contract while another session progresses. Edits: command admission and dispatch.
 
 ## Foreign calls and callbacks

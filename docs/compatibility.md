@@ -29,16 +29,16 @@ Start from the requested values, declarations or operations. Follow only their r
 
 **Avoid a circular build.** A [source scan](boundary.md#generating-bindings) can miss macro exports or include disabled symbols. Emit signature facts and compile checks from the same declaration in the producer's scope. For a cross-build, read target constants from the build output or a target-side export. Never substitute host layout. When facts exist only after loading, generate the fixed bootstrap alone and [finish binding on that instance](#foreign-calls). Verify the binary that actually runs.
 
-For Rust values, calls and directional declarations reference the same [definition by type, specialization and wire direction](#rust-author-interfaces) within one export configuration. Choose direction by who writes the value. Keep the [public value and its transport](#shared-types-in-installed-calls) distinct.
+For Rust values, calls and declarations using the same [wire projection](#which-codec-decides-the-shape) reference one definition. Choose direction by who writes the value. Keep the [public value and its transport](#shared-types-in-installed-calls) distinct.
 
 | Stored once | Contents |
 |---|---|
 | Binding | Required methods in interface order. Each references one operation, when it must be ready and any shared transport, state or [ordering](boundary.md#ordered-operations) constraints. |
-| Public operation | Input and output types, promised effects, delivery, ownership and permitted losses. Specify which results survive [delivery or cleanup failure](boundary.md#what-callers-see). Name [shared state](boundary.md#handle-arguments) even without a key. Specify [when inputs are read and which methods must run in order](boundary.md#ordered-operations). |
+| Public operation | Input and output projections, required conversions, promised effects, delivery, ownership and permitted losses. Specify which results survive [delivery or cleanup failure](boundary.md#what-callers-see). Name [shared state](boundary.md#handle-arguments) even without a key. Specify [when inputs are read and which methods must run in order](boundary.md#ordered-operations). |
 | Implementation | Operation reference, constructor, entry step, required capabilities and allowed execution and delivery modes. Share prerequisite references across implementations. |
 | Step | Action, dependencies, ordered mappings and result cases. A native invocation references its entry point and signature. A release names the acquisition it ends. |
 | Target signature | Calling convention, ordered ABI parameter types and result layout. |
-| Argument or result mapping | Source or destination, conversion and lifetime. A [span](#buffer-arguments) binds the pointer and count to the same storage. A [handle](boundary.md#handle-arguments) names its kind and issuing table. Specify whether the caller borrows access or receives ownership. |
+| Argument or result mapping | Source or destination, conversion and lifetime. Reference the operation's [input conversion](#converting-once) when several routes consume its result. A [span](#buffer-arguments) binds pointer and count to the same storage. A [handle](boundary.md#handle-arguments) names its kind, issuing table and borrowed or transferred rights. |
 | Producer result case | Observable status or range, valid [output group](boundary.md#validate-the-final-write), effects, losses, [claims created, transferred or consumed](boundary.md#when-another-attempt-is-safe) and permitted next steps, delivery or failure. |
 
 **Link offers to requirements, never derive requirements from offers.** An absent export would disappear from both sides. Group reachable implementations by operation. For each [shared choice](boundary.md#opening-a-binding), refer to the same constraint from its participating methods. Keep transport, state access, ordering and release rights distinct. Two methods can share a queue across transports while their acquisitions close independently.
@@ -89,10 +89,10 @@ The producer links each logical argument and reply to its Rust definition before
 
 | Caller | Arguments | Successful reply |
 |---|---|---|
-| JS calls Rust | Rust reader accepts | Rust writer produces |
-| Rust calls JS | Rust writer produces | Rust reader accepts |
+| JS calls Rust | Rust input shape | Rust output shape |
+| Rust calls JS | Rust output shape | Rust input shape |
 
-Store the definition reference on the operation. Store conversion on the [implementation mapping](#proposed-operation-model). The adapter supplies the conversion or uses one generated from a known codec. Reuse an existing checked value directly. Without a mapping for an opaque codec, expose only the established representation where the caller permits it. Reject a request for a stronger type.
+The operation references the definition and any [required conversion](#converting-once). Each [implementation mapping](#proposed-operation-model) supplies only the remaining conversion to or from its host. Reuse an existing checked value directly. Without a mapping for an opaque codec, expose only the established representation where the caller permits it. Reject a request for a stronger type.
 
 **Example mapping.** The client calls `await session.send(command)`. The producer describes one operation with the following links. The generator supplies the public method, conversion and result handling. The application supplies no command number, converter or retry policy.
 
@@ -109,9 +109,17 @@ For the reverse call, Rust supplies the request type it writes and the reply typ
 
 In an installed client, use a field accepted on input and skipped on serialization. Change only its input name in a test producer. Check the declaration and inferred call on both sides of the table against actual Rust reads and writes. Send a nondefault value. A stale mapping can silently substitute the default even when both generated types agree. Keep the original protocol unchanged for [compatibility checks](#proof-of-coverage).
 
+#### Converting once
+
+A call that promises whole-command JSON reads the command in its turn, including nested getters and `toJSON` in their original context. Never walk the object first to validate, estimate size or rank routes. [Both a precheck and encoding a child separately can change the answer](measurements.md#command-conversion).
+
+Use the converted argument directly. Keep it with the call only while another permitted step could need it. A byte route can encode that text. A direct host route qualifies if it preserves what the receiver sees, including omissions, extra fields, number handling and rejection. A direct operation with no JSON promise needs no JSON intermediate.
+
+On conversion failure stop before dispatch. After conversion recheck cancellation and handle validity. If the receiver must decide, forward the converted request once. In particular, stripping an unknown field can turn a mandatory rejection into a mutation.
+
 ### Who rejects a call
 
-Keep the wire shape on the type, the conversion on the argument and the meaning of rejection on the operation. A TS pair of numbers cannot establish that a [range is ordered](measurements.md#ordered-commands). A custom Rust reader can enforce that relation. The binding must preserve the reader's answer without copying its rules into JS.
+A TS pair of numbers cannot establish that a [range is ordered](measurements.md#ordered-commands). A custom Rust reader can enforce that relation. The binding must preserve the reader's answer without copying its rules into JS.
 
 | First deciding observation | Required behavior |
 |---|---|
@@ -145,15 +153,29 @@ The export owns configuration and a table of definitions. Root requests register
 
 **Keep the compatibility projection distinct.** A legacy declaration can require a nullable field that Rust omits. Keep its existing meaning for a compatibility import. The output projection must instead reflect omission. Share a printed type only when the shapes agree. If the names must differ, keep the old public name and give the directional type a private name inside the client. Two incompatible public declarations need explicit destinations.
 
+### Which codec decides the shape
+
+Resolve the reader or writer at the **use of a type**. A field codec can override the type's usual representation. A custom reader for the enclosing record can bypass the field annotations entirely.
+
+A derive sees the annotated item. It cannot inspect a separate trait implementation. Use the codec's own description or the producer's declared mapping at the root or field. If neither establishes the requested shape, report the path and direction. Keep independent compatibility exports usable.
+
+| What the producer supplies | What the exporter can use |
+|---|---|
+| Standard derived representation | Follow the enabled rules for this direction and format. Resolve each field in its enclosing record. |
+| Different wire type, such as a conversion through a helper record | Reference that type for the affected direction. Keep validation after decoding with the receiver. |
+| Opaque custom reader or writer | Accept a producer-supplied shape for that use. Share a named shape where it repeats. A TS override alone supports declaration rendering. Require a checked mapping for executable conversion. |
+
+For example, a range reader can default a missing end and require an integer when present. Its input field is `endLine?: number`. An ordinary `Option<u32>` field can instead accept `endLine?: number | null`. Reuse the integer definition. Keep presence and nullability on each use. The reader still decides whether the end precedes the start and returns the [protocol response](measurements.md#command-conversion).
+
 ### Building definitions
 
-The derive reads local attributes and emits references to the field types' trait implementations. Rust resolves aliases and enabled implementations. The macro cannot discover a dependency's codec from the spelling of a field type.
+The derive reads local attributes and emits references to the field types' trait implementations. Rust resolves aliases and enabled implementations. A type's spelling cannot identify its codec.
 
 Keep existing manual implementations valid. The trait's optional structured description defaults to absent. Only then does the exporter request the legacy rendering and dependency visits for the selected form. Derived implementations supply a description directly and render legacy forms from it. Calling the renderer from the default would risk recursion.
 
 Keep optional implementations for third-party types with the trait. A consuming crate cannot implement that foreign trait directly on another crate's type. For a different wire representation, let the local owner supply a field override or a local wrapper. An override that supplies only TS text cannot authorize runtime conversion.
 
-**Keep one definition per type, projection and relevant specialization within an export configuration.** Reserve its index before following references from a required root. Reuse identical projections. Keep ordered fields on records, ordered elements on tuples and the tag rule and payloads on variants. A reference holds a definition index and its arguments. Project declarations, callable types and requested values from those same definitions.
+**Index definitions by defining type, relevant specialization, projection and resolved wire shape within an export.** Use a reference to the selected shape declaration, so the key is known before descending into recursive fields. A local override changes that reference only at its use. Reserve the index before following children. Keep ordered fields on records, ordered elements on tuples and the tag rule and payloads on variants. A reference holds a definition index and its arguments. Project declarations, callable types and requested values from those same definitions.
 
 Keep presence separate from the value. For each direction a field can be absent from the shape, required or omittable. A present field has its own type, which may include null. Keep accepted aliases with the input field. A default for an omitted field does not imply acceptance of null. A reader that rejects unknown fields still owns that check. TS structural typing cannot enforce it for every argument.
 

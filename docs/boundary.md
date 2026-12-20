@@ -147,7 +147,7 @@ The library supplies ordinary host operations. A producer-specific shim supplies
 |---|---|
 | Authoring | Use [operation references](compatibility.md#proposed-operation-model) or existing typed declarations. If only a TS interface exists, check the description against a mapped type covering every required key, including inherited ones. Otherwise infer the interface from the description. Check binders against the corresponding argument and return types. |
 | Opening | Walk the description because TS erases the interface. Check shared ABI facts once per instance. Capture each callable with its receiver. A [partial guard](measurements.md#construction-and-generated-bindings) misses absent exports. A callable property alone proves neither signature nor protocol. Require the producer's evidence before native entry. |
-| Calling | Check admission even through detached methods. Validate JS arguments before coercion and untrusted replies before delivery. A malformed reply fails the call and cannot restart construction. Extra exports confer no authority. |
+| Calling | Check admission even through detached methods. Check invocation safety before narrowing. Never pre-read a [receiver-owned field](compatibility.md#converting-once) for validation. Check untrusted replies before delivery. A malformed reply fails the call and cannot restart construction. Extra exports confer no authority. |
 
 **The cache promises its published type.** A metadata lookup through a general binding requires the entire general interface, including inherited requirements. A deliberately narrower service can bind just its readers, but cannot populate that wider slot. Likewise a conversion-only service need not read the batch ABI. A second service requiring both methods must check it before publishing either. A failed match on an already borrowed host says nothing about the effects of acquiring that host.
 
@@ -353,7 +353,7 @@ Preserve [promised order across methods](measurements.md#ordered-commands) that 
 
 Use the owner's existing queue. Where the binding must provide ordering, queue references to [admitted calls](#closing-with-work-in-flight) on that owner. Keep a retry in its original position. A rejected conversion ends only its own turn. An abandoned wait cannot advance the queue past work still capable of changing the next result. On uncertain progress, stop dependent dispatch until the owner can establish what took effect. Independent owners can proceed.
 
-For a session that reads commands at dispatch, convert inside its turn. For a promised snapshot, capture at submission. An ordered cancellation command can acknowledge a request and leave the terminal result for a later poll. A stop needed to unblock an active call must reach that call independently.
+For a session that reads commands at dispatch, [convert once](compatibility.md#converting-once) inside its turn. For a promised snapshot, capture at submission. An ordered cancellation command can acknowledge a request and leave the terminal result for a later poll. A stop needed to unblock an active call must reach that call independently.
 
 ### Native calls to JS
 
