@@ -191,8 +191,8 @@ export function acquireCached<T extends object>(
   const result = offersFor(binding).cached((route) => {
     try {
       const denied = route.authorize && !route.authorize();
-      const result = owner.attempt(route, denied ? deniedReason : route.check?.());
-      return result === null ? { pending: owner.busy(route) } : result;
+      const attempt = owner.attempt(route, denied ? deniedReason : route.check?.());
+      return attempt === null ? { pending: owner.busy(route) } : attempt;
     } catch (cause) {
       return owner.checkFailed(route, cause);
     }
