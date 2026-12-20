@@ -9,24 +9,12 @@ const methods = { read: () => 17 };
 test("withdrawal cannot cancel a sibling or publish a stale generation", async () => {
   const first = Promise.withResolvers<undefined>();
   const second = Promise.withResolvers<undefined>();
-  let checks = 0,
-    opens = 0,
-    releases = 0;
+  const host = countedHost();
+  let checks = 0;
   const borrow = shareService(
-    hostBinding(
-      "count",
-      () => {
-        opens++;
-        return {
-          exports: {},
-          release() {
-            releases++;
-          },
-        };
-      },
-      () => ({ read: () => opens }),
-      { checkAsync: () => (++checks === 1 ? first : second).promise },
-    ),
+    hostBinding("count", host.acquire, (generation) => ({ read: () => generation }), {
+      checkAsync: () => (++checks === 1 ? first : second).promise,
+    }),
   );
   const old = new AbortController();
   const stale = borrow(old.signal);
@@ -50,21 +38,23 @@ test("withdrawal cannot cancel a sibling or publish a stale generation", async (
   a.value.close();
   expect(a.value.read).toThrow();
   expect(b.value.read()).toBe(1);
-  expect(releases).toBe(0);
+  expect(host.releases).toBe(0);
   b.value.close();
-  expect(releases).toBe(1);
+  expect(host.releases).toBe(1);
   const fresh = await borrow();
   if (!fresh.ok) throw fresh.error;
   expect(fresh.value.read()).toBe(2);
   fresh.value.close();
 });
 
-// Count physical releases independently of what the caller sees.
+// Return the generation that opened, not a counter that changes underneath
+// old readers. Observe physical release separately from a refused call.
 function countedHost() {
+  let generation = 0;
   const host = {
     releases: 0,
     acquire: () => ({
-      exports: {},
+      exports: ++generation,
       release() {
         host.releases++;
       },
@@ -316,8 +306,9 @@ test("withdrawal during projection or rollback preserves the reason and cleanup 
     },
   );
   const result = await openService(plan, stop.signal);
-  expect(result).toMatchObject({ ok: false, error: { kind: "cancelled" } });
-  if (!result.ok) expect(result.error.causes).toContain(stop.signal.reason);
+  if (result.ok) throw Error("delivered after withdrawal");
+  expect(result.error.kind).toBe("cancelled");
+  expect(result.error.causes).toContain(stop.signal.reason);
   expect(events).toEqual(["release"]);
   const abort = new AbortController();
   const rollback = Error("rollback failed");
