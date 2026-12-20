@@ -17,7 +17,7 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 ## Choose work by what callers gain
 
-**Before choosing or reporting priorities**, open the current work order at the repository root. Check its first deliverables against [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
+**Before choosing or reporting priorities**, open the current work order at the repository root. Lead with library adoption. Name the typed operation, independent callers and decisions they can delete. Check [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
 
 **Write the ordinary call first.** Trace its answer, effects and owner from the installed entry through [open](docs/boundary.md#opening-a-binding), delivery, rollback and release. Before adding a path, name the unmet promise. Where a client exists, run it under the same restrictions. A working alternative proves no gap.
 
@@ -33,7 +33,9 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 **Before queuing implementation, settle choices that existing callers, sources or probes can decide.** Keep investigations and proposals requiring separate approval out of delivery. Keep mechanisms in the design, scoped evidence in measurements and [shared checks](docs/boundary.md#verification) at one link. A failed design leaves the need open.
 
-Order by prerequisites. Deliver each capability or repair with its first caller. Prove installed use without consumer edits. Withhold each proposed dependency. On authorized adoption name the decisions the client deletes and disable shared behavior where consumed, including embedded copies. Fallback can hide its absence. Batch shared edits. Require joint upgrades only when mixed versions break a promise. Give each task a result, inputs, edit targets and a failure only the changed artifact can rule out.
+Order by prerequisites. Deliver each capability or repair with its first installed caller. Withhold each proposed dependency. Batch shared edits. Require joint upgrades only when mixed versions break a promise. Give each task a result, inputs, edit targets and a failure only the changed artifact can rule out.
+
+**[Prove adoption per decision](docs/boundary.md#what-to-share).** Prove installed use without consumer edits first. On authorized adoption disable the packed decision at each use separately, including embedded copies. Vary route and caller order. A package-wide failure hides bypasses. Probes and local repairs never count.
 
 ## Calls and recovery
 

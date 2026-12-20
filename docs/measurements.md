@@ -433,6 +433,10 @@ Node and Deno returned the address of the pointer slot even when it held null. R
 
 Four raw names including multibyte and long names matched independent filesystem inode reads after end and close. Early close also succeeded. Separate unsigned 64-bit returns of 42 and 9007199254740993 arrived as bigint. These runs cover this target layout and ordinary reads. They establish neither an OS read failure nor a portable maximum.
 
+**A name limit is not a byte bound (2026-12-20).** A Bun 1.5.0 worker on macOS arm64 read all 196 test files with names and inode numbers matching the created bytes and separate filesystem lookups. `fpathconf(_PC_NAME_MAX)` gave 255. One name used 765 bytes. The [Darwin header](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/dirent.h#L68-L71) specifies `MAXPATHLEN - 1` for 64-bit inodes, 1023 bytes here. On [Linux](https://man7.org/linux/man-pages/man3/readdir.3.html) even the declared array can be shorter than a returned name.
+
+**Force a refill.** Replacing the descriptor with a non-directory after [open](https://github.com/apple-oss-distributions/Libc/blob/main/gen/FreeBSD/opendir.c#L374-L397) left a small listing intact. On the larger listing [readdir](https://github.com/apple-oss-distributions/Libc/blob/main/gen/FreeBSD/readdir.c#L57-L103) returned four entries then null with `EINVAL`. Normal end gave zero with a cleared error and retained a planted `EBUSY` otherwise. Injecting `EIO` after real close preserved both codes separately. The descriptor was closed. [Darwin frees the stream before closing the descriptor](https://github.com/apple-oss-distributions/Libc/blob/main/gen/FreeBSD/closedir.c#L55-L72). These are controlled faults, not observed production failures. Sources read 2026-12-20.
+
 **Name identity, Bun 1.4.5 (2026-12-20).** At offset one in a live buffer, `new CString(ptr(buffer), 1, length).toString()` produced U+FFFD for each of the byte sequences `80`, `81` and `EF BF BD` in hex. ASCII and the euro sign round-tripped. A length bounds the read but cannot make arbitrary bytes a unique string key. This checks conversion only, independent of which names a filesystem permits.
 
 The [ffi-rs 1.3.7](compatibility.md#foreign-calls) archive's `index.d.ts` and `index.js` matched `scripts/types.d.ts` and `scripts/type.js` at `d93e174` byte for byte (2026-12-19). With TypeScript 7.1.2, `--strict --noEmit`, define a two-`I32` sum returning `I32`. The compiler accepted `sum([])` and `sum(["one", false])`. Assigning `sum([1, 2])` to either `string` or `never` failed. Assigning synchronous `load` results for `Float` and `I16` to `never` succeeded. A positive assignment to `number` alone misses both errors. This checks types only.
@@ -498,6 +502,17 @@ Through the [previous development binding](#construction-and-generated-bindings)
 | 4294967296 | Same number | Outside the unsigned 32-bit range |
 
 A getter returned 9 on its first read and 3 thereafter. Serializing the command sent 9. Checking the field with `Number.isInteger` first sent 3. Separately, a nested `toJSON` returned an endpoint of 9 for its property key and 3 for the empty key. Encoding the range separately passed the empty key. Both changes turned a start into rejection. A plain endpoint of 9 survived both. UTF-8 conversion of the original text preserved all three answers.
+
+### Recovery across callers
+
+**Disable one decision at a time (2026-12-20, macOS arm64).** Isolated development clients used the packed helpers from `76033c1` with traces at import and loader entry. The installed and vendored helper JS and declarations matched across both clients but differed from the archive. The declaration diff renamed a private tuple and labelled its positions. Both JS versions retried after injected cleanup failure on Bun 1.5.0.
+
+- With every selector disabled, metadata, ancestry, job creation and catalog reads failed. Disabling only service selection blocked ancestry and jobs with the shim present. Without it both succeeded through the general binding in either call order. Disabling general binding instead blocked both without the shim. Direct catalog reads still worked.
+- On Bun, denying direct schema open sent two successive catalog reads through the value binding. Reporting failure after the actual schema close did too. On Node 26.15.1 with addons disabled and the value bridge absent, direct FFI submitted twice after either clean or failed value cleanup, even with the catalog first. Each submission had a matching result release. With no FFI tracer, denying both transports blocked both reads in either order. Denying FFI alone left all four operations working via the addon.
+- On Bun the independent batch bridge reopened for each call. After a forced ABI mismatch, automatic selection delivered conversion and batch results via the addon even when close reported failure. Forced FFI stopped. Disabling the packed helper blocked both opens.
+- With the shim absent, reentering from the metadata warning repeated selection and reporting. Throwing there lost the first answer. A second read succeeded. Without interference two reads shared one selection.
+
+Close faults were throws after real release. Only clean refusal permits [recovery](boundary.md#package-adoption). These runs show a retry after reported failure. They establish neither a native leak nor behavior in a production build.
 
 ### Shared dependencies
 

@@ -88,7 +88,7 @@ Keep the requirements fixed and disable one dependency. Preserve every permitted
 
 **What repeats?** Extract a shared implementation when the same decision recurs in three concrete uses. Count a loader once across wrappers and transports. Three producers checking copy lengths can share validation even though they need different [release rules](#validate-the-final-write). Repetition alone justifies no new export.
 
-**Did callers adopt it?** Trace each ordinary call to the [installed package](#package-adoption). Require the new capability or removal of the local decision. Disable the shared implementation where the caller consumes it. A generated client can keep working without its generator, so repeat generation from clean inputs. Check the answer, effects, cleanup and next call. A local fix alone cannot prove adoption.
+**Did callers adopt it?** Trace each ordinary call to the [installed package](#package-adoption). Require the new capability or removal of the local decision. Disable that decision at one importer at a time. Repeat with the preferred route absent, swap the first caller and check the next call. [Disabling the entire package](measurements.md#recovery-across-callers) can fail every operation while one path still makes the choice locally. For generated clients repeat generation from clean inputs. Check the answer, effects, cleanup and next use. A local fix alone cannot prove adoption.
 
 Include every affected consumer's [handle lifetime](#who-cleans-up) in that comparison, even where disposal stays local. A shared selector can choose a compatible library for a new call and still invalidate a live handle by moving it to another instance. Preserve access through different transports when they demonstrably share the same state and lifetime.
 
@@ -219,7 +219,7 @@ The parent uses that result directly, including on [first submission](measuremen
 
 Pass the outer call's [remaining budget and choices](compatibility.md#proposed-operation-model) through nested opens. A fresh call gets its own choices, subject to still-valid cached outcomes.
 
-Failed cleanup stops the current call. While ownership remains uncertain, isolate the affected resource. A cache hit must not turn that failure into permission to retry. An independent owner stays usable. Expire a clean refusal with its observation. A process pinned to one generation cannot pick up a file replacement mid-run.
+Failed cleanup stops the current call. While ownership remains uncertain, isolate the affected resource. Preserve the [acquisition outcome](#acquisition-outcomes) through the cache and every enclosing factory. A service lookup returning only “unavailable” lets the next loader turn failed cleanup into permission. A caller entering an independent route directly can still use it. Expire a clean refusal with its observation. A process pinned to one generation cannot pick up a file replacement mid-run.
 
 ### Reporting and compatibility
 
@@ -714,7 +714,9 @@ For adoption install that exact candidate through an isolated local registry in 
 
 Check type inference and require the compiler to reject invalid calls. Test plain JavaScript misuse, unused imports, shipped size and Rust builds with default features disabled.
 
-Group a migration by what can safely coexist. An additive factory can replace one caller while others keep a compatible helper. Trace outer retries, shared state and cleanup across that split. If either side can retry an uncertain effect, bypass ownership or misread a result, switch them together even if their imports still compile. Moving schema lookup into dispatch also moves every caller that passes a numeric command or decodes a raw status against that schema.
+**Migrate the decision through its last retry.** An additive factory can replace one caller while others keep a compatible helper. Switch callers together wherever a mixed path can retry an uncertain effect, bypass ownership or misread a result. Moving schema lookup into dispatch also moves every caller that passes a numeric command or decodes a raw status against that schema.
+
+For the [shared host](measurements.md#recovery-across-callers), carry one acquisition outcome from the value bridge through general binding, service lookup and catalog fallback. Replace local retries there together. Keep the throwing interface at the outside of that choice. Stop before a second open or submission on failed cleanup, including cached failure. Keep the direct catalog path independent when it needs no value binding. The fresh batch bridge shares recovery rules but no acquisition or retry with that host.
 
 When an export breaks compatibility, migrate affected callers together per installation. Resolve aliases and derived types with the compiler. If a use cannot be resolved, name its location and leave the client untouched. Stage connected edits together. Running migration again must change nothing. Cross old and new clients with both package versions. Compatible pairs must give the usual result. Incompatible pairs must fail before any effect.
 
