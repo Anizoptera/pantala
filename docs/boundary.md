@@ -283,6 +283,14 @@ Charge attempts and work against [one budget](measurements.md#lifecycle-sources)
 
 Race or combine results only with defined acceptance, aggregation, conflict resolution and commit authority. Safe retry after refusal does not establish safe overlap. Never race uncoordinated mutations. Keep each outstanding attempt distinguishable until its last use. A winner, first error or abandoned wait leaves the owner responsible for draining the others, including late replies. Cancel losers. Transfer responsibility only when the successor accepts it.
 
+### Ordered operations
+
+Preserve [promised order across methods](measurements.md#ordered-commands) that act on the same state. The operation declares which owner orders it, when inputs are read and what lets the next call start. A mutex prevents simultaneous writes but cannot recover submission order. Ordering replies alone can hide a reversed mutation.
+
+Use the owner's existing queue. Where the binding must provide ordering, queue references to [admitted calls](#closing-with-work-in-flight) on that owner. Keep a retry in its original position. A rejected conversion ends only its own turn. An abandoned wait cannot advance the queue past work still capable of changing the next result. On uncertain progress, stop dependent dispatch until the owner can establish what took effect. Independent owners can proceed.
+
+For a session that reads commands at dispatch, convert inside its turn. For a promised snapshot, capture at submission. An ordered cancellation command can acknowledge a request and leave the terminal result for a later poll. A stop needed to unblock an active call must reach that call independently.
+
 ### Native calls to JS
 
 The producer determines whether it needs a notification, a synchronous answer or a reply it can await. Call directly only on an allowed thread in the owning environment. Use a matched request and reply where asynchronous delivery is allowed. Never hold a lock or exclusive borrow across reentrant JS, or block the thread needed to deliver the reply.
@@ -593,28 +601,32 @@ For [performance decisions](measurements.md), locate avoidable work across both 
 
 Before importing a consumer, read its build guide and use its launcher environment. Trace features, link inputs and runtime loads. A launcher may also build an independent component. The wrong library can mimic ABI drift. Keep provenance and freshness checks. If inputs change concurrently, run prepared cases as soon as the build succeeds. A stale build refusal says nothing about the transport.
 
-Derive local and release packages from the same manifest and compiled output. Include reachable modules, declarations, licenses and required metadata. An export map lists entry points and can miss their imports. Exclude repository tooling, install hooks and private material. Check every exposed subpath and Cargo feature from outside the checkout. Install type-only output without a JS runtime dependency. Build the Rust core without host or generator dependencies.
+**Derive what a client must install from the requested result.** Follow the [selected definitions and calls](compatibility.md#proposed-operation-model) to what generates them, what compiles them and what runs after delivery. A tool needed to generate files need not ship with them. A generated call can still need live host support.
+
+Try generating the entire TS side from the crate. For each additional dependency, remove it where it would be required and name the caller behavior that fails. Check whether generated code or the host already supplies it. Keep a separate package only for work that still needs it. Compare shipped code, exposure, shared state and upgrade cost. Embedding the same helper in two clients can duplicate ownership even when neither imports a package.
+
+Derive local and release packages from the same manifest and compiled output. Include reachable modules, declarations, licenses and required metadata. An export map lists entry points and can miss their imports. Exclude repository tooling, install hooks and private material. Check every exposed subpath and Cargo feature from outside the checkout. Build the Rust core without host or generator dependencies.
 
 **Separate production from development recovery.** Where production permits only one path, exercise its actual binary with every alternate absent. An automatic development call can succeed through an alternate even when production cannot start. Check the production result and shipped dependencies independently of recovery on development hosts.
 
 **Build once per distinct input set.** Compile package entries and generator inputs into empty output. Pack the emitted JS and declarations together. Copying only entry files loses private imports. Reusing an old output directory can ship removed modules. Load the installed files directly on each host and compile an external client against the declarations. A bundler can resolve imports that the host rejects.
 
-**Proposed package interfaces.** Keep build tools out of the running client. An installed consumer must be able to produce and use each requested output without a library checkout. A package can stand alone when its documented call works through cleanup using only its declared dependencies and the caller's own inputs.
+**Proposed interfaces.** An installed consumer must be able to produce and use each requested output through cleanup with its own inputs and declared dependencies, outside the library checkout.
 
 | Consumer | Installed input and result |
 |---|---|
 | Rust writer | Depend on the core alone for exact writes. No derive, exporter or host. |
 | Rust type author | Enable the derive or implement the trait directly. The exporter takes selected roots and wire settings. A type-only client imports just the resulting declarations. |
-| Binding author | A build-only TS entry takes requested operations, target facts and references to consumer adapters. It emits typed factories and calls. For a Rust type shared with declarations, both generators consume [one definition per direction](compatibility.md#shared-types-in-installed-calls). Foreign declarations need no Rust exporter. |
-| Application | Import the emitted client. Load only selected host support. For signatures supplied at run time, use the installed host adapter directly with the [same binding checks](compatibility.md#foreign-calls). |
+| Binding author | Generate typed factories and calls from requested operations, target facts and references to consumer adapters. Reuse [one definition per direction](compatibility.md#shared-types-in-installed-calls) across calls and declarations. |
+| Application | Import the emitted client. Load only required host support. Resolve signatures supplied at run time with the [same binding checks](compatibility.md#foreign-calls). |
 
 **Keep dependency direction explicit.** For Rust, the public crate can re-export the optional derive. The macro emits references through the consumer's resolved crate name, including aliases. It cannot depend back on the crate that imports it. Install any separately packaged macro and support dependencies from their own archives first. Check a consumer with local paths and workspace overrides removed.
 
-For TS, resolve the build entry and any [runtime binding](compatibility.md#typed-and-dynamic-calls) independently. Code embedded in a generated client travels with it. Code still imported at runtime needs a shipped module or declared dependency. Remove the generator after generation. A direct client must still load without it. A dynamic client must still have its runtime support.
+Resolve build inputs and [runtime bindings](compatibility.md#typed-and-dynamic-calls) independently. Remove build-only tools after generation. Compile a declarations-only client. Run a direct call, then a call whose signature becomes known at runtime. Check that each can still reach exactly the support it needs.
 
 **Fixed factory.** Generate validation, ownership and cleanup without resolving selector imports, even types. An unconditional generator import breaks fixed generation even if bundling removes selection.
 
-For alternatives, pack matching selector code and types with the generator. Emit shared support once per consumer output tree using relative imports. Only the consumer supplies constructors, paths and allowed routes. Keep application inputs out of the reusable archive. An upgrade replaces embedded policy only after regeneration and rebuild.
+For alternatives, generate selection with the call. If several calls need the same support, emit it once per output tree with relative imports or use a shared dependency where ownership requires it. Ship matching code and types. Keep consumer constructors, paths and permitted routes out of the reusable archive. An upgrade replaces embedded policy only after regeneration and rebuild.
 
 **Publish one complete generation.** The writer resolves requested roots to one set of outputs indexed by destination. Reject colliding writers. Derive deletions from previously owned paths absent from the new set. Stage bytes and ownership evidence together. Check imports and support before switching. A sequence of file renames can leave a new caller with old support.
 

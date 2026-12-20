@@ -15,15 +15,15 @@ Test [replacement](../HLD.md) in a client using the installed package. The desig
 | Safe recovery | The producer's protocol for accepting work, interpreting results and releasing resources | Which calls may follow each outcome and which owner must make them |
 | A usable binding | The operation's effects and permissions plus the actual loaded artifact | A [permitted path](boundary.md#how-a-call-chooses-its-path) pinned to its owner through release |
 
-Link the wire type and native signature at the operation. A Rust string can cross as a JSON field, a byte span or a pointer to a terminated string. Its TypeScript type cannot supply a length, allocator or lifetime. For Rust producers, derive ABI versions, offsets, widths, alignment, symbols and statuses from the target build and its declarations. Foreign libraries can lack Rust source entirely.
+Link the wire type and native signature at the operation. A Rust string can cross as a JSON field, a byte span or a pointer to a terminated string. Its TypeScript type cannot supply a length, allocator or lifetime. For Rust producers, derive ABI versions, offsets, widths, alignment, symbols and statuses from the target build and its declarations.
 
 ### Proposed operation model
 
-Start from requested declarations and operations and follow only their references. Declarations alone need no loader. Bindings alone need no separate declaration export. A foreign function needs no Rust derive.
+Start from requested declarations and operations and follow only their references. Declarations alone need no loader. Bindings alone need no separate declaration export. [Derive dependencies](boundary.md#package-adoption) from what each output uses.
 
 **Join at the operation, before emitting host code.** The Rust exporter supplies the requested wire definitions and target signatures. The binding generator resolves references from each implementation to those definitions, the producer's result rules and the application's permitted constructors. Foreign declarations supply signatures directly. An open-only factory needs no wire definitions. A runtime descriptor supplies only facts unknown at generation and undergoes the same checks before binding.
 
-**Across package versions**, pass selected roots and referenced definitions with their format and required features. Include the target ABI and configuration where they affect the result. Keep this exchange private to the build. Reject unsupported requirements, mixed targets and dangling references before publication. Type-only export needs no native binary.
+**Within one generator**, share definitions directly. Only when separate tools exchange them, pass selected roots and referenced definitions with their format and required features. Include the target ABI and configuration where relevant. Keep this exchange private to the build. Reject unsupported requirements, mixed targets and dangling references before publication.
 
 **Build only the graph reachable from the requested roots.** Resolve names once per target and configuration. Give types, signatures, steps and dependencies distinct local indices. Store ordered fields, arguments and alternatives in slices. Share definitions by reference. Across builds match by defining identity and compatible contract, never by index. Reject missing, ambiguous or incompatible links before publication.
 
@@ -33,7 +33,7 @@ For Rust values, both outputs reference the same [definition by type, specializa
 
 | Stored once | Contents |
 |---|---|
-| Public operation | Input and output types, promised effects, delivery, ownership and permitted losses. Specify which results remain usable on [delivery or cleanup failure](boundary.md#what-callers-see). Name any [state shared across calls](boundary.md#handle-arguments), including tables used without an explicit key. |
+| Public operation | Input and output types, promised effects, delivery, ownership and permitted losses. Specify which results survive [delivery or cleanup failure](boundary.md#what-callers-see). Name [shared state](boundary.md#handle-arguments) even without a key. Specify [when inputs are read and which methods must run in order](boundary.md#ordered-operations). |
 | Implementation of that operation | Entry step, required capabilities and allowed execution and delivery modes. Share prerequisite references across implementations. |
 | Step | Action, dependencies, ordered mappings and result cases. A native invocation references its entry point and signature. A release names the acquisition it ends. |
 | Target signature | Calling convention, ordered ABI parameter types and result layout. |
@@ -76,7 +76,7 @@ Use finite field and acquisition indices, never concrete handles or cursor value
 
 Check all reachable steps, including returns to an outer choice. Set aside transitions that must spend a finite allowance or advance a bounded cursor. Count that progress only if no path can restore the allowance or rewind the cursor during the request. Reject any remaining cycle unless it has another proof of termination. Termination alone never grants replay. Waiting for new stream demand does not retry an old effect.
 
-Generate standalone declarations for type-only clients. For a public vocabulary needed at runtime, emit the values once and derive the union from them. Apply [release exposure](boundary.md#release-exposure) to generated files too. A native call need not export its internal schema to JS. Import shared host support only where needed. Bundle it only where users of the same native state still share its owner. Keep generation and host dependencies out of the [allocation-free core](boundary.md#what-callers-see).
+Apply [release exposure](boundary.md#release-exposure) to generated files too. A native call need not export its internal schema to JS. Bundle host support only where users of the same native state still share its owner. Keep generation and host dependencies out of the [allocation-free core](boundary.md#what-callers-see).
 
 ### Shared types in installed calls
 
@@ -129,7 +129,7 @@ Check actual serialization and deserialization independently. A [skipped field](
 
 ## Foreign calls
 
-Cover the operations in [ffi-rs 1.3.7](https://registry.npmjs.org/ffi-rs/1.3.7), including its [public signatures](https://github.com/zhangyuang/node-ffi-rs/blob/d93e174/scripts/types.d.ts) and [native examples](https://github.com/zhangyuang/node-ffi-rs/tree/d93e174/tests) (read 2026-12-19). This is a minimum. Include each supported host's additional capabilities.
+Check each supported runtime's FFI against its own interface. Use [ffi-rs 1.3.7](https://registry.npmjs.org/ffi-rs/1.3.7), its [public signatures](https://github.com/zhangyuang/node-ffi-rs/blob/d93e174/scripts/types.d.ts) and [native examples](https://github.com/zhangyuang/node-ffi-rs/tree/d93e174/tests) as additional coverage cases (read 2026-12-19). Compare what callers can do. A reference library's packaging and choice of inputs do not define the product.
 
 | Caller | Required behavior |
 |---|---|
@@ -173,7 +173,9 @@ Only the binding owner can publish a prepared call. [`define`](https://github.co
 
 Use direct host calls where sufficient. A generated C shim can adapt a fixed signature. A permitted dynamic engine can prepare runtime signatures. An addon can supply host values or callbacks. An isolated process can contain a fault but cannot transparently carry a process-local address. Apply [recovery rules](boundary.md#when-another-attempt-is-safe) across combinations. Reject an unsupported promise before dispatch.
 
-For a foreign directory reader, keep the directory handle until close. Complete each read and copy the requested name and inode before another read or close can expire the entry. Yield between owned results. When null means either end or error depending on `errno`, clear it immediately before the read and capture it on null on the same thread. Use a shim if the host cannot preserve that sequence. Close on end, failure, cancellation or early exit. Keep a read failure even if close fails.
+**Example for Bun FFI.** A directory read exercises borrowed results, native errors and cleanup. Compare one-shot and prepared calls. Reject missing symbols, bad arguments and expired borrows before native use. Offload blocking reads. When null means either end or error depending on `errno`, clear it immediately before the read and capture it on null on the same thread. Use a shim if the host cannot preserve that sequence.
+
+Copy the requested name and inode before advancing or closing. Keep bytes when identity depends on them. A [lossy text conversion](measurements.md#foreign-declaration-checks) can merge distinct names. Yield owned entries. Close on end, failure, cancellation or early exit. Preserve read and close errors together.
 
 ### Wasm bindings
 

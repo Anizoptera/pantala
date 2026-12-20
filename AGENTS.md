@@ -1,6 +1,6 @@
 # native-boundary
 
-Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, commitments and permissions. Ask before changing them or filling gaps. Move reusable decisions into the library so callers delete their copies. Fix guidance and contracts before plans, then code. Report surprises to the user and fix the missed trigger.
+Read [HLD](HLD.md) first. **Before stating a goal, check even HLD claims against the maintainer's words.** Never infer user requirements from FFI examples or package layout. Ask before changing caller impact, risks, commitments or permissions. Fix guidance and contracts before plans, then code. Report surprises and fix the missed trigger.
 
 **Every tracked file and commit message is public.** Keep private names, local paths, machine details and personal data in ignored `.private/`. Cite private sources by stable alias only. Map each alias in `.private/consumers.md`. Register private names and distinctive path fragments in `.private/leak-tokens`. Relative links can omit the project name. Review the commit for details no token covers.
 
@@ -19,7 +19,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before choosing or reporting priorities**, open the current work order at the repository root. Check its first deliverables against [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
 
-**Review each delivery with consumer edits withheld.** Trace the [installed call](docs/boundary.md#package-adoption) through cleanup before its first dependent switch. Adoption requires an authorized switch and a new call or deleted decision per caller. Disable shared behavior at import or generation. Fallback can hide its absence.
+**Review each delivery with consumer edits withheld.** Trace the [installed result](docs/boundary.md#package-adoption) through cleanup before switching. Justify dependencies separately at generation, build and use. Adoption requires an authorized switch and a new call or deleted decision per caller. Disable shared behavior where consumed. Fallback can hide its absence.
 
 **Before extending or replacing a path, reproduce its last [caller failure](docs/measurements.md).** For loaders check [retry safety](README.md#when-fallback-is-safe). Distinguish failures where evidence first differs. [Injection](docs/boundary.md#verification) proves handling only. Fix shared causes at origin and local bypasses on adoption. Keep controls through next use. A safe replacement cannot clear a warning on the old path.
 
@@ -29,7 +29,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before blocking on a proposal or another delivery, trace the build and call without it**, including embedded copies. Schedule independent work first. Migrate incompatible callers together per installation. A shared package alone does not make callers incompatible.
 
-**Read each task alone, then check what crosses tasks.** Name the caller result, edits and failure that would disprove it. Link [shared checks](docs/boundary.md#verification) once. A failed design leaves the need open. Omit a caller or host with its tests and expose the gap. Remove optional inputs separately. Check links, combinations, adoption and deletion independently. Keep evidence in measurements.
+**Read each task alone, then check what crosses tasks.** Name the caller result, edits and failure that would disprove it. Check [promised order across methods](docs/boundary.md#ordered-operations) at first delivery. Link [shared checks](docs/boundary.md#verification) once. A failed design leaves the need open. Omit a caller or host with its tests and expose the gap. Remove optional inputs separately. Check links, combinations, adoption and deletion independently. Keep evidence in measurements.
 
 **Write the ordinary call first.** Name the answer, effects and owner. For each [public choice](docs/boundary.md#what-to-share), name what callers lose without it. Try deletion, reuse and a narrower result. Restructure separately only to remove a specific obstacle. State what would support or overturn the choice first. Keep constraints, alternatives and reasons beside the deciding code.
 

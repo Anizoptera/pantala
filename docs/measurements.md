@@ -337,9 +337,15 @@ Excluding `PromiseLike` rejected a binding with a throwing `then` getter typed `
 
 ### Foreign declaration checks
 
+**Name identity, Bun 1.4.5 (2026-12-20).** At offset one in a live buffer, `new CString(ptr(buffer), 1, length).toString()` produced U+FFFD for each of the byte sequences `80`, `81` and `EF BF BD` in hex. ASCII and the euro sign round-tripped. A length bounds the read but cannot make arbitrary bytes a unique string key. This checks conversion only, independent of which names a filesystem permits.
+
 The [ffi-rs 1.3.7](compatibility.md#foreign-calls) archive's `index.d.ts` and `index.js` matched `scripts/types.d.ts` and `scripts/type.js` at `d93e174` byte for byte (2026-12-19). With TypeScript 7.1.2, `--strict --noEmit`, define a two-`I32` sum returning `I32`. The compiler accepted `sum([])` and `sum(["one", false])`. Assigning `sum([1, 2])` to either `string` or `never` failed. Assigning synchronous `load` results for `Float` and `I16` to `never` succeeded. A positive assignment to `number` alone misses both errors. This checks types only.
 
 In the same revision, synchronous `load` passes the address of Rust's zero-sized unit to `ffi_call` for the result. The worker allocates one pointer's size. Neither establishes the required space for every return type. The synchronous path also reads the OS error after conversion and cleanup, while the worker reads it immediately. Treat these as source constraints on reuse. No native failure rate or performance follows from them.
+
+### Ordered commands
+
+**JS dispatch, Bun 1.4.5 (2026-12-20).** Queue two sends, a cancellation command and a poll on one session. Throw during the first conversion. Change the second prompt immediately after enqueue. In two runs the session read neither command before returning, rejected the first and read the changed prompt once. Holding the second reply blocked cancellation and polling, which entered in order after release. This used the existing JS caller with an injected recording binding. It establishes [when the caller reads and dispatches](boundary.md#ordered-operations), not native execution.
 
 ### Shared dependencies
 
