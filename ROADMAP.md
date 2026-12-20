@@ -20,11 +20,30 @@ Each result includes its first [outside client](docs/boundary.md#package-adoptio
 
 **For each installed result** use the [host and build matrix](docs/boundary.md#runtime-coverage). Build once per input set, then run isolated host clients in parallel against that archive. Use the same cases for [selection alone and ordinary calls](docs/boundary.md#selection-and-recovery-checks). A missing host, route or direction fails its claim even if every discovered test passes.
 
+### TypeScript factories
+
+Bind existing exports [as one service per open](docs/boundary.md#from-installation-to-the-ordinary-call). Use the [packed API](README.md#bind-a-service) in the client module. Supply required members, producer conversions, permitted host bindings and lifetime. Export the domain calls. Keep raw handles, adapter outcomes and selector callbacks private.
+
+Share the recovery decision wherever selection remains. Preserve [existing imports and behavior](README.md#when-fallback-is-safe) separately. A thrown error alone cannot grant a retry and the old helpers accept a returned refusal as success. Keep the compiler out of every runtime build.
+
+Reuse the [installed reader and bridge](docs/measurements.md#installed-binding-clients). Preserve both metadata readers, [generated member lookup](docs/boundary.md#resolving-the-interface) and the separate [producer checks](docs/boundary.md#matching-a-call). The fixed reader needs no selector. An independent async open binds conversion and batch together and collects held replies without resubmitting.
+
+### Recovery across callers
+
 - [ ] **Carry the open decision through first submission.** After a clean bridge refusal recover through permitted direct FFI. Deny their shared FFI dependency and require neither path to enter it. Fail cleanup after a successful read and after a failed read. Require no outer retry or duplicate submission on cold or cached failure. A separate direct call must still work when independent. Edits: installed metadata and catalog clients, loader and submission recovery.
 
 ## Services on a shared host
 
 - [ ] **Open borrowed and fresh services** from the [sync factory](#typescript-factories). Clean refusal leaves siblings usable. Failed handoff after publication forbids replacement. Close must block [constructor and detached method access](docs/measurements.md#binding-type-differences) through the closed service while accepted work finishes and the borrowed host stays usable. Interrupt registration and [shutdown](docs/boundary.md#closing-with-work-in-flight) under load. Verify late release and owner death from a survivor. Edits: acquisition ownership and service constructors.
+
+- [ ] **Replace the [partial development guards](docs/measurements.md#loader-and-generator-controls).** Apply the [general interface check](#typescript-factories) on both routes before caching, independently of switching retry policy. Preserve every [required conversion and reply check](docs/boundary.md#matching-a-call) on the wider interface. Keep freshness checks. Remove only the single-key reader and require rejection even with the matrix intact. Edits: development guard and binding contract.
+
+### Sync installation
+
+- [ ] **Switch [shared recovery](docs/measurements.md#recovery-across-callers) together.** Replace local retries from the checked general binding through service lookup, catalog open and first submission. Exercise metadata, ancestry, jobs and catalog reads with and without the host shim. Run metadata first and catalog first. Preserve answers through reporting failure. Failed cleanup must stop outer retries even on cache hits. Keep independent direct calls usable. Edits: loader, caches, service types, constructors and catalog adapter.
+  - [ ] **Keep the first metadata answer through reporting.** Reenter `backendMetadataSupport(id)` from the warning and throw. Require one selection and warning, the original answer and safe reuse. Repeat without interference. Edits: reader cache and reporting.
+  - [ ] **Preserve constructor ownership.** Retain [fresh and borrowed lifetimes](#services-on-a-shared-host) through direct and selected constructors. Reject promises from synchronous constructors and cleanup even via JS.
+  - [ ] **Keep builds separate.** Run the [fixed Bun installation](docs/boundary.md#runtime-coverage) without selector code, selector types or development loaders. Check lazy development selection on both hosts without forcing a transport.
 
 ## Catalog submission
 
@@ -131,17 +150,7 @@ Expand each host from its [installed bindings](docs/boundary.md#runtime-coverage
 - [ ] **Node.js.** Preserve callback liveness through last delivery and allow natural exit afterwards. Keep [worker replies](docs/measurements.md#callback-delivery) usable without addons on supported targets. Enforce memory access and executable-memory restrictions separately.
 - [ ] **Deno.** Exercise structs, callbacks and [static data](docs/measurements.md#foreign-declaration-checks). A bind-time value must never satisfy a live read. With prompts disabled, grant each [file](docs/measurements.md#runtime-permissions) separately, both and neither. Revoke after open. On each route try the retained methods and a fresh open. Require zero unauthorized entries and safe release of prior work. Keep the grant in a control and require both services to deliver.
 
-## Installed dependencies
-
-### TypeScript factories
-
-Bind existing exports [as one service per open](docs/boundary.md#from-installation-to-the-ordinary-call). Use the [packed API](README.md#bind-a-service) in the client module. Supply required members, producer conversions, permitted host bindings and lifetime. Export the domain calls. Keep raw handles, adapter outcomes and selector callbacks private.
-
-Share the recovery decision wherever selection remains. Preserve [existing imports and behavior](README.md#when-fallback-is-safe) separately. A thrown error alone cannot grant a retry and the old helpers accept a returned refusal as success. Keep the compiler out of every runtime build.
-
-Reuse the [installed reader and bridge](docs/measurements.md#installed-binding-clients). Preserve both metadata readers, [generated member lookup](docs/boundary.md#resolving-the-interface) and the separate [producer checks](docs/boundary.md#matching-a-call). The fixed reader needs no selector. An independent async open binds conversion and batch together and collects held replies without resubmitting.
-
-### WebAssembly
+## WebAssembly
 
 Use the [same factory decisions](#typescript-factories) on Bun, Node.js and Deno. Bind [Wasm exports and imports](docs/compatibility.md#wasm-bindings) independently of a native port. A compiled module can be shared without sharing an instance, its authority or its state.
 
@@ -151,18 +160,12 @@ Reuse the [installed calls in both directions](docs/measurements.md#installed-bi
 
 In authorized installations [migrate connected retries together](docs/boundary.md#package-adoption). Rebuild embedded copies. [Prove each decision moved](docs/boundary.md#what-to-share), including when a fallback succeeds. Edits: migration tooling, manifests, builds and adopting clients.
 
-- [ ] **Replace the [partial development guards](docs/measurements.md#loader-and-generator-controls).** Apply the [general interface check](#typescript-factories) on both routes before caching, independently of switching retry policy. Preserve every [required conversion and reply check](docs/boundary.md#matching-a-call) on the wider interface. Keep freshness checks. Remove only the single-key reader and require rejection even with the matrix intact. Edits: development guard and binding contract.
-
 ### Independent async installation
 
 - [ ] **Switch the bridge** to the [async factory](#typescript-factories). Remove local retry and rollback decisions. Label errors from actual attempts. Preserve [host preferences](docs/boundary.md#runtime-coverage), both methods through close, recovery after file restoration and a public client free of native dependencies. Repeat the ABI mismatch and close contrast through the installed bridge. Disabling only its packed open must block both methods. Edits: bridge loader and clients.
 
-### Sync installation
+### Catalog and session installation
 
-- [ ] **Switch [shared recovery](docs/measurements.md#recovery-across-callers) together.** Replace local retries from the checked general binding through service lookup, catalog open and first submission. Exercise metadata, ancestry, jobs and catalog reads with and without the host shim. Run metadata first and catalog first. Preserve answers through reporting failure. Failed cleanup must stop outer retries even on cache hits. Keep independent direct calls usable. Edits: loader, caches, service types, constructors and catalog adapter.
-  - [ ] **Keep the first metadata answer through reporting.** Reenter `backendMetadataSupport(id)` from the warning and throw. Require one selection and warning, the original answer and safe reuse. Repeat without interference. Edits: reader cache and reporting.
-  - [ ] **Preserve constructor ownership.** Retain [fresh and borrowed lifetimes](#services-on-a-shared-host) through direct and selected constructors. Reject promises from synchronous constructors and cleanup even via JS.
-  - [ ] **Keep builds separate.** Run the [fixed Bun installation](docs/boundary.md#runtime-coverage) without selector code, selector types or development loaders. Check lazy development selection on both hosts without forcing a transport.
 - [ ] **Switch every caller sharing the [catalog](#catalog-submission) and [session](#session-collection-after-sync-submission) schema.** Include refresh, schema preparation and preview. Reuse shared recovery. Remove local schema prerequisites, receipt and release decisions. Malformed checks and failed cleanup must still block outer retry. Rebind codes and cursor widths on reopen. Reject unrelated tables. Pending reads must finish before natural worker exit. Termination must spare siblings. Edits: schema producer, adapter and native registration.
 
 ### Generated operations
