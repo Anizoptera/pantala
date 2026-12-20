@@ -28,19 +28,28 @@ export function fileAccess(file: string) {
   const deno = (
     globalThis as {
       Deno?: {
-        permissions: { querySync(spec: { name: "ffi"; path: string }): { state: string } };
+        permissions: { querySync(spec: { name: "ffi" | "read"; path: string }): { state: string } };
       };
     }
   ).Deno;
+  function canInspect() {
+    return deno
+      ? deno.permissions.querySync({ name: "read", path: file }).state === "granted"
+      : (process.permission?.has("fs.read", file) ?? true);
+  }
   return {
+    canInspect,
     ...(deno && {
       authorize: () => deno.permissions.querySync({ name: "ffi", path: file }).state === "granted",
     }),
     // A missing file before entry is distinguishable from a failed symbol
     // lookup. Both can produce the same exception after dlopen.
     check: () =>
-      statSync(file, { throwIfNoEntry: false })?.isFile() ? undefined : "file unavailable",
+      !canInspect() || statSync(file, { throwIfNoEntry: false })?.isFile()
+        ? undefined
+        : "file unavailable",
     async checkAsync() {
+      if (!canInspect()) return;
       try {
         return (await stat(file)).isFile() ? undefined : "file unavailable";
       } catch (error) {
@@ -52,16 +61,26 @@ export function fileAccess(file: string) {
 }
 
 function addonsAllowed() {
-  return !process.execArgv.includes("--no-addons") && (process.permission?.has("addons") ?? true);
+  // Node's permission scope is singular even though the CLI flag is plural.
+  return !process.execArgv.includes("--no-addons") && (process.permission?.has("addon") ?? true);
 }
 
 export function addon(file: string) {
   if (!file.endsWith(".node")) throw new TypeError("Pass the exact .node addon filename.");
   const access = fileAccess(file);
+  let loaded: { exports: unknown } | undefined;
   return {
     ...access,
     authorize: access.authorize ?? addonsAllowed,
-    acquire: () => ({ exports: createRequire(file)(file) as unknown }),
+    acquire() {
+      if (loaded) return loaded;
+      // Module resolution reads the filesystem. With only a native grant,
+      // use the host's exact-file loader and retain its module for this owner.
+      if (access.canInspect()) return (loaded = { exports: createRequire(file)(file) as unknown });
+      const addonModule = { exports: {} };
+      process.dlopen(addonModule, file);
+      return (loaded = addonModule);
+    },
   };
 }
 

@@ -192,6 +192,8 @@ Check the delivered value independently of entry. With `result` and `returns` bu
 
 ### Runtime permissions
 
+**File reads are a separate capability (2026-12-20).** With the batch binary outside the readable client directory, Deno 2.9.9 and Node 26.15.1 permitted direct FFI and the exact addon via `process.dlopen` under the corresponding native grants. The ABI read and empty batch succeeded. `createRequire` failed resolving the same addon and a separate file check stopped both routes. On Node the client directory was readable. On Deno the grants named the two binaries and prompts were disabled.
+
 **Deno checks the file (2.9.9, same platform and date).** In a bundled development client with both files readable and prompts disabled, vary [FFI permission](https://docs.deno.com/runtime/fundamentals/node/#use-packages-with-native-addons) for the addon and shared library. With both grants or the addon alone, automatic open delivered via Node-API. With only the library it delivered via FFI. With neither it returned two denials. Forced opens succeeded exactly for the granted files. Each success converted the known identifier, returned an empty batch, closed twice and rejected both methods afterwards. Two fresh runs per case agreed. These calls exercise the existing bridge, not the proposed selector.
 
 **Revocation can leave a callable binding.** With the marker library on that Deno build, revoke the file grant after opening. The permission query changed from granted to prompt. A fresh open failed with `NotCapable`, yet the original call still returned 17. Without revocation both returned 17. Two runs agreed. Treat [current authority](boundary.md#binding-and-execution) separately from a cached open.
