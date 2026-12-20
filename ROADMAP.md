@@ -38,6 +38,8 @@ Reuse the [installed reader and bridge](docs/measurements.md#installed-binding-c
 
 ### Sync installation
 
+Keep runtime imports separate. Move ABI conversion, host registration and wakeups into the installed runtime entries. Supply symbol names and paths in the adapter. Withhold each runtime opener independently and repeat the compiled and permission controls. Edits: host values, runtime entries, consumer adapters.
+
 Install the [process host factories](README.md#bind-services-on-a-process-owned-host) first. One reader holds the opening state and settled value or failure. Sibling lookups may share the host, never a fresh owner. Keep the existing asynchronous service close path separate from process lifetime. Edits: packed open entry, host, general binding, borrowed and fresh services, catalog cache.
 
 - [ ] **Switch [shared recovery](docs/measurements.md#recovery-across-callers) together.** Replace local retries from the checked general binding through service lookup, catalog open and first submission. Exercise metadata, ancestry, jobs and catalog reads with and without the host shim. Run metadata first and catalog first. Preserve answers through reporting failure. Failed cleanup must stop outer retries even on cache hits. Keep independent direct calls usable. Edits: loader, caches, service types, constructors and catalog adapter.
