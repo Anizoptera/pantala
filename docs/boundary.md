@@ -102,6 +102,10 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 Each private typed adapter declares its prerequisites and producer protocol. Give it only the resolved inputs and authority for one attempt. It binds the requested members on one instance and returns an [acquisition outcome](#acquisition-outcomes) with ownership and release. Never retry inside it or turn failure into absence. Sync and async factories share these decisions. Only the latter may suspend.
 
+Separate a producer's projection from loading. A projection receives the acquired exports and returns just the methods it promises. It cannot grant a retry by throwing. Only return an explicit mismatch after a side-effect-free compatibility check on a producer whose initialization permits abandonment. The adapter still owns rollback. The application supplies no open or cleanup loop.
+
+Keep the fixed route usable by itself. Compose alternatives before choosing lifetime. A cached reader retains the outcome for its installation. A fresh service admits calls until close and owns its release. A new installation represents a new generation. A fresh open alone cannot undo native registration.
+
 **Cached host.** `backendMetadataSupport(id)` and `backendMetadataSupportMatrix()` borrow the same binding as other services. Share the process file check across constructors and direct readers. Keep the [open outcome](#execution-and-lifetime) private to its JS environment. [Warn once](#what-callers-see) on recovery. The application keeps its domain and error conventions.
 
 Both routes capture the [two readers](measurements.md#metadata-reads) together. Run only the requested reader. Pass the whole key through the existing string conversion. A null-terminated key can select the wrong entry. An echoed key can merge distinct inputs. Never use it to identify the request. Parse JSON only for the matrix, which omits detail fields. Return a fresh answer because callers can mutate it.
