@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { bindCommands } from "native-boundary/commands";
 import { blocksBindingFallback, openBinding, openBindingAsync } from "native-boundary/open";
 import type { Binding } from "native-boundary/binding";
 import {
@@ -159,3 +160,38 @@ a.value.close();
 await rejectController(borrow);
 assert.equal(b.value.boundary_scale(input), output);
 b.value.close();
+
+let unexpectedAccess = 0;
+function forbidden(): never {
+  unexpectedAccess++;
+  throw Error("Touched a receipt or alternate after uncertain submission");
+}
+// Export the inferred wrapper so declaration emit must name its ownership types.
+export function commands(submit: () => bigint) {
+  return bindCommands(
+    { schemaSymbol: "schema", wakeup: "threadsafe", open: forbidden },
+    () => ({
+      schema: {
+        tableId: "scale",
+        cursorBytes: 8,
+        operations: { scale: 1 },
+        statuses: { pending: 0, value: 1, absent: 2, failed: 3, released: 4 },
+        get symbols(): never {
+          return forbidden();
+        },
+      },
+      submit,
+      result: forbidden,
+      cancel: forbidden,
+      release: forbidden,
+      cancelTurn: forbidden,
+      releaseReference: forbidden,
+    }),
+    "ffi",
+  );
+}
+// A signed return can fit TypeScript's bigint while violating the u64 ABI.
+const beforeInvalid = calls;
+await assert.rejects(commands(() => result.value.boundary_scale(-1n)).call(0n, "scale"));
+assert.equal(unexpectedAccess, 0);
+assert.equal(calls, beforeInvalid + 1);

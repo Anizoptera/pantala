@@ -44,7 +44,7 @@ try {
   ]);
   await $`tar -xzf ${archive} -C ${installed} --strip-components 1`;
   await together([
-    $`tsc --ignoreConfig --strict --noEmit --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types ${client}`,
+    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types ${client}`,
     $`bun ${client} ${library} ${wasm}`,
     $`node ${client} ${library} ${wasm}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${wasm} --allow-ffi=${library} ${client} ${library} ${wasm}`,
