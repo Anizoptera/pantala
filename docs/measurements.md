@@ -400,6 +400,12 @@ Beacon's direct and addon submission paths both copy mutable inputs before reser
 
 These controls exercised the wrappers with controlled destinations. They establish neither worker termination nor lost production data. Injecting a throwing first stop listener skipped the second on a shared token. The ordinary pull creates a token per wait. Injecting a failed cursor close hid the preceding read failure or abort. The native close normally returns success.
 
+### When a poll advances
+
+Compare two fresh sessions on the same scripted turn through Beacon's Bun development binding (1.5.0, 2026-12-20). Keep both replies on one. Ignore the first reply on the other. The control delivered a reasoning delta then a model chunk. The next poll on the second session also delivered the model chunk. Rust advances before JS conversion. Both terminal histories contained the delta, but polling after the terminal returned an error.
+
+Requesting cancellation after one step returned a request event. The next poll delivered acknowledgement and a cancelled terminal result. Stopping all polls on request would strand that result. This fixture exercises [ordered commands](boundary.md#ordered-operations), not the separate reader that retains an event until [acknowledgement](boundary.md#delivery-and-observation).
+
 ### Task records and host work
 
 The [Asupersync demo](https://dicklesworthstone.github.io/asupersync/asupersync_web_demo.html) separates a Wasm task record from JS execution. These are raw export checks on Bun 1.4.5 with the [demo binary](https://dicklesworthstone.github.io/asupersync/packages/browser-core/asupersync_bg.wasm) (SHA-256 prefix `690f4b07feac`, 2026-12-19). The [source revision](#lifecycle-sources) alone cannot identify the deployed binary. Compare the digest before reusing these results.
