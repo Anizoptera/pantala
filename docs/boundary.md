@@ -658,6 +658,8 @@ Repeat with successful startup but no recipient. Withdraw or deny access between
 
 Cancel a new borrow during authorization. It must not report the original startup as a new effect. Verify the next cache hit still uses the live instance.
 
+Close a borrower during authorization of a saved method. Require zero producer entries even with a live sibling. Close only the sibling and require one entry. Closing inside the producer must let that call finish before release.
+
 When opens depend on other pending opens, share one prerequisite between independent callers. Introduce a self-wait, then a mutual wait. Require rejection without cancellation, another open or loss of unrelated waiters.
 
 **Attempt history.** Hold both causes fixed. Block the alternate at its prerequisite, then allow entry and fail it with that same cause. Require one open, then two. Compare the entire sequence of route labels, [checks and entries](#opening-a-binding) against observed calls. Repeat with one shared error, distinct errors with equal messages and nested errors. Require zero getter reads. A correct error list can hide a forbidden open.
