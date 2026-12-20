@@ -648,7 +648,7 @@ For a stateful batch, repeat with identical binaries backed by separate tables. 
 
 For a shared async open, cancel one waiter and use the binding from the other. Repeat with permission revoked instead of cancellation. Only the eligible waiter gets access. Repeat before clean refusal with only one waiter allowed to try the alternate. Remove that waiter and require no alternate probe absent other authority. Keep it and require recovery for it alone. Reverse arrival order to expose a decision inherited from the first waiter.
 
-Cancel the last waiter separately and finish acquisition late. Check who can still claim the binding and who releases it. Replace a pending open, finish the old one last and verify both release and the next cache hit.
+Cancel the last waiter during read-only discovery. Require cancellation to settle while discovery is still pending. Replace the open, finish the old check last and verify no stale entry or publication. Cancel again after entry. Require release before settlement and keep a failed rollback visible. Check the next cache hit.
 
 When opens depend on other pending opens, share one prerequisite between independent callers. Introduce a self-wait, then a mutual wait. Require rejection without cancellation, another open or loss of unrelated waiters.
 
