@@ -213,7 +213,15 @@ After rebuilding the independent development addon, fresh processes on both reco
 
 ### Construction and generated bindings
 
-**What the metadata binding promises (2026-12-20).** Resolve the development interface with its package settings in TypeScript 6.0.3. Of 137 top-level keys, 22 came from other files. Seven required construction, two required a nested `.open` and one call was optional. On the previous development build both nested owners were themselves functions. A top-level function check would still pass if their static methods disappeared.
+#### Metadata reads
+
+On the previous development build (2026-12-20), open the FFI and addon adapters separately on Bun 1.5.0 and Node 26.15.1. All four returned 209 own keys. Capturing just the two readers on a separate object preserved the matrix and every listed single-key answer. This reduces what the client can access. The host still constructed its exports.
+
+On the ordinary Bun path and Node with addons or FFI disabled separately, groups and labels agreed for all 17 keys. Two also had recorded fields, absent from the matrix. Unknown keys including `__proto__` and `constructor` returned unavailable groups and unchecked labels. Mutating either reply left the next read unchanged. Sharing JS replies would leak writes across callers. A generated table alone would bypass [binary freshness](#runtime-permissions).
+
+#### General binding
+
+Resolve the development interface with its package settings in TypeScript 6.0.3 (2026-12-20). Of 137 top-level keys, 22 came from other files. Seven required construction, two required a nested `.open` and one call was optional. On the previous development build both nested owners were themselves functions. A top-level function check would still pass if their static methods disappeared.
 
 Following all properties reached 319 call or construct paths, including string methods on instance data. Skipping three synthesized prototype edges left 137, including both static factories. The producer declarations had 210 value exports. All required roles matched, yet [direct assignment failed on 60 root keys](#binding-type-differences).
 
@@ -225,13 +233,7 @@ On Bun 1.5.0 and Node 26.15.1 the [constructibility check](boundary.md#resolving
 
 #### Binding type differences
 
-The metadata client's declarations and previous producer declarations share some types. TypeScript 6.0.3 checked each root and static factory separately under the client settings. The 61 failed assignments include a static method and its parent. Comparing [whole tuples and results](boundary.md#matching-a-call) on callable paths explained all 60 affected roots. A deliberately wrong literal failed and the matching control compiled.
-
-| Mismatch | Paths | What distinguishes them |
-|---|---:|---|
-| Arguments alone | 36 | Client arguments must fit producer parameters. |
-| Results alone | 13 | Producer results must fit client answers, including constructed instances. |
-| Both | 11 | A valid input does not establish a valid result. |
+The general binding and previous producer declarations share some types. TypeScript 6.0.3 rejected 61 assignments under the client settings, counting a static method and its parent. Checking [argument tuples and results](boundary.md#matching-a-call) explained all 60 affected roots. Arguments alone failed on 36 paths, results alone on 13 and both on 11. A wrong literal failed and its matching control compiled.
 
 **Arguments.** At direct calls in the adapter package, 26 of the 47 affected paths already supplied compatible values, including owned buffers and explicit nulls. On the other 21, varying only the producer input type resolved 16 with readonly sequences, three with enum wire literals and one with both. The last passes a previously returned handle back to its owner. Mapping its fields cannot prove its identity. These observations cover those call sites, not every allowed invocation.
 

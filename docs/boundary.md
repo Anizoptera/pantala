@@ -98,10 +98,10 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 ### From installation to the ordinary call
 
-Assemble the open function once without host I/O. The installation supplies permitted adapters in preference order, reuse lifetime and reporting policy. Each adapter supplies its prerequisites, binding and release. The library owns selection and rollback. These examples show the proposed TS interface.
+Assemble a factory once without host I/O. The installation chooses the interface, allowed adapters in preference order, lifetime and reporting policy. Each adapter supplies its prerequisites, binding and release. The library handles selection and rollback.
 
 ```ts
-const loadBinding = processOwner.reuse(binding(nativeExports, [
+const loadMetadata = processOwner.reuse(binding(metadataReaders, [
   hostValues.from(libraryFile), addon.from(libraryFile),
 ]))
 const openBridge = binding(batchBridge, [
@@ -109,15 +109,17 @@ const openBridge = binding(batchBridge, [
 ])
 ```
 
-A file reference identifies a resolution and freshness check. The process owner shares the metadata file outcome across constructors and direct readers. Each bridge open resolves its own files. Order constructors by installation and host. Fixed builds use one adapter directly. Importing the client must not initialize optional facilities.
+A file reference owns resolution and freshness. Share the result across constructors and direct readers on the same process owner. Resolve fresh bridge files per open. Fixed builds call one adapter directly. Imports must leave optional facilities idle.
 
-**Choose once for members that share a host.** Both metadata routes supply the same JS interface. `nativeExports` checks and captures it in one pass on the opened instance. For `batchBridge` the addon binds `plain` directly and FFI binds a byte writer plus conversion. Each adapter must supply both string methods, a compatible batch ABI and a way to finish held replies. Neither service needs a route list per member.
+**Choose once for methods that share a host.** Both metadata routes use the same typed binder. Capture the [two readers](measurements.md#metadata-reads) together. Call only the requested one. The matrix needs JSON parsing and omits detail fields. Keep replies private to each call because JS callers can mutate them.
 
-Keep three choices independent. Any reachable async setup or rollback requires an async open, even when the first constructor usually succeeds. Method signatures determine when calls return. Only the owner can permit reuse. Here `reuse` reserves a [slot](#execution-and-lifetime) when assembling the factory. Each invocation consults that slot. A fresh factory can still borrow a cached host.
+For the bridge, the addon binds `plain` directly and FFI binds a byte writer plus conversion. Require both string methods, a compatible batch ABI and a way to finish held replies. Neither service needs route lists per member.
+
+Any reachable async setup or rollback requires async open. Methods can still be synchronous. Only the owner can permit reuse. Here `reuse` reserves one [slot](#execution-and-lifetime) for the open outcome. A fresh factory can still borrow a cached host.
 
 | Caller | What the factory returns | What the caller can delete |
 |---|---|---|
-| Metadata lookup | `loadBinding()` returns the same synchronous outcome within the process owner. On success the existing wrapper calls `value.backendMetadataSupport(id)`. | File and binding caches, loader loop and warning suppression. The wrapper retains its public error and domain conventions. |
+| Metadata lookup | `loadMetadata()` returns the same synchronous outcome. On success call `value.backendMetadataSupport(id)` for a fresh answer. | File and binding caches, loader loop and warning suppression. Keep the wrapper's domain and error conventions. |
 | Conversion and batches | Each `await openBridge()` resolves the current files afresh. On success use `value.plain(id)` and `value.evaluate(batch)` synchronously, then `value.close()` in `finally`. | [ABI branching](measurements.md#binding-identity), fallback, error relabeling and partial-open cleanup. One label covers both methods. |
 
 The [result](#what-callers-see) wraps the service even on async success. The process owner retains the release action and lends only the declared interface. Omitting `close` in a TS type would still expose it in JS. A fresh service owns one admission state across its methods and any acquisitions transferred to it. Closing it twice has the same effect as closing it once. A borrowed addon survives both.
@@ -126,7 +128,9 @@ The library supplies ordinary host operations. Keep producer-specific protocols 
 
 ### Resolving the interface
 
-**Resolve the whole interface before handing it out.** Filter by permission and known prerequisites before probing. Cover every [required member](compatibility.md#proposed-operation-model) and its promised recovery. A lazy operation must specify how it reports unavailability.
+**Bind what the factory promises.** A standalone metadata factory needs only its two readers. The existing general loader lends the same binding to other callers. Validate its [whole interface](measurements.md#binding-type-differences) once before caching, even when metadata triggers the open. Reuse its captured readers without a second loader. Never put a partial result in the general cache.
+
+Filter by permission and known prerequisites before probing. Cover every [required member](compatibility.md#proposed-operation-model) and its promised recovery. A lazy operation must specify how it reports unavailability.
 
 - **Fixed host.** Call its adapter directly.
 - **Interchangeable hosts.** [Rank](#how-a-call-chooses-its-path) whole offers. If only the addon supports batches, a bridge promising one transport must use it for conversion too.
@@ -168,7 +172,7 @@ Reuse a direct binding where these checks suffice. Generate only the missing con
 
 #### Publishing the service
 
-**The cache promises its published type.** A metadata lookup through a general binding requires the entire general interface, including inherited requirements. A deliberately narrower service can bind just its readers, but cannot populate that wider slot. Likewise a conversion-only service need not read the batch ABI. A second service requiring both methods must check it before publishing either. A failed match on an already borrowed host says nothing about the effects of acquiring that host.
+Check the batch ABI before publishing either method of a combined bridge. Skip it for conversion alone. A failed match on a borrowed host says nothing about the effects of acquiring that host.
 
 The adapter may certify refusal after read-only discovery confirms a missing file. Validate the result once into local values. If discovery can run caller code, recheck admission before opening even on a fixed route.
 
@@ -237,7 +241,7 @@ Format warnings from trusted route labels, failure codes and remedies. Keep orig
 
 Keep direct factory signatures independent of the selector. Preserve existing exports for compatible callers. Use distinct named imports for incompatible contracts. An [old helper](measurements.md#construction-and-generated-bindings) can accept a returned refusal as a binding. [Migrate](#package-adoption) only proven clean refusals automatically. Flag uncertain cleanup. Removal requires a separate maintainer ruling and automated migration for all affected callers.
 
-Report the [failed dependency](measurements.md#shared-dependencies) at its actual scope. The metadata and schema readers share a process-owned file check, including failure. Only the metadata reader needs the full binding. A failed file blocks both. A clean shim refusal still allows direct schema FFI. Denial of their shared FFI runtime blocks both FFI paths. A successful read does not say which path will [accept work](#state-and-lifetime).
+Report the [failed dependency](measurements.md#shared-dependencies) at its actual scope. The general loader and direct schema reader share a process-owned file check. A failed file blocks both. A clean shim refusal still allows direct schema FFI. Denial of their shared FFI runtime blocks both FFI paths. A successful read does not say which path will [accept work](#state-and-lifetime).
 
 For the [metadata installation](measurements.md#runtime-permissions), key dependencies by what actually loads. Bun's host values require both FFI and an addon shim. Direct batch FFI needs no addon. Node's linked values require FFI, the matching module ABI and an active environment. Before registration, unwind the bridge then the library on clean refusal. Successful registration pins both to that environment even if creating or validating exports fails. Cache that failure without registering again. Never share JS exports across environments.
 

@@ -16,11 +16,11 @@ Apply [verification](docs/boundary.md#verification) at the caller through cleanu
 
 ### TypeScript factories
 
-Bind existing exports [as one service per open](docs/boundary.md#from-installation-to-the-ordinary-call). Move selection, reuse and rollback out of the client. The [same exception](docs/measurements.md#construction-and-generated-bindings) after a write must stop even an outer retry. Preserve [existing imports](README.md#when-fallback-is-safe). Ship JS and declaration dependencies without a compiler at runtime. Edits: factories and adapters in `src/`, build-time export checks, package and build manifests and `scripts/pack-local.ts`.
+Bind existing exports [as one service per open](docs/boundary.md#from-installation-to-the-ordinary-call). Move selection, reuse and rollback out of the client. The [same exception](docs/measurements.md#construction-and-generated-bindings) after a write must stop even an outer retry. Preserve [existing imports](README.md#when-fallback-is-safe). Ship JS and declarations without a runtime compiler. Edits: factories and adapters in `src/`, package and build manifests and `scripts/pack-local.ts`.
 
-- [ ] **Read metadata synchronously.** Load on demand in fixed Bun and selectable builds. Bind the [whole client interface](docs/boundary.md#resolving-the-interface) without a second member list or a live session. Use [existing conversions](docs/boundary.md#matching-a-call) once. Reject missing factories, nonconstructible replacements and incompatible replies behind matching names. Hide extra host keys. Preserve optional exports and single-key and matrix answers, including unknown and unavailable cases.
-- [ ] **Cache the process outcome once.** Block reentry during construction. A [reentrant or throwing warning](docs/measurements.md#construction-and-generated-bindings) must leave the same outcome available. Failure after registration must neither unload nor register again.
+- [ ] **Read metadata synchronously.** Bind [single-key and matrix readers](docs/measurements.md#metadata-reads) on demand in fixed Bun and selectable builds. Require no session or unrelated exports. Hide extra keys. Preserve unknown and unavailable answers. Mutating a reply must leave the next read intact. Block construction reentry. Cache the process outcome before [reporting](docs/measurements.md#loader-and-generator-controls) so a reentrant or throwing warning cannot change it. Failure after registration must neither unload nor register again.
 - [ ] **Convert and evaluate batches synchronously after async open.** Reuse member binding without the process cache. Require one label and a valid batch protocol even when conversion works. Keep direct Bun FFI usable under an addon ban. Preserve forced selection, fresh opens after repair and independent close without reading `then`.
+- [ ] **Bind a general TS interface.** Derive [one check](docs/boundary.md#resolving-the-interface) from the client type. Reject missing static factories and nonconstructible replacements before caching, even when metadata opens the binding. Preserve optional exports without a second list or opening a session. Apply [existing conversions](docs/boundary.md#matching-a-call) once. Reject incompatible replies behind matching names. Edits: build-time export checks and adapters.
 
 ### Rust values and declarations
 
@@ -125,7 +125,7 @@ Expand each host from its first installed operation to [full FFI](docs/compatibi
 
 Only in authorized installations. [Switch connected uses together](docs/boundary.md#package-adoption) if mixed versions can replay work, misread a result or lose ownership. Regenerate embedded copies. Edits: migration tooling, manifests, builds and adopting clients.
 
-- [ ] **Replace the [partial development guards](docs/measurements.md#construction-and-generated-bindings) independently of migration.** Apply one client-derived check to both routes before caching. Keep freshness checks. Edits: development guard and binding contract.
+- [ ] **Replace the [partial development guards](docs/measurements.md#loader-and-generator-controls) independently of migration.** Apply the [general interface check](#typescript-factories) to both routes before caching. Keep freshness checks. Edits: development guard and binding contract.
 
 ### Independent async installation
 
@@ -133,7 +133,7 @@ Only in authorized installations. [Switch connected uses together](docs/boundary
 
 ### Sync installation
 
-- [ ] **Replace local loader retries.** Preserve all metadata answers through reporting failure. Production uses fixed Bun FFI without selector code, types or development loaders. Development loads Bun FFI then Node-API on Bun, Node-API then Node FFI on Node, lazily. Reject async cleanup even via JS. Edits: loader and caches.
+- [ ] **Replace local loader retries.** Reuse the checked general binding for metadata. Preserve all answers through reporting failure. Production uses fixed Bun FFI without selector code, types or development loaders. Development loads Bun FFI then Node-API on Bun, Node-API then Node FFI on Node, lazily. Reject async cleanup even via JS. Edits: loader and caches.
 - [ ] **Switch service factories.** Retain [fresh and borrowed lifetimes](#services-on-a-shared-host) through direct and selected constructors. Reject promises. Edits: service types and constructors.
 - [ ] **Switch schema discovery.** Remove local prerequisite decisions. Block outer retry on malformed checks and failed cleanup. Edits: schema producer and reader.
 - [ ] **Switch [catalog](#catalog-submission) and [session](#session-collection-after-sync-submission) calls.** Remove local retry, receipt and release loops. Rebind codes and cursor widths on reopen. Reject unrelated tables. Pending reads must finish before natural worker exit. Termination must spare siblings. Edits: adapter and native registration.
