@@ -19,15 +19,15 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before choosing or reporting priorities**, check the current order against [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
 
-**Read each checkbox alone. Could the old client or a local patch pass?** Attach that check to the [installed operation](docs/boundary.md#package-adoption) it protects. Name adopters and decisions deleted or calls gained. Disable the shared path where each client consumes it, including generation for embedded copies. Detect its absence even on successful fallback.
+**Read each checkbox alone. What works without consumer edits?** Put [installed calls](docs/boundary.md#package-adoption) before dependent switches. Attach checks to delivery. Adoption requires a new call or deleted decision per caller. Disable shared behavior at use, including generation for embedded copies. Detect its absence even on successful fallback.
 
-**Start with the last caller failure.** Reproduce trigger and effect before tooling or features. [Injection](docs/boundary.md#verification) proves handling only. Fix shared causes at their origin and local bypasses in the same delivery. Keep repaired cases as controls. Check loss, replay and handle lifetime through next use. A failed design leaves the need open.
+**Reproduce the last caller failure before tools or features.** Check trigger and effect. [Injection](docs/boundary.md#verification) proves handling only. Fix shared causes at origin and local bypasses on adoption. Keep repairs as controls. Check loss, replay and handle lifetime through next use. Failed designs leave needs open.
 
 [Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Replace every qualifying copy. Reconsider when a use, failure or premise changes.
 
-**Same result, different safe actions?** Trace direct and fallback calls through release and warnings. Vary only the deciding fact. Fix the first handoff that loses it. Define its writer, representation and expiry there. [Sharing a host](docs/boundary.md#opening-a-binding) does not imply shared ownership.
+**Same result, different safe actions?** Vary one fact through direct calls, fallback, release and warnings. Fix the first lossy handoff. Define writer, representation and expiry there. [Shared hosts](docs/boundary.md#opening-a-binding) need not share ownership.
 
-**Before blocking work on a proposal, remove it from the caller's path.** Trace [build inputs through installation and failure](docs/boundary.md#package-adoption), including generated and embedded copies. Use existing permissions and no unapproved exports. Schedule surviving work independently.
+**Before blocking work on a proposal, trace the call without it.** Follow [build through failure](docs/boundary.md#package-adoption) including embedded and generated copies. Schedule what existing permissions and exports allow independently.
 
 **Check the order against dependencies.** Put prerequisites before use. Migrate incompatible callers together per installation. Pair each [promise and failure](docs/boundary.md#verification) with edits and evidence at first risk. Omit a caller or host with its tests. The gap must show. Remove optional inputs separately. Check links, combinations, adoption and deletion independently. Keep evidence in measurements.
 
@@ -37,9 +37,9 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Changing async submission, cancellation or close?** Interrupt [handoff before receipt](docs/boundary.md#closing-with-work-in-flight). For shared work cancel one waiter, then the last. Vary retry rights. Hold shutdown and last use in turn. Require owner evidence before release. Cancellation or stale handles can hide live work.
 
-**Changing a copy, collector or stream?** [Break each output separately](docs/boundary.md#validate-the-final-write). Check destinations, collection and release rights even on success. [Lose delivery](docs/boundary.md#delivery-and-observation). For acknowledged pulls require replay after inspection, then progress after acknowledgement.
+**Generating a read, copying, collecting or streaming?** [Prove each read](docs/compatibility.md#which-values-can-be-read) with stale bytes present. [Break each output](docs/boundary.md#validate-the-final-write). Check destinations, collection and release rights even on success. [Lose delivery](docs/boundary.md#delivery-and-observation). On acknowledged pulls require replay after inspection, then progress after acknowledgement.
 
-**Opening, reopening or switching routes?** Before dispatch, including shutdown, verify [state access even without handles](docs/boundary.md#handle-arguments) and [the receiving binding's schema](docs/compatibility.md#foreign-calls). Vary protocol, command and reply codes separately under identical symbols.
+**Opening, reopening or switching routes?** Before dispatch or shutdown check [input reuse](docs/boundary.md#what-survives-a-refusal), [state access even without handles](docs/boundary.md#handle-arguments) and [receiving schema](docs/compatibility.md#foreign-calls). Vary protocol, command and reply codes separately under identical symbols.
 
 **Keep policy out of adapters.** Never probe a forbidden route. [Vary a live input on one client](docs/boundary.md#verification). Preserve fixed choices and route labels. Reopening tests startup. Forced calls bypass selection. Check [loss per answer](docs/boundary.md#how-a-call-chooses-its-path) independently of routing. Verify affected snapshots, in-place changes, reuse and native wakes before claiming parity.
 

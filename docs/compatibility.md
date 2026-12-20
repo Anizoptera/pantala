@@ -23,6 +23,8 @@ Start from requested declarations and operations and follow only their reference
 
 **Join at the operation, before emitting host code.** The Rust exporter supplies the requested wire definitions and target signatures. The binding generator resolves references from each implementation to those definitions, the producer's result rules and the application's permitted constructors. Foreign declarations supply signatures directly. An open-only factory needs no wire definitions. A runtime descriptor supplies only facts unknown at generation and undergoes the same checks before binding.
 
+**Across package versions**, pass the selected definitions, roots and references together with their format, target ABI and configuration. Keep this exchange private to the build. Reject an unsupported required feature, mixed targets or a dangling reference before writing either output. An exporter running on the build host needs the target's layout evidence. It need not execute a target binary. Check the actual artifact at binding.
+
 **Build only the graph reachable from the requested roots.** Resolve names once per target and configuration. Give types, signatures, steps and dependencies distinct local indices. Store ordered fields, arguments and alternatives in slices. Share definitions by reference. Across builds match by defining identity and compatible contract, never by index. Reject missing, ambiguous or incompatible links before publication.
 
 **Use the producer's target configuration.** A [source scan](boundary.md#generating-bindings) can miss a macro export or include a disabled symbol. Emit signature facts alongside the selected definitions, compile the checks in the producer's scope and verify symbols against the resulting binary. A build host's layout cannot stand in for the target's.
@@ -50,9 +52,23 @@ For [live results](boundary.md#delivery-and-observation), the producer defines c
 
 An identical ABI can carry a scalar size or a buffer length. Share the signature and keep the mappings separate. A direct value needs no receipt. A held reply needs the matching collector and discard rule. Require explicit mappings for facts absent from the source, including foreign protocols. Never infer them from a function name.
 
-**Check ownership through branches.** Each acquisition gives its owner specific rights and obligations, such as copying and releasing a receipt. Follow each result with its live claims, starting with the caller's borrows. A collect, release or transfer requires the corresponding right on that path. A consuming copy ends the claim. A receipt copy leaves release due. At a join, an action must be valid on every incoming path unless an observed result distinguishes them. Reject use after transfer, missing release and double discard. Unknown status stops replay and isolates uncertain claims.
+#### Which values can be read
 
-Visit each reachable pairing of step and claim state once. Track acquisition sites and kinds, never concrete handles or unbounded cursor values. A loop carrying multiple live acquisitions at one site needs a bounded owner for them. If ownership depends on runtime identity, emit the check there. Compile the links into the call without shipping a second registry. Hold [signature and count](measurements.md#complete-replies) fixed, change only consumption and check which bytes remain owned.
+The generator checks both **which values exist** and **who may use them** before emitting a call. A live destination can contain a previous call's answer. Two paths can owe the same release while only one supplies a cursor.
+
+1. Link each read to its argument or producing step and result field. A result case defines the fields and initialized ranges it guarantees. A new invocation invalidates prior outputs in storage it may overwrite. Keep any required input separately if it would alias those writes.
+2. Select the case using only observations valid on entry to that decision. Capture return status and any required native error together. Read a conditional length only on the branch that supplies it. Check units, bounds and owner before accessing bytes. Reject circular rules such as reading an output flag to learn whether the flag was written.
+3. At a join retain only facts true on every incoming path. Keep branches separate when a saved outcome selects different reads or obligations. Reject any other read without a producer. Report the operation, step, field and path missing the write. Apply the same rules to runtime declarations before binding.
+
+Generate branches and local values for fixed cases. Check dynamic bounds and identities at use. The contract specifies what a producer guarantees. A plausible count or prefilled destination cannot prove that the producer honored it. Check [actual writes](boundary.md#validate-the-final-write) at the producer.
+
+#### Ownership and progress
+
+Each acquisition gives its owner specific rights and obligations, such as copying and releasing a receipt. Start with the caller's borrows. A collect, release or transfer requires the corresponding right on that path. A consuming copy ends the claim. A receipt copy leaves release due. Check every exit, including failure. Reject use after transfer, missing release and double discard. Unknown status stops replay and isolates uncertain claims.
+
+Group incoming paths by the result cases still distinguishable at that step. For each group keep the fields available on every path and the outstanding rights and obligations. Intersect available fields as paths meet and revisit successors when the set shrinks. If obligations differ, require a distinguishing observation or settle the difference before joining. Otherwise an unconditional release can leak on one path or release twice on another.
+
+Use finite field and acquisition indices, never concrete handles or cursor values. Aliases share one obligation. A loop retaining multiple acquisitions at one site needs a bounded owner that tracks each separately. Check identity at runtime when only the owner can tell. Compile the links into the call without shipping a second registry. Hold [signature and count](measurements.md#complete-replies) fixed, change only consumption and check which bytes remain owned.
 
 **Bound recovery across nested choices.** Two fallback loops can each enter the other once and still repeat forever if reentry resets their history. Keep remaining alternatives with the call owner. Reject unconditional retry cycles before emission. Permit revisits only on [progress within budget](boundary.md#how-a-call-chooses-its-path), such as advancing an acknowledged cursor. Waiting for a wake need not spend another attempt.
 
@@ -121,7 +137,7 @@ Only the binding owner can publish a prepared call. [`define`](https://github.co
 
 Use direct host calls where sufficient. A generated C shim can adapt a fixed signature. A permitted dynamic engine can prepare runtime signatures. An addon can supply host values or callbacks. An isolated process can contain a fault but cannot transparently carry a process-local address. Apply [recovery rules](boundary.md#when-another-attempt-is-safe) across combinations. Reject an unsupported promise before dispatch.
 
-For a foreign directory reader, the handle owns the directory. A borrowed entry expires at the next read or close, even while the library stays loaded. Copy names needed later. Close on completion, error or cancellation. This checks ownership without a Rust producer.
+For a foreign directory reader, keep the directory handle until close. Complete each read and copy the requested name and inode before another read or close can expire the entry. Yield between owned results. When null means either end or error depending on `errno`, clear it immediately before the read and capture it on null on the same thread. Use a shim if the host cannot preserve that sequence. Close on end, failure, cancellation or early exit. Keep a read failure even if close fails.
 
 ### Wasm bindings
 

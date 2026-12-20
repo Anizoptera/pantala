@@ -15,7 +15,7 @@ The application names the answer, permitted effects, losses and limits. The prod
 | Caller awaiting a result | The [call owner](#state-and-lifetime) admits attempts, applies producer outcomes and settles once. The executor confirms acceptance, effects, stop and last access. | Treating a cancelled wait as rollback or release |
 | Caller retaining a result | The [issuing owner](#who-cleans-up) transfers each live resource separately. The [reader](#delivery-and-observation) acknowledges progress independently of releasing reply storage. | Invalidating a delivered handle or skipping an unread event |
 
-**Follow one catalog read.** Discovery may use binding A. A clean submission refusal leaves the prepared input and live handles with the call. If B can access every required table, select B's own command and decoder. Once B accepts, even a replacement C at the same path cannot collect, interpret, stop or release B's receipt. A [wrong decoder can turn a failure into an empty catalog](measurements.md#construction-and-generated-bindings).
+**Follow one catalog read.** Discovery on A supplies no authority on B. After A refuses, B needs [the same request](#what-survives-a-refusal), access to every required table and its own command and decoder. Once B accepts, even a replacement C at the same path cannot collect, interpret, stop or release B's receipt. A [wrong decoder can turn a failure into an empty catalog](measurements.md#construction-and-generated-bindings).
 
 **Remove whatever the operation does not use.** A bounded conversion on a fixed binding needs a validated input, destination and checked return. No choice history, receipt, queue or acknowledgement survives. A foreign call can start from an ABI declaration without a Rust type.
 
@@ -34,7 +34,8 @@ Direct dispatch needs no registry, scheduler or heap allocation of its own. UI c
 | Waiter | Keep this caller's permissions, deadline and cancellation. For alternatives the selector also tracks this caller's remaining routes in order. | Delivery or withdrawal ends this wait alone. |
 | Open binding | The owner keeps the instance with its prepared calls. | Invalidation blocks new calls. Existing users keep their owner through release. |
 | Borrowed range | The binding ties the range to a live allocation in a native address space or [specific Wasm memory](compatibility.md#wasm-bindings). | The owner ends the borrow. A JS view can expire earlier. |
-| Pending call | The call owner keeps prepared inputs, remaining budget, cancellation, progress and the current [effect status](#when-another-attempt-is-safe). Retain failed steps only for recovery or diagnostics. | End each wait once. Keep outstanding work owned through [cleanup or transfer](#closing-with-work-in-flight). |
+| Pending call | The call owner keeps [logical inputs](#what-survives-a-refusal), budget, cancellation, progress and [effect status](#when-another-attempt-is-safe). Keep failed steps only for recovery or diagnostics. | End each wait once. Own outstanding work through [cleanup or transfer](#closing-with-work-in-flight). |
+| Invocation | The selected adapter supplies arguments, scratch space and [readable outputs](compatibility.md#which-values-can-be-read) for this entry. | Reclaim after last access. Only explicit results and outstanding obligations pass to the next step. |
 | Accepted work | Keep any receipt with the [prepared call](compatibility.md#foreign-calls) on the accepting binding. Collect and cancel there. Track the reply and any returned handle separately. | Confirm consumption, release or transfer for each. Isolate resources if ownership is uncertain. |
 | Live handle | The issuing binding pairs the key with its [owner](#handle-arguments). Each admitted call keeps all its handles alive. | Close stops admission. Release after the last use. A confirmed transfer moves ownership. |
 
@@ -44,7 +45,7 @@ Track effects independently of that transition. Use a single status for one atom
 
 **Match completions to attempts.** A call can survive a refusal, so its identity alone cannot identify a submission. Use the existing callback identity where it suffices. For recycled slots match the owner and generation too. A shared wake only signals that the queue may have work. Match each completion in the queue independently. A direct return needs no lookup.
 
-**Session read.** Keep the operation name, prepared input and live handles together across attempts. Exclude routes that cannot use **every** handle. Resolve the [command and decoder](compatibility.md#foreign-calls) on the selected binding before passing raw keys. Reducing the stream's previous entry to a number any earlier loses its owner.
+**Session read.** Keep the operation name and live handles until the selected binding resolves the [command and decoder](compatibility.md#foreign-calls). Reducing the stream's previous entry to a number earlier loses its owner.
 
 Before entering the producer, reserve the [pending call](#closing-with-work-in-flight) against close and record the selected binding there. A receipt can arrive after cancellation or replacement. Attach it to that same call on acceptance. A clean refusal ends only that attempt. Recheck all owners and admission before dispatching elsewhere. An exception during submission cannot release a reservation for work that may still be running.
 
@@ -54,7 +55,9 @@ The selected adapter translates the wire receipt once. Only explicit refusal can
 
 Start with client code. Name the domain action so every option preserves its meaning. Use distinct types for distinct actions instead of Boolean switches. Derive representation, size, transport and cleanup. Preserve promised synchronous calls even after asynchronous open. Expose sessions only for continuity or explicit ownership.
 
-For new fallible calls use Rust `Result` and an inferred TS union `{ ok: true, value: T } | { ok: false, error: E }`. Preserve existing error conventions. Validate untrusted values at entry. Branch on stable tags across realms. Errors carry a [permitted reason](#release-exposure), effect status and safe next action. A valid negative answer is success. Never turn unavailable transport into empty data or offer retry on uncertain commitment.
+For new fallible calls use Rust `Result` and an inferred TS union `{ ok: true, value: T } | { ok: false, error: E }`. Preserve existing error conventions. Validate untrusted values at entry. Branch on stable tags across realms. A valid negative answer is success. Never turn unavailable transport into empty data.
+
+Generate only outcomes the operation permits. When [loss](#how-a-call-chooses-its-path) is possible, distinguish exact and reduced answers in the result type. Require the specific loss on the reduced branch. Failures carry a [permitted reason](#release-exposure), effect status and safe next action. Only a failure that preserves a usable value can carry it. Exclude retry from uncertain commitment. Neither warnings nor optional unrelated fields can express these dependencies.
 
 **Only the call owner settles the result.** Derive it from the [producer outcome](compatibility.md#proposed-operation-model), delivery and outstanding releases. If required cleanup fails after a valid read, report failure without erasing a committed effect or authorizing replay. Retain a usable value in that failure only where the contract permits delivery and the value survives cleanup. Never hand out an invalid borrow. For a result already delivered, report a later close failure through its owner. Do not settle the call twice.
 
@@ -125,7 +128,7 @@ Stop on an unclassified throw, rejection or invalid outcome. Only the acquiring 
 
 **Return a decision with the failure**, including for a [forced inner route](measurements.md#wasm-ownership-and-initialization). Report refusal only when every permitted route either lacks a known prerequisite or has a clean refusal, including reused results. Propagate failure immediately.
 
-The parent uses that result directly, including on [first submission](measurements.md#construction-and-generated-bindings). After refusal, check the parent's own effects, cleanup, cancellation and budget before trying an independent alternative. Never infer permission from an exception, absent value or history length.
+The parent uses that result directly, including on [first submission](measurements.md#construction-and-generated-bindings). After refusal check [input availability](#what-survives-a-refusal), effects, cleanup, cancellation and budget before trying an independent alternative. Never infer permission from an exception, absent value or history length.
 
 Pass the outer call's [remaining budget and choices](compatibility.md#proposed-operation-model) through nested opens. A fresh call gets its own choices, subject to still-valid cached outcomes.
 
@@ -293,7 +296,7 @@ After [input preparation](#preserve-the-answer) and before each invocation, chec
 
 ## When another attempt is safe
 
-Count effects from the first observation. Selection must not invoke getters, advance iterators or detach buffers to discover a cheaper path. When conversion needs those actions, consume once in the promised order. Continue from captured values only if they preserve semantics. A getter that throws is a caller failure.
+Count effects from the first observation. Selection must not invoke getters, advance iterators or detach buffers to discover a cheaper path. When conversion needs those actions, consume once in the promised order. A getter that throws is a caller failure.
 
 Check cancellation at each dispatch, after preparing inputs and opening the route. Either step can run caller code. A listener installed after submission can request a stop but cannot prevent that submission. If cancellation wins during delivery, release any unclaimed handle through its accepting binding.
 
@@ -309,6 +312,16 @@ The adapter reports what happened. The call owner applies the selection policy t
 | Outcome unknown after a trap, disconnect or panic | Reconcile against a surviving record that ties the operation ID to this input and effect. A key alone proves nothing. Otherwise return outcome unknown. |
 
 Catch Rust unwinds inside exports and worker jobs and poison affected state. [Unwind recovery](https://doc.rust-lang.org/std/panic/fn.catch_unwind.html) (read 2026-12-12) cannot contain aborts or native faults. Use process isolation when survival is required.
+
+### What survives a refusal
+
+The call owns the request. The binding owns the signature. Each attempt derives its arguments from both. A clean refusal proves neither that the request survived nor that the next binding can read the previous representation.
+
+- **Value.** Keep the required observation once. Reuse an immutable value or equivalent encoded bytes. For a snapshot of mutable storage, hold a stable borrow or capture the needed range before mutation is possible. Charge retained bytes to the call.
+- **Live reference.** Retain the owner and access rights. Recheck them and derive the address or key for this entry. A copy breaks visible writes. Reentry or a yield can invalidate a view while its owner lives.
+- **Consumed or transferred input.** Continue only from a producer-confirmed return of ownership, retained value or permitted resume position. If recovery is promised, secure that path before consuming input. Otherwise stop when it is lost. Never buffer an unbounded stream just to enable retry.
+
+For example, one attempt may use a view and another an address and count. Reuse the backing bytes only if still valid and equivalent. Derive the new arguments without invoking the source again. A direct call with stable arguments needs no saved copy.
 
 ## Deliver a complete byte reply
 
@@ -551,7 +564,16 @@ Derive local and release packages from the same manifest and compiled output. In
 
 **Build once per distinct input set.** Compile package entries and generator inputs into empty output. Pack the emitted JS and declarations together. Copying only entry files loses private imports. Reusing an old output directory can ship removed modules. Load the installed files directly on each host and compile an external client against the declarations. A bundler can resolve imports that the host rejects.
 
-**Proposed factory build.** A fixed factory needs validation, ownership and cleanup. Omit alternate discovery and ranking. Generate and run it without resolving selector imports, including type imports. An unconditional generator import would break fixed generation even if the bundler removed all selection code.
+**Proposed package interfaces.** Keep build tools out of the running client. An installed consumer must be able to produce and use each requested output without a library checkout.
+
+| Consumer | Installed input and result |
+|---|---|
+| Rust writer | Depend on the core alone for exact writes. No derive, exporter or host. |
+| Rust type author | Enable the derive or implement the trait directly. The exporter takes selected roots and wire settings. A type-only client imports just the resulting declarations. |
+| Binding author | A build-only TS entry takes requested operations, target facts and references to consumer adapters. It emits typed factories and calls. Rust producers can supply [the same definitions](compatibility.md#proposed-operation-model) to both generators. Foreign declarations need no Rust exporter. |
+| Application | Import the emitted client. Load only selected host support. For signatures supplied at run time, use the installed host adapter directly with the [same binding checks](compatibility.md#foreign-calls). |
+
+**Fixed factory.** Generate validation, ownership and cleanup without resolving selector imports, even types. An unconditional generator import breaks fixed generation even if bundling removes selection.
 
 For alternatives, pack matching selector code and types with the generator. Emit shared support once per consumer output tree using relative imports. Only the consumer supplies constructors, paths and allowed routes. Keep application inputs out of the reusable archive. An upgrade replaces embedded policy only after regeneration and rebuild.
 
@@ -564,11 +586,11 @@ After generation the client needs neither a deep import into the generator packa
 
 Share the resulting archive among consumers. Separate builds where targets, features or release settings differ. Keep one writer per generated tree. Run independent clients in parallel with separate mutable state. Reuse build products, never a live binding across isolation checks.
 
-Install the exact candidate through an isolated local registry in each affected consumer. Resolve the entry from the importing client before crediting its result. Check the installed bytes and declarations. A [package self-reference](measurements.md#construction-and-generated-bindings), source alias or stale vendored copy can hide a broken archive. Run the ordinary operation and check the resulting artifacts. Disable the shared path. Its absence must be detectable even when a permitted fallback preserves the answer.
+Use independent clients outside the checkout to establish what the archive delivers. For adoption install that exact candidate through an isolated local registry in each authorized consumer. Resolve the entry from the importer and check installed bytes and declarations. A [package self-reference](measurements.md#construction-and-generated-bindings), source alias or stale vendored copy can hide a broken archive. Run the ordinary operation and check its artifacts. Disable shared behavior at use. Detect its absence even when fallback preserves the answer.
 
 Check type inference and require the compiler to reject invalid calls. Test plain JavaScript misuse, unused imports, shipped size and Rust builds with default features disabled.
 
-When an export breaks compatibility, migrate its callers together wherever they share one installation. Independent installations can upgrade separately. Test automated migration. Run old and new clients against both package versions. Compatible pairs must give the usual result. Incompatible pairs must fail before any effect.
+When an export breaks compatibility, migrate callers together per installation. Resolve aliases and derived types with the compiler. If a use cannot be resolved, name its location and leave the client untouched. Stage connected edits together. Running migration again must change nothing. Cross old and new clients with both package versions. Compatible pairs must give the usual result. Incompatible pairs must fail before any effect.
 
 **Check the code that ships.** For external imports, change the runtime package. For generated clients, cross build inputs with generator versions and check the emitted support. A missing required generator must fail the build without replacing working output. A self-contained client must still run after removing its build tools.
 
