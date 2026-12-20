@@ -449,6 +449,10 @@ Time a warm Wasm binding from the first borrow through one scalar read and close
 
 Measure cancellation separately. Withdrawing all 2,048 before startup at 0482974 took 5.50, 3.62 and 7.41 ms respectively through delivery (upper medians of twelve alternating pairs after six warmups). Each request received its own error. Timing only the synchronous `abort` call in a separate run gave medians of 6.12, 3.38 and 10.42 ms. Do not subtract timings from different runs.
 
+**Count discarded errors per scope.** Cancel 128 Wasm requests on one signal before startup. Match each error given a `causes` property to the actual recipient by identity. Across independent scopes 28e2f4d built 256 errors, against 129 in one scope. At a3e3388 both built 128 and delivered all 128 on each host. Fresh opens already did so.
+
+Time independent scopes separately, from the first borrow through cancellation and delivery. With 512 scopes the upper median fell from 1.940 to 1.294 ms on Bun, 1.478 to 1.003 on Node and 1.982 to 1.299 on Deno (ten alternating pairs after four warmups). One shared scope saves only one error. With 2,048 borrowers its synchronous abort still took 4.994, 2.725 and 9.751 ms respectively at a3e3388 (thirteen pairs after six warmups).
+
 **Check fixed builds separately.** Bundle an outside entry exporting `read` with external input variables using Bun's minified Node target. Keeping choice in `prefer` and file scheduling in fresh opens excludes async filesystem imports from fixed readers. Separating lifetime handling removes revocation and in-flight accounting from cached reads. Compare the cost for closable clients too. These are emitted bytes only.
 
 | Client | 56d1b45 | feee36e | db276b9 | 97a6569 |
@@ -469,6 +473,8 @@ Checking admission per borrower and skipping unused cancellation setup at 1dc592
 Isolating and validating cancellation at 024a53a added 300 bytes to the fresh opener, 247 to the shared opener and 302 to all binding exports versus 3482b4b. The three cached clients were unchanged.
 
 Sharing notifications and formatting failures in one pass at 0482974 added 679 bytes to the fresh opener, 657 to the shared opener, 17 to each cached reader and 658 to all binding exports versus 81abae1.
+
+Preserving withdrawal during a failed check and skipping discarded errors at a3e3388 added 18 bytes to the fresh opener, 113 to the shared opener, 25 to each cached reader and 118 to all binding exports versus 28e2f4d.
 
 **Do not substitute the whole host.** Comparing argument tuples and returns for 137 operations, including the two static factories, reproduced the [declaration differences](#binding-type-differences) on TypeScript 7.1.2. The two metadata readers and schema version compiled directly. On Bun and Node, replacing the matrix with an empty object before delivery made the adapter reject that call. The next read used the same host. Each request ran the reader and JSON conversion once.
 
