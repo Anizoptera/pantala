@@ -40,9 +40,8 @@ export function releaseOnce(release: () => void): void {
   if (result !== undefined) throw new TypeError("Release must return void. Cleanup is uncertain.");
 }
 
-// A close inside a callback stops new entries but cannot unmap its own stack.
-// A borrowed host has no release obligation here. The method closures keep
-// the acquisition alive, even when detached from the returned object.
+// Detached methods must pin the acquisition only until the last use. Capture
+// a slot, never the producer function itself, which can own an entire instance.
 export function expose<T extends object, L extends "cached" | "fresh">(
   methods: T,
   release: (() => void) | undefined,
@@ -51,27 +50,36 @@ export function expose<T extends object, L extends "cached" | "fresh">(
 ): L extends "fresh" ? T & { close(): void } : T {
   if (methods === null || typeof methods !== "object")
     throw new TypeError("Return a method object.");
-  let closed = false;
-  let active = 0;
+  const calls: Function[] = [];
+  let receiver: object | undefined = methods;
+  // One reference for the service and one for each accepted call. A close
+  // inside a callback blocks new entries but cannot unmap its own stack.
+  let uses = 1;
   function close() {
-    if (closed) return;
-    closed = true;
-    if (!active && release) releaseOnce(release);
+    if (!calls.length) return;
+    calls.length = 0;
+    authorize = undefined;
+    finish();
   }
 
   function finish() {
-    if (!--active && closed && release) releaseOnce(release);
+    if (--uses) return;
+    receiver = undefined;
+    const cleanup = release;
+    release = undefined;
+    if (cleanup) releaseOnce(cleanup);
   }
-  function guard(method: Function) {
+  function guard(slot: number) {
     return function (...args: unknown[]) {
-      if (closed) throw new Error("Binding closed. Open a new service.");
+      if (!calls.length) throw new Error("Binding closed. Open a new service.");
       if (authorize && !authorize())
         throw new Error("Binding permission denied. Check the file grant.");
-      if (closed) throw new Error("Binding closed during authorization.");
-      active++;
+      const method = calls[slot];
+      if (!method) throw new Error("Binding closed during authorization.");
+      uses++;
       let result: unknown;
       try {
-        result = Reflect.apply(method, methods, args);
+        result = Reflect.apply(method, receiver, args);
       } catch (failure) {
         try {
           finish();
@@ -91,17 +99,16 @@ export function expose<T extends object, L extends "cached" | "fresh">(
   // Read descriptors once. Looking up methods on every call would allow the
   // producer to replace one after validation. Never assimilate a then getter.
   const view = Object.create(null);
-  let count = 0;
   for (const key of Reflect.ownKeys(methods)) {
     if (key === "then") continue;
     const fn = Object.getOwnPropertyDescriptor(methods, key)?.value;
     if (key === "close" || typeof fn !== "function") {
       throw new TypeError("Return own methods only. The binding owns close.");
     }
-    view[key] = guard(fn);
-    count++;
+    view[key] = guard(calls.length);
+    calls.push(fn);
   }
-  if (!count) throw new TypeError("Return at least one bound method.");
+  if (!calls.length) throw new TypeError("Return at least one bound method.");
   if (lifetime === "fresh") view.close = close;
   return Object.freeze(view);
 }

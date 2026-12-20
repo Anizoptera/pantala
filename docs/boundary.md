@@ -664,6 +664,8 @@ Interrupt delivery from a second open, a legacy entry point and [another transpo
 
 **Handle use.** Close during argument preparation and at each yield. Count native entries. A failed operation can still touch freed memory. For returned handles, interrupt [transfer to the caller](#who-cleans-up) instead.
 
+**Closed services.** Retain just a detached method or just `close` after the last call settles. Compare [instance reachability](measurements.md#installed-binding-clients) with open and discarded controls. A refused call and a successful release can both hide a retained instance. Use collection as a diagnostic only, never as a release signal.
+
 **Close under load.** Through each route sharing the queue, pause after submission becomes visible but before the receipt returns. Reenter close from cancellation. Require no new ordinary work and no early release. Resolve shutdown and the last use in both orders, including shutdown failure. Observe the actual last access and release independently. A sibling outside the closing scope must still work. With a full queue, stop one call and require terminal delivery or discard without waiting for a reader.
 
 **Handle routing.** Use identical schemas and keys. Force refusal during creation, use and shutdown separately. With shared state, require permitted recovery. With separate tables, require zero submissions to the wrong table. Check reads, shutdown and release independently. Change only the owner of the second handle in a two-handle call. Checking the receiver alone must fail this test.

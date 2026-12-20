@@ -91,23 +91,22 @@ export function share<T extends object>(
 }
 
 function lease<T extends object>(owner: Service<T>, release: () => void): Service<T> {
-  // The owner already guards permission and pins in-flight entries. Each
-  // borrower needs only its own admission bit, even for detached methods.
-  let closed = false;
+  // The owner is already frozen and guards each call. Capture just the key
+  // so a closed borrower cannot keep the owner or its group alive.
+  let live: { owner: Service<T>; release(): void } | undefined = { owner, release };
   const view = Object.create(null);
   for (const key of Reflect.ownKeys(owner)) {
     if (key === "close") continue;
-    const call: unknown = Reflect.get(owner, key);
-    if (typeof call !== "function") throw new TypeError("Expected a bound service method.");
     view[key] = (...args: unknown[]) => {
-      if (closed) throw new Error("Borrow closed. Borrow the service again.");
+      if (!live) throw new Error("Borrow closed. Borrow the service again.");
+      const call = Reflect.get(live.owner, key) as (...args: unknown[]) => unknown;
       return call(...args);
     };
   }
   view.close = () => {
-    if (closed) return;
-    closed = true;
-    release();
+    const held = live;
+    live = undefined;
+    held?.release();
   };
   return Object.freeze(view);
 }
