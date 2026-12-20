@@ -13,7 +13,7 @@ export type ReleaseFailure = { cause: unknown };
 export type Opening = {
   steps: Attempt[];
   causes: unknown[];
-  entered?: boolean;
+  awaitingCheck?: boolean;
   withdrawn?: (() => void)[] | undefined;
   cleanup?: ReleaseFailure | undefined;
 };
@@ -222,6 +222,12 @@ export function openingSignal(source?: AbortSignal) {
   }
 }
 
+export function settleWithdrawals(opening?: Opening) {
+  if (!opening?.withdrawn) return;
+  for (const settle of opening.withdrawn) settle();
+  opening.withdrawn = undefined;
+}
+
 // Suspend only for host discovery. Enter, project and hand off in the same
 // continuation so there is no intermediate promise carrying an unowned service.
 // Only a caller supplying a sharing group can get its unfinished history back.
@@ -241,23 +247,27 @@ export async function acquireFresh<
     if (signal?.aborted) break;
     try {
       const check = discover(route);
-      const blocked = typeof check === "object" ? await waitForCheck(check, signal) : check;
+      // The host can cancel a borrower and then throw. Only the wait on
+      // a returned prerequisite can safely outlive that borrower.
+      settleWithdrawals(opening);
+      let blocked: string | undefined;
+      if (typeof check === "object") {
+        if (opening) opening.awaitingCheck = true;
+        blocked = await waitForCheck(check, signal);
+        if (opening) opening.awaitingCheck = false;
+      } else blocked = check;
       if (signal?.aborted) break;
       // Discovery may have yielded or called the host since the first check.
       const denied = blocked === undefined && route.authorize && !route.authorize();
-      if (opening) opening.entered = true;
+      // A caller lost during authorization never joined the sibling's startup.
+      settleWithdrawals(opening);
       const result = owner.attempt(route, denied ? deniedReason : blocked);
       // Only a clean refusal ends this attempt here. A ready service can
       // still need rollback if no borrower accepts it during publication.
       if (result) return result;
-      if (opening) {
-        opening.entered = false;
-        if (opening.withdrawn) {
-          for (const settle of opening.withdrawn) settle();
-          opening.withdrawn = undefined;
-        }
-      }
+      settleWithdrawals(opening);
     } catch (cause) {
+      if (opening) opening.awaitingCheck = false;
       return owner.checkFailed(route, cause);
     }
   }

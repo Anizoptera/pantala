@@ -413,6 +413,40 @@ test("withdrawal during projection or rollback preserves the reason and cleanup 
   expect(events).toEqual(["release", "open"]);
 });
 
+test.each(["throws", "succeeds"])("withdrawal while a grant check %s", async (outcome) => {
+  const stop = new AbortController();
+  const fault = Error("grant");
+  let discovered = false;
+  const borrow = shareService(
+    hostBinding("reader", countedHost().acquire, () => methods, {
+      async checkAsync() {
+        discovered = true;
+        return undefined;
+      },
+      authorize() {
+        if (!discovered) return true;
+        stop.abort("withdraw");
+        if (outcome === "throws") throw fault;
+        return true;
+      },
+    }),
+  );
+  const [cancelled, sibling] = await Promise.all([borrow(stop.signal), borrow()]);
+  if (cancelled.ok) throw Error("delivered after withdrawal");
+  expect(cancelled.error.effect).toBe("none");
+  if (outcome === "succeeds") {
+    if (!sibling.ok) throw sibling.error;
+    sibling.value.close();
+    expect(cancelled.steps).toEqual([]);
+    expect(cancelled.error.causes).toEqual(["withdraw"]);
+    return;
+  }
+  if (sibling.ok) throw Error("opened without permission");
+  expect(sibling.error.causes).toEqual([fault]);
+  expect(cancelled.error.causes).toEqual([fault, "withdraw"]);
+  expect(cancelled.error.kind).toBe("failed");
+});
+
 test("withdrawal preserves shared failures and keeps each reason private", async () => {
   for (const timing of ["during rollback", "after failure", "after success"]) {
     const first = new AbortController();

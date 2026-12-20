@@ -1,6 +1,6 @@
 import type { Attempt, Binding, BindingResult, incompatible } from "./binding";
 import type { Opening, ReleaseFailure } from "./acquire";
-import { acquireFresh, deniedHandoff, failure, openingSignal } from "./acquire";
+import { acquireFresh, deniedHandoff, failure, openingSignal, settleWithdrawals } from "./acquire";
 import { Withdrawal } from "./withdrawal";
 import { exposeShared } from "./ownership";
 
@@ -67,7 +67,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
     if (current === group) current = "result" in outcome ? outcome : undefined;
     for (const deliver of group.waiting) deliver(outcome);
     if ("result" in outcome) group.cleanup = returnReservation(outcome);
-    if (group.withdrawn) for (const settle of group.withdrawn) settle();
+    settleWithdrawals(group);
   }
 
   function reuse(ready: Ready<T>, signal?: Withdrawal): Result<T> {
@@ -107,9 +107,8 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
           current = undefined;
           group.stop?.abort();
         } else if (group.waiting.delete(deliver)) {
-          // Once entered, even an empty history can still gain a failure.
-          if (group.entered) (group.withdrawn ??= []).push(withdraw);
-          else withdraw();
+          if (group.awaitingCheck) withdraw();
+          else (group.withdrawn ??= []).push(withdraw);
         }
       }
       let denied: Denial | undefined;
