@@ -673,7 +673,13 @@ On Node 26.15.1 with addons disabled, a forced bridge failure followed by clean 
 
 **Installed commands (packed `e03e2a7`, 2026-12-20).** Withholding only the installed command binding blocked the ordinary catalog read on Bun 1.5.0. Metadata still worked. The consumer emitted declarations naming the packed binding. Both catalogs matched on Bun and Node 26.15.1, including Node without addons. On both hosts the forced value route failed on explicit refusal and permitted direct recovery delivered the catalog. Failed bridge cleanup on Node without addons stopped submission in either call order. These checks cover command execution. Service factories remain separate.
 
-The minified Bun binding entry with release defines grew from 15,052 to 15,225 bytes. Two development method names survived before adoption and none afterwards. The development entry grew from 16,192 to 16,874 bytes. These are isolated JS bundles, not whole applications or runtime timings.
+**Installed service factories and runtime entries (packed `b8081ad`, 2026-12-20).** The four vendored entry declarations, JS and shared chunks matched the archive. On Bun 1.5.0, withholding borrowed selection blocked metadata and ancestry. A lost return after a real Job constructor stopped the outer alternate after one creation. The direct catalog remained live in both cases. With the shim absent, one failed open produced one warning. Reentering metadata from the warning and throwing preserved the answer. Two Jobs had distinct keys.
+
+On Bun and Node 26.15.1, withholding the command host blocked the ordinary catalog while metadata worked. Withholding host values left direct reads usable. With addons disabled on Node, denying FFI or throwing after bridge cleanup produced zero submissions. Clean bridge refusal allowed two direct submissions for two reads. Reversing the metadata and catalog order preserved those counts. The close faults were injected after release.
+
+The compiled Bun client with the installed development binary completed child work and joined conversation shutdown. Omitting the embedded bridge blocked fixed startup. Removing the adjacent development bridge recovered through the addon. A build flag alone cannot establish either layout.
+
+**Isolated minified Bun binding entry.** With release defines the bundle shrank from 15,052 to 13,383 bytes. Two development method names survived before adoption and none afterwards. The development entry grew from 16,192 to 17,556 bytes. These are JS bundle sizes, not whole applications or runtime timings.
 
 ### Shared dependencies
 

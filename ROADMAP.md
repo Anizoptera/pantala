@@ -12,7 +12,7 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 ## Protect recovery through the first call
 
-Replace the cached metadata and catalog clients' local recovery decisions with the [installed factories](#typescript-factories). Use the [corrected legacy callers](docs/measurements.md#recovery-across-callers) as controls. Passing by translating errors or choosing retries in either client fails the delivery.
+Keep the cached metadata and catalog clients on the [installed factories](#typescript-factories). Use the [caller controls](docs/measurements.md#recovery-across-callers) when changing their bindings. Passing by translating errors or choosing retries in either client fails the delivery.
 
 Use existing bindings for these calls. [Rust types](#rust-values-and-declarations), [Bun FFI](#first-bun-call) and [exact writes](#rust-exact-writes) are independent. Switch the [independently owned bridge](#independent-async-installation) as soon as authorized. It need not wait for shared recovery.
 
@@ -30,7 +30,7 @@ Reuse the [installed reader and bridge](docs/measurements.md#installed-binding-c
 
 ### Recovery across callers
 
-- [ ] **Match the [installed loader controls](docs/measurements.md#recovery-across-callers) through first submission with the service factories.** Recover from clean bridge refusal through permitted direct FFI. Deny shared FFI and require no second attempt. Fail cleanup after successful and failed reads. Require no outer retry or duplicate submission on cold or cached failure. Keep independent direct calls usable. Edits: installed metadata and catalog clients, service acquisition and submission recovery.
+- [x] **Match the [installed loader controls](docs/measurements.md#recovery-across-callers) through first submission with the service factories.** Clean refusal permits direct FFI. Shared denial and failed cleanup stop cold and cached recovery. Withholding the installed command entry blocks the ordinary catalog alone.
 
 ## Services on a shared host
 
@@ -38,14 +38,12 @@ Reuse the [installed reader and bridge](docs/measurements.md#installed-binding-c
 
 ### Sync installation
 
-Keep runtime imports separate. Move ABI conversion, host registration and wakeups into the installed runtime entries. Supply symbol names and paths in the adapter. Withhold each runtime opener independently and repeat the compiled and permission controls. Edits: host values, runtime entries, consumer adapters.
+Keep ABI conversion, registration and wakeups behind the installed runtime imports. Supply symbol names and paths in the adapter. One [process reader](README.md#bind-services-on-a-process-owned-host) holds the opening state and settled value or failure. Its lifetime differs from a service with explicit close.
 
-Install the [process host factories](README.md#bind-services-on-a-process-owned-host) first. One reader holds the opening state and settled value or failure. Sibling lookups may share the host, never a fresh owner. Keep the existing asynchronous service close path separate from process lifetime. Edits: packed open entry, host, general binding, borrowed and fresh services, catalog cache.
-
-- [ ] **Switch [shared recovery](docs/measurements.md#recovery-across-callers) together.** Replace local retries from the checked general binding through service lookup, catalog open and first submission. Exercise metadata, ancestry, jobs and catalog reads with and without the host shim. Run metadata first and catalog first. Preserve answers through reporting failure. Failed cleanup must stop outer retries even on cache hits. Keep independent direct calls usable. Edits: loader, caches, service types, constructors and catalog adapter.
-  - [ ] **Keep the first metadata answer through reporting.** Reenter `backendMetadataSupport(id)` from the warning and throw. Require one selection and warning, the original answer and safe reuse. Repeat without interference. Edits: reader cache and reporting.
-  - [ ] **Preserve constructor ownership.** Retain [fresh and borrowed lifetimes](#services-on-a-shared-host) through direct and selected constructors. Reject promises from synchronous constructors and cleanup even via JS.
-  - [ ] **Keep builds separate.** Run the [fixed Bun installation](docs/boundary.md#runtime-coverage) without selector code, selector types or development loaders. Check lazy development selection on both hosts without forcing a transport.
+- [x] **Switch [shared recovery](docs/measurements.md#recovery-across-callers) together.** Metadata, ancestry, Jobs and catalog use installed factories. Withhold each opener separately. Vary shim availability and call order. Count submissions after cleanup failure.
+  - [x] **Preserve the first metadata answer.** One warning can reenter and throw without reopening the host.
+  - [x] **Preserve constructor ownership.** Borrowed services share the host. A fresh constructor cannot replay a lost handoff. Synchronous acquisition and cleanup reject promises.
+  - [x] **Separate fixed and development builds.** Fixed Bun entries omit development selection. A compiled client refuses a missing embedded bridge. Development can recover through an authorized addon.
 
 ## Catalog submission
 
