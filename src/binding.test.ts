@@ -59,26 +59,30 @@ test("withdrawal cannot cancel a sibling or publish a stale generation", async (
   fresh.value.close();
 });
 
+// Count physical releases independently of what the caller sees.
+function countedHost() {
+  const host = {
+    releases: 0,
+    acquire: () => ({
+      exports: {},
+      release() {
+        host.releases++;
+      },
+    }),
+  };
+  return host;
+}
+
 test("closing the last borrower during handoff cannot deliver a dead service", async () => {
   let interrupt: (() => void) | undefined;
-  let released = 0;
+  const host = countedHost();
   const borrow = shareService(
-    hostBinding(
-      "reader",
-      () => ({
-        exports: {},
-        release() {
-          released++;
-        },
-      }),
-      () => methods,
-      {
-        authorize() {
-          interrupt?.();
-          return true;
-        },
+    hostBinding("reader", host.acquire, () => methods, {
+      authorize() {
+        interrupt?.();
+        return true;
       },
-    ),
+    }),
   );
   const first = await borrow();
   if (!first.ok) throw first.error;
@@ -86,23 +90,18 @@ test("closing the last borrower during handoff cannot deliver a dead service", a
   const next = await borrow();
   if (!next.ok) throw next.error;
   expect(next.value.read()).toBe(17);
-  expect(released).toBe(0);
+  expect(host.releases).toBe(0);
   next.value.close();
-  expect(released).toBe(1);
+  expect(host.releases).toBe(1);
 });
 
 test("revocation before shared delivery releases an unclaimed service exactly once", async () => {
   let allowed = true;
-  let releases = 0;
+  const host = countedHost();
   const borrow = shareService(
     hostBinding(
       "reader",
-      () => ({
-        exports: {},
-        release() {
-          releases++;
-        },
-      }),
+      host.acquire,
       () => {
         queueMicrotask(() => {
           allowed = false;
@@ -114,22 +113,15 @@ test("revocation before shared delivery releases an unclaimed service exactly on
   );
   const outcomes = await Promise.all([borrow(), borrow()]);
   expect(outcomes.map((result) => result.ok)).toEqual([false, false]);
-  expect(releases).toBe(1);
+  expect(host.releases).toBe(1);
 });
 
 test("a promise in a synchronous slot keeps the library mapped through last access", async () => {
   for (const project of [false, true]) {
     const pending = Promise.withResolvers<void>();
-    let releases = 0;
-    const plan = hostBinding(
-      "reader",
-      () => ({
-        exports: {},
-        release() {
-          releases++;
-        },
-      }),
-      () => (project ? pending.promise : { read: () => pending.promise }),
+    const host = countedHost();
+    const plan = hostBinding("reader", host.acquire, () =>
+      project ? pending.promise : { read: () => pending.promise },
     );
     const result = await openService(plan);
     if (result.ok) {
@@ -137,10 +129,10 @@ test("a promise in a synchronous slot keeps the library mapped through last acce
       expect(result.value.read).toThrow(TypeError);
       result.value.close();
     } else expect(project).toBe(true);
-    expect(releases).toBe(0);
+    expect(host.releases).toBe(0);
     pending.resolve();
     await pending.promise;
-    expect(releases).toBe(1);
+    expect(host.releases).toBe(1);
   }
 });
 
@@ -339,12 +331,16 @@ test("losing handoff closes the acquisition without assimilating the service", a
 test("wrapped handoff never assimilates the producer and revocation also covers saved methods", async () => {
   let allowed = true;
   let reads = 0;
-  const service = {
-    read: () => ++reads,
-    get then(): never {
-      throw Error("read the producer's then property");
+  // Capture must use descriptors. Neither a method lookup nor promise
+  // assimilation may run arbitrary producer code during handoff.
+  const service = new Proxy(
+    { read: () => ++reads },
+    {
+      get() {
+        throw Error("unexpected producer lookup");
+      },
     },
-  };
+  );
   const plan = hostBinding(
     "reader",
     () => ({ exports: service }),
