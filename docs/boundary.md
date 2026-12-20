@@ -668,6 +668,8 @@ Repeat with successful startup but no recipient. Withdraw or deny access between
 
 Cancel a new borrow during authorization. It must not report the original startup as a new effect. Verify the next cache hit still uses the live instance.
 
+Cancel inside a synchronous permission check and then throw. Every affected borrower must receive the check failure and only its own cancellation reason. Repeat before and after discovery. If the check instead returns a pending prerequisite, withdrawal must settle without waiting for it.
+
 Close a borrower during authorization of a saved method. Require zero producer entries even with a live sibling. Close only the sibling and require one entry. Closing inside the producer must let that call finish before release.
 
 When opens depend on other pending opens, share one prerequisite between independent callers. Introduce a self-wait, then a mutual wait. Require rejection without cancellation, another open or loss of unrelated waiters.
