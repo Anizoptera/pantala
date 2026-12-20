@@ -283,13 +283,18 @@ function waitForCheck(pending: Promise<string | undefined>, signal: Withdrawal) 
 
 // Suspend only for host discovery. Enter, project and hand off in the same
 // continuation so there is no intermediate promise carrying an unowned service.
-export async function acquireFresh<T extends object, V extends object>(
+// Only a caller supplying a sharing group can get its unfinished history back.
+export async function acquireFresh<
+  T extends object,
+  V extends object,
+  Group extends Opening = never,
+>(
   binding: Binding<T>,
   mismatch: typeof incompatible,
   expose: (owner: Owner<T>) => V,
   signal?: Withdrawal,
-  opening?: Opening,
-): Promise<BindingResult<V>> {
+  opening?: Group,
+): Promise<BindingResult<V> | NoInfer<Group>> {
   const owner = acquisition(mismatch, expose, signal, opening);
   for (const route of offersFor(binding).routes) {
     if (signal?.aborted) break;
@@ -320,11 +325,11 @@ export async function acquireFresh<T extends object, V extends object>(
   return owner.unavailable();
 }
 
-function acquisition<T extends object, V extends object>(
+function acquisition<T extends object, V extends object, Group extends Opening = never>(
   mismatch: typeof incompatible,
   expose: (owner: Owner<T>) => V,
   signal?: Withdrawal,
-  opening?: Opening,
+  opening?: Group,
 ) {
   const steps = opening?.steps ?? [];
   const causes = opening?.causes ?? [];
@@ -339,11 +344,15 @@ function acquisition<T extends object, V extends object>(
     // Withdrawal can follow a failed check or startup. Keep that failure
     // first. Shared borrowers insert their own reasons at delivery.
     const aborted = signal?.aborted;
-    if (aborted && !opening) causes.push(signal.reason);
-    if (cleanup && opening) {
-      opening.cleanup = cleanup;
-      return failure("failed", steps, [...causes, cleanup.cause]);
+    if (opening && cleanup) opening.cleanup = cleanup;
+    // Nobody can receive a group error after the last withdrawal.
+    // Freeze the shared history once for all private reports.
+    if (opening && aborted) {
+      history(steps);
+      return opening;
     }
+    if (aborted) causes.push(signal.reason);
+    if (cleanup && opening) return failure("failed", steps, [...causes, cleanup.cause]);
     if (cleanup) causes.push(cleanup.cause);
     return failure(kind ?? (aborted ? "cancelled" : "refused"), steps, causes);
   }

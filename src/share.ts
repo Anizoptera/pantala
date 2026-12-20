@@ -23,7 +23,7 @@ type Ready<T extends object> = {
   release(): void;
 };
 type Failure = Extract<BindingResult<never>, { ok: false }>;
-type Published<T extends object> = Ready<T> | Failure;
+type Published<T extends object> = Ready<T> | Failure | Opening;
 
 // Keep the shared attempt intact. Permission checks and release can each
 // withdraw a borrower, so add its private reason only after cleanup.
@@ -63,10 +63,10 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
       return { cause };
     }
   }
-  function publish(group: Pending<T>, result: Shared<T>) {
+  function publish(group: Pending<T>, result: Shared<T> | Opening) {
     // One reservation covers publication, including reentrant permission
     // checks. If nobody accepts, every refusal shares the same close outcome.
-    const outcome: Published<T> = result.ok ? { result, borrowers: 1, release } : result;
+    const outcome = "ok" in result && result.ok ? { result, borrowers: 1, release } : result;
     if (current === group) current = "result" in outcome ? outcome : undefined;
     for (const deliver of group.waiting) deliver(outcome);
     if ("result" in outcome) group.cleanup = returnReservation(outcome);
@@ -122,7 +122,8 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
       }
       function deliver(outcome: Published<T>) {
         signal?.forget(cancel);
-        if (!("result" in outcome)) return signal?.aborted ? withdraw() : resolve(outcome);
+        if (!("result" in outcome))
+          return "error" in outcome && !signal?.aborted ? resolve(outcome) : withdraw();
         if (!signal?.aborted) denied = deniedHandoff(binding, outcome.result.steps, "open");
         if (denied || signal?.aborted) (group.withdrawn ??= []).push(withdraw);
         else {
