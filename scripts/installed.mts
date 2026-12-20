@@ -99,9 +99,9 @@ const borrow = shareService(wasm);
 // nor borrowing a live instance may skip cancellation validation.
 async function rejectController(open: typeof borrow) {
   // @ts-expect-error a controller cannot signal withdrawal directly
-  const result = await open(new AbortController());
-  assert(!result.ok && result.error.kind === "failed" && result.error.effect === "none");
-  assert.equal(result.steps.length, 0);
+  const rejected = await open(new AbortController());
+  assert(!rejected.ok && rejected.error.kind === "failed" && rejected.error.effect === "none");
+  assert.equal(rejected.steps.length, 0);
 }
 await rejectController((signal) => openService(wasm, signal));
 const [a, b] = await Promise.all([borrow(), borrow(), rejectController(borrow)]);
