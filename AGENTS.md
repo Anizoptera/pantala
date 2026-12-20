@@ -25,7 +25,7 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 **Before extending or replacing a path, reproduce its last [caller failure](docs/measurements.md).** For loaders check [retry safety](README.md#when-fallback-is-safe). Distinguish failures where evidence first differs. [Injection](docs/boundary.md#verification) proves handling only. Fix shared causes at origin and local bypasses on adoption. Keep controls through next use. A safe replacement cannot clear a warning on the old path.
 
-[Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Distinguish repeated logic from a need for a public API. Replace qualifying copies on authorized adoption. Reconsider when a use, failure or premise changes.
+**Before editing a consumer**, vary producer names and codes. [Generalize](docs/boundary.md#what-to-share) reusable ABI handling, selection, retry and cleanup here, even for one caller. Justify exports separately. Pack first, then replace authorized copies. Withhold the installed operation and trace what stops. A green local adapter can bypass the library. Reconsider when a use, failure or premise changes.
 
 **Before deriving, converting or rejecting an argument**, trace both directions through the [actual writer and reader](docs/compatibility.md#which-codec-decides-the-shape). Hold types fixed and vary the codec. Count reads. A precheck can [change the command](docs/measurements.md#command-conversion). [Compare an invalid invocation, a valid error reply and a damaged reply](docs/compatibility.md#who-rejects-a-call). Name who decides and what reaches the caller. Generated outputs can agree on the same omission.
 

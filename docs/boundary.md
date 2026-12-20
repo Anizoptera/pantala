@@ -86,7 +86,7 @@ Keep the requirements fixed and disable one dependency. Preserve every permitted
 
 **What needs to be public?** Show the client call that fails or forces callers to duplicate policy without the export. Try the host facility, a narrower answer or an existing operation first. Check success, failure and cleanup. [Required compatibility](compatibility.md) needs a working client even without a local adopter.
 
-**What repeats?** Extract a shared implementation when the same decision recurs in three concrete uses. Count a loader once across wrappers and transports. Three producers checking copy lengths can share validation even though they need different [release rules](#validate-the-final-write). Repetition alone justifies no new export.
+**Separate ABI facts from execution.** A producer supplies symbol names, wire shapes and the meaning of refusal. The package interprets those declarations, matches a submission to its owner and uses that owner through cleanup. A unique symbol does not make the protocol application code. Count a loader once across wrappers and transports. Repetition alone justifies no new export.
 
 **Did callers adopt it?** Trace each ordinary call to the [installed package](#package-adoption). Require the new capability or removal of the local decision. Disable that decision at one importer at a time. The caller must not make it locally. A permitted independent fallback can still succeed. Trace which route delivered, its effects, cleanup and next use. Vary availability and the first caller where they change selection. [Disabling the entire package](measurements.md#recovery-across-callers) hides bypasses. For generated clients repeat generation from clean inputs. A local fix alone cannot prove adoption.
 
