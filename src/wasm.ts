@@ -23,13 +23,14 @@ function valid(type: WasmSignature["result"], value: unknown) {
 
 function signature({ parameters, result }: WasmSignature): WasmSignature {
   const numeric = ["i32", "i64", "f32", "f64"];
+  if (!Array.isArray(parameters)) throw new TypeError("Provide the Wasm parameter types.");
+  const captured = [...parameters];
   if (
-    !Array.isArray(parameters) ||
-    parameters.some((type) => !numeric.includes(type)) ||
+    captured.some((type) => !numeric.includes(type)) ||
     (result !== "void" && !numeric.includes(result))
   )
     throw new TypeError("Provide the Wasm parameters and result type.");
-  return { parameters: [...parameters], result };
+  return { parameters: captured, result };
 }
 
 function capture(imports: WasmImports) {

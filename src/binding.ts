@@ -48,6 +48,10 @@ export type NativeSymbols = Readonly<
   >
 >;
 
+// Node-only projects can use native bindings without loading DOM declarations.
+type ImportedMemory = typeof globalThis extends { WebAssembly: { Memory: { prototype: infer M } } }
+  ? M
+  : never;
 type Scalar = "i32" | "i64" | "f32" | "f64";
 export type WasmSignature = {
   readonly parameters: readonly Scalar[];
@@ -68,15 +72,14 @@ export type WasmImports = Readonly<
     Readonly<
       Record<
         string,
-        | (WasmSignature & { call: (...args: never[]) => unknown; failure: unknown })
-        | WebAssembly.Memory
+        (WasmSignature & { call: (...args: never[]) => unknown; failure: unknown }) | ImportedMemory
       >
     >
   >
 >;
 type HostImports<I extends WasmImports> = {
   [M in keyof I]: {
-    [K in keyof I[M]]: I[M][K] extends WasmSignature ? WasmCallback<I[M][K]> : WebAssembly.Memory;
+    [K in keyof I[M]]: I[M][K] extends WasmSignature ? WasmCallback<I[M][K]> : ImportedMemory;
   };
 };
 
