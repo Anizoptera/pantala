@@ -50,7 +50,7 @@ Use `const borrow = shareService(binding)` when overlapping readers must see the
 
 For either call, omit the signal or pass `controller.signal` and cancel with `controller.abort(reason)`. Dispatching an event alone does not cancel. Passing the controller itself returns `failed` before discovery or reuse.
 
-When cancellation leaves `steps` empty, the first read of `result.error` captures the stack. This keeps stack formatting out of mass cancellation. Repeated reads return the same error. Look in `error.causes` for the original reason.
+When cancellation has no effect, the first read of `result.error` captures the stack. This keeps stack formatting out of mass cancellation even after a blocked route or clean refusal. Failures and uncertain effects keep the original diagnostic context. Repeated reads return the same error. Look in `error.causes` for the original reason.
 
 Closing a borrower blocks its saved methods even during a permission check. A sibling can keep the instance alive. A call already inside the producer can finish.
 
