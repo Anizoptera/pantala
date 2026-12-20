@@ -41,7 +41,7 @@ Withhold each dependency before ordering work. Batch shared edits. Deliver each 
 
 **Before requiring a cache or waiters**, change a dependency between calls. Which success or failure survives? Who may close what? Neither async nor a [shared host](docs/boundary.md#opening-a-binding) implies a shared acquisition.
 
-**Sharing opens, bounding work or changing submission, cancellation or close?** Check [waits](docs/boundary.md#execution-and-lifetime) and [full queues](docs/boundary.md#closing-with-work-in-flight) without cancellation. Stop can hide deadlock. [Interrupt handoff and isolate cancellation](docs/boundary.md#verification) for shared waiters and independent calls.
+**Sharing opens, bounding work or changing submission, cancellation or close?** Check [waits](docs/boundary.md#execution-and-lifetime) and [full queues](docs/boundary.md#closing-with-work-in-flight) without cancellation. Stop can hide deadlock. [Interrupt handoff and isolate cancellation through failed rollback](docs/boundary.md#verification) for shared waiters and independent calls.
 
 **Generating a read, copying, collecting or streaming?** [Prove each read](docs/compatibility.md#which-values-can-be-read) with stale bytes present. [Break each output](docs/boundary.md#validate-the-final-write). Check destinations, collection and release rights even on success. [Lose delivery](docs/boundary.md#delivery-and-observation). On acknowledged pulls require replay after inspection, then progress after acknowledgement.
 

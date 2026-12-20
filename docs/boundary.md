@@ -652,7 +652,9 @@ For a shared async open, cancel one waiter and use the binding from the other. R
 
 Cancel the last waiter during read-only discovery. Require cancellation to settle while discovery is still pending. Replace the open, finish the old check last and verify no stale entry or publication.
 
-Withdraw inside startup, between a write and delivery, and during rollback. Check the [actual write and cancellation reason](measurements.md#installed-binding-clients) with and without a surviving sibling. Require release before the last waiter settles and keep a failed rollback visible. Cancel a new borrow during authorization. It must not report the original startup as a new effect. Verify the next cache hit still uses the live instance.
+Withdraw inside startup, between a write and delivery, and during rollback. Check the [actual write and cancellation reason](measurements.md#installed-binding-clients) with and without a surviving sibling. Repeat with startup and rollback both throwing. Every waiter present at entry must see those failures and only its own cancellation reason. Settle after rollback, before waiting for any alternate's discovery.
+
+Cancel a new borrow during authorization. It must not report the original startup as a new effect. Verify the next cache hit still uses the live instance.
 
 When opens depend on other pending opens, share one prerequisite between independent callers. Introduce a self-wait, then a mutual wait. Require rejection without cancellation, another open or loss of unrelated waiters.
 
