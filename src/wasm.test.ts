@@ -24,6 +24,19 @@ test("an abort event alone cannot bypass Wasm signature checks", async () => {
   expect(new Uint8Array(memory.buffer)[0]).toBe(0);
 });
 
+test("withdrawal before delivery preserves a failed compile and the caller's reason", async () => {
+  const plan = wasmBinding(new Uint8Array(), { next });
+  // Reuse a settled rejection so compilation cannot race the withdrawal.
+  await openService(plan);
+  const stop = new AbortController();
+  const pending = openService(plan, stop.signal);
+  queueMicrotask(() => stop.abort("withdraw"));
+  const result = await pending;
+  if (result.ok) throw Error("opened an invalid module");
+  expect(result.error).toMatchObject({ kind: "failed", effect: "none" });
+  expect(result.error.causes).toEqual([expect.any(WebAssembly.CompileError), "withdraw"]);
+});
+
 test("withdrawal respects Wasm startup writes and surviving siblings", async () => {
   for (const phase of ["discovery", "startup", "handoff"]) {
     const memory = new WebAssembly.Memory({ initial: 1, maximum: 2 });

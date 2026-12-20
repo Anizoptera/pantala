@@ -316,15 +316,20 @@ function acquisition<T extends object, V extends object>(
   function checkFailed(route: Route<T>, cause: unknown) {
     steps.push({ route: route.label, status: "check failed" });
     causes.push(cause);
-    return failure("failed", steps, causes);
+    return unavailable("failed");
   }
 
-  function unavailable() {
-    if (!signal?.aborted) return failure("refused", steps, causes);
-    // Shared borrowers add their own reasons on delivery. The last one's
-    // reason must never reach the others through the group signal.
-    if (!opening) causes.push(signal.reason);
-    return failure("cancelled", steps, causes);
+  function unavailable(kind?: OpenFailure["kind"], cleanup?: ReleaseFailure) {
+    // Withdrawal can follow a failed check or startup. Keep that failure
+    // first. Shared borrowers insert their own reasons at delivery.
+    const aborted = signal?.aborted;
+    if (aborted && !opening) causes.push(signal.reason);
+    if (cleanup && opening) {
+      opening.cleanup = cleanup;
+      return failure("failed", steps, [...causes, cleanup.cause]);
+    }
+    if (cleanup) causes.push(cleanup.cause);
+    return failure(kind ?? (aborted ? "cancelled" : "refused"), steps, causes);
   }
 
   function attempt(route: Route<T>, blocked: string | undefined) {
@@ -372,18 +377,10 @@ function acquisition<T extends object, V extends object>(
     } catch (cause) {
       cleanup = { cause };
     }
-    if (signal?.aborted) {
-      if (!opening) causes.push(signal.reason);
-      if (status === "refused") status = "cancelled";
-    }
     if (cleanup) status = "failed";
+    else if (status === "refused" && signal?.aborted) status = "cancelled";
     steps.push({ route: route.label, status });
-    if (cleanup) {
-      // Each waiter inserts only its own cancellation before cleanup.
-      if (opening) opening.cleanup = cleanup;
-      return failure("failed", steps, [...causes, cleanup.cause]);
-    }
-    if (status !== "refused") return failure(status, steps, causes);
+    if (status !== "refused") return unavailable(status, cleanup);
   }
   return { attempt, checkFailed, unavailable };
 }
