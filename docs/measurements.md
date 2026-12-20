@@ -455,6 +455,8 @@ Measure cancellation separately. Withdrawing all 2,048 before startup at 0482974
 
 Time independent scopes separately, from the first borrow through cancellation and delivery. With 512 scopes the upper median fell from 1.940 to 1.294 ms on Bun, 1.478 to 1.003 on Node and 1.982 to 1.299 on Deno (ten alternating pairs after four warmups). One shared scope saves only one error. With 2,048 borrowers its synchronous abort still took 4.994, 2.725 and 9.751 ms respectively at a3e3388 (thirteen pairs after six warmups).
 
+**Isolate the cost of distinct errors.** At 63a12f4 aborting 2,048 borrowers on one signal took 4.83 ms on Bun, 2.84 on Node and 9.92 on Deno. A separate abort listener just constructing that many errors took 0.20, 2.11 and 9.44 ms. Freezing each error in that control brought the times to 3.24, 2.08 and 9.98 ms (upper medians of 16 rounds after eight warmups). These controls omit delivery and have different stacks. Sharing one error would give callers the same identity.
+
 **Check fixed builds separately.** Bundle an outside entry exporting `read` with external input variables using Bun's minified Node target. Keeping choice in `prefer` and file scheduling in fresh opens excludes async filesystem imports from fixed readers. Separating lifetime handling removes revocation and in-flight accounting from cached reads. Compare the cost for closable clients too. These are emitted bytes only.
 
 | Client | 56d1b45 | feee36e | db276b9 | 97a6569 |
