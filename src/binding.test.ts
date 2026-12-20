@@ -299,7 +299,7 @@ test("close blocks new work immediately and keeps both failures in order", async
   expect(events).toEqual(["read", "release"]);
 });
 
-test("losing handoff closes the acquisition without assimilating the service", async () => {
+test("withdrawal during projection or rollback preserves the reason and cleanup failure", async () => {
   const stop = new AbortController();
   const events: string[] = [];
   const plan = hostBinding(
@@ -317,6 +317,7 @@ test("losing handoff closes the acquisition without assimilating the service", a
   );
   const result = await openService(plan, stop.signal);
   expect(result).toMatchObject({ ok: false, error: { kind: "cancelled" } });
+  if (!result.ok) expect(result.error.causes).toContain(stop.signal.reason);
   expect(events).toEqual(["release"]);
   const abort = new AbortController();
   const rollback = Error("rollback failed");
@@ -327,6 +328,7 @@ test("losing handoff closes the acquisition without assimilating the service", a
   const failed = await openService(dirty, abort.signal);
   if (failed.ok) throw Error("retried after interrupted rollback");
   expect(failed.error).toMatchObject({ kind: "failed", effect: "uncertain" });
+  expect(failed.error.causes).toContain(abort.signal.reason);
   expect(failed.error.causes.at(-1)).toBe(rollback);
   expect(events).toEqual(["release", "open"]);
 });

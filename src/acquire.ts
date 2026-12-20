@@ -209,9 +209,9 @@ function acquisition<T extends object, V extends T>(
   mismatch: typeof incompatible,
   expose: (owner: Owner<T>) => V,
   signal?: AbortSignal,
-  opening: Opening = { steps: [] },
+  opening?: Opening,
 ) {
-  const { steps } = opening;
+  const steps = opening?.steps ?? [];
   const causes: unknown[] = [];
 
   function checkFailed(route: Route<T>, cause: unknown) {
@@ -234,7 +234,8 @@ function acquisition<T extends object, V extends T>(
     }
     if (signal?.aborted) return unavailable();
     let acquired: Acquisition | undefined;
-    opening.entering = route.label;
+    let status: "failed" | "refused" | "cancelled" = "refused";
+    if (opening) opening.entering = route.label;
     try {
       acquired = route.acquire();
       const methods = signal?.aborted ? mismatch : route.project(acquired.exports);
@@ -248,6 +249,7 @@ function acquisition<T extends object, V extends T>(
         if (route.authorize && !route.authorize())
           throw new Error("Permission revoked during open.");
         if (!signal?.aborted) {
+          if (opening) opening.entering = undefined;
           steps.push({ route: route.label, status: "ready" });
           return Object.freeze({
             ok: true,
@@ -257,29 +259,31 @@ function acquisition<T extends object, V extends T>(
           } as const);
         }
       }
-      causes.push(signal?.aborted ? signal.reason : new Error("Incompatible producer."));
-      const release = acquired.release;
-      acquired = undefined; // Ownership passes to release, even if it throws.
-      if (release) releaseOnce(release);
-      if (signal?.aborted) {
-        steps.push({ route: route.label, status: "cancelled" });
-        return failure("cancelled", steps, causes);
-      }
-      steps.push({ route: route.label, status: "refused" });
+      if (!signal?.aborted) causes.push(new Error("Incompatible producer."));
     } catch (cause) {
       causes.push(cause);
-      if (acquired?.release) {
-        try {
-          releaseOnce(acquired.release);
-        } catch (cleanup) {
-          causes.push(cleanup);
-        }
-      }
-      steps.push({ route: route.label, status: "failed" });
-      return failure("failed", steps, causes);
-    } finally {
-      opening.entering = undefined;
+      status = "failed";
     }
+
+    // Roll back once, outside the acquisition catch. Release itself can
+    // withdraw a caller, then throw any value (including undefined).
+    let cleanup: { cause: unknown } | undefined;
+    try {
+      if (acquired?.release) releaseOnce(acquired.release);
+    } catch (cause) {
+      cleanup = { cause };
+    }
+    if (signal?.aborted) {
+      causes.push(signal.reason);
+      if (status === "refused") status = "cancelled";
+    }
+    if (cleanup) {
+      causes.push(cleanup.cause);
+      status = "failed";
+    }
+    if (opening) opening.entering = undefined;
+    steps.push({ route: route.label, status });
+    if (status !== "refused") return failure(status, steps, causes);
   }
   return { attempt, checkFailed, unavailable };
 }
