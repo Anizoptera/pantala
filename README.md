@@ -113,6 +113,8 @@ When the helper combines two failures, `AggregateError.errors` keeps both causes
 
 Run `bun run pack:local` with an absolute output directory. Install the archive or unpack it unchanged as a file dependency. This keeps build tools and Git hooks out of the consumer. Rebuild any bundle that embeds the loader. Updating the dependency leaves the old code in that bundle.
 
+Run `bun run check:installed` to compile the outside client against the packed declarations and exercise one Rust operation through native FFI and Wasm on all three hosts. This requires the pinned toolchains and a native linker.
+
 Check the [excluded cases](docs/measurements.md) before [reproducing a benchmark](docs/benchmarks.md#rerunning). A driver can omit failed cases and still exit successfully.
 
 ## License

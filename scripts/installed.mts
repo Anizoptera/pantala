@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  cachedBinding,
+  nativeLibrary,
+  openService,
+  prefer,
+  shareService,
+  wasmBinding,
+} from "native-boundary/binding";
+
+const [file, moduleFile] = process.argv.slice(2);
+assert(file && moduleFile);
+const bytes = readFileSync(moduleFile);
+const scalar = { parameters: ["i64"], result: "i64" } as const;
+let calls = 0;
+const multiplier = {
+  parameters: [],
+  result: "i64",
+  failure: 0n,
+  call: () => {
+    calls++;
+    return 3n;
+  },
+} as const;
+const wasm = wasmBinding(bytes, { boundary_scale: scalar }, { env: { multiplier } });
+const wrong = wasmBinding(
+  bytes,
+  { boundary_scale: scalar },
+  { env: { multiplier: { ...multiplier, result: "i32", failure: 0, call: () => 3 } } },
+);
+const signature =
+  "Bun" in globalThis
+    ? { args: ["i64"], returns: "i64" }
+    : "Deno" in globalThis
+      ? { parameters: ["i64"], result: "i64" }
+      : { arguments: ["i64"], return: "i64" };
+const native = nativeLibrary(file, { boundary_scale: signature }, (raw) => {
+  if (
+    !raw ||
+    typeof raw !== "object" ||
+    !("boundary_scale" in raw) ||
+    typeof raw.boundary_scale !== "function"
+  )
+    throw Error("Missing Rust scale operation.");
+  const scale = raw.boundary_scale;
+  return {
+    boundary_scale(value: bigint) {
+      const result: unknown = scale(value);
+      if (typeof result !== "bigint") throw Error("Expected an exact integer.");
+      return result;
+    },
+  };
+});
+
+// The result would round if any boundary passed through a JS Number.
+const input = 9007199254740993n;
+const output = 27021597764222980n;
+const denied = await openService(wrong);
+assert(!denied.ok && denied.error.kind === "refused");
+const read = cachedBinding(wasm);
+const result = read();
+if (!result.ok) throw result.error;
+assert.equal(result.value.boundary_scale(input), output);
+// @ts-expect-error a borrowed service cannot unload the module
+assert.equal(result.value.close, undefined);
+// @ts-expect-error an i64 parameter cannot be passed as a JS Number
+assert.throws(() => result.value.boundary_scale(1), TypeError);
+for (const [plan, expected] of [
+  [native, "FFI"],
+  [wasm, "Wasm"],
+  [prefer(wrong, native), "FFI"],
+  [prefer(wasm, native), "Wasm"],
+] as const) {
+  const before = calls;
+  const opened = await openService(plan);
+  if (!opened.ok) throw opened.error;
+  const { boundary_scale: scale, close } = opened.value;
+  try {
+    assert.equal(opened.route, expected);
+    assert.equal(scale(input), output);
+    assert.equal(calls - before, Number(expected === "Wasm"));
+  } finally {
+    close();
+  }
+  assert.throws(() => scale(input));
+}
+const borrow = shareService(wasm);
+const [a, b] = await Promise.all([borrow(), borrow()]);
+if (!a.ok) throw a.error;
+if (!b.ok) throw b.error;
+a.value.close();
+assert.equal(b.value.boundary_scale(input), output);
+b.value.close();
