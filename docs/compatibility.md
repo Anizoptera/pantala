@@ -39,6 +39,7 @@ For Rust values, calls and declarations using the same [wire projection](#which-
 | Implementation | Operation reference, constructor, entry step, required capabilities and allowed execution and delivery modes. Share prerequisite references across implementations. |
 | Step | Action, dependencies, ordered mappings and result cases. A native invocation references its entry point and signature. A release names the acquisition it ends. |
 | Target signature | Calling convention, ordered ABI parameter types and result layout. |
+| Callback parameter | Reference its signature and [reverse operation](boundary.md#native-calls-to-js). The producer specifies possible calling threads, when it needs an answer, failure response, argument validity, result retention and how to stop entry. |
 | Argument or result mapping | Source or destination, conversion and lifetime. Reference the operation's [input conversion](#converting-once) when several routes consume its result. A [span](#buffer-arguments) binds pointer and count to the same storage. A [handle](boundary.md#handle-arguments) names its kind, issuing table and borrowed or transferred rights. Each result carrying a [service](boundary.md#matching-a-call) references its binding at the field that delivers it. |
 | Producer result case | Observable status or range, valid [output group](boundary.md#validate-the-final-write), effects, losses, [claims created, transferred or consumed](boundary.md#when-another-attempt-is-safe) and permitted next steps, delivery or failure. |
 
@@ -256,7 +257,9 @@ Bind a span to its allocation, offset, extent, access and lifetime. The signatur
 | Held reply | The owner's announced size for each output. Validate all destinations before copying. |
 | Explicit discard | Only the producer's discard convention. An empty successful receipt still needs release. |
 
-Never infer the relation from `usize`, parameter order or a host type name. Use the host's [automatic view length](measurements.md#construction-and-generated-bindings) only when it gives the required count. Otherwise supply the checked count or an exact subview. Check unit conversion and target width before narrowing. Bound each requested range by subtraction after validating its start. Validate the [live storage](boundary.md#preserve-the-answer) after the last operation that can move it.
+Never infer the relation from `usize`, parameter order or a host type name. Check unit conversion and target width before narrowing. Bound each range by subtraction after validating its start. Validate the [live storage](boundary.md#preserve-the-answer) after the last operation that can move it.
+
+**Lower one span into both arguments.** For a whole view with a 64-bit unsigned byte count, Bun `dlopen`, `linkSymbols` and `CFunction` can pass the same captured view as `buffer` and [`buffer_length`](measurements.md#passing-a-view). Different views can silently overrun the allocation. For Bun `cc`, an encoded prefix, a different unit or width, or a host without automatic length, pass the checked count explicitly. Reuse an existing exact subview where it already supplies the required length.
 
 Compare ranges on the same allocation where the contract requires disjoint storage. Adjacent slices can share an allocation. Distinct views can overlap. Use allocation identity and half-open byte ranges while pinned. If identity or exclusion cannot be established, use separate owned storage where copying preserves semantics or refuse before entry.
 

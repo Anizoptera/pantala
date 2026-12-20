@@ -355,13 +355,25 @@ For a session that reads commands at dispatch, [convert once](compatibility.md#c
 
 ### Native calls to JS
 
-The producer determines whether it needs a notification, a synchronous answer or a reply it can await. Call directly only on an allowed thread in the owning environment. Use a matched request and reply where asynchronous delivery is allowed. Never hold a lock or exclusive borrow across reentrant JS, or block the thread needed to deliver the reply.
+**Choose delivery before registration.** Match every thread the producer can use to the [answer it needs](compatibility.md#proposed-operation-model). A callback can run inline during setup and later on a worker. Use one pointer valid for both. Where delivery differs, the native entry dispatches by owning thread and environment. Never hold a lock or exclusive borrow across reentrant JS.
 
-The binding owns the callback while native code can enter it. A call-local borrow suffices when the producer cannot retain it. Otherwise publish a registration holding the owning environment, callable, withdrawal action and active uses before registration can invoke JS. Close stops new work. Only confirmed withdrawal ends the producer's right to enter. A failed registration alone cannot prove withdrawal.
+| Producer needs | Proposed delivery |
+|---|---|
+| An answer before return | On the owning JS thread use an ordinary direct callback. On a foreign thread use a host that returns the answer there or a native bridge that waits for the matching JS reply. Only the foreign caller may wait, and only if JS can progress independently. |
+| A reply later | Post the request to the owning environment. Return acceptance only as the producer defines it. Complete by request identity. |
+| A notification | Call directly where allowed. Otherwise post the event or wake the owner to drain already published events. Coalesce wakes only where the underlying events remain available. No reply slot. |
 
-For deferred answers, insert the pending invocation under its registration and request identity before posting to JS. Match the reply there even after cancellation. A late reply can discharge cleanup but cannot complete a reused request. A notification needs no reply slot.
+[Bun's thread-safe callback](measurements.md#callback-delivery) can wake JS even when its declared return never reaches C. Use it for posting only. Deno's thread-safe callback can return directly to the waiting native thread. Keep joins and blocking withdrawal off the JS thread. Refuse before entry if the only delivery would wait on itself.
 
-Track active invocations separately. Closing from inside JS must not wait on its own return. Keep the callback and library alive until new entries are impossible and existing calls have returned. For borrowed results, keep their storage through the producer's last use, even after JS returns. If withdrawal is uncertain, [isolate the resource](#closing-with-work-in-flight).
+Node FFI callbacks require the registering thread. For worker requests, wake JS through a permitted Node-API thread-safe function or a [pipe and FFI](measurements.md#callback-delivery) where supported. Keep requests in the bounded queue. A full nonblocking wake pipe suffices only if an unread wake will drain that same queue. Handle reader loss as a delivery failure. Check executable memory policy separately from FFI access and addon permission.
+
+The binding owns the callback while either side can use it. A call-local borrow suffices only when neither retention nor queued delivery can outlive the call. Otherwise publish a registration holding the owning environment, callable, withdrawal action and active uses before registration can invoke JS. Close stops new work. Only confirmed withdrawal ends the producer's right to enter. A failed registration alone cannot prove withdrawal.
+
+Before posting, reserve the [pending call](#closing-with-work-in-flight) under the registration. Copy borrowed arguments that expire at return or retain their owner through use. If neither preserves the promise, exclude this route. Keep the reservation until delivery or confirmed discard, even for notifications. Match replies by request identity even after cancellation. A late reply can discharge cleanup but cannot complete a reused request.
+
+**When a worker needs an immediate answer**, the [native bridge](measurements.md#callback-delivery) takes the producer's context or a callback bound to this registration. Publish the request before waking JS. Use its pending entry for the answer. Wait only while unresolved, so a reply arriving before the wait still counts. Match identity and settle once under the same lock. Signal on answer or producer-defined failure, including post refusal, cancellation and owner loss. Keep teardown able to signal without JS. Write the answer on the calling thread before returning. If failure cannot be signalled safely, exclude this bridge.
+
+**Close needs three facts.** The producer has withdrawn the pointer, native invocations have returned and posted JS work has drained. Track native use around the call in the producer or bridge unless withdrawal already guarantees return. A JS `finally` runs too early. Conversely, joining the producer can leave a wake queued. Keep its target alive until the host confirms last access. Close inside JS requests shutdown without waiting for its own return. Keep borrowed results through the producer's last use. [Isolate](#closing-with-work-in-flight) resources whose release cannot be established.
 
 Contain a throw or invalid return at the callback boundary. Use only a failure response the producer defines. If the required failure cannot be represented, exclude that path before dispatch. A fabricated zero can be a valid answer.
 

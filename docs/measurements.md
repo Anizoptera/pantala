@@ -399,6 +399,34 @@ The [ffi-rs 1.3.7](compatibility.md#foreign-calls) archive's `index.d.ts` and `i
 
 In the same revision, synchronous `load` passes the address of Rust's zero-sized unit to `ffi_call` for the result. The worker allocates one pointer's size. Neither establishes the required space for every return type. The synchronous path also reads the OS error after conversion and cleanup, while the worker reads it immediately. Treat these as source constraints on reuse. No native failure rate or performance follows from them.
 
+### Passing a view
+
+On macOS arm64 (2026-12-20), a C function recorded the pointer offset and unsigned 64-bit byte count without reading memory. On Bun 1.5.0, `dlopen`, `linkSymbols` and `CFunction` with `buffer_length` gave (5, 3) for a byte view whose own length getter throws, (6, 6) for three 16-bit elements, (9, 7) for a DataView and (17, 0) for an empty slice. Passing a 40-byte destination then its three-byte prefix gave (4, 40) then (4, 3).
+
+**The two arguments are independent.** Pass the first subview for the pointer but its parent for length. On all three Bun paths C received a length of 64 with only 59 bytes remaining. Bun `cc` rejected `buffer_length` at binding. Explicit `u64` reproduced every pair, including the mismatch, on all four Bun paths and direct Node 26.15.1 and Deno 2.9.9 FFI. This checks argument mapping on fixed storage. It establishes no borrow across a yield.
+
+### Callback delivery
+
+**Check the result in C.** On macOS arm64 with Bun 1.5.0, Node 26.15.1 and Deno 2.9.9 (2026-12-20), the same C library supplied and checked values independently in both directions. Ordinary same-thread calls and callbacks preserved 60 inputs per host across signed and unsigned 8/16/32/64-bit integers and 32/64-bit floats. Compare signed zero by bits and NaN by class. This covers valid values, not coercion or NaN payloads.
+
+For `u64 → u64`, C passed the unsigned maximum. JS alternated 9007199254740993 and 18446744073709551614 over twelve calls per combination. Compare JS entry with native return. For pthreads use atomic markers in C and join away from the JS thread.
+
+| Callback | Native caller | JS entered before native callback return | Correct answers in C |
+|---|---|---|---|
+| Ordinary on all three hosts | Registering thread | Yes | 12 per host |
+| Bun `JSCallback` with `threadsafe: true` | Registering thread or pthread | No | 0 on each |
+| Deno `UnsafeCallback.threadSafe` | Registering thread or pthread | Yes | 12 on each |
+
+With a void pthread notification, Bun also returned before JS entry and Deno entered JS before return. The `registerCallback` contract in `@types/node` 26.6.12, `ffi.d.ts`, restricts callbacks to the registering thread. No foreign-thread invocation on Node.
+
+**JS delivery cannot authorize a blocking join.** In a separate Deno run, after JS signalled entry and processed a MessagePort turn, two stack samples showed the owner in `pthread_join` and the callback thread waiting on a semaphore inside Deno. The run was stopped. Changing only the join binding to `nonblocking: true` completed twelve notifications and twelve requests. These observations distinguish [delivery mechanisms](boundary.md#native-calls-to-js), without estimating race frequency or testing forced termination.
+
+**Return through a native bridge on Bun.** Two pthreads called a C callback taking a context and an output pointer. It posted only the request ID through a void thread-safe callback, then waited on that request's condition. JS answered in reverse order. A separate worker joined the callers. Both wide answers matched. Reuse both slots, cancel one call and send a stale answer of 77 before a valid zero for the other. Matching only by slot accepted 77 and rejected zero. Checking the request ID rejected 77 and delivered zero. Cancellation left the output untouched in both runs. This checks a producer with context, a failure status and independent threads.
+
+**Node without addons.** With `--no-addons`, send the request IDs through a nonblocking pipe to a `net.Socket` reader and return answers through FFI. The same two pairs passed, including duplicate and stale rejection, zero and cancellation. The reader closed without error and the joining worker exited normally. Adding `--jitless` preserved those results. Ordinary same-thread scalar callbacks also passed under both flags. The flag alone cannot establish whether a route allocates executable memory.
+
+Fill the pipe with zeros before either request and attach the reader after both posts. Both one-byte writes returned `EAGAIN`. The stream contained neither ID. Using those same bytes as a wake to take the two pending IDs from native state let both callers receive their exact replies. This relies on a live reader draining the same queue.
+
 ### Ordered commands
 
 **A rejected command can have a valid reply (2026-12-20).** The same strict TS client compiled two starts against the generated command type. The file reference had inclusive lines 9–4, then 4–9. Sent in that order over the existing Rust diagnostic server's standard input, the first returned one protocol decode error frame. The second started and reached a completed terminal frame after the completion command. This distinguishes [receiver rejection](compatibility.md#who-rejects-a-call) from a failed exchange.

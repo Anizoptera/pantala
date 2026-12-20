@@ -54,12 +54,16 @@ Extend the [Bun binding](#first-bun-call) per capability, independently of Rust 
 
 ### Callbacks
 
-- [ ] **Send notifications and return answers to native code.** Support [direct and worker callbacks](docs/boundary.md#native-calls-to-js) independently of host parity. Distinguish zero from failure. Refuse self-blocking waits. Close during registration or return must preserve active borrows and unrelated registrations. Edits: registration, dispatch and completion.
+Use the [producer's delivery contract](docs/boundary.md#native-calls-to-js) independently of host parity. Edits: registration, dispatch and completion.
+
+- [ ] **Return a direct answer.** Check zero, failure and [alternating wide replies](docs/measurements.md#callback-delivery) in the native caller. Close during registration or return must preserve active borrows and siblings.
+- [ ] **Deliver worker notifications.** Stop admission with a wake queued. Preserve events across argument reuse and a full wake channel. Release after both native return and JS drain in either order.
+- [ ] **Answer a waiting worker.** Use the notification path and matched reply where direct return is unavailable. Refuse self-blocking waits. Reuse slots, answer out of order and cancel one request. A stale reply must spare the new call.
 
 ## Call JS from Rust
 
-- [ ] **Generate a typed callback** from [Rust definitions](#rust-values-and-declarations) and [callback delivery](#callbacks). Export declarations independently. A Rust input rename must change the callback reply alone in the [reverse direction](docs/compatibility.md#shared-types-in-installed-calls). Edits: generator, signatures and adapters.
-- [ ] **Serve concurrent requests.** Saturate bytes and items independently. Cancellation and owner death must free capacity safely. A stale completion must spare a reused slot. Edits: request ownership and dispatch.
+- [ ] **Generate a typed callback** from [Rust definitions](#rust-values-and-declarations) and only the [delivery mode](#callbacks) the producer uses. Export declarations independently. A Rust input rename must change the callback reply alone in the [reverse direction](docs/compatibility.md#shared-types-in-installed-calls). Edits: generator, signatures and adapters.
+- [ ] **Serve concurrent requests with deferred replies.** Report acceptance without waiting for JS. Preserve a reply that races acceptance. Saturate bytes and items independently. Cancellation and owner death must free capacity safely. A stale completion must spare a reused slot. Edits: request ownership and dispatch.
 
 ## Services on a shared host
 
@@ -117,8 +121,8 @@ Deliver each mode independently with its first caller. Preserve cancellation and
 
 Expand each host from its first installed operation to [full FFI](docs/compatibility.md#foreign-calls), including packaged Windows and Linux x64 binaries. Preserve [equivalent results](docs/compatibility.md#proof-of-coverage) through cleanup. Report losses and refusals separately. Edits: package targets, loaders and adapters.
 
-- [ ] **Bun.** Bind linked symbols, function pointers and runtime C. Preserve view lengths. Denied compilation must recover or refuse explicitly.
-- [ ] **Node.js.** Preserve callback liveness, memory access limits and executable-memory restrictions.
+- [ ] **Bun.** Bind linked symbols, function pointers and runtime C. Pass [one view](docs/measurements.md#passing-a-view) through each. Native code must receive the offset and written count even with spare capacity. Denied compilation must recover or refuse explicitly.
+- [ ] **Node.js.** Preserve callback liveness through last delivery and allow natural exit afterwards. Keep [worker replies](docs/measurements.md#callback-delivery) usable without addons on supported targets. Enforce memory access and executable-memory restrictions separately.
 - [ ] **Other runtimes.** Cover each independently. On Deno vary FFI and addon permissions separately for structs and callbacks.
 
 ## TypeScript adoption
