@@ -180,6 +180,15 @@ export function openBinding<R extends NonNullable<unknown>, T>(
 
 type Factory<T extends object> = () => T & (T extends PromiseLike<unknown> ? never : T);
 
+function requireService<T extends object>(value: T): T {
+  // Missing handoff is not evidence that native construction did nothing.
+  if (!value || (typeof value !== "object" && typeof value !== "function"))
+    throw stopRetry(
+      new TypeError("Expected a native service object. Do not retry a lost handoff."),
+    );
+  return value;
+}
+
 // A process-owned host may lend constructors and asynchronous methods. Only
 // acquisition is synchronous. Wrapping its members would change their receivers.
 export function pinService<T extends object>(
@@ -199,7 +208,9 @@ export function pinService<T extends object>(
       // A sibling may own startup. Its refusal is local to this nested read.
       if (beforeOpen) synchronous(beforeOpen());
       try {
-        settled = synchronousResult<T>(load());
+        const value = requireService(load());
+        synchronous(value);
+        settled = { ok: true, value };
       } catch (cause) {
         const error = asError(cause);
         if (retry === "clean" && !terminal(error)) return { ok: false, error };
@@ -228,9 +239,9 @@ export function pinService<T extends object>(
 // constructor return is not a refusal, even inside another selector.
 export function constructService<T extends object>(create: Factory<T>): T {
   try {
-    const result = synchronousResult<T>(create());
-    if (!result.ok) throw result.error;
-    return result.value;
+    const value = requireService(create());
+    synchronous(value);
+    return value;
   } catch (cause) {
     throw stopRetry(asError(cause));
   }
@@ -241,7 +252,7 @@ export function borrowService<T extends object>(
   alternate: Factory<NoInfer<T>>,
   report?: (cause: Error) => void,
 ): T {
-  const opened = openBinding<Factory<T>, T>([primary, alternate], (load) => load());
+  const opened = openBinding<Factory<T>, T>([primary, alternate], (load) => requireService(load()));
   if (!opened.ok) throw opened.error;
   const cause = opened.recoveredFrom;
   if (cause && report) {

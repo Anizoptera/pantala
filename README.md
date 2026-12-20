@@ -100,6 +100,8 @@ Use `pinService(load)` from `native-boundary/open` for one lazy, synchronous acq
 
 Use `borrowService(primary, alternate, report)` only for interchangeable, retry-safe lookups. Reporting cannot change the answer. Select the host **before** calling `constructService(create)` for a fresh owner. A throw during construction vetoes outer fallback because native code may already have published the owner. Never put a product operation inside a lookup.
 
+Return a synchronous service object or throw. A promise or missing service leaves ownership uncertain and stops fallback, even from JavaScript. Check the producer's members in the adapter before returning the object.
+
 ## Open a binding
 
 **Pass one route unless every unmarked failure is safe to retry.** Both helpers stop on [`BindingCleanupError`](#when-fallback-is-safe). An ordinary throw permits the alternate even if the loader wrote data or failed to clean up. TypeScript cannot check native effects.
