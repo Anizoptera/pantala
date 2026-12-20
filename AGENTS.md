@@ -19,7 +19,7 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 **Before choosing or reporting priorities**, open the current work order at the repository root. Check its first deliverables against [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
 
-**Write the ordinary call first.** Name its answer, effects and owner. Trace [construction](docs/boundary.md#opening-a-binding) from the installed entry through rollback. Name the decisions the client deletes. Withhold consumer edits and each proposed dependency. Reuse the caller's declaration before asking for another description. For adoption, disable shared behavior where consumed. Fallback can hide its absence.
+**Write the ordinary call first.** Trace its answer, effects and owner from the installed entry through [open](docs/boundary.md#opening-a-binding), delivery, rollback and release. Before adding a path, name the unmet promise. Where a client exists, run it under the same restrictions. A working alternative proves no gap.
 
 **Before extending or replacing a path, reproduce its last [caller failure](docs/measurements.md).** For loaders check [retry safety](README.md#when-fallback-is-safe). Distinguish failures where evidence first differs. [Injection](docs/boundary.md#verification) proves handling only. Fix shared causes at origin and local bypasses on adoption. Keep controls through next use. A safe replacement cannot clear a warning on the old path.
 
@@ -27,13 +27,13 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 **Before deriving, converting or rejecting an argument**, trace both directions through the [actual writer and reader](docs/compatibility.md#which-codec-decides-the-shape). Hold types fixed and vary the codec. Count reads. A precheck can [change the command](docs/measurements.md#command-conversion). [Compare an invalid invocation, a valid error reply and a damaged reply](docs/compatibility.md#who-rejects-a-call). Name who decides and what reaches the caller. Generated outputs can agree on the same omission.
 
-**Design from the ordinary call back to its author.** At generation, open, dispatch and release, name who writes each deciding fact, how it reaches the next owner and when it expires. Vary one fact through direct calls, fallback, release and warnings. If identical records require different actions, fix the first lost distinction before adding cases. Keep fixed facts out of live selection.
+**Reuse the caller's declaration.** At generation, open, dispatch and release, trace each deciding fact to its author, next owner and expiry. Vary one fact through direct calls, fallback, release and warnings. If identical records require different actions, fix the first lost distinction. Keep fixed facts out of live selection.
 
 **Before splitting work, withhold the later task.** Check the [promised interface](docs/boundary.md#resolving-the-interface) at handoff, including inherited, optional, nested and constructible members. Accept a missing unrelated export. Reject a missing requirement or incompatible owners. A shared cache must satisfy every borrower. Report [roots, callable paths and instance members](docs/boundary.md#matching-a-call) separately. Split selection only where [ordering](docs/boundary.md#ordered-operations) and all other promises allow it.
 
 **Before queuing implementation, settle choices that existing callers, sources or probes can decide.** Keep investigations and proposals requiring separate approval out of delivery. Keep mechanisms in the design, scoped evidence in measurements and [shared checks](docs/boundary.md#verification) at one link. A failed design leaves the need open.
 
-Order by prerequisites. Deliver each independent capability or repair with its first caller. Separate installed use from authorized migration, including embedded copies. Migrate together only where mixed versions break a promise. Give each task a result, inputs, edit targets and a failure only the changed artifact can rule out.
+Order by prerequisites. Deliver each capability or repair with its first caller. Prove installed use without consumer edits. Withhold each proposed dependency. On authorized adoption name the decisions the client deletes and disable shared behavior where consumed. Fallback can hide its absence. Include embedded copies. Group migrations only where mixed versions break a promise. Give each task a result, inputs, edit targets and a failure only the changed artifact can rule out.
 
 ## Calls and recovery
 

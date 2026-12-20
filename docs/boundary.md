@@ -26,7 +26,7 @@ The producer defines what a call means. The application limits its effects, cost
 
 **Example of a proposed catalog read.** The client awaits `binding.describeRoutes()`. The generated method supplies the operation. The caller needs no live session, command number, output size or retry callback.
 
-Discovery on A supplies no authority on B. After A refuses, B needs [the same request](#what-survives-a-refusal) and its own command and decoder. Once B accepts, only B can interpret and release its receipt, even if C replaces it. [Identical bytes](measurements.md#construction-and-generated-bindings) can mean an empty catalog or failure. Deliver the decoded result after reply cleanup. If cleanup fails, preserve the effect and report that failure.
+Bind the [schema and call on one instance](compatibility.md#binding-identity). Keep the bootstrap handle when it can resolve the remaining symbols. After A refuses, B needs [the same request](#what-survives-a-refusal) and its own command and decoder. Once B accepts, only B can interpret and release its receipt, even if C replaces it. [Identical bytes](measurements.md#construction-and-generated-bindings) can mean an empty catalog or failure. Deliver after reply cleanup. Preserve the effect if cleanup fails and report both.
 
 **Opening a session also requires authority, cancellation and [handle transfer](#who-cleans-up).** The accepting binding must reach the caller's authority and own cancellation of the pending operation. The returned session has a lifetime independent of its reply.
 
@@ -98,29 +98,15 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 ### From installation to the ordinary call
 
-Assemble a factory once without host I/O. The installation chooses the interface, allowed adapters in preference order, lifetime and reporting policy. Each adapter supplies its prerequisites, binding and release. The library handles selection and rollback.
+At installation define the interface, permitted adapters in preference order, lifetime and reporting policy once. Import without host I/O. Each adapter supplies its prerequisites, binding and release. The library owns selection and rollback. Fixed builds call one adapter directly. Async setup or rollback requires async open even for synchronous methods.
 
-```ts
-const loadMetadata = processOwner.reuse(binding(metadataReaders, [
-  hostValues.from(libraryFile), addon.from(libraryFile),
-]))
-const openBridge = binding(batchBridge, [
-  bridgeFfi.from(ffiFile), bridgeAddon.from(addonFile),
-])
-```
+**Cached host.** `backendMetadataSupport(id)` and `backendMetadataSupportMatrix()` borrow the same binding as other services. Share the process file check across constructors and direct readers. Keep the [open outcome](#execution-and-lifetime) private to its JS environment. [Warn once](#what-callers-see) on recovery. The application keeps its domain and error conventions.
 
-A file reference owns resolution and freshness. Share the result across constructors and direct readers on the same process owner. Resolve fresh bridge files per open. Fixed builds call one adapter directly. Imports must leave optional facilities idle.
+Both routes capture the [two readers](measurements.md#metadata-reads) together. Run only the requested reader. Parse JSON only for the matrix, which omits detail fields. Return a fresh answer because callers can mutate it.
 
-**Choose once for methods that share a host.** Both metadata routes use the same typed binder. Capture the [two readers](measurements.md#metadata-reads) together. Call only the requested one. The matrix needs JSON parsing and omits detail fields. Keep replies private to each call because JS callers can mutate them.
+**Fresh bridge.** Each `await openBridge()` resolves the files anew. On success call `value.plain(id)` and `value.evaluate(batch)` synchronously, then `value.close()` in `finally`. A fresh service can borrow a cached host. One label covers both methods.
 
-For the bridge, the addon binds `plain` directly and FFI binds a byte writer plus conversion. Require both string methods, a compatible batch ABI and a way to finish held replies. Neither service needs route lists per member.
-
-Any reachable async setup or rollback requires async open. Methods can still be synchronous. Only the owner can permit reuse. Here `reuse` reserves one [slot](#execution-and-lifetime) for the open outcome. A fresh factory can still borrow a cached host.
-
-| Caller | What the factory returns | What the caller can delete |
-|---|---|---|
-| Metadata lookup | `loadMetadata()` returns the same synchronous outcome. On success call `value.backendMetadataSupport(id)` for a fresh answer. | File and binding caches, loader loop and warning suppression. Keep the wrapper's domain and error conventions. |
-| Conversion and batches | Each `await openBridge()` resolves the current files afresh. On success use `value.plain(id)` and `value.evaluate(batch)` synchronously, then `value.close()` in `finally`. | [ABI branching](measurements.md#binding-identity), fallback, error relabeling and partial-open cleanup. One label covers both methods. |
+The addon binds `plain` directly. FFI binds a byte writer plus conversion. Both require a compatible [batch ABI](measurements.md#binding-identity) and a way to finish held replies. The client needs no ABI branch, retry, error relabeling or partial-open cleanup.
 
 The [result](#what-callers-see) wraps the service even on async success. The process owner retains the release action and lends only the declared interface. Omitting `close` in a TS type would still expose it in JS. A fresh service owns one admission state across its methods and any acquisitions transferred to it. Closing it twice has the same effect as closing it once. A borrowed addon survives both.
 
@@ -128,7 +114,7 @@ The library supplies ordinary host operations. Keep producer-specific protocols 
 
 ### Resolving the interface
 
-**Bind what the factory promises.** A standalone metadata factory needs only its two readers. The existing general loader lends the same binding to other callers. Validate its [whole interface](measurements.md#binding-type-differences) once before caching, even when metadata triggers the open. Reuse its captured readers without a second loader. Never put a partial result in the general cache.
+**Validate the interface promised to every borrower before publishing a binding.** A standalone client declaring just the two readers needs no other exports. For the shared host check the [whole interface](measurements.md#binding-type-differences) once even when metadata triggers the open. Reuse the captured readers without a second loader or cache.
 
 Filter by permission and known prerequisites before probing. Cover every [required member](compatibility.md#proposed-operation-model) and its promised recovery. A lazy operation must specify how it reports unavailability.
 
@@ -281,7 +267,7 @@ For equivalent answers within the highest eligible priority, take the first in i
 
 For example, minimize two costs with ties in A, B, C order. With A (3, 2), B (1, 4) and C (2, 1), only C beats A on both. Choose B. Keeping A over B and then C over A loses B's priority. Withdraw C and A wins again. The costs illustrate the rule.
 
-For example, the application may specify a private search path and require one warning per process. The adapter opens the file and emits the warning. The library can reuse the resolution, suppress duplicate warnings and expire a refusal when its scope ends. A new open may retry an inaccessible file even while a process-wide warning stays suppressed.
+Expire refusals independently of [warning suppression](#what-callers-see). A fresh open can retry a repaired file even while its process-wide warning stays suppressed.
 
 Each environment owns its bindings and callbacks. Verify the actual binary, layout, permissions, imports and dynamic lookups before publishing a binding. Isolate uncertain probes. An exported stub can abort. A synchronous caller must never wait on its own event loop.
 
@@ -365,7 +351,9 @@ For a session that reads commands at dispatch, [convert once](compatibility.md#c
 
 [Bun's thread-safe callback](measurements.md#callback-delivery) can wake JS even when its declared return never reaches C. Use it for posting only. Deno's thread-safe callback can return directly to the waiting native thread. Keep joins and blocking withdrawal off the JS thread. Refuse before entry if the only delivery would wait on itself.
 
-Node FFI callbacks require the registering thread. For worker requests, wake JS through a permitted Node-API thread-safe function or a [pipe and FFI](measurements.md#callback-delivery) where supported. Keep requests in the bounded queue. A full nonblocking wake pipe suffices only if an unread wake will drain that same queue. Handle reader loss as a delivery failure. Check executable memory policy separately from FFI access and addon permission.
+**Node FFI callbacks require the registering thread.** Reuse the binding's [wake path](measurements.md#callback-delivery). On a supported Node loop, publish the request before `uv_async_send`. Serialize send against close and free the handle in its close callback. Post through Node when raw callback entry cannot guarantee promise progress. A posted turn still owns its JS target.
+
+One wake per receipt can identify it directly. With a shared wake, drain pending requests from their owner because multiple sends can produce one wake. An addon can use its thread-safe function. Where neither path works, a permitted nonblocking pipe can signal the same bounded queue. A full pipe suffices only with a live reader committed to drain it. Treat reader loss as delivery failure. Check executable memory, FFI and addon permissions separately.
 
 The binding owns the callback while either side can use it. A call-local borrow suffices only when neither retention nor queued delivery can outlive the call. Otherwise publish a registration holding the owning environment, callable, withdrawal action and active uses before registration can invoke JS. Close stops new work. Only confirmed withdrawal ends the producer's right to enter. A failed registration alone cannot prove withdrawal.
 
@@ -529,7 +517,9 @@ Keep the reservation until the accepting owner has recorded the work or refusal 
 
 Keep facts separate in the entry where they can differ. Record what the executor confirms about acceptance, stop acknowledgement, outcome and last access. The binding tracks delivery and what it must still release or transfer. A stop request can cross a committed write. Preserve the request's cause, any producer or transport failure, effect status and cleanup failure together. [Picking the most severe one](measurements.md#lifecycle-sources) can lose the fact that retry would repeat the write.
 
-A wake identifies work to check. Only a live call may read its result. Allow a wake during registration without retaining unmatched receipts. Keep fallible reads inside the call's cleanup path. Reject unknown completion states even when the bytes look valid. An accepted call with an unreadable outcome is unsafe to replay.
+**An [early wake](measurements.md#callback-delivery) cannot prove acceptance.** With a known request key, mark readiness on the reserved attempt. Resume collection once both readiness and acceptance hold. With a receipt returned synchronously, install its waiter before yielding. An inline wake can defer lookup once if the host guarantees registration runs first. Otherwise require readiness to survive until registration. Drop stale wakes without saving unmatched IDs.
+
+Only a live call may read its result. Keep fallible reads inside its cleanup path. Reject unknown completion states even when the bytes look valid. An accepted call with an unreadable outcome is unsafe to replay.
 
 Route cancellation to the pending request until acceptance, then to the accepted work. If acceptance wins the race, carry the stop request across that handoff. Never queue a stop behind the call it must unblock. A delayed stop for a retired attempt must leave its replacement alone.
 
@@ -714,7 +704,7 @@ For adoption install that exact candidate through an isolated local registry in 
 
 Check type inference and require the compiler to reject invalid calls. Test plain JavaScript misuse, unused imports, shipped size and Rust builds with default features disabled.
 
-Group a migration by what can safely coexist. An additive factory can replace one caller while others keep a compatible helper. Trace outer retries, shared state and cleanup across that split. If either side can retry an uncertain effect, bypass ownership or misread a result, switch them together even if their imports still compile.
+Group a migration by what can safely coexist. An additive factory can replace one caller while others keep a compatible helper. Trace outer retries, shared state and cleanup across that split. If either side can retry an uncertain effect, bypass ownership or misread a result, switch them together even if their imports still compile. Moving schema lookup into dispatch also moves every caller that passes a numeric command or decodes a raw status against that schema.
 
 When an export breaks compatibility, migrate affected callers together per installation. Resolve aliases and derived types with the compiler. If a use cannot be resolved, name its location and leave the client untouched. Stage connected edits together. Running migration again must change nothing. Cross old and new clients with both package versions. Compatible pairs must give the usual result. Incompatible pairs must fail before any effect.
 
