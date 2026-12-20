@@ -419,11 +419,26 @@ Use the unpacked local archive outside the checkout. The following checks used B
 
 **Separate refusal from reachability.** Give each Wasm projection a private 256 KB array used by its reader. After close keep just the reader, just `close` or neither. Across three forced collections separated by event-loop turns, weak references on each host still reached all eight arrays in each saved-function group at feee36e, none in the discarded group. Revoking the method slots and borrower references left none reachable in any closed group for fresh or shared opens. Eight live services and one live shared instance remained usable. This measures reachability under those collections, not a deadline or total memory returned.
 
+Under the same collection protocol on all three hosts, keeping shared services open retained eight of eight opening signals at e7bd8ce. Passing the release inputs directly at 0f5c06d left none reachable, matching independent opens. Signals held by their callers remained reachable. Closing the last sibling inside an injected permission check also exposed a successful handoff of a dead service. Reserving before the check kept the next read usable and gave a refusal the same release path as close.
+
+Keep the plan and weakly observe each module returned by `WebAssembly.compile`. A missing export, wrong export kind and wrong result width each retained the rejected module at 867e1fe. At e7bd8ce all three were collectible on each host. Reopening kept the refusal without recompiling. A compatible plan retained its module and an abandoned plan did not. The [module validation rule](https://webassembly.github.io/spec/core/valid/modules.html#modules) requires disjoint export names (read 2026-12-20), so matching the requested declarations once suffices.
+
 On Bun and Node a controlled ABI refusal let the alternate run after successful rollback. Injecting a throw after the same real close kept the failure and stopped even nested selection. The fault tests handling, not the frequency of close failures. A missing file restored before a fresh open allowed two independent services. Closing one spared the other.
 
 **Separate Wasm startup from dispatch.** On all three hosts, a scalar reader needed no memory. Changing only the import width stopped startup. A callback followed by a trap and a data write followed by a trap each stopped fallback. Two instances sharing memory reused offset zero. Per-instance handle tables rejected a foreign handle and a freed one after growth. The adapter owns allocation identity. The runtime can refresh the view without knowing which allocation is live.
 
-**Check fixed builds separately.** Bundle an outside entry exporting `cachedBinding` of one adapter, with external input variables, using Bun's minified Node target. Moving the cached choice loop into `prefer` and file scheduling into fresh opens removed the async filesystem import. Against 56d1b45, the Bun value reader went from 7,257 to 7,034 bytes and the addon reader from 5,768 to 5,653. The Wasm reader grew from 8,950 to 8,993 bytes with the separate fixed dispatch. These compare emitted code only.
+**Check fixed builds separately.** Bundle an outside entry exporting `read` with external input variables using Bun's minified Node target. Keeping choice in `prefer` and file scheduling in fresh opens excludes async filesystem imports from fixed readers. Separating lifetime handling removes revocation and in-flight accounting from cached reads. Compare the cost for closable clients too. These are emitted bytes only.
+
+| Client | 56d1b45 | feee36e | db276b9 |
+|---|---:|---:|---:|
+| Cached Bun host values | 7,257 | 7,034 | 6,712 |
+| Cached addon | 5,768 | 5,653 | 5,331 |
+| Cached Wasm | 8,950 | 8,993 | 8,625 |
+| Fresh addon opener | 5,339 | 5,631 | 5,790 |
+| Shared addon opener | 6,956 | 7,253 | 7,373 |
+| All binding exports | 15,679 | 15,869 | 16,063 |
+
+Hold the entry imports fixed. At 56d1b45 adding unused named imports changed the cached addon build by two bytes even though those adapters disappeared.
 
 **Do not substitute the whole host.** Comparing argument tuples and returns for 137 operations, including the two static factories, reproduced the [declaration differences](#binding-type-differences) on TypeScript 7.1.2. The two metadata readers and schema version compiled directly. On Bun and Node, replacing the matrix with an empty object before delivery made the adapter reject that call. The next read used the same host. Each request ran the reader and JSON conversion once.
 
