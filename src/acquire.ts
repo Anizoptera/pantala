@@ -85,7 +85,11 @@ export function reuse<T extends object>(binding: Binding<T>, settled: BindingRes
     }
     return settled;
   }
-  const route = resolve(binding)[settled.steps.length - 1];
+  return deniedHandoff(binding, settled.steps) ?? settled;
+}
+
+export function deniedHandoff<T extends object>(binding: Binding<T>, steps: readonly Attempt[]) {
+  const route = resolve(binding)[steps.length - 1];
   if (route?.authorize) {
     try {
       if (!route.authorize())
@@ -98,7 +102,6 @@ export function reuse<T extends object>(binding: Binding<T>, settled: BindingRes
       return failure("failed", [{ route: route.label, status: "check failed" }], [cause]);
     }
   }
-  return settled;
 }
 
 export function acquire<T extends object>(

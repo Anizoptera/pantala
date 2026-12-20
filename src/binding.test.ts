@@ -1,10 +1,86 @@
 import { expect, test } from "bun:test";
-import { cachedBinding, incompatible, openService, prefer } from "./binding";
+import { cachedBinding, incompatible, openService, prefer, shareService } from "./binding";
 import { hostBinding } from "./acquire";
 
 // Observe the owner and the consumer separately. A successful answer can hide
 // an extra open or a leaked handle. No platform error codes drive these cases.
 const methods = { read: () => 17 };
+
+test("withdrawal cannot cancel a sibling or publish a stale generation", async () => {
+  const first = Promise.withResolvers<undefined>();
+  const second = Promise.withResolvers<undefined>();
+  let checks = 0,
+    opens = 0,
+    releases = 0;
+  const borrow = shareService(
+    hostBinding(
+      "count",
+      () => {
+        opens++;
+        return {
+          exports: {},
+          release() {
+            releases++;
+          },
+        };
+      },
+      () => ({ read: () => opens }),
+      { checkAsync: () => (++checks === 1 ? first : second).promise },
+    ),
+  );
+  const old = new AbortController();
+  const stale = borrow(old.signal);
+  old.abort();
+  const stop = new AbortController();
+  const one = borrow(stop.signal),
+    two = borrow(),
+    three = borrow();
+  stop.abort();
+  expect((await one).ok).toBe(false);
+  second.resolve(undefined);
+  const [a, b] = await Promise.all([two, three]);
+  if (!a.ok) throw a.error;
+  if (!b.ok) throw b.error;
+  first.resolve(undefined);
+  expect((await stale).ok).toBe(false);
+  expect(checks).toBe(2);
+  a.value.close();
+  expect(a.value.read).toThrow(/closed/);
+  expect(b.value.read()).toBe(1);
+  expect(releases).toBe(0);
+  b.value.close();
+  expect(releases).toBe(1);
+  const fresh = await borrow();
+  if (!fresh.ok) throw fresh.error;
+  expect(fresh.value.read()).toBe(2);
+  fresh.value.close();
+});
+
+test("revocation before shared delivery releases an unclaimed service exactly once", async () => {
+  let allowed = true;
+  let releases = 0;
+  const borrow = shareService(
+    hostBinding(
+      "reader",
+      () => ({
+        exports: {},
+        release() {
+          releases++;
+        },
+      }),
+      () => {
+        queueMicrotask(() => {
+          allowed = false;
+        });
+        return methods;
+      },
+      { authorize: () => allowed },
+    ),
+  );
+  const outcomes = await Promise.all([borrow(), borrow()]);
+  expect(outcomes.map((result) => result.ok)).toEqual([false, false]);
+  expect(releases).toBe(1);
+});
 
 test("a promise in a synchronous slot keeps the library mapped through last access", async () => {
   for (const project of [false, true]) {

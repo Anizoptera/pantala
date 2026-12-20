@@ -2,6 +2,7 @@ import { acquire, alternatives, failure, hostBinding, reuse } from "./acquire";
 import { addon, library } from "./native";
 import { moduleBinding } from "./wasm";
 import { bunValues, nodeValues } from "./host-values";
+import { share } from "./share";
 
 // An installed producer supplies a projection, never an open or cleanup loop.
 // Only a read-only check on an abandonable acquisition may return this value.
@@ -168,4 +169,10 @@ export async function openService<T extends object>(
   signal?: AbortSignal,
 ): Promise<BindingResult<T & { close(): void }>> {
   return acquire(binding, incompatible, "fresh", signal);
+}
+
+export function shareService<T extends object>(
+  binding: Binding<T>,
+): (signal?: AbortSignal) => Promise<BindingResult<T & { close(): void }>> {
+  return share(binding, (signal) => openService(binding, signal));
 }

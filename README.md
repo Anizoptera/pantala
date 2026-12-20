@@ -40,6 +40,8 @@ Use `prefer(first, second)` only for equivalent permitted offers. Missing prereq
 
 `cachedBinding` returns a lazy reader pinned to its installation. Reuse it for that owner's lifetime. Its optional recovery reporter runs after publication. For fresh ownership use `await openService(binding, signal)`. Close the successful value on every exit. Close is idempotent and stops new calls immediately. Keep both errors if work and close fail. File discovery can suspend, but native initialization and the methods themselves run on the calling thread. Run blocking work on a worker.
 
+Use `const borrow = shareService(binding)` when overlapping readers must see the **same instance**. Each `await borrow(signal)` gets its own close right. Cancellation before handoff withdraws just that request. The last close releases the instance. A new group opens independently. Share only between callers with the same authority, interface and permitted alternatives.
+
 ## Bind a Wasm module
 
 Use `wasmBinding` from the same entry point for trusted module bytes. Declare only required exports and the imports the module may use.
