@@ -1,5 +1,6 @@
 import type { Binding, BindingResult, Attempt, OpenFailure, incompatible } from "./binding";
-import { expose, isPromise, pendingWork, releaseOnce } from "./ownership";
+import type { Owner } from "./ownership";
+import { exposeCached, exposeFresh, isPromise, pendingWork, releaseOnce } from "./ownership";
 import { checkFiles } from "./native";
 
 type Acquisition = { exports: unknown; release?: () => void };
@@ -130,7 +131,7 @@ export function acquireCached<T extends object>(
   binding: Binding<T>,
   mismatch: typeof incompatible,
 ): BindingResult<T> {
-  const owner = acquisition<T, "cached">(mismatch, "cached");
+  const owner = acquisition<T, T>(mismatch, exposeCached);
   const result = offersFor(binding).cached((route) => {
     try {
       const denied = route.authorize && !route.authorize();
@@ -166,7 +167,7 @@ export async function acquireFresh<T extends object>(
   mismatch: typeof incompatible,
   signal?: AbortSignal,
 ): Promise<BindingResult<T & { close(): void }>> {
-  const owner = acquisition<T, "fresh">(mismatch, "fresh", signal);
+  const owner = acquisition<T, T & { close(): void }>(mismatch, exposeFresh, signal);
   for (const route of offersFor(binding).routes) {
     if (signal?.aborted) break;
     try {
@@ -175,7 +176,9 @@ export async function acquireFresh<T extends object>(
         ? await (signal ? waitForCheck(check, signal) : check)
         : check;
       if (signal?.aborted) break;
-      const result = owner.attempt(route, blocked);
+      // Discovery may have yielded or called the host since the first check.
+      const denied = blocked === undefined && route.authorize && !route.authorize();
+      const result = owner.attempt(route, denied ? deniedReason : blocked);
       if (result) return result;
     } catch (cause) {
       return owner.checkFailed(route, cause);
@@ -184,9 +187,9 @@ export async function acquireFresh<T extends object>(
   return owner.unavailable();
 }
 
-function acquisition<T extends object, L extends "cached" | "fresh">(
+function acquisition<T extends object, V extends T>(
   mismatch: typeof incompatible,
-  lifetime: L,
+  expose: (owner: Owner<T>) => V,
   signal?: AbortSignal,
 ) {
   const steps: Attempt[] = [];
@@ -202,8 +205,6 @@ function acquisition<T extends object, L extends "cached" | "fresh">(
     let acquired: Acquisition | undefined;
     let entered = false;
     try {
-      if (blocked === undefined && lifetime === "fresh" && route.authorize && !route.authorize())
-        blocked = deniedReason;
       if (blocked !== undefined) {
         steps.push({ route: route.label, status: "blocked", reason: blocked });
         causes.push(new Error(blocked));
@@ -219,7 +220,7 @@ function acquisition<T extends object, L extends "cached" | "fresh">(
         pendingWork(methods, release && (() => releaseOnce(release)));
       }
       if (methods !== mismatch && !signal?.aborted) {
-        const value = expose(methods, acquired.release, route.authorize, lifetime);
+        const value = expose({ methods, release: acquired.release, authorize: route.authorize });
         if (route.authorize && !route.authorize())
           throw new Error("Permission revoked during open.");
         if (!signal?.aborted) {
