@@ -9,8 +9,23 @@ const bytes = Uint8Array.fromBase64(
 const next = { parameters: [], result: "i32" } as const;
 const fail = { parameters: [], result: "void" } as const;
 
-test("withdrawal cannot erase a Wasm startup write or cancel a sibling", async () => {
-  for (const phase of ["startup", "handoff"]) {
+test("an abort event alone cannot bypass Wasm signature checks", async () => {
+  const memory = new WebAssembly.Memory({ initial: 1, maximum: 2 });
+  const answer = { ...next, failure: -1, call: () => 5 };
+  const plan = wasmBinding(
+    bytes,
+    { next: { ...next, result: "i64" } },
+    { env: { memory, answer } },
+  );
+  const { signal } = new AbortController();
+  const pending = openService(plan, signal);
+  signal.dispatchEvent(new Event("abort"));
+  expect(await pending).toMatchObject({ ok: false, error: { kind: "refused", effect: "none" } });
+  expect(new Uint8Array(memory.buffer)[0]).toBe(0);
+});
+
+test("withdrawal respects Wasm startup writes and surviving siblings", async () => {
+  for (const phase of ["discovery", "startup", "handoff"]) {
     const memory = new WebAssembly.Memory({ initial: 1, maximum: 2 });
     const stop = new AbortController();
     const reason = Error("withdraw");
@@ -20,17 +35,20 @@ test("withdrawal cannot erase a Wasm startup write or cancel a sibling", async (
       failure: -1,
       call() {
         if (phase === "startup") cancel();
-        else queueMicrotask(cancel);
+        if (phase === "handoff") queueMicrotask(cancel);
         return 5;
       },
     };
     const borrow = shareService(wasmBinding(bytes, { next }, { env: { memory, answer } }));
+    stop.signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
     const first = borrow(stop.signal);
     const sibling = phase === "startup" ? borrow() : undefined;
+    if (phase === "discovery") cancel();
     const result = await first;
-    expect(new Uint8Array(memory.buffer)[0]).toBe(88);
+    expect(new Uint8Array(memory.buffer)[0]).toBe(phase === "discovery" ? 0 : 88);
     if (result.ok) throw Error("delivered after withdrawal");
-    expect(result.error).toMatchObject({ kind: "cancelled", effect: "uncertain" });
+    expect(result.error.kind).toBe("cancelled");
+    expect(result.error.effect).toBe(phase === "discovery" ? "none" : "uncertain");
     expect(result.error.causes).toContain(reason);
     if (sibling) {
       const other = await sibling;

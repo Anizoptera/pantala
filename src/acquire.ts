@@ -175,6 +175,19 @@ function discover(route: Route<object>) {
   if (route.check) return checkFiles(route.check);
 }
 
+// Another listener can suppress a real abort, and dispatchEvent can announce
+// one without cancelling. Observe the runtime's signal dependency privately.
+// One dependency per caller signal covers repeated opens and alternatives.
+let cancellations: WeakMap<AbortSignal, AbortSignal> | undefined;
+export function privateCancellation(signal: AbortSignal) {
+  cancellations ??= new WeakMap();
+  const existing = cancellations.get(signal);
+  if (existing) return existing;
+  const cancellation = AbortSignal.any([signal]);
+  cancellations.set(signal, cancellation);
+  return cancellation;
+}
+
 // Only discovery can be abandoned. It owns no handle and may still finish
 // (or reject) for another reader after this caller leaves.
 function waitForCheck(pending: Promise<string | undefined>, signal: AbortSignal) {
@@ -196,13 +209,17 @@ export async function acquireFresh<T extends object, V extends object>(
   opening?: Opening,
 ): Promise<BindingResult<V>> {
   const owner = acquisition(mismatch, expose, signal, opening);
+  // Shared discovery already has a private group controller. Independent
+  // opens need a listener only at the first asynchronous prerequisite.
+  let cancellation = opening && signal;
   for (const route of offersFor(binding).routes) {
     if (signal?.aborted) break;
     try {
-      const check = discover(route);
-      const blocked = isPromise(check)
-        ? await (signal ? waitForCheck(check, signal) : check)
-        : check;
+      let blocked = discover(route);
+      if (isPromise(blocked)) {
+        if (signal) cancellation ??= privateCancellation(signal);
+        blocked = await (cancellation ? waitForCheck(blocked, cancellation) : blocked);
+      }
       if (signal?.aborted) break;
       // Discovery may have yielded or called the host since the first check.
       const denied = blocked === undefined && route.authorize && !route.authorize();

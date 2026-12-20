@@ -1,6 +1,6 @@
 import type { Attempt, Binding, BindingResult, incompatible } from "./binding";
 import type { Opening, ReleaseFailure } from "./acquire";
-import { acquireFresh, deniedHandoff, failure } from "./acquire";
+import { acquireFresh, deniedHandoff, failure, privateCancellation } from "./acquire";
 import { exposeShared } from "./ownership";
 
 type Service<T> = T & { close(): void };
@@ -80,6 +80,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
   return (signal?: AbortSignal): Promise<Result<T>> => {
     if (signal?.aborted) return Promise.resolve(failure("cancelled", [], [signal.reason]));
     if (current && "result" in current) return Promise.resolve(reuse(current, signal));
+    const cancellation = signal && privateCancellation(signal);
     // An unsignalled first borrower stays through discovery. Later borrowers
     // can still withdraw, but none can cancel the group's work.
     current ??= {
@@ -109,7 +110,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
         resolve(declined(group.steps, signal, denied, group.cleanup, group.causes.slice()));
       }
       function deliver(outcome: Published<T>) {
-        signal?.removeEventListener("abort", cancel);
+        cancellation?.removeEventListener("abort", cancel);
         if (!("result" in outcome)) return signal?.aborted ? withdraw() : resolve(outcome);
         if (!signal?.aborted) denied = deniedHandoff(binding, outcome.result.steps, "open");
         if (denied || signal?.aborted) (group.withdrawn ??= []).push(withdraw);
@@ -119,7 +120,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
         }
       }
       group.waiting.add(deliver);
-      signal?.addEventListener("abort", cancel, { once: true });
+      cancellation?.addEventListener("abort", cancel, { once: true });
       if (group.waiting.size === 1)
         void acquireFresh(binding, mismatch, exposeShared, group.stop?.signal, group).then(
           (result) => publish(group, result),
