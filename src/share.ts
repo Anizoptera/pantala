@@ -10,6 +10,7 @@ type Shared<T extends object> = BindingResult<ReturnType<typeof exposeShared<T>>
 type Pending<T extends object> = Opening & {
   stop: Withdrawal | undefined;
   waiting: Set<(result: Published<T>) => void>;
+  withdrawnSteps?: readonly Attempt[];
 };
 type Ready<T extends object> = {
   result: Extract<Shared<T>, { ok: true }>;
@@ -40,11 +41,7 @@ function declined(
   if (denied) causes.push(...denied.causes);
   if (signal?.aborted) causes.push(signal.reason);
   if (cleanup) causes.push(cleanup.cause);
-  return failure(
-    failed ? "failed" : "cancelled",
-    Object.isFrozen(steps) ? steps : steps.slice(),
-    causes,
-  );
+  return failure(failed ? "failed" : "cancelled", steps, causes);
 }
 
 // A scope owns one immutable offer order and one authority. Only library
@@ -110,16 +107,21 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
           current = undefined;
           group.stop?.abort();
         } else if (group.waiting.delete(deliver)) {
-          // Before the first attempt only the caller's reason exists.
           // Once entered, even an empty history can still gain a failure.
           if (group.entered) (group.withdrawn ??= []).push(withdraw);
-          else if (!group.steps.length) resolve(failure("cancelled", [], [signal?.reason]));
           else withdraw();
         }
       }
       let denied: Denial | undefined;
       function withdraw() {
-        resolve(declined(group.steps, signal, denied, group.cleanup, group.causes.slice()));
+        // Attempts only append. Borrowers leaving at the same point can
+        // share one frozen prefix while a sibling tries the next route.
+        const { steps } = group;
+        if (group.withdrawnSteps?.length !== steps.length)
+          group.withdrawnSteps = Object.isFrozen(steps) ? steps : steps.slice();
+        resolve(
+          declined(group.withdrawnSteps, signal, denied, group.cleanup, group.causes.slice()),
+        );
       }
       function deliver(outcome: Published<T>) {
         signal?.forget(cancel);
