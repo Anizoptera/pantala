@@ -4,26 +4,17 @@ import { exposeCached, exposeFresh, isPromise, pendingWork, releaseOnce } from "
 import { checkFiles } from "./native";
 
 type Acquisition = { exports: unknown; release?: () => void };
+// JS can throw any value, including undefined.
+export type ReleaseFailure = { cause: unknown };
 // Only read-only discovery may outlive a withdrawal. A synchronous attempt
 // must finish rollback before anyone can report what happened.
 export type Opening = {
   steps: Attempt[];
   causes: unknown[];
-  entering?: boolean;
+  entered?: boolean;
   withdrawn?: (() => void)[] | undefined;
-  cleanupIndex?: number;
+  cleanup?: ReleaseFailure | undefined;
 };
-
-// Never expose another waiter's reason. A shared failure is final, but a
-// sibling may still extend the history after a clean refusal or discovery.
-export function withdrawal({ steps, causes, cleanupIndex }: Opening, reason: unknown) {
-  const status = steps.at(-1)?.status;
-  return failure(
-    status === "failed" || status === "check failed" ? "failed" : "cancelled",
-    Object.isFrozen(steps) ? steps : steps.slice(),
-    causes.toSpliced(cleanupIndex ?? causes.length, 0, reason),
-  );
-}
 
 type Route<T> = {
   label: string;
@@ -214,16 +205,18 @@ export async function acquireFresh<T extends object>(
       if (signal?.aborted) break;
       // Discovery may have yielded or called the host since the first check.
       const denied = blocked === undefined && route.authorize && !route.authorize();
-      if (opening) opening.entering = true;
+      if (opening) opening.entered = true;
       const result = owner.attempt(route, denied ? deniedReason : blocked);
+      // Only a clean refusal ends this attempt here. A ready service can
+      // still need rollback if no borrower accepts it during publication.
+      if (result) return result;
       if (opening) {
-        opening.entering = false;
+        opening.entered = false;
         if (opening.withdrawn) {
           for (const settle of opening.withdrawn) settle();
           opening.withdrawn = undefined;
         }
       }
-      if (result) return result;
     } catch (cause) {
       return owner.checkFailed(route, cause);
     }
@@ -293,7 +286,7 @@ function acquisition<T extends object, V extends T>(
 
     // Roll back once, outside the acquisition catch. Release itself can
     // withdraw a caller, then throw any value (including undefined).
-    let cleanup: { cause: unknown } | undefined;
+    let cleanup: ReleaseFailure | undefined;
     try {
       if (acquired?.release) releaseOnce(acquired.release);
     } catch (cause) {
@@ -303,12 +296,13 @@ function acquisition<T extends object, V extends T>(
       if (!opening) causes.push(signal.reason);
       if (status === "refused") status = "cancelled";
     }
-    if (cleanup) {
-      if (opening) opening.cleanupIndex = causes.length;
-      causes.push(cleanup.cause);
-      status = "failed";
-    }
+    if (cleanup) status = "failed";
     steps.push({ route: route.label, status });
+    if (cleanup) {
+      // Each waiter inserts only its own cancellation before cleanup.
+      if (opening) opening.cleanup = cleanup;
+      return failure("failed", steps, [...causes, cleanup.cause]);
+    }
     if (status !== "refused") return failure(status, steps, causes);
   }
   return { attempt, checkFailed, unavailable };

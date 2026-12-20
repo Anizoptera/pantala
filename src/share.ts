@@ -1,6 +1,6 @@
-import type { Binding, BindingResult, incompatible } from "./binding";
-import type { Opening } from "./acquire";
-import { acquireFresh, deniedHandoff, failure, withdrawal } from "./acquire";
+import type { Attempt, Binding, BindingResult, incompatible } from "./binding";
+import type { Opening, ReleaseFailure } from "./acquire";
+import { acquireFresh, deniedHandoff, failure } from "./acquire";
 
 type Service<T> = T & { close(): void };
 type Result<T> = BindingResult<Service<T>>;
@@ -14,7 +14,30 @@ type Ready<T> = {
   borrowers: number;
   release(): void;
 };
-type Published<T> = Ready<T> | Extract<Result<T>, { ok: false }>;
+type Failure = Extract<BindingResult<never>, { ok: false }>;
+type Published<T> = Ready<T> | Failure;
+
+// Keep the shared attempt intact. Permission checks and release can each
+// withdraw a borrower, so add its private reason only after cleanup.
+function declined(
+  steps: readonly Attempt[],
+  signal: AbortSignal | undefined,
+  denied: Failure | undefined,
+  cleanup: ReleaseFailure | undefined,
+  causes: unknown[] = [],
+) {
+  const status = steps.at(-1)?.status;
+  const failed =
+    cleanup || denied?.error.kind === "failed" || status === "failed" || status === "check failed";
+  if (denied) causes.push(...denied.error.causes);
+  if (signal?.aborted) causes.push(signal.reason);
+  if (cleanup) causes.push(cleanup.cause);
+  return failure(
+    failed ? "failed" : "cancelled",
+    Object.isFrozen(steps) ? steps : steps.slice(),
+    causes,
+  );
+}
 
 // A scope owns one immutable offer order and one authority. Only library
 // discovery suspends. Projections are synchronous, so no open waits on another.
@@ -25,50 +48,39 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
     if (current === this) current = undefined;
     this.result.value.close();
   }
-  function publish(group: Pending<T>, result: Result<T>) {
-    // Reserve all handoffs before the first permission check can reenter.
-    // The live owner needs neither the waiter list nor its abort controller.
-    const outcome: Published<T> = result.ok
-      ? { result, keys: Reflect.ownKeys(result.value), borrowers: group.waiting.size, release }
-      : result;
-    if (current === group) current = "result" in outcome ? outcome : undefined;
-    for (const deliver of group.waiting) deliver(outcome);
-  }
-
-  function handoff(
-    ready: Ready<T>,
-    signal: AbortSignal | undefined,
-    phase: "open" | "reuse",
-  ): Result<T> {
-    const { result } = ready;
-    const denied = signal?.aborted ? undefined : deniedHandoff(binding, result.steps, phase);
-    if (!denied && !signal?.aborted) return Object.freeze({ ...result, value: lease(ready) });
-    // Both permission checks and release can withdraw the borrower. Read
-    // its reason only after returning the reservation, even when close fails.
-    let cleanup: { cause: unknown } | undefined;
+  function returnReservation(ready: Ready<T>): ReleaseFailure | undefined {
     try {
       ready.release();
     } catch (cause) {
-      cleanup = { cause };
+      return { cause };
     }
+  }
+  function publish(group: Pending<T>, result: Result<T>) {
+    // One reservation covers publication, including reentrant permission
+    // checks. If nobody accepts, every refusal shares the same close outcome.
+    const outcome: Published<T> = result.ok
+      ? { result, keys: Reflect.ownKeys(result.value), borrowers: 1, release }
+      : result;
+    if (current === group) current = "result" in outcome ? outcome : undefined;
+    for (const deliver of group.waiting) deliver(outcome);
+    if ("result" in outcome) group.cleanup = returnReservation(outcome);
+    if (group.withdrawn) for (const settle of group.withdrawn) settle();
+  }
+
+  function reuse(ready: Ready<T>, signal?: AbortSignal): Result<T> {
+    // Permission renewal can close the last sibling. Reserve before calling
+    // out. Only a failed final release implicates the original startup.
+    ready.borrowers++;
+    const denied = deniedHandoff(binding, ready.result.steps, "reuse");
+    if (!denied && !signal?.aborted) return lease(ready);
+    const cleanup = returnReservation(ready);
     if (denied && !signal?.aborted && !cleanup) return denied;
-    const causes = denied ? [...denied.error.causes] : [];
-    if (signal?.aborted) causes.push(signal.reason);
-    if (cleanup) {
-      causes.push(cleanup.cause);
-      return failure("failed", result.steps, causes);
-    }
-    // A withdrawn reuse did not run the original startup.
-    const steps = denied?.steps ?? (phase === "open" ? result.steps : []);
-    return failure(denied?.error.kind === "failed" ? "failed" : "cancelled", steps, causes);
+    return declined(cleanup ? ready.result.steps : (denied?.steps ?? []), signal, denied, cleanup);
   }
 
   return (signal?: AbortSignal): Promise<Result<T>> => {
     if (signal?.aborted) return Promise.resolve(failure("cancelled", [], [signal.reason]));
-    if (current && "result" in current) {
-      current.borrowers++;
-      return Promise.resolve(handoff(current, signal, "reuse"));
-    }
+    if (current && "result" in current) return Promise.resolve(reuse(current, signal));
     current ??= { steps: [], causes: [], stop: new AbortController(), waiting: new Set() };
     const group = current;
     return new Promise((resolve) => {
@@ -82,18 +94,23 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
           current = undefined;
           group.stop.abort(signal?.reason);
         } else if (group.waiting.delete(deliver)) {
-          if (group.entering) (group.withdrawn ??= []).push(withdraw);
+          if (group.entered) (group.withdrawn ??= []).push(withdraw);
           else withdraw();
         }
       }
+      let denied: Failure | undefined;
       function withdraw() {
-        resolve(withdrawal(group, signal?.reason));
+        resolve(declined(group.steps, signal, denied, group.cleanup, group.causes.slice()));
       }
       function deliver(outcome: Published<T>) {
         signal?.removeEventListener("abort", cancel);
-        if ("result" in outcome) resolve(handoff(outcome, signal, "open"));
-        else if (signal?.aborted) withdraw();
-        else resolve(outcome);
+        if (!("result" in outcome)) return signal?.aborted ? withdraw() : resolve(outcome);
+        if (!signal?.aborted) denied = deniedHandoff(binding, outcome.result.steps, "open");
+        if (denied || signal?.aborted) (group.withdrawn ??= []).push(withdraw);
+        else {
+          outcome.borrowers++;
+          resolve(lease(outcome));
+        }
       }
       group.waiting.add(deliver);
       signal?.addEventListener("abort", cancel, { once: true });
@@ -108,7 +125,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
 
 // Capture the shared owner outside delivery so the borrow never retains
 // the caller's signal or promise.
-function lease<T extends object>(ready: Ready<T>): Service<T> {
+function lease<T extends object>(ready: Ready<T>): Result<T> {
   // The owner is already frozen and guards each call. Capture just the key
   // so a closed borrower cannot keep the owner or its group alive.
   let live: Ready<T> | undefined = ready;
@@ -126,5 +143,5 @@ function lease<T extends object>(ready: Ready<T>): Service<T> {
     live = undefined;
     held?.release();
   };
-  return Object.freeze(view);
+  return Object.freeze({ ...ready.result, value: Object.freeze(view) });
 }

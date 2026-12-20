@@ -333,11 +333,12 @@ test("withdrawal during projection or rollback preserves the reason and cleanup 
 });
 
 test("withdrawal preserves shared failures and keeps each reason private", async () => {
-  for (const timing of ["during rollback", "before delivery"]) {
+  for (const timing of ["during rollback", "after failure", "after success"]) {
     const first = new AbortController();
     const second = new AbortController();
     const startup = Error("startup");
     const cleanup = Error("cleanup");
+    let releases = 0;
     const withdraw = () => {
       first.abort(Error("first"));
       second.abort(Error("second"));
@@ -348,12 +349,14 @@ test("withdrawal preserves shared failures and keeps each reason private", async
         () => ({
           exports: {},
           release() {
+            releases++;
             if (timing === "during rollback") withdraw();
-            else queueMicrotask(withdraw);
             throw cleanup;
           },
         }),
         () => {
+          if (timing !== "during rollback") queueMicrotask(withdraw);
+          if (timing === "after success") return methods;
           throw startup;
         },
         { checkAsync: async () => undefined },
@@ -361,10 +364,15 @@ test("withdrawal preserves shared failures and keeps each reason private", async
     );
     const callers = [first, second];
     const results = await Promise.all(callers.map((c) => borrow(c.signal)));
+    expect(releases).toBe(1);
     for (const [i, result] of results.entries()) {
       if (result.ok) throw Error("delivered a failed service");
       expect(result.error.kind).toBe("failed");
-      expect(result.error.causes).toEqual([startup, callers[i]?.signal.reason, cleanup]);
+      const causes = result.error.causes;
+      expect(causes).toHaveLength(timing === "after success" ? 2 : 3);
+      if (timing !== "after success") expect(causes[0]).toBe(startup);
+      expect(causes.at(-2)).toBe(callers[i]?.signal.reason);
+      expect(causes.at(-1)).toBe(cleanup);
     }
   }
 });
