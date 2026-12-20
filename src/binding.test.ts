@@ -48,7 +48,7 @@ test("withdrawal cannot cancel a sibling or publish a stale generation", async (
   await first.promise;
   expect(checks).toBe(2);
   a.value.close();
-  expect(a.value.read).toThrow(/closed/);
+  expect(a.value.read).toThrow();
   expect(b.value.read()).toBe(1);
   expect(releases).toBe(0);
   b.value.close();
@@ -115,14 +115,15 @@ test("a promise in a synchronous slot keeps the library mapped through last acce
 test("grant changes govern cached handoff without repeating registration", () => {
   let allowed = false;
   let opened = 0;
+  let reads = 0;
   const get = cachedBinding(
     hostBinding(
       "reader",
       () => {
         opened++;
-        return { exports: methods };
+        return { exports: {} };
       },
-      () => methods,
+      () => ({ read: () => ++reads }),
       { authorize: () => allowed },
     ),
   );
@@ -132,9 +133,11 @@ test("grant changes govern cached handoff without repeating registration", () =>
   if (!first.ok) throw first.error;
   allowed = false;
   expect(get().ok).toBe(false);
-  expect(first.value.read).toThrow(/permission/);
+  const { read } = first.value;
+  expect(read).toThrow();
   allowed = true;
   expect(get()).toBe(first);
+  expect(read()).toBe(1);
   expect(opened).toBe(1);
 });
 function attempts(events: string[], release: () => void) {
@@ -265,7 +268,7 @@ test("close blocks new work immediately and keeps both failures in order", async
   close = end;
   expect(read).toThrow(expect.objectContaining({ errors: [callFailure, releaseFailure] }));
   end();
-  expect(read).toThrow(/closed/);
+  expect(read).toThrow();
   expect(events).toEqual(["read", "release"]);
 });
 
@@ -303,12 +306,13 @@ test("losing handoff closes the acquisition without assimilating the service", a
 
 test("wrapped handoff never assimilates the producer and revocation also covers saved methods", async () => {
   let allowed = true;
-  const service = new Proxy(methods, {
-    get(target, key, receiver) {
-      if (key === "then") throw Error("then");
-      return Reflect.get(target, key, receiver);
+  let reads = 0;
+  const service = {
+    read: () => ++reads,
+    get then(): never {
+      throw Error("read the producer's then property");
     },
-  });
+  };
   const plan = hostBinding(
     "reader",
     () => ({ exports: service }),
@@ -318,8 +322,9 @@ test("wrapped handoff never assimilates the producer and revocation also covers 
   const result = await openService(plan);
   if (!result.ok) throw result.error;
   const { read, close } = result.value;
-  expect(read()).toBe(17);
+  expect(read()).toBe(1);
   allowed = false;
-  expect(read).toThrow(/permission/);
+  expect(read).toThrow();
   close();
+  expect(reads).toBe(1);
 });

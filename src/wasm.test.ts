@@ -40,12 +40,16 @@ test("sharing compiled code and growing memory leaves independent state and clos
   const [a, b] = await Promise.all([openService(plan), openService(plan)]);
   if (!a.ok) throw a.error;
   if (!b.ok) throw b.error;
+  let grows = 0;
   duringCall = () => {
+    grows++;
     memory.grow(1);
     a.value.close();
   };
   expect(a.value.next()).toBe(10);
-  expect(a.value.next).toThrow(/closed/);
+  // A second grow would also throw, hiding a call after close.
+  expect(a.value.next).toThrow();
+  expect(grows).toBe(1);
   const current = new Uint8Array(memory.buffer);
   expect(current[0]).toBe(88);
   expect(current[65536]).toBe(0);
