@@ -215,6 +215,10 @@ After rebuilding the independent development addon, fresh processes on both reco
 
 **What the metadata binding promises (2026-12-20).** Resolve the development interface with its package settings in TypeScript 6.0.3. Of 137 top-level keys, 22 came from other files. Seven required construction, two required a nested `.open` and one call was optional. On the previous development build both nested owners were themselves functions. A top-level function check would still pass if their static methods disappeared.
 
+Following all properties reached 319 call or construct paths, including string methods on instance data. Skipping three synthesized prototype edges left 137, including both static factories. The producer declarations had 210 value exports. All required roles matched, yet 61 top-level types failed direct assignment to the client contract. For example, an array result allowed undefined elements where the client allowed strings or null. The declarations alone cannot establish what native code returns.
+
+On copies of the previous binding from Bun 1.5.0 and Node 26.15.1 with addons or FFI disabled separately on Node, the [client-derived check](boundary.md#resolving-the-interface) rejected each required omission, each constructor replaced by an arrow and each static factory replaced by a bare function. Omitting the optional call succeeded. All requested top-level slots were writable and the object had 72 extra own keys. Checking once and then exposing the object would allow replacement.
+
 An ordinary mapped description accepted omission of the optional key. Requiring each description and deriving presence separately rejected that omission, wrong presence, an omitted inherited constructor, a call replacing `new` and a missing `.open` (TS2344). The complete roles compiled. A separate constructor with a static method required both roles. These checks cover the description, independent of which members exist at runtime.
 
 On Bun 1.5.0 and Node 26.15.1 the [constructibility check](boundary.md#resolving-the-interface) accepted the declared constructors, a class, its bound form and a proxy around the class. It rejected an arrow, concise method, async function and generator. Neither the monitored constructor nor its property trap ran. Replacing the probe proxy with an ordinary function triggered a property read. This checks support for `new` only.
@@ -349,7 +353,7 @@ Check what the executor controls. At `fcffa932` the [local Rust executor](https:
 
 ### Loader type checks
 
-TypeScript 7.1.2, strict mode, declaration prototypes only (2026-12-19). With the [proposed handwritten callback](boundary.md#handwritten-loader-callbacks), returning plain `symbol` inferred `Result<unknown>` and allowed an unrelated symbol. Returning `Outcome<Binding>` from generic `ready` and `Outcome<never>` on failure preserved both binding methods in sync and async declarations. Bare bindings and unrelated symbols failed compilation.
+TypeScript 7.1.2, strict mode, declaration prototypes only (2026-12-19). In a loader callback experiment a plain symbol erased binding inference. A branded symbol preserved it but still needed a separate owner for the result. [Private adapters](boundary.md#acquisition-outcomes) can return the result directly.
 
 A release parameter typed `() => void` accepted an async function. Requiring `() => undefined` rejected a valid `close(): void` wrapper too. Inferring the callback first and checking its return type rejected visible promises on the sync path and accepted that wrapper. Widening the async function to `() => void` before the call bypassed the check.
 

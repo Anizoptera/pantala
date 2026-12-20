@@ -4,11 +4,11 @@
 
 Follow the [HLD](HLD.md). Bring reusable Rust ↔ JS behavior into one library. Fully replace `ts-rs` and cover each supported runtime's FFI, starting with Bun. Minimize what callers must install, write and expose while preserving automatic selection, recovery and cleanup.
 
-The deliveries and order below are proposals. Only the maintainer can change [caller guarantees](HLD.md#what-callers-get), risk or cost, select final names or approve publication and deployment. No consumer edits are granted here. [Public loader callbacks](docs/boundary.md#handwritten-loader-callbacks) and [Wasm batch calls in both directions](docs/compatibility.md#wasm-bindings) require separate approval and are excluded from delivery.
+The deliveries and order below are proposals. Only the maintainer can change [caller guarantees](HLD.md#what-callers-get), risk or cost, select final names or approve publication and deployment. This grants no consumer edits, new public loader callbacks or [Wasm batch calls in either direction](docs/compatibility.md#wasm-bindings).
 
 ## First usable results
 
-Deliver the [metadata call](#typescript-factories) through a process-owned binding first. Reuse its binding and rollback rules for fresh batch opens. [Rust types and values](#rust-values-and-declarations), [Bun FFI](#first-bun-call) and [exact writes](#rust-exact-writes) can start independently. Install each result locally in an [outside client](docs/boundary.md#package-adoption) under working names. Edits: manifests, packaging, clients and guides.
+Start with [metadata](#typescript-factories). [Rust types and values](#rust-values-and-declarations), [Bun FFI](#first-bun-call) and [exact writes](#rust-exact-writes) can start independently. Install each result locally in an [outside client](docs/boundary.md#package-adoption) under working names. Edits: manifests, packaging, clients and guides.
 
 Build each extension with its first use below. Start [TS](#typescript-adoption) or [Rust adoption](#rust-adoption) when that result and permission exist. Neither migration nor [full parity](#host-parity) blocks independent work.
 
@@ -16,10 +16,10 @@ Apply [verification](docs/boundary.md#verification) at the caller through cleanu
 
 ### TypeScript factories
 
-Bind existing exports [from installation through first use](docs/boundary.md#from-installation-to-the-ordinary-call) without generation. Move selection, reuse and rollback out of the client. The [same exception](docs/measurements.md#construction-and-generated-bindings) after a write must stop even an outer retry. Preserve [existing imports](README.md#when-fallback-is-safe). Ship private dependencies of JS and declarations. Edits: factories and adapters in `src/`, `package.json`, `tsconfig.build.json` and `scripts/pack-local.ts`.
+Bind existing exports [as one service per open](docs/boundary.md#from-installation-to-the-ordinary-call). Move selection, reuse and rollback out of the client. The [same exception](docs/measurements.md#construction-and-generated-bindings) after a write must stop even an outer retry. Preserve [existing imports](README.md#when-fallback-is-safe). Ship JS and declaration dependencies without a compiler at runtime. Edits: factories and adapters in `src/`, build-time export checks, package and build manifests and `scripts/pack-local.ts`.
 
-- [ ] **Read metadata synchronously.** Load on demand in fixed Bun and selectable builds. Preserve single-key and matrix answers for known, unknown and unavailable cases. Bind the [whole interface](docs/boundary.md#resolving-the-interface) without creating a session. Reject a missing nested factory or nonconstructible replacement. Preserve optional exports when present.
-- [ ] **Publish that outcome once.** Block reentry during construction. A [reentrant or throwing warning](docs/measurements.md#construction-and-generated-bindings) must leave the same outcome available on both calls. A failure after registration must neither unload nor register again.
+- [ ] **Read metadata synchronously.** Load on demand in fixed Bun and selectable builds. Bind the [whole client interface](docs/boundary.md#resolving-the-interface) without a second member list or a live session. Reject missing factories and nonconstructible replacements. Hide extra host keys. Preserve optional exports and single-key and matrix answers, including unknown and unavailable cases.
+- [ ] **Cache the process outcome once.** Block reentry during construction. A [reentrant or throwing warning](docs/measurements.md#construction-and-generated-bindings) must leave the same outcome available. Failure after registration must neither unload nor register again.
 - [ ] **Convert and evaluate batches synchronously after async open.** Reuse member binding without the process cache. Require one label and a valid batch protocol even when conversion works. Keep direct Bun FFI usable under an addon ban. Preserve forced selection, fresh opens after repair and independent close without reading `then`.
 
 ### Rust values and declarations
@@ -125,7 +125,7 @@ Expand each host from its first installed operation to [full FFI](docs/compatibi
 
 Only in authorized installations. [Switch connected uses together](docs/boundary.md#package-adoption) if mixed versions can replay work, misread a result or lose ownership. Regenerate embedded copies. Edits: migration tooling, manifests, builds and adopting clients.
 
-- [ ] **Repair [development validation](docs/measurements.md#construction-and-generated-bindings) independently of migration.** Check inherited, nested and constructible members before caching. Preserve freshness checks. Edits: development guard and binding contract.
+- [ ] **Replace the [partial development guards](docs/measurements.md#construction-and-generated-bindings) independently of migration.** Apply one client-derived check to both routes before caching. Keep freshness checks. Edits: development guard and binding contract.
 
 ### Independent async installation
 

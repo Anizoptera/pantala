@@ -10,7 +10,7 @@ The producer defines what a call means. The application limits its effects, cost
 |---|---|---|
 | TypeScript declarations or values | Rust type roots, codecs and export settings | The exporter projects [wire definitions](compatibility.md#rust-to-typescript) directly. No binding need exist. |
 | Complete byte write | Producer bytes and destination | A [checked write](#validate-the-final-write) usable from Rust alone. The producer interprets its status. |
-| Service using existing methods | Required interface, permitted constructors and their lifetimes | An [open function](#opening-a-binding) that returns the complete typed service. No operation generator required. |
+| Service using existing exports | Required interface, permitted host adapters and their lifetimes | An [open function](#opening-a-binding) that returns the complete typed service. No operation generator required. |
 | Generated calls in either direction | [Operations](compatibility.md#proposed-operation-model), implementations and target declarations | Typed methods, matching host entries and target checks [published together](#package-adoption). Reuse wire definitions directly. Resolve variable constructors by the same factory rules. |
 | Runtime signature | Remaining descriptor facts and the loaded instance | The receiving binding checks and prepares the [same call](compatibility.md#typed-and-dynamic-calls) for that instance. Discovery grants no permission to invoke it. |
 
@@ -18,7 +18,7 @@ The producer defines what a call means. The application limits its effects, cost
 
 **Build.** The Rust crate owns checked writes and optional type descriptions. Its derive produces descriptions in the defining crate. The exporter consumes them in two independent ways. It can print declarations directly or link types to [operations](compatibility.md#proposed-operation-model) and emit typed methods. Neither output reads the other. The foreign declaration reader supplies the same signature information for a non-Rust entry.
 
-**Open.** Existing methods and generated methods use the same [factory](#opening-a-binding). A host adapter acquires one resource at a time. The factory checks the requested interface and binds each eligible implementation to its actual instance. An installation can resolve a fixed choice at build time. Host availability belongs to open. Caller input, pressure and revocable permissions belong to dispatch.
+**Open.** The [factory](#opening-a-binding) chooses a host once for members that always travel together. The adapter acquires one resource at a time and binds the requested interface to that instance. Resolve fixed choices at build time, availability at open and live permissions, input and pressure at dispatch.
 
 **Call.** [Selection](#how-a-call-chooses-its-path) returns a permitted step or a reason to stop. Only the [call owner](#state-and-lifetime) admits an attempt and settles the result. The adapter performs host I/O once per admitted step. The executor confirms acceptance, effects, stop and last access. The [issuer](#who-cleans-up) transfers resources individually. The [reader](#delivery-and-observation) acknowledges progress separately from releasing storage.
 
@@ -96,30 +96,22 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 **Only the acquiring adapter can certify a clean refusal.** A loader can throw [the same error](measurements.md#construction-and-generated-bindings) before acquisition or after a lasting write. The [existing helpers](../README.md#when-fallback-is-safe) receive no distinguishing fact. Preserve their compatible uses. Never nest their two-route calls inside recovery. The inner helper can retry before its parent sees the failure.
 
-**Proposed factory contract.** Assemble the service once in the installation module. Its callers supply only live facts. The following names illustrate the proposed interfaces. The [existing helpers](../README.md#open-a-binding) keep their current contracts.
-
-| Input to the factory | Owned by | What the library derives |
-|---|---|---|
-| Permitted constructors, preference, reuse lifetime and reporting policy | Installation | Reachable routes and the [owner of each observation](#execution-and-lifetime) |
-| One construction step with its prerequisites, readiness evidence and release or transfer | Host adapter or producer | Call order, rollback of untransferred acquisitions and whether another step can run |
-| Published members and shared promises | Binding author | Eligible routes for the whole binding. Keep route-specific members private. |
-
 ### From installation to the ordinary call
 
-The installed TS factory takes a typed interface description and permitted host adapters. Construction of the factory itself does no host I/O. For example, with existing exports and host adapters the installation can express both cases directly.
+Assemble the open function once without host I/O. The installation supplies permitted adapters in preference order, reuse lifetime and reporting policy. Each adapter supplies its prerequisites, binding and release. The library owns selection and rollback. These examples show the proposed TS interface.
 
 ```ts
-const loadBinding = processOwner.reuse(binding(bindingMembers, [
+const loadBinding = processOwner.reuse(binding(nativeExports, [
   hostValues.from(libraryFile), addon.from(libraryFile),
 ]))
-const openBridge = binding(bridgeMethods, [
+const openBridge = binding(batchBridge, [
   bridgeFfi.from(ffiFile), bridgeAddon.from(addonFile),
 ])
 ```
 
 A file reference identifies a resolution and freshness check. The process owner shares the metadata file outcome across constructors and direct readers. Each bridge open resolves its own files. Order constructors by installation and host. Fixed builds use one adapter directly. Importing the client must not initialize optional facilities.
 
-The description supplies member roles, argument and result contracts and shared constraints. Each adapter binds the keys it offers on its own host type. For `plain` the addon binds a callable property and FFI binds a byte writer plus conversion. Both yield the same string method. The batch binder also needs a compatible ABI and the means to finish held replies. Keep host and binders together so a different adapter cannot receive that host.
+**Choose once for members that share a host.** Both metadata routes supply the same JS interface. `nativeExports` checks and captures it in one pass on the opened instance. For `batchBridge` the addon binds `plain` directly and FFI binds a byte writer plus conversion. Each adapter must supply both string methods, a compatible batch ABI and a way to finish held replies. Neither service needs a route list per member.
 
 Keep three choices independent. Any reachable async setup or rollback requires an async open, even when the first constructor usually succeeds. Method signatures determine when calls return. Only the owner can permit reuse. Here `reuse` reserves a [slot](#execution-and-lifetime) when assembling the factory. Each invocation consults that slot. A fresh factory can still borrow a cached host.
 
@@ -130,26 +122,29 @@ Keep three choices independent. Any reachable async setup or rollback requires a
 
 The [result](#what-callers-see) wraps the service even on async success. The process owner retains the release action and lends only the declared interface. Omitting `close` in a TS type would still expose it in JS. A fresh service owns one admission state across its methods and any acquisitions transferred to it. Closing it twice has the same effect as closing it once. A borrowed addon survives both.
 
-The library supplies ordinary host operations. A producer-specific shim supplies its protocol through a typed adapter. Split a constructor that retries internally or collapses a failed acquisition to absence. It cannot certify safe fallback. The factory needs no [public loader callbacks](#handwritten-loader-callbacks).
+The library supplies ordinary host operations. Keep producer-specific protocols in typed adapters. An adapter gets only its own inputs and returns one [acquisition outcome](#acquisition-outcomes). Never let it try another route or collapse failure into absence.
 
 ### Resolving the interface
 
-**Resolve the whole interface before handing it out.** Suppose conversion works over FFI or an addon, but only the addon supports batches. A bridge promising one transport must use the addon for both. With independent methods it can keep FFI for conversion. Even two addon methods may reach different [state owners](#handle-arguments).
+**Resolve the whole interface before handing it out.** Filter by permission and known prerequisites before probing. Cover every [required member](compatibility.md#proposed-operation-model) and its promised recovery. A lazy operation must specify how it reports unavailability.
 
-1. Start with the [required members](compatibility.md#proposed-operation-model). Filter offers by permission and known prerequisites before any probe. Require a usable path for every ready operation and its promised recovery. A lazy operation must specify how it reports unavailability.
-2. Resolve independent choices separately. For a shared transport or state owner, intersect known possibilities across its users. When constraints overlap, follow each permitted choice through the affected methods before committing. A common transport and a common owner can each exist without a route offering both. Keep only the current choices and remaining alternatives. Compile fixed choices away.
-3. Use [selection policy](#how-a-call-chooses-its-path) on viable combinations. Resolve unknown facts only through authorized discovery or acquisition with a safe exit. Hold acquisitions privately. On clean refusal, discard only dependent options, retain valid prerequisites and release abandoned acquisitions before their dependencies. An uncertain effect or failed rollback stops the open.
-4. Recheck admission, owners and protocols on the actual instances. Publish the entire interface together or unwind. On close, stop admission through every entry and release each owned acquisition once after its last use.
+- **Fixed host.** Call its adapter directly.
+- **Interchangeable hosts.** [Rank](#how-a-call-chooses-its-path) whole offers. If only the addon supports batches, a bridge promising one transport must use it for conversion too.
+- **Separate choices.** Resolve independent groups separately. Intersect shared transport and [state owner](#handle-arguments) requirements across their users. Check overlapping constraints together before committing. A common transport and a common owner can each exist without a route offering both. Rank viable combinations, keeping only current choices and remaining alternatives.
+
+Hold acquisitions privately. On [clean refusal](#acquisition-outcomes), keep usable prerequisites and release abandoned resources before their dependencies. Uncertain effects or rollback failures stop selection. Recheck admission, owners and protocols on the actual instances. Publish the entire interface together or unwind. Close stops admission through every entry and releases each owned acquisition once after its last use.
 
 **Keep the promise independent of the candidates.** Inferring requirements from available exports makes a missing one invisible.
 
 | When | Evidence and decision |
 |---|---|
-| Authoring | Use [operation references](compatibility.md#proposed-operation-model) or typed declarations. For an existing TS interface check the binding description against every inherited and local key, recursively including declared static members. Check call and construct signatures independently. Otherwise infer the interface from the description. Avoid a second key list. |
-| Opening | TS erases the interface. Walk the declared members once, sharing each parent lookup. Bind calls to their actual receiver, including static factories. Omit absent optional members. Check present ones before exposing them. Check shared ABI facts once per instance. A [property check](measurements.md#construction-and-generated-bindings) alone proves neither signature nor protocol. Require the producer's evidence before native entry. |
+| Authoring | Use [operation references](compatibility.md#proposed-operation-model) or the caller's typed exports. Check call and construct signatures independently. A producer declaration can offer [more keys and weaker types](measurements.md#construction-and-generated-bindings). Reuse the producer's codec or an existing checked adapter. Where neither establishes the promised type, require a checked mapping or reject the binding. |
+| Opening | Capture each declared member once, sharing parent lookups. Preserve method receivers, including static factories. Omit absent optional members. Check present ones before exposing them. Check shared ABI facts once per instance. A property check alone proves neither signature nor protocol. Keep extra keys and mutable host slots private. |
 | Calling | Check admission even through detached methods. Check invocation safety before narrowing. Never pre-read a [receiver-owned field](compatibility.md#converting-once) for validation. Check untrusted replies before delivery. A malformed reply fails the call and cannot restart construction. Extra exports confer no authority. |
 
-**Describe even optional keys.** In a TS member description use `[K in keyof T]-?` and derive optional presence from `{} extends Pick<T, K>`. Otherwise a [missing binder](measurements.md#construction-and-generated-bindings) can silently hide a working export. A required key whose value permits `undefined` still has to exist. An individual adapter need only implement the roles it offers.
+**Use one source for the export check.** For a TS interface alone, derive the check at build time from the resolved client type. Follow inherited keys and declared static factories even on callable values. Stop before parameters, return types, data values and synthesized prototype links. Check instance obligations when the instance arrives. Emit only the checks and captures the adapter needs. Keep the compiler and any intermediate description out of the shipped client.
+
+Where typed binders already describe the interface, infer it directly. For a separate contract `T` of export keys, check the binders with `[K in keyof T]-?` and derive optional presence from `{} extends Pick<T, K>`. An [optional export still needs a binder](measurements.md#construction-and-generated-bindings). A required key allowing `undefined` must exist.
 
 **Validate construction without creating a resource.** For a dynamic `new` member, use the candidate only as `newTarget` in `Reflect.construct(probe, [], candidate)`. Reuse a private constructible proxy whose construct trap returns a fixed object. An ordinary probe can read the candidate's [prototype](measurements.md#construction-and-generated-bindings). Neither probe proves the real call will succeed. Never run a constructor or `.open` to check availability.
 
@@ -157,15 +152,11 @@ At actual construction, enforce admission and preserve the original constructor'
 
 **The cache promises its published type.** A metadata lookup through a general binding requires the entire general interface, including inherited requirements. A deliberately narrower service can bind just its readers, but cannot populate that wider slot. Likewise a conversion-only service need not read the batch ABI. A second service requiring both methods must check it before publishing either. A failed match on an already borrowed host says nothing about the effects of acquiring that host.
 
-Reuse known host adapters. For a custom step, expose only that step's inputs and observe its outcome. Never give it the next route. If it hides a partial acquisition, it must settle it or report failure. An opaque throw stops selection. A fixed route calls its constructor directly. Alternatives reference shared [prerequisites](#binding-and-execution) by identity. Two constructors on one host can acquire different resources.
+The adapter may certify refusal after read-only discovery confirms a missing file. Validate the result once into local values. If discovery can run caller code, recheck admission before opening even on a fixed route.
 
-The adapter may certify refusal after read-only discovery confirms a missing file. Validate the result once into local values. A malformed verdict or throw during construction stops selection. If discovery can run caller code, recheck admission before opening even on a fixed route.
+Reject promises as ready bindings in types and at runtime without [reading `then`](measurements.md#loader-type-checks). Keep the binding inside the result through **every** promise resolution. Returning it bare can run [its `then` getter](measurements.md#construction-and-generated-bindings) after acquisition. Unwrap synchronously at the point of use.
 
-Keep the decision local when possible. Across a private return boundary use the [adapter outcomes](#acquisition-outcomes). Check the producer's result before forming one. An arbitrary returned object cannot certify rollback.
-
-Keep the binding inside the result through **every** promise resolution. Returning a bare binding from an async constructor or unwrapping it in an async forwarding method can run [its `then` getter](measurements.md#construction-and-generated-bindings) after acquisition. Unwrap synchronously at the point of use.
-
-Each route has a stable label and references its shared prerequisites. Use [the dependency owner's outcome](#binding-and-execution) directly. An empty entry means untested. A current refusal blocks only dependent routes. A failed or malformed check stops selection. An optional error callback [loses the distinction](measurements.md#construction-and-generated-bindings) between a skipped route and a failed open.
+Each route has a stable label and references shared prerequisites by identity. Two constructors on one host can acquire different resources. Use [the dependency owner's outcome](#binding-and-execution) directly. An empty entry means untested. A current refusal blocks only dependent routes. A failed or malformed check stops selection. An optional error callback [loses the distinction](measurements.md#construction-and-generated-bindings) between a skipped route and a failed open.
 
 **Keep permission separate from availability.** Omit a forbidden probe. A missing runtime facility can rule out a route before construction. An available module can still [deny the operation](measurements.md#runtime-permissions). After entry, even an access error needs the adapter's account of effects and cleanup. Never classify it by message. Revoking one route leaves independent permitted routes eligible only while the call itself remains active.
 
@@ -206,7 +197,9 @@ Keep ordered steps for diagnostics. Refer to reused observations and preserve ca
 | Refused with the failed requirement, cause and validity scope | Consider unaffected choices while active. Only the acquiring adapter can certify that no release remains due and no effect or uncertainty makes retry unsafe. |
 | Failed with cause, effect status, rollback failures and any unresolved ownership | Stop. Keep all causes. Isolate resources still at risk with the owner that can reconcile them. |
 
-Stop on an unclassified throw, rejection or invalid outcome. If the adapter cannot account for initialization effects or release, it must report failure.
+An adapter owns its acquisition until handoff. Check readiness and the [receiving schema](compatibility.md#foreign-calls) before returning success. Stop on an unclassified throw, rejection or invalid outcome. If the adapter cannot account for initialization effects or release, it must report failure. A late result cannot replace a settled one. Release any separate late acquisition once.
+
+**Keep sync cleanup synchronous.** Infer the release function before checking its return type. Allow `void` for sync and `void | Promise<void>` for async. [Widening can hide a promise](measurements.md#loader-type-checks). Translate native release failure to an error. Require `undefined` on return or after awaiting async cleanup. Otherwise stop with uncertain cleanup, observe any late rejection and never repeat release.
 
 **Return a decision with the failure**, including for a [forced inner route](measurements.md#wasm-ownership-and-initialization). Report refusal only when every permitted route either lacks a known prerequisite or has a clean refusal, including reused results. Propagate failure immediately.
 
@@ -224,36 +217,11 @@ Report the selected route at the scope of its promise. A mixed binding has no si
 
 Format warnings from trusted route labels, failure codes and remedies. Keep original causes for inspection. Never read their properties, traverse prototypes or coerce them.
 
-Keep direct factory signatures independent of the selector. Preserve existing exports for compatible callers. [Migrate](#package-adoption) only proven clean refusals automatically. Flag uncertain cleanup. Turning every throw into a refusal permits retry after failed cleanup. Removal requires a separate maintainer ruling and automated migration for all affected callers.
+Keep direct factory signatures independent of the selector. Preserve existing exports for compatible callers. Use distinct named imports for incompatible contracts. An [old helper](measurements.md#construction-and-generated-bindings) can accept a returned refusal as a binding. [Migrate](#package-adoption) only proven clean refusals automatically. Flag uncertain cleanup. Removal requires a separate maintainer ruling and automated migration for all affected callers.
 
 Report the [failed dependency](measurements.md#shared-dependencies) at its actual scope. The metadata and schema readers share a process-owned file check, including failure. Only the metadata reader needs the full binding. A failed file blocks both. A clean shim refusal still allows direct schema FFI. Denial of their shared FFI runtime blocks both FFI paths. A successful read does not say which path will [accept work](#state-and-lifetime).
 
 For the [metadata installation](measurements.md#runtime-permissions), key dependencies by what actually loads. Bun's host values require both FFI and an addon shim. Direct batch FFI needs no addon. Node's linked values require FFI, the matching module ABI and an active environment. Before registration, unwind the bridge then the library on clean refusal. Successful registration pins both to that environment even if creating or validating exports fails. Cache that failure without registering again. Never share JS exports across environments.
-
-### Handwritten loader callbacks
-
-**Optional public access (proposal).** Distinct `acquireBinding` and `acquireBindingAsync` exports on `native-boundary/open` would let handwritten loaders use the factory contract. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). A static named import makes a missing export fail before loader entry.
-
-**Only a callback returning control to the selector needs to identify its result.** The selector owns one pending outcome per entry. Exactly one of `ready(binding, release)`, `refused(cause)` or `failed(cause, cleanupErrors)` fills it and returns a fresh symbol. The loader returns that symbol. Matching it by identity rejects a promise from a sync loader without reading `then` or any tag. This proves which outcome was returned, never the truth of a loader's claim about effects.
-
-Accept only the matching result while the attempt is live. A missing, duplicate or foreign result before handoff cancels transfer. After handoff, a late callback cannot change the result or release the delivered binding. The adapter must release any separate late acquisition.
-
-Resolve an async loader with the symbol. Keep the binding out of promise resolution.
-
-**Preserve the binding type.** Use a private `unique symbol` key in the declaration only. Let `ready` infer the binding. Both failure paths return `Outcome<never>` so they add no possible binding type. A [plain symbol loses inference](measurements.md#loader-type-checks).
-
-```ts
-declare const bindingType: unique symbol;
-type Outcome<Binding> = symbol & { readonly [bindingType]: Binding };
-```
-
-**Check readiness in the adapter.** Reject a known `Promise` argument to `ready` at compile time. In JS even `ready(pendingPromise, release)` produces a valid symbol. Check exports and ABI, factory result or [bound schema](compatibility.md#foreign-calls) before calling `ready`. Never read `then` to test a binding.
-
-The adapter owns each acquisition until the selector records it through `ready`. The selector must then hand it off or run its release action once, including on close or invalid return. Repeating `ready` for the same acquisition creates no second release. A borrowed host can outlive the call. Preserve release errors alongside the failure.
-
-**Check the release callback passed to `ready`.** Infer the function before checking `ReturnType`. Allow `void` for sync opens and `void | Promise<void>` for async opens. A [callback typed `() => void` can still return a promise](measurements.md#loader-type-checks).
-
-The adapter must check native release status and throw on failure. Require `undefined` on sync return or after awaiting async release. Otherwise stop and report uncertain cleanup. If a sync callback returns a promise, capture any later rejection too. Never repeat release to check whether it finished.
 
 ## How a call chooses its path
 
@@ -726,4 +694,4 @@ Exercise ordinary selection separately from forced transports. A launcher can fo
 
 Where a host supports independent owners, close one and use another and the borrowed service. Contrast refusal before construction with failure after publication. Check which owner the next lookup reaches and count constructors. A failed wrapper alone cannot show whether construction ran twice.
 
-**Handoff.** Check inferred binding methods in sync and async clients. Reject visible async cleanup on the sync path. Repeat in JS and with widened types. Close during open. Require one release per unclaimed acquisition, no read of the binding's `then` property and continued use of delivered bindings. Reject bare returns where a [callback result](#handwritten-loader-callbacks) is required. The [existing helpers](../README.md#open-a-binding) accept bindings directly.
+**Handoff.** Check inferred binding methods in sync and async clients. Reject visible async cleanup on the sync path. Repeat in JS and with widened types. Close during open. Require one release per unclaimed acquisition, no read of the binding's `then` property and continued use of delivered bindings. Keep the [existing helpers](../README.md#open-a-binding) accepting bindings directly.

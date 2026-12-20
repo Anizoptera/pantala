@@ -19,7 +19,7 @@ Link the wire type and native signature at the operation. A Rust string can cros
 
 ### Proposed operation model
 
-Start from the requested values, declarations or operations. Follow only their references. [Finite values](#finite-wire-values) can stand alone. Declarations alone need no loader. Existing methods can [bind directly](boundary.md#from-installation-to-the-ordinary-call) without a generator. [Derive dependencies](boundary.md#package-adoption) from what each output uses.
+Start from the requested values, declarations or operations. Follow only their references. [Finite values](#finite-wire-values) can stand alone. Declarations alone need no loader. Existing typed binders [work directly](boundary.md#from-installation-to-the-ordinary-call) without generation. [Derive dependencies](boundary.md#package-adoption) from what each output uses.
 
 **Join at the operation, before emitting host code.** The Rust exporter supplies the requested wire definitions and target signatures. The binding generator resolves references from each implementation to those definitions, the producer's result rules and the application's permitted constructors. Foreign declarations supply signatures directly. An open-only factory needs no wire definitions. A runtime descriptor supplies only facts unknown at generation and undergoes the same checks before binding.
 
@@ -33,8 +33,8 @@ For Rust values, calls and declarations using the same [wire projection](#which-
 
 | Stored once | Contents |
 |---|---|
-| Binding | Ordered members including inherited requirements. Each key records required or optional presence and references its call, construction and nested members as applicable. A constructor can also own static methods. |
-| Bound call or construction | Operation reference, readiness and shared transport, state or [ordering](boundary.md#ordered-operations) constraints. Keep the receiver of a method distinct from the instance a constructor produces. |
+| Binding | One [export check](boundary.md#resolving-the-interface) per promised interface. For a service supplied as a whole, store the eligible adapters once. Only independently selectable members need separate choices. |
+| Member | Key, presence and applicable roles. A constructor can also own static methods. Reference a public operation only for a mapped call or construction. Share readiness, transport, state and [ordering](boundary.md#ordered-operations) constraints across their users. |
 | Public operation | Input and output projections, required conversions, promised effects, delivery, ownership and permitted losses. Specify which results survive [delivery or cleanup failure](boundary.md#what-callers-see). Name [shared state](boundary.md#handle-arguments) even without a key. Specify [when inputs are read and which methods must run in order](boundary.md#ordered-operations). |
 | Implementation | Operation reference, constructor, entry step, required capabilities and allowed execution and delivery modes. Share prerequisite references across implementations. |
 | Step | Action, dependencies, ordered mappings and result cases. A native invocation references its entry point and signature. A release names the acquisition it ends. |
