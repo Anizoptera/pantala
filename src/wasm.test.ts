@@ -33,12 +33,14 @@ test("withdrawal before delivery preserves a failed compile and the caller's rea
   expect(initial.error.kind).toBe("failed");
   expect(initial.error.causes).toEqual([expect.any(WebAssembly.CompileError)]);
   // Reuse a settled rejection so compilation cannot race the withdrawal.
-  const pending = openService(plan, stop.signal);
+  const borrow = shareService(plan);
+  const pending = [openService(plan, stop.signal), borrow(stop.signal), borrow(stop.signal)];
   queueMicrotask(() => stop.abort("withdraw"));
-  const result = await pending;
-  if (result.ok) throw Error("opened an invalid module");
-  expect(result.error).toMatchObject({ kind: "failed", effect: "none" });
-  expect(result.error.causes).toEqual([expect.any(WebAssembly.CompileError), "withdraw"]);
+  for (const result of await Promise.all(pending)) {
+    if (result.ok) throw Error("opened an invalid module");
+    expect(result.error).toMatchObject({ kind: "failed", effect: "none" });
+    expect(result.error.causes).toEqual([expect.any(WebAssembly.CompileError), "withdraw"]);
+  }
 });
 
 test("withdrawal respects Wasm startup writes and surviving siblings", async () => {

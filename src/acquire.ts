@@ -2,7 +2,7 @@ import type { Binding, BindingResult, Attempt, OpenFailure, incompatible } from 
 import type { Owner } from "./ownership";
 import { exposeCached, isPromise, pendingWork, releaseOnce } from "./ownership";
 import { checkFiles } from "./native";
-import type { Discovery } from "./withdrawal";
+import type { Discovery, DiscoveryState } from "./withdrawal";
 import { waitForCheck, Withdrawal } from "./withdrawal";
 
 type Acquisition = { exports: unknown; release?: () => void };
@@ -10,10 +10,9 @@ type Acquisition = { exports: unknown; release?: () => void };
 export type ReleaseFailure = { cause: unknown };
 // Only read-only discovery may outlive a withdrawal. A synchronous attempt
 // must finish rollback before anyone can report what happened.
-export type Opening = {
+export type Opening = DiscoveryState & {
   steps: Attempt[];
   causes: unknown[];
-  awaitingCheck?: boolean;
   settleWithdrawals(): void;
   cleanup?: ReleaseFailure | undefined;
 };
@@ -246,8 +245,7 @@ export async function acquireFresh<
       opening?.settleWithdrawals();
       let blocked: string | undefined;
       if (typeof check === "object") {
-        if (opening) opening.awaitingCheck = true;
-        blocked = await waitForCheck(check, signal);
+        blocked = await waitForCheck(check, signal, opening);
         if (opening) opening.awaitingCheck = false;
       } else blocked = check;
       if (signal?.aborted) break;
