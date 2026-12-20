@@ -17,7 +17,9 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 ## Choose work by what callers gain
 
-**Before choosing or reporting priorities**, open the current work order at the repository root. Lead with library adoption. Name the typed operation, independent callers and decisions they can delete. Check [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
+**Before choosing or reporting priorities**, open the root work order. Lead with library adoption. Start with the first unresolved failure on a permitted caller path. Name the typed operation, independent callers and decisions they can delete. Check [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
+
+**Before reporting a study or review**, give each independent caller failure one repair whose acceptance rejects it and admits the valid case. Attach hypotheses to the decisions they could change. Keep evidence and limits with the rule. Research grants no migration rights.
 
 **Write the ordinary call first.** Trace its answer, effects and owner from the installed entry through [open](docs/boundary.md#opening-a-binding), delivery, rollback and release. Before adding a path, name the unmet promise. Where a client exists, run it under the same restrictions. A working alternative proves no gap.
 
@@ -41,7 +43,7 @@ Withhold each dependency before ordering work. Batch shared edits. Deliver each 
 
 **Before requiring a cache or waiters**, change a dependency between calls. Which success or failure survives? Who may close what? Neither async nor a [shared host](docs/boundary.md#opening-a-binding) implies a shared acquisition.
 
-**Sharing opens, bounding work or changing submission, cancellation or close?** Check [waits](docs/boundary.md#execution-and-lifetime) and [full queues](docs/boundary.md#closing-with-work-in-flight) without cancellation. Stop can hide deadlock. [Interrupt handoff and isolate cancellation through failed rollback](docs/boundary.md#verification) for shared waiters and independent calls.
+**Sharing opens, bounding work or changing submission, cancellation or close?** Check [waits](docs/boundary.md#execution-and-lifetime) and [full queues](docs/boundary.md#closing-with-work-in-flight) without cancellation. Stop can hide deadlock. Count copies before refusal and [stops at each recipient](docs/measurements.md#cancellation-across-the-boundary). A cancelled result can hide ongoing work. [Interrupt handoff and isolate cancellation through failed rollback](docs/boundary.md#verification) for shared waiters and independent calls.
 
 **Generating a read, copying, collecting or streaming?** [Prove each read](docs/compatibility.md#which-values-can-be-read) with stale bytes present. [Break each output](docs/boundary.md#validate-the-final-write). Check destinations, collection and release rights even on success. [Lose delivery](docs/boundary.md#delivery-and-observation). On acknowledged pulls require replay after inspection, then progress after acknowledgement.
 
