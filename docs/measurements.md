@@ -215,13 +215,33 @@ After rebuilding the independent development addon, fresh processes on both reco
 
 **What the metadata binding promises (2026-12-20).** Resolve the development interface with its package settings in TypeScript 6.0.3. Of 137 top-level keys, 22 came from other files. Seven required construction, two required a nested `.open` and one call was optional. On the previous development build both nested owners were themselves functions. A top-level function check would still pass if their static methods disappeared.
 
-Following all properties reached 319 call or construct paths, including string methods on instance data. Skipping three synthesized prototype edges left 137, including both static factories. The producer declarations had 210 value exports. All required roles matched, yet 61 top-level types failed direct assignment to the client contract. For example, an array result allowed undefined elements where the client allowed strings or null. The declarations alone cannot establish what native code returns.
+Following all properties reached 319 call or construct paths, including string methods on instance data. Skipping three synthesized prototype edges left 137, including both static factories. The producer declarations had 210 value exports. All required roles matched, yet [direct assignment failed on 60 root keys](#binding-type-differences).
 
 On copies of the previous binding from Bun 1.5.0 and Node 26.15.1 with addons or FFI disabled separately on Node, the [client-derived check](boundary.md#resolving-the-interface) rejected each required omission, each constructor replaced by an arrow and each static factory replaced by a bare function. Omitting the optional call succeeded. All requested top-level slots were writable and the object had 72 extra own keys. Checking once and then exposing the object would allow replacement.
 
 An ordinary mapped description accepted omission of the optional key. Requiring each description and deriving presence separately rejected that omission, wrong presence, an omitted inherited constructor, a call replacing `new` and a missing `.open` (TS2344). The complete roles compiled. A separate constructor with a static method required both roles. These checks cover the description, independent of which members exist at runtime.
 
 On Bun 1.5.0 and Node 26.15.1 the [constructibility check](boundary.md#resolving-the-interface) accepted the declared constructors, a class, its bound form and a proxy around the class. It rejected an arrow, concise method, async function and generator. Neither the monitored constructor nor its property trap ran. Replacing the probe proxy with an ordinary function triggered a property read. This checks support for `new` only.
+
+#### Binding type differences
+
+The metadata client's declarations and previous producer declarations share some types. TypeScript 6.0.3 checked each root and static factory separately under the client settings. The 61 failed assignments include a static method and its parent. Comparing [whole tuples and results](boundary.md#matching-a-call) on callable paths explained all 60 affected roots. A deliberately wrong literal failed and the matching control compiled.
+
+| Mismatch | Paths | What distinguishes them |
+|---|---:|---|
+| Arguments alone | 36 | Client arguments must fit producer parameters. |
+| Results alone | 13 | Producer results must fit client answers, including constructed instances. |
+| Both | 11 | A valid input does not establish a valid result. |
+
+**Arguments.** At direct calls in the adapter package, 26 of the 47 affected paths already supplied compatible values, including owned buffers and explicit nulls. On the other 21, varying only the producer input type resolved 16 with readonly sequences, three with enum wire literals and one with both. The last passes a previously returned handle back to its owner. Mapping its fields cannot prove its identity. These observations cover those call sites, not every allowed invocation.
+
+**Results.** Of 24 paths, seven differed on element absence, narrower strings or returned services. The other 17 encountered `unknown`. Three used JSON values. For the other 14, substituting the Rust task's JS result in the compiler resolved eight. Two still needed narrower tags and four returned handles with their own argument or reply differences. For example, two routes return the same reader whose chunk method declares `unknown` but writes a buffer.
+
+**Runtime controls (2026-12-20).** Previous development build on Bun 1.5.0 and Node 26.15.1 with addons or FFI disabled separately on Node. A frozen array and its mutable copy both gave two strings around an own null element. The declaration also allowed undefined. The installed Rust writer converts the absent element to null. A nonzero-offset byte view produced the same fingerprint as its exact buffer copy and a different one from the full allocation. Overwriting the input immediately after the ordinary queued update preserved the original answer.
+
+**Constructor escape on those bindings.** A trial wrapper refused construction after its admission flag closed. Sharing the host prototype still let the child construct another usable instance through `constructor`. With a private instance and separate public prototype, both constructor paths and a detached method refused after close. The accepted operation completed. The child retained public subclass identity but lost native `instanceof`. This tests wrapper design, not native shutdown.
+
+#### Loader and generator controls
 
 **Reporting can lose a usable binding (same hosts, macOS arm64).** Normal opens refused the library after a lockfile change. With the previous build explicitly selected, deny only the value shim on Bun by throwing at its addon load. On Node run with `--no-addons`. In fresh processes load twice and vary only the first fallback warning.
 

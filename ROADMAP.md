@@ -18,7 +18,7 @@ Apply [verification](docs/boundary.md#verification) at the caller through cleanu
 
 Bind existing exports [as one service per open](docs/boundary.md#from-installation-to-the-ordinary-call). Move selection, reuse and rollback out of the client. The [same exception](docs/measurements.md#construction-and-generated-bindings) after a write must stop even an outer retry. Preserve [existing imports](README.md#when-fallback-is-safe). Ship JS and declaration dependencies without a compiler at runtime. Edits: factories and adapters in `src/`, build-time export checks, package and build manifests and `scripts/pack-local.ts`.
 
-- [ ] **Read metadata synchronously.** Load on demand in fixed Bun and selectable builds. Bind the [whole client interface](docs/boundary.md#resolving-the-interface) without a second member list or a live session. Reject missing factories and nonconstructible replacements. Hide extra host keys. Preserve optional exports and single-key and matrix answers, including unknown and unavailable cases.
+- [ ] **Read metadata synchronously.** Load on demand in fixed Bun and selectable builds. Bind the [whole client interface](docs/boundary.md#resolving-the-interface) without a second member list or a live session. Use [existing conversions](docs/boundary.md#matching-a-call) once. Reject missing factories, nonconstructible replacements and incompatible replies behind matching names. Hide extra host keys. Preserve optional exports and single-key and matrix answers, including unknown and unavailable cases.
 - [ ] **Cache the process outcome once.** Block reentry during construction. A [reentrant or throwing warning](docs/measurements.md#construction-and-generated-bindings) must leave the same outcome available. Failure after registration must neither unload nor register again.
 - [ ] **Convert and evaluate batches synchronously after async open.** Reuse member binding without the process cache. Require one label and a valid batch protocol even when conversion works. Keep direct Bun FFI usable under an addon ban. Preserve forced selection, fresh opens after repair and independent close without reading `then`.
 
@@ -65,7 +65,7 @@ Extend the [Bun binding](#first-bun-call) per capability, independently of Rust 
 
 Extend the [sync factory](#typescript-factories) independently for each use. Edits: acquisition ownership, service constructors and schema reader.
 
-- [ ] **Open borrowed and fresh services.** Clean refusal leaves siblings usable. Failed handoff after publication forbids replacement. Closing a fresh service must spare the borrowed host.
+- [ ] **Open borrowed and fresh services.** Clean refusal leaves siblings usable. Failed handoff after publication forbids replacement. Close must block [constructor and detached method access](docs/measurements.md#binding-type-differences) through the closed service while accepted work finishes and the borrowed host stays usable.
 - [ ] **Resolve a schema.** Share file discovery. Clean bridge refusal leaves permitted direct FFI eligible. Shared runtime denial blocks both. Failed cleanup stops selection even on a cache hit.
 
 ## Rust declaration compatibility

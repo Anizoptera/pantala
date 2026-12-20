@@ -148,7 +148,25 @@ Where typed binders already describe the interface, infer it directly. For a sep
 
 **Validate construction without creating a resource.** For a dynamic `new` member, use the candidate only as `newTarget` in `Reflect.construct(probe, [], candidate)`. Reuse a private constructible proxy whose construct trap returns a fixed object. An ordinary probe can read the candidate's [prototype](measurements.md#construction-and-generated-bindings). Neither probe proves the real call will succeed. Never run a constructor or `.open` to check availability.
 
-At actual construction, enforce admission and preserve the original constructor's prototype and `new.target` behavior. Keep the host alive through the child's last use. A throwing getter during lookup or a failed construction after entry follows the producer's effect rules. Never recast either as a missing key.
+At actual construction, enforce admission and keep the host alive through the child's last use. A throwing getter during lookup or a failed construction after entry follows the producer's effect rules. Never recast either as a missing key.
+
+#### Matching a call
+
+**Finding every export still leaves its types unchecked.** Match each call and construction against the [producer and actual caller](measurements.md#binding-type-differences) at build time. Check [dynamic signatures](compatibility.md#typed-and-dynamic-calls) when binding them. Keep full paths in diagnostics and count distinct roots. A broken static method can also invalidate its parent.
+
+| Difference | Decision |
+|---|---|
+| Argument types | For each supported signature, pass the client's whole argument tuple to the producer, including optional and rest positions. Credit an existing conversion only on paths that use it. A public binding must still accept every promised input. |
+| Readonly arrays or enum literals | Derive the input type from how the producer reads it. Allow a readonly sequence for a reader that only consumes elements. Accept the exact strings the enum reader recognizes. Apply both inside records. Preserve writable outputs, byte views and handles. |
+| Bytes or missing fields | Reuse the prepared range and the codec's absence rule. Copy once when required for ownership or a snapshot, even if the host accepts the original view. Keep omission distinct from null unless the reader equates them. |
+| Wider result | Check the producer result against the client, including settlement and nested fields. Follow the actual JS writer through task wrappers. Bind serialized values to the [writer's definition](compatibility.md#shared-types-in-installed-calls). Validate narrower tags and unknown replies where the writer gives no guarantee. |
+| Returned service | Apply the same argument and result rules to its methods. Reuse its binding wherever it appears. On failure release only what the call acquired. Pass the original handle back through its [owner](#handle-arguments). |
+
+Reuse a direct binding where these checks suffice. Generate only the missing conversions. Reject an unsupported promise before publication. A cast, a matching export name or a narrower set of calls observed today cannot establish it.
+
+**Keep the native prototype and `new.target` behavior when the host enforces the full contract.** Where JS must restrict access, use a separate public class with a private native instance. Check admission on construction and each method. Sharing the [host prototype](measurements.md#binding-type-differences) exposes the original constructor even after close. If native identity is promised, enforce the checks at the producer or supply an [automated migration](#package-adoption) before changing that guarantee.
+
+#### Publishing the service
 
 **The cache promises its published type.** A metadata lookup through a general binding requires the entire general interface, including inherited requirements. A deliberately narrower service can bind just its readers, but cannot populate that wider slot. Likewise a conversion-only service need not read the batch ABI. A second service requiring both methods must check it before publishing either. A failed match on an already borrowed host says nothing about the effects of acquiring that host.
 
