@@ -72,7 +72,7 @@ interface Reply {
   bytes: Buffer;
   cursor: Buffer;
 }
-export interface CommandCarrier<K extends string = never, Word extends bigint | string = bigint> {
+interface Carrier<K extends string, Word, Submission> {
   readonly schema: CommandSchema<K>;
   submit(
     reference: Word,
@@ -81,18 +81,24 @@ export interface CommandCarrier<K extends string = never, Word extends bigint | 
     arg1: Word,
     first: Buffer,
     second: Buffer,
-  ): Word;
+  ): Submission;
   result(receipt: Word): Promise<Reply>;
   cancel(receipt: Word): void;
   release(receipt: Word): void;
   cancelTurn(reference: Word): void;
   releaseReference(reference: Word): void;
 }
+export type CommandCarrier<
+  K extends string = never,
+  Word extends bigint | string = bigint,
+> = Carrier<K, Word, Word>;
+type Dispatch<K extends string = never> = Carrier<K, bigint, unknown>;
 
 function decimalReceipt(value: string) {
   // Rust emits a decimal u64. BigInt alone turns empty text into a refusal,
   // which would authorize replay without evidence that nothing ran.
   if (value === "0") return 0n;
+  if (typeof value !== "string") synchronous(value);
   return checkedReceipt(
     typeof value === "string" && /^[1-9][0-9]{0,19}$/.test(value) ? BigInt(value) : undefined,
   );
@@ -175,9 +181,12 @@ interface CommandKey {
   readonly tableId: string;
 }
 export interface CommandReference extends CommandKey {
-  readonly [accepting]: CommandCarrier;
+  readonly [accepting]: Dispatch;
 }
 
+// Only the command that reserved a lease can discharge it.
+const reserve = Symbol("reserve");
+const discharge = Symbol("discharge");
 // Rust resolves keys on the worker, after submission. Keep this finalizer target
 // reachable through settlement, even for detached methods and cursor arguments.
 export class CommandLease {
@@ -194,13 +203,13 @@ export class CommandLease {
     if (this.#closing) throw new Error("Command is closing or closed");
   }
 
-  acquire(): this {
+  [reserve](): this {
     this.check();
     this.#active++;
     return this;
   }
 
-  [Symbol.dispose](): void {
+  [discharge](): void {
     if (--this.#active === 0) this.#drain?.resolve();
   }
 
@@ -232,17 +241,39 @@ function release({ receipt, [accepting]: carrier }: CommandReference) {
   synchronous(carrier.releaseReference(receipt));
 }
 
+// Wrappers emitting declarations need a public name without exposing the
+// private keys that keep release and dispatch on the accepting instance.
+type CommandArguments<K extends string> = [
+  reference: 0n | CommandLease | CommandKey,
+  operation: K,
+  first?: Buffer,
+  second?: Buffer,
+  arg0?: bigint | CommandLease,
+  arg1?: bigint,
+  cancellation?: { cancel(): void },
+];
+export interface CommandBinding<K extends string> {
+  readonly schema: CommandSchema<K>;
+  call(...args: CommandArguments<K>): Promise<Reply>;
+  receive<T>(
+    deliver: (owner: CommandReference, result: Reply) => T,
+    ...args: CommandArguments<K>
+  ): Promise<T>;
+  release(owner: CommandReference): void;
+  cancelTurn(owner: CommandReference): void;
+}
+
 export function bindCommands<Operation extends string>(
   host: CommandHost,
   ...routes: Routes<Operation>
-) {
-  type Carrier = CommandCarrier<Operation>;
+): CommandBinding<Operation> {
+  type Binding = Dispatch<Operation>;
   type Route = Routes<Operation>[number];
   const { readFfiSchema, loadFfi } = commandFfi<Operation>(host, directSymbols);
   // Keep the codes with the instance that accepts and settles a receipt.
   type Refusal = { failure: Error };
-  let binding: Carrier | Refusal | undefined;
-  let ffi: Carrier | Refusal | undefined;
+  let binding: Binding | Refusal | undefined;
+  let ffi: Binding | Refusal | undefined;
   let opening = false;
 
   // Both paths publish once. Keep the packed loader's rollback verdict even
@@ -264,7 +295,7 @@ export function bindCommands<Operation extends string>(
   function valueBinding(
     load: LoadValues<Operation>,
     discovery?: CommandSchema<Operation>,
-  ): Carrier {
+  ): Binding {
     binding ??= initialize(() => {
       const value = load();
       if (isPromise(value)) pendingWork(value);
@@ -276,7 +307,7 @@ export function bindCommands<Operation extends string>(
   }
   // Value discovery already opens dispatch. FFI only supplies the signatures
   // needed to open it, so a successful schema read cannot retire a prior refusal.
-  let preferred: Carrier | undefined;
+  let preferred: Binding | undefined;
   function readSchema(route: Route): CommandSchema<Operation> {
     if (route === "ffi") return readFfiSchema();
     preferred = valueBinding(route);
@@ -301,10 +332,14 @@ export function bindCommands<Operation extends string>(
     }
     if (!refusal && ready.recoveredFrom) {
       refusal = ready.recoveredFrom;
+      // A reporter can call back before the recovered carrier is published.
+      opening = true;
       try {
         synchronous(host.reportRecovery?.(refusal));
       } catch {
         /* Reporting cannot undo recovery. */
+      } finally {
+        opening = false;
       }
     }
     return ready.value;
@@ -350,7 +385,7 @@ export function bindCommands<Operation extends string>(
       if (key && key.tableId !== tableId) continue;
       const code = operations[operation];
       if (typeof code !== "number") continue;
-      const receipt = carrier.submit(reference, code, arg0, arg1, first, second);
+      const receipt = checkedReceipt(carrier.submit(reference, code, arg0, arg1, first, second));
       if (receipt !== 0n) return { receipt, tableId, [accepting]: carrier };
     }
 
@@ -371,50 +406,56 @@ export function bindCommands<Operation extends string>(
     const token = cancellation === undefined ? undefined : cancellations.get(cancellation);
     if (cancellation !== undefined && token === undefined)
       throw new Error("use the command binding cancellation handle");
-    using resource =
-      typeof reference !== "bigint" && "owner" in reference ? reference.acquire() : undefined;
-    using previous = typeof arg0 === "bigint" ? undefined : arg0.acquire();
-    if (previous && previous.owner.tableId !== resource?.owner.tableId)
-      throw new Error("Use a reference from the same native table");
-    const owner = submit(
-      token,
-      reference,
-      operation,
-      first,
-      second,
-      typeof arg0 === "bigint" ? arg0 : arg0.owner.receipt,
-      arg1,
-    );
-    const { receipt, [accepting]: carrier } = owner;
-    let dispose: (() => void) | undefined;
-    let result: Reply;
+    const resource =
+      typeof reference !== "bigint" && "owner" in reference ? reference[reserve]() : undefined;
+    let previous: CommandLease | undefined;
     try {
-      dispose = token?.listen(() => carrier.cancel(receipt));
-      result = await carrier.result(receipt);
-      // FFI validates status before allocating. Values arrive as a complete reply.
-      if (carrier === binding) {
-        const status = completedStatus(result.status, carrier.schema, schema);
-        if (status !== result.status) result = { ...result, status };
+      if (typeof arg0 !== "bigint") previous = arg0[reserve]();
+      if (previous && previous.owner.tableId !== resource?.owner.tableId)
+        throw new Error("Use a reference from the same native table");
+      const owner = submit(
+        token,
+        reference,
+        operation,
+        first,
+        second,
+        typeof arg0 === "bigint" ? arg0 : arg0.owner.receipt,
+        arg1,
+      );
+      const { receipt, [accepting]: carrier } = owner;
+      let dispose: (() => void) | undefined;
+      let result: Reply;
+      try {
+        dispose = token?.listen(() => carrier.cancel(receipt));
+        result = await carrier.result(receipt);
+        // FFI validates status before allocating. Values arrive as a complete reply.
+        if (carrier === binding) {
+          const status = completedStatus(result.status, carrier.schema, schema);
+          if (status !== result.status) result = { ...result, status };
+        }
+        if (result.status === schema.statuses.failed) {
+          throw new Error(result.bytes.toString("utf8"));
+        }
+      } catch (error) {
+        return rollbackBinding(error, releaseReply, () => release(owner));
       }
-      if (result.status === schema.statuses.failed) {
-        throw new Error(result.bytes.toString("utf8"));
+      // Drop temporary bytes before publishing a handle. If that fails there
+      // must still be exactly one owner able to abandon the native resource.
+      try {
+        releaseReply();
+        token?.check();
+        return deliver(owner, result);
+      } catch (error) {
+        return rollbackBinding(error, () => release(owner));
       }
-    } catch (error) {
-      return rollbackBinding(error, releaseReply, () => release(owner));
-    }
-    // Drop temporary bytes before publishing a handle. If that fails there
-    // must still be exactly one owner able to abandon the native resource.
-    try {
-      releaseReply();
-      token?.check();
-      return deliver(owner, result);
-    } catch (error) {
-      return rollbackBinding(error, () => release(owner));
-    }
 
-    function releaseReply() {
-      dispose?.();
-      synchronous(carrier.release(receipt));
+      function releaseReply() {
+        dispose?.();
+        synchronous(carrier.release(receipt));
+      }
+    } finally {
+      previous?.[discharge]();
+      resource?.[discharge]();
     }
   }
   return {

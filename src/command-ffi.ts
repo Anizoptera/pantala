@@ -1,8 +1,8 @@
 import { Buffer } from "node:buffer";
 import { isDeepStrictEqual } from "node:util";
 import { closeBinding, rollbackBinding } from "./open";
+import { synchronous } from "./release";
 import type {
-  CommandCarrier,
   CommandHost,
   CommandSchema,
   NativeFfiLibrary,
@@ -12,6 +12,7 @@ import type {
 
 export function checkedReceipt(receipt: unknown) {
   if (typeof receipt === "bigint" && BigInt.asUintN(64, receipt) === receipt) return receipt;
+  synchronous(receipt);
   throw new Error("Invalid native receipt. Submission outcome unknown, do not retry.");
 }
 export function checkedSchema<K extends string>(actual: CommandSchema<K>, discovery = actual) {
@@ -170,19 +171,35 @@ export function commandFfi<K extends string>(
         schema: actual,
         library,
         callback,
-        submit(reference, operation, arg0, arg1, first, second) {
-          return checkedReceipt(
-            invoke(reference, operation, arg0, arg1, first, first, second, second, pointer, host),
+        submit(
+          reference: bigint,
+          operation: number,
+          arg0: bigint,
+          arg1: bigint,
+          first: Buffer,
+          second: Buffer,
+        ) {
+          return invoke(
+            reference,
+            operation,
+            arg0,
+            arg1,
+            first,
+            first,
+            second,
+            second,
+            pointer,
+            host,
           );
         },
         result,
         release: resolve(schema.symbols.resultRelease),
         cancel: resolve(schema.symbols.cancelCall),
-        cancelTurn(reference) {
+        cancelTurn(reference: bigint) {
           if (cancelTurn(reference) !== 1) throw new Error("native turn cancellation was refused");
         },
         releaseReference,
-      } satisfies CommandCarrier<K> & { library: typeof library; callback: NativeFfiWakeup };
+      };
     } catch (error) {
       return rollbackBinding(
         error,
