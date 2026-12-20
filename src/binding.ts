@@ -5,6 +5,7 @@ import {
   deniedHandoff,
   failure,
   hostBinding,
+  openingSignal,
   reuse,
 } from "./acquire";
 import { addon, library } from "./native";
@@ -221,7 +222,9 @@ export function openService<T extends object>(
   binding: Binding<T>,
   signal?: AbortSignal,
 ): Promise<BindingResult<T & { close(): void }>> {
-  return acquireFresh(binding, incompatible, exposeFresh, signal);
+  const cancellation = openingSignal(signal);
+  if (cancellation && "error" in cancellation) return Promise.resolve(cancellation);
+  return acquireFresh(binding, incompatible, exposeFresh, cancellation);
 }
 
 export function shareService<T extends object>(

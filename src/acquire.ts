@@ -78,13 +78,16 @@ function history(steps: readonly Attempt[]) {
   return Object.freeze(steps);
 }
 
-export function failure(kind: OpenFailure["kind"], steps: readonly Attempt[], causes: unknown[]) {
-  const next =
-    kind === "failed"
-      ? "Do not retry. Check effects and ownership."
-      : kind === "cancelled"
-        ? "Opening cancelled. Check effects before retrying."
-        : "Check prerequisites and compatibility.";
+export function failure(
+  kind: OpenFailure["kind"],
+  steps: readonly Attempt[],
+  causes: unknown[],
+  next = kind === "failed"
+    ? "Do not retry. Check effects and ownership."
+    : kind === "cancelled"
+      ? "Opening cancelled. Check effects before retrying."
+      : "Check prerequisites and compatibility.",
+) {
   const detail = steps
     .map((s) => s.route + " " + s.status + (s.status === "blocked" ? " (" + s.reason + ")" : ""))
     .join(", ");
@@ -179,13 +182,21 @@ function discover(route: Route<object>) {
 // one without cancelling. Observe the runtime's signal dependency privately.
 // One dependency per caller signal covers repeated opens and alternatives.
 let cancellations: WeakMap<AbortSignal, AbortSignal> | undefined;
-export function privateCancellation(signal: AbortSignal) {
-  cancellations ??= new WeakMap();
-  const existing = cancellations.get(signal);
-  if (existing) return existing;
-  const cancellation = AbortSignal.any([signal]);
-  cancellations.set(signal, cancellation);
-  return cancellation;
+export function openingSignal(source?: AbortSignal) {
+  if (source === undefined) return;
+  // Validate before starting discovery (a rejected compile needs a reader)
+  // and before lending an existing instance to an uncancellable caller.
+  try {
+    cancellations ??= new WeakMap();
+    let signal = cancellations.get(source);
+    if (!signal) {
+      signal = AbortSignal.any([source]);
+      cancellations.set(source, signal);
+    }
+    return signal.aborted ? failure("cancelled", [], [signal.reason]) : signal;
+  } catch (cause) {
+    return failure("failed", [], [cause], "Pass controller.signal or omit the signal.");
+  }
 }
 
 // Only discovery can be abandoned. It owns no handle and may still finish
@@ -209,17 +220,13 @@ export async function acquireFresh<T extends object, V extends object>(
   opening?: Opening,
 ): Promise<BindingResult<V>> {
   const owner = acquisition(mismatch, expose, signal, opening);
-  // Shared discovery already has a private group controller. Independent
-  // opens need a listener only at the first asynchronous prerequisite.
-  let cancellation = opening && signal;
   for (const route of offersFor(binding).routes) {
     if (signal?.aborted) break;
     try {
-      let blocked = discover(route);
-      if (isPromise(blocked)) {
-        if (signal) cancellation ??= privateCancellation(signal);
-        blocked = await (cancellation ? waitForCheck(blocked, cancellation) : blocked);
-      }
+      const check = discover(route);
+      const blocked = isPromise(check)
+        ? await (signal ? waitForCheck(check, signal) : check)
+        : check;
       if (signal?.aborted) break;
       // Discovery may have yielded or called the host since the first check.
       const denied = blocked === undefined && route.authorize && !route.authorize();

@@ -95,9 +95,19 @@ for (const [plan, expected] of [
   assert.throws(() => scale(input));
 }
 const borrow = shareService(wasm);
-const [a, b] = await Promise.all([borrow(), borrow()]);
+// JS can pass the controller by mistake. Neither joining a pending open
+// nor borrowing a live instance may skip cancellation validation.
+async function rejectController(open: typeof borrow) {
+  // @ts-expect-error a controller cannot signal withdrawal directly
+  const result = await open(new AbortController());
+  assert(!result.ok && result.error.kind === "failed" && result.error.effect === "none");
+  assert.equal(result.steps.length, 0);
+}
+await rejectController((signal) => openService(wasm, signal));
+const [a, b] = await Promise.all([borrow(), borrow(), rejectController(borrow)]);
 if (!a.ok) throw a.error;
 if (!b.ok) throw b.error;
 a.value.close();
+await rejectController(borrow);
 assert.equal(b.value.boundary_scale(input), output);
 b.value.close();
