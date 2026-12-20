@@ -439,6 +439,10 @@ Repeat with the callback throwing. Cancel one caller or both, with separate sign
 
 **Count cancellation work on a new instance.** Open and close 32 pairs of Wasm borrowers per host. Without signals, 11270e6 created 32 controllers and registered and removed 32 listeners. At 1dc592b all three counts were zero. With only the second borrower cancellable, its own listener remained the only one per pair.
 
+**Separate withdrawal from event propagation.** Cross a fresh open, one borrower, two on one signal and an independent sibling in either order with ordinary abort, stopped propagation, a synthetic event alone and that event followed by abort. Check the reason, startup write, sibling and next open. On each host 3482b4b missed 12 of 20 cases, including two writes after everyone withdrew. At 024a53a none failed. `addAbortListener` also heard synthetic events on all three hosts and missed the stopped abort on Deno.
+
+At 024a53a reusing one caller signal across 96 signalled requests created one private dependent signal per host. Unsignalled pairs needed no controller, dependency or listener. Passing the controller itself at ddb14c2 left a failed compile rejection unhandled, threw synchronously on a shared open and succeeded on reuse. At 024a53a the same mistake returned a failure before any attempt on all three hosts.
+
 **Check fixed builds separately.** Bundle an outside entry exporting `read` with external input variables using Bun's minified Node target. Keeping choice in `prefer` and file scheduling in fresh opens excludes async filesystem imports from fixed readers. Separating lifetime handling removes revocation and in-flight accounting from cached reads. Compare the cost for closable clients too. These are emitted bytes only.
 
 | Client | 56d1b45 | feee36e | db276b9 | 97a6569 |
@@ -455,6 +459,8 @@ Hold the entry imports fixed. At 56d1b45 adding unused named imports changed the
 Sharing the outcome of an unclaimed service's close at e7732f2 cost 105 bytes for the shared addon opener, 12 for the fresh opener and 13 for each cached client versus a47772d.
 
 Checking admission per borrower and skipping unused cancellation setup at 1dc592b changed the shared opener by +27 bytes, the fresh opener by +185, each cached client by −14 and all exports together by +337 versus 11270e6.
+
+Isolating and validating cancellation at 024a53a added 300 bytes to the fresh opener, 247 to the shared opener and 302 to all binding exports versus 3482b4b. The three cached clients were unchanged.
 
 **Do not substitute the whole host.** Comparing argument tuples and returns for 137 operations, including the two static factories, reproduced the [declaration differences](#binding-type-differences) on TypeScript 7.1.2. The two metadata readers and schema version compiled directly. On Bun and Node, replacing the matrix with an empty object before delivery made the adapter reject that call. The next read used the same host. Each request ran the reader and JSON conversion once.
 
