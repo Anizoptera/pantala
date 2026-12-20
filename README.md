@@ -38,6 +38,28 @@ Use `prefer(first, second)` only for equivalent permitted offers. Missing prereq
 
 `cachedBinding` returns a lazy reader pinned to its installation. Reuse it for that owner's lifetime. Its optional recovery reporter runs after publication. For fresh ownership use `await openService(binding, signal)`. Close the successful value on every exit. Close is idempotent and stops new calls immediately. Keep both errors if work and close fail. File discovery can suspend, but native initialization and the methods themselves run on the calling thread. Run blocking work on a worker.
 
+## Bind a Wasm module
+
+Use `wasmBinding` from the same entry point for trusted module bytes. Declare only required exports and the imports the module may use.
+
+```ts
+const scalar = { parameters: ["i32"], result: "i32" } as const;
+const binding = wasmBinding(bytes, { read: scalar }, {
+  app: { answer: { ...scalar, failure: -1, call: (x: number) => x + 5 } },
+});
+const opened = await openService(binding);
+if (!opened.ok) throw opened.error;
+try {
+  return opened.value.read(17);
+} finally {
+  opened.value.close();
+}
+```
+
+The module must define what the callback's failure reply means. A throw, promise or invalid reply sends that value to Wasm and fails the enclosing JS call. Startup can [write memory before trapping](docs/measurements.md#wasm-ownership-and-initialization). Never replay that open.
+
+The binding snapshots the byte span and checks signatures before startup. Use signed i32 numbers, signed i64 bigints, f32 or f64 numbers and single or void results. Imported memory is caller-owned. Refresh views after growth. Compilation can be shared across fresh instances. Startup and calls run synchronously, so isolate unbounded work on a worker.
+
 ## Open a binding
 
 **Pass one route unless every failure of the first loader is safe to retry.** With two routes, either helper can open the alternate after a write or failed cleanup. The caller must establish [retry safety](#when-fallback-is-safe). TypeScript cannot check native effects.
@@ -64,8 +86,6 @@ Close the binding after its last use if `load` transfers ownership. Leave a borr
 ## When fallback is safe
 
 **@deprecated** Automatic retry after incomplete cleanup or an uncertain effect. Use one route if initialization or async handoff can leave either behind. Check outer loaders and later calls too. Supply a distinct permitted alternate only when every first-loader failure leaves cleanup complete and retry safe. Keep the preferred route first.
-
-The package has no built-in Wasm loader. Instantiation can [change imported memory before trapping](docs/measurements.md#wasm-ownership-and-initialization) without calling the host. If that write matters, stop fallback at every level.
 
 The helpers keep no cache. If callers share a binding, mark the open pending before entering the loader. Stop synchronous reentry before calling either helper. Throwing inside a two-route loader can start the alternate. Store the outcome before issuing a warning. Otherwise a loader or warning handler can [open the same resource twice](docs/measurements.md#construction-and-generated-bindings).
 

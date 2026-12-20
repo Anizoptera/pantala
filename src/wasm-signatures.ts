@@ -1,0 +1,112 @@
+// The engine already validated these exact bytes. Its JS reflection omits
+// function signatures. Read only the four index sections needed to compare
+// the declared ABI before any data segment, start function or callback runs.
+import type { WasmSignature } from "./binding";
+
+const types = ["f64", "f32", "i64", "i32"] as const;
+
+export function verifySignatures(
+  bytes: Uint8Array,
+  exports: Record<string, WasmSignature>,
+  imports: Record<string, Record<string, WasmSignature | WebAssembly.Memory>>,
+): string | undefined {
+  let offset = 8;
+  function byte() {
+    const value = bytes[offset++];
+    if (value === undefined) throw new RangeError("Incomplete Wasm declaration.");
+    return value;
+  }
+  function index() {
+    let value = 0;
+    for (let shift = 0; shift <= 28; shift += 7) {
+      const part = byte();
+      value |= (part & 127) << shift;
+      if (part < 128) return value >>> 0;
+    }
+    throw new RangeError("Invalid Wasm index.");
+  }
+  // The byte-order mark is legal in an export name.
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+  function name() {
+    const size = index();
+    const start = offset;
+    offset += size;
+    return decoder.decode(bytes.subarray(start, offset));
+  }
+  const signatures: number[] = [];
+  const functions: number[] = [];
+  function matches(type: number | undefined, expected: WasmSignature) {
+    const start = type === undefined ? undefined : signatures[type];
+    if (start === undefined) return false;
+    const saved = offset;
+    offset = start;
+    try {
+      if (index() !== expected.parameters.length) return false;
+      for (const param of expected.parameters) if (types[byte() - 0x7c] !== param) return false;
+      if (expected.result === "void") return index() === 0;
+      return index() === 1 && types[byte() - 0x7c] === expected.result;
+    } finally {
+      offset = saved;
+    }
+  }
+  const required = new Set(Object.keys(exports));
+  while (offset < bytes.length) {
+    const id = byte();
+    const size = index();
+    const end = offset + size;
+    if (id === 1) {
+      for (let n = index(); n > 0; n--) {
+        if (byte() !== 0x60) return "unsupported Wasm type group";
+        signatures.push(offset);
+        // Numeric, vector and shorthand reference types occupy one byte.
+        for (let list = 0; list < 2; list++)
+          for (let count = index(); count > 0; count--) {
+            const value = byte();
+            if (value === 0x63 || value === 0x64) return "unsupported typed Wasm reference";
+          }
+      }
+    } else if (id === 2) {
+      for (let n = index(); n > 0; n--) {
+        const mod = name(),
+          field = name();
+        const expected = imports[mod]?.[field];
+        if (!expected) return "missing Wasm import";
+        switch (byte()) {
+          case 0: {
+            const type = index();
+            if (!("parameters" in expected) || !matches(type, expected))
+              return "incompatible Wasm import";
+            functions.push(type);
+            break;
+          }
+          case 2: {
+            if ("parameters" in expected) return "expected imported memory";
+            const flags = index();
+            if (flags > 3) return "unsupported memory layout";
+            index();
+            if (flags & 1) index();
+            // The engine checks the actual memory limits and sharing at link.
+            break;
+          }
+          default:
+            return "unsupported Wasm import kind";
+        }
+      }
+    } else if (id === 3) {
+      for (let n = index(); n > 0; n--) functions.push(index());
+    } else if (id === 7) {
+      for (let n = index(); n > 0; n--) {
+        const key = name(),
+          kind = byte(),
+          ref = index();
+        if (!required.delete(key)) continue;
+        const expected = exports[key];
+        if (kind !== 0 || !expected || !matches(functions[ref], expected))
+          return "incompatible Wasm export";
+      }
+    }
+    offset = end;
+    if (id === 7) break;
+  }
+  return required.size ? "missing Wasm export" : undefined;
+}

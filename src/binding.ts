@@ -1,5 +1,6 @@
 import { acquire, alternatives, failure, hostBinding } from "./acquire";
 import { addon, library } from "./native";
+import { moduleBinding } from "./wasm";
 
 // An installed producer supplies a projection, never an open or cleanup loop.
 // Only a read-only check on an abandonable acquisition may return this value.
@@ -44,6 +45,45 @@ export type NativeSymbols = Readonly<
     | { readonly parameters: readonly string[]; readonly result: string }
   >
 >;
+
+type Scalar = "i32" | "i64" | "f32" | "f64";
+export type WasmSignature = {
+  readonly parameters: readonly Scalar[];
+  readonly result: Scalar | "void";
+};
+type Value<S> = S extends "i64" ? bigint : S extends "void" ? void : number;
+type ArgumentsFor<P extends readonly Scalar[]> = { -readonly [K in keyof P]: Value<P[K]> };
+type WasmMethods<E extends Record<string, WasmSignature>> = {
+  [K in keyof E]: (...args: ArgumentsFor<E[K]["parameters"]>) => Value<E[K]["result"]>;
+};
+export type WasmCallback<S extends WasmSignature = WasmSignature> = S & {
+  readonly call: (...args: ArgumentsFor<S["parameters"]>) => Value<S["result"]>;
+  readonly failure: Value<S["result"]>;
+};
+export type WasmImports = Readonly<
+  Record<
+    string,
+    Readonly<
+      Record<
+        string,
+        | (WasmSignature & { call: (...args: never[]) => unknown; failure: unknown })
+        | WebAssembly.Memory
+      >
+    >
+  >
+>;
+type HostImports<I extends WasmImports> = {
+  [M in keyof I]: {
+    [K in keyof I[M]]: I[M][K] extends WasmSignature ? WasmCallback<I[M][K]> : WebAssembly.Memory;
+  };
+};
+
+export function wasmBinding<
+  const E extends Record<string, WasmSignature>,
+  const I extends WasmImports,
+>(bytes: Uint8Array, exports: E, imports?: I & HostImports<I>): Binding<WasmMethods<E>> {
+  return moduleBinding(bytes, exports, imports ?? {}) as Binding<WasmMethods<E>>;
+}
 
 export function nativeAddon<T extends object>(file: string, project: Projection<T>): Binding<T> {
   const host = addon(file);

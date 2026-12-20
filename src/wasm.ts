@@ -1,0 +1,152 @@
+import type { WasmImports, WasmSignature } from "./binding";
+import { hostBinding } from "./acquire";
+import { synchronous } from "./ownership";
+import { verifySignatures } from "./wasm-signatures";
+
+type ImportField = WasmImports[string][string];
+
+function valid(type: WasmSignature["result"], value: unknown) {
+  switch (type) {
+    case "void":
+      return value === undefined;
+    case "i64":
+      return typeof value === "bigint" && BigInt.asIntN(64, value) === value;
+    case "i32":
+      return typeof value === "number" && (value | 0) === value;
+    case "f32":
+    case "f64":
+      return typeof value === "number";
+    default:
+      return false;
+  }
+}
+
+function signature({ parameters, result }: WasmSignature): WasmSignature {
+  const numeric = ["i32", "i64", "f32", "f64"];
+  if (
+    !Array.isArray(parameters) ||
+    parameters.some((type) => !numeric.includes(type)) ||
+    (result !== "void" && !numeric.includes(result))
+  )
+    throw new TypeError("Provide the Wasm parameters and result type.");
+  return { parameters: [...parameters], result };
+}
+
+function capture(imports: WasmImports) {
+  const snapshot: Record<string, Record<string, ImportField>> = Object.create(null);
+  for (const [module, fields] of Object.entries(imports)) {
+    const group: Record<string, ImportField> = Object.create(null);
+    snapshot[module] = group;
+    for (const [name, field] of Object.entries(fields)) {
+      if (!("parameters" in field)) {
+        group[name] = field;
+        continue;
+      }
+      const { call, failure } = field;
+      const sig = signature(field);
+      if (typeof call !== "function" || !valid(sig.result, failure))
+        throw new TypeError("Supply the callback and its producer-defined failure reply.");
+      group[name] = { ...sig, call, failure };
+    }
+  }
+  return snapshot;
+}
+
+export function moduleBinding(
+  bytes: Uint8Array,
+  required: Record<string, WasmSignature>,
+  imports: WasmImports,
+) {
+  // A mutable subview can be replaced during compilation. Copy only its span.
+  let source: Uint8Array<ArrayBuffer> | undefined = new Uint8Array(bytes);
+  const fields = capture(imports);
+  const exports = Object.entries(required).map(([name, sig]) => [name, signature(sig)] as const);
+  if (!exports.length || exports.some(([name]) => name === "close" || name === "then"))
+    throw new TypeError("Provide at least one callable Wasm export. Reserve close and then.");
+  let compiled: WebAssembly.Module | undefined;
+  let checking: Promise<string | undefined> | undefined;
+  let refusal: string | undefined;
+  function verify(module: WebAssembly.Module) {
+    // A synchronous reader can finish while asynchronous compilation is pending.
+    if (!source) return refusal;
+    refusal = verifySignatures(source, Object.fromEntries(exports), fields);
+    compiled = module;
+    source = undefined;
+    return refusal;
+  }
+
+  function instantiate() {
+    if (!compiled) throw new Error("Missing compiled module.");
+    const environment: Bun.WebAssembly.Imports = Object.create(null);
+    // A module may turn its failure reply into an ordinary-looking number.
+    // Carry callback failure back to the JS caller after Wasm returns.
+    let fault: Error | undefined;
+    function invoke<T>(operation: () => T): T {
+      const previous = fault;
+      fault = undefined;
+      try {
+        let answer: T;
+        try {
+          answer = operation();
+        } catch (trap) {
+          if (fault)
+            throw new AggregateError(
+              [fault, trap],
+              "Wasm callback and module failed. Do not replay.",
+              { cause: trap },
+            );
+          throw trap;
+        }
+        if (fault) throw fault;
+        return answer;
+      } finally {
+        fault = previous;
+      }
+    }
+    for (const [module, fieldsForModule] of Object.entries(fields)) {
+      const group: Bun.WebAssembly.ModuleImports = Object.create(null);
+      environment[module] = group;
+      for (const [name, field] of Object.entries(fieldsForModule)) {
+        if (!("parameters" in field)) {
+          group[name] = field;
+          continue;
+        }
+        // Give Wasm only a validated reply or its declared failure value.
+        // An ordinary JS promise can otherwise become integer zero.
+        group[name] = (...args: never[]) => {
+          if (fault) return field.failure;
+          try {
+            const answer = field.call(...args);
+            synchronous(answer);
+            if (valid(field.result, answer)) return answer;
+            fault = new TypeError("Invalid Wasm callback result. Do not replay.");
+          } catch (cause) {
+            fault = new Error("Wasm callback failed. Do not replay.", { cause });
+          }
+          return field.failure;
+        };
+      }
+    }
+    const module = compiled;
+    const instance = invoke(() => new WebAssembly.Instance(module, environment));
+    const methods: Record<string, Function> = Object.create(null);
+    for (const [name, sig] of exports) {
+      const call = instance.exports[name];
+      if (typeof call !== "function") throw new Error("Expected a callable Wasm export.");
+      methods[name] = (...args: unknown[]) => {
+        if (
+          args.length !== sig.parameters.length ||
+          !sig.parameters.every((type, i) => valid(type, args[i]))
+        )
+          throw new TypeError("Pass exact scalar arguments matching the Wasm signature.");
+        return invoke(() => call(...args));
+      };
+    }
+    return { exports: methods };
+  }
+  return hostBinding("Wasm", instantiate, (methods) => methods as Record<string, Function>, {
+    check: () => (source ? verify(new WebAssembly.Module(source)) : refusal),
+    checkAsync: () =>
+      (checking ??= source ? WebAssembly.compile(source).then(verify) : Promise.resolve(refusal)),
+  });
+}

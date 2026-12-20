@@ -1,0 +1,77 @@
+import { expect, test } from "bun:test";
+import { cachedBinding, openService, wasmBinding } from "./binding";
+
+// Data writes 'X' at zero, start sets an instance global from env.answer(),
+// next adds another answer, fail calls answer then traps. The memory is shared.
+const bytes = Uint8Array.fromBase64(
+  "AGFzbQEAAAABCAJgAAF/YAAAAh0CA2VudgZhbnN3ZXIAAANlbnYGbWVtb3J5AgEBAgMEAwEAAQYGAX8BQQALBw8CBG5leHQAAgRmYWlsAAMIAQEKGwMGABAAJAALCwAjABAAaiQAIwALBgAQABoACwsHAQBBAAsBWAAdBG5hbWUBEAIABmFuc3dlcgEFc3RhcnQHBAEAAW4=",
+);
+const next = { parameters: [], result: "i32" } as const;
+const fail = { parameters: [], result: "void" } as const;
+
+test("signature refusal precedes even the first imported memory write", () => {
+  const memory = new WebAssembly.Memory({ initial: 1, maximum: 2 });
+  const wide = { parameters: [], result: "i64", failure: -1n, call: () => 10n } as const;
+  const answer = { ...next, failure: -1, call: () => 10 };
+  for (const plan of [
+    wasmBinding(bytes, { next }, { env: { memory, answer: wide } }),
+    wasmBinding(bytes, { next: wide }, { env: { memory, answer } }),
+  ]) {
+    expect(cachedBinding<{ next(): number | bigint }>(plan)()).toMatchObject({
+      ok: false,
+      error: { kind: "refused" },
+    });
+    expect(new Uint8Array(memory.buffer)[0]).toBe(0);
+  }
+});
+
+test("sharing compiled code and growing memory leaves independent state and close rights", async () => {
+  const memory = new WebAssembly.Memory({ initial: 1, maximum: 2 });
+  let duringCall: (() => void) | undefined;
+  const answer = {
+    ...next,
+    failure: -1,
+    call() {
+      duringCall?.();
+      return 5;
+    },
+  };
+  const plan = wasmBinding(bytes, { next }, { env: { memory, answer } });
+  const [a, b] = await Promise.all([openService(plan), openService(plan)]);
+  if (!a.ok) throw a.error;
+  if (!b.ok) throw b.error;
+  duringCall = () => {
+    memory.grow(1);
+    a.value.close();
+  };
+  expect(a.value.next()).toBe(10);
+  expect(a.value.next).toThrow(/closed/);
+  const current = new Uint8Array(memory.buffer);
+  expect(current[0]).toBe(88);
+  expect(current[65536]).toBe(0);
+  duringCall = undefined;
+  expect(b.value.next()).toBe(10);
+  b.value.close();
+});
+
+test("a callback failure survives a subsequent Wasm trap", () => {
+  const memory = new WebAssembly.Memory({ initial: 1, maximum: 2 });
+  const cause = Error("callback");
+  let started = false;
+  const answer = {
+    ...next,
+    failure: -1,
+    call() {
+      if (started) throw cause;
+      return 5;
+    },
+  };
+  const result = cachedBinding(wasmBinding(bytes, { fail }, { env: { memory, answer } }))();
+  if (!result.ok) throw result.error;
+  started = true;
+  expect(result.value.fail).toThrow(
+    expect.objectContaining({
+      errors: [expect.objectContaining({ cause }), expect.any(WebAssembly.RuntimeError)],
+    }),
+  );
+});
