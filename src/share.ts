@@ -42,7 +42,10 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
   ): Result<T> {
     const { result } = ready;
     let declined = signal?.aborted ? undefined : deniedHandoff(binding, result.steps, phase);
-    if (signal?.aborted) declined = failure("cancelled", result.steps, [signal.reason]);
+    // A withdrawn reuse never ran startup. A failed last release below
+    // still belongs to the original owner.
+    if (signal?.aborted)
+      declined = failure("cancelled", phase === "open" ? result.steps : [], [signal.reason]);
     if (!declined) return Object.freeze({ ...result, value: lease(ready) });
     try {
       ready.release();

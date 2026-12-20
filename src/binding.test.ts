@@ -63,11 +63,11 @@ function countedHost() {
   return host;
 }
 
-test("closing the last borrower during handoff cannot deliver a dead service", async () => {
+test("cancelling reuse or closing a sibling during handoff preserves the live generation", async () => {
   let interrupt: (() => void) | undefined;
   const host = countedHost();
   const borrow = shareService(
-    hostBinding("reader", host.acquire, () => methods, {
+    hostBinding("reader", host.acquire, (generation) => ({ read: () => generation }), {
       authorize() {
         interrupt?.();
         return true;
@@ -76,10 +76,18 @@ test("closing the last borrower during handoff cannot deliver a dead service", a
   );
   const first = await borrow();
   if (!first.ok) throw first.error;
+  const stop = new AbortController();
+  interrupt = () => stop.abort();
+  const withdrawn = await borrow(stop.signal);
+  expect(withdrawn).toMatchObject({
+    ok: false,
+    steps: [],
+    error: { kind: "cancelled", effect: "none" },
+  });
   interrupt = first.value.close;
   const next = await borrow();
   if (!next.ok) throw next.error;
-  expect(next.value.read()).toBe(17);
+  expect(next.value.read()).toBe(1);
   expect(host.releases).toBe(0);
   next.value.close();
   expect(host.releases).toBe(1);
