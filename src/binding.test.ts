@@ -7,11 +7,24 @@ import { shareCheck } from "./withdrawal";
 // an extra open or a leaked handle. No platform error codes drive these cases.
 const methods = { read: () => 17 };
 
-test("a broken stack formatter cannot replace a cancellation", async () => {
-  const plan = hostBinding("reader", countedHost().acquire, () => methods);
-  const signal = AbortSignal.abort("withdraw");
-  const result = await openService(plan, signal);
+test("a sibling's fallback and a broken formatter cannot change a withdrawal", async () => {
+  const host = countedHost();
+  const firstRoute = hostBinding<typeof methods>("first", host.acquire, () => incompatible);
+  const alternate = hostBinding("alternate", host.acquire, () => methods, {
+    checkAsync: () => Promise.resolve(undefined),
+  });
+  const borrow = shareService(prefer(firstRoute, alternate));
+  const stop = new AbortController();
+  const live = borrow();
+  const pending = borrow(stop.signal);
+  stop.abort("withdraw");
+  const sibling = await live;
+  if (!sibling.ok) throw sibling.error;
+  sibling.value.close();
+  expect(host.releases).toBe(2);
+  const result = await pending;
   if (result.ok) throw Error("opened after cancellation");
+  expect(result.steps).toEqual([{ route: "first", status: "refused" }]);
   const format = Error.prepareStackTrace;
   let reentered: Error | undefined;
   let first;
@@ -32,7 +45,7 @@ test("a broken stack formatter cannot replace a cancellation", async () => {
   expect(result.error.kind).toBe("cancelled");
   expect(result.error.effect).toBe("none");
   expect(result.error.message).not.toBe("Retry now.");
-  expect(result.error.causes).toEqual(["withdraw"]);
+  expect(result.error.causes).toEqual([expect.any(Error), "withdraw"]);
   expect(Object.isFrozen(result.error)).toBe(true);
 });
 

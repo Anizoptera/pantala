@@ -90,10 +90,15 @@ export function failure(
       ? "Opening cancelled. Check effects before retrying."
       : "Check prerequisites and compatibility.",
 ) {
-  // A single abort can wake many callers. Capture a stack only for readers
-  // unless an attempt or failure needs its original diagnostic context.
+  // Only a clean refusal permits another attempt. A failed startup or
+  // a ready service lost in handoff is therefore always last.
+  const last = steps.at(-1)?.status;
+  const effect: OpenFailure["effect"] =
+    last === "failed" || last === "cancelled" || last === "ready" ? "uncertain" : "none";
+  // One abort can wake many callers between routes. Only failures and
+  // uncertain effects need a stack before anyone reads the result.
   let diagnostic: OpenFailure | undefined;
-  if (kind === "cancelled" && !steps.length) {
+  if (kind === "cancelled" && effect === "none") {
     return Object.freeze({
       ok: false,
       get error() {
@@ -112,11 +117,6 @@ export function failure(
       detail += step.route + " " + step.status;
       if (step.status === "blocked") detail += " (" + step.reason + ")";
     }
-    // An entered route only permits another attempt after a clean refusal.
-    // A failure or a ready service lost in handoff is therefore always last.
-    const last = steps.at(-1)?.status;
-    const effect: OpenFailure["effect"] =
-      last === "failed" || last === "cancelled" || last === "ready" ? "uncertain" : "none";
     // The formatter receives the error before freeze finishes. It must not
     // be able to change what took effect or advise an unsafe retry.
     const error = new Error();
