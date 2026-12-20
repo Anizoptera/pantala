@@ -11,6 +11,10 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./commands": {
+      "types": "./dist/commands.d.ts",
+      "import": "./dist/commands.js"
+    },
     "./open": {
       "types": "./dist/open.d.ts",
       "import": "./dist/open.js"

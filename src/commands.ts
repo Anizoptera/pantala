@@ -1,0 +1,429 @@
+import { Buffer } from "node:buffer";
+import { isPromise, pendingWork, synchronous } from "./release";
+import { isNativeError } from "node:util/types";
+import { openBinding, blocksBindingFallback, rollbackBinding } from "./open";
+import { commandFfi, checkedSchema, checkedReceipt, completedStatus } from "./command-ffi";
+
+type NativeFfiArgument = number | bigint | Uint8Array | null;
+export type NativeFfiFunction = (...args: NativeFfiArgument[]) => unknown;
+interface NativeFfiSignature {
+  readonly args: readonly string[];
+  readonly returns: string;
+}
+export type NativeFfiDefinitions = Readonly<Record<string, NativeFfiSignature>>;
+export type NativeFfiWakeup = {
+  readonly close: () => void;
+} & (
+  | {
+      readonly kind: "threadsafe";
+      readonly pointer: number;
+      readonly loop: { ref(): void; unref(): void };
+    }
+  | { readonly kind: "event-loop"; readonly reference: bigint }
+);
+interface NativeFfiWakeupInput {
+  readonly receive: (receipt: bigint) => void;
+  readonly openNodeLoop: NativeFfiFunction;
+}
+export interface NativeFfiLibrary {
+  readonly symbols: Readonly<Record<string, NativeFfiFunction>>;
+  readonly createWakeup: (input: NativeFfiWakeupInput) => NativeFfiWakeup;
+  // Stop native callers before releasing their code or callback pointers.
+  readonly close: () => void;
+}
+
+export interface CommandHost {
+  readonly schemaSymbol: string;
+  readonly wakeup: "threadsafe" | "event-loop";
+  open(definitions: NativeFfiDefinitions): NativeFfiLibrary;
+  readonly failure?: Error | undefined;
+  reportRecovery?(error: Error): void;
+}
+
+const directSymbols = [
+  "invoke",
+  "cancelCall",
+  "cancelTurn",
+  "releaseReference",
+  "resultLength",
+  "resultStatus",
+  "resultCursorLength",
+  "resultCopy",
+  "resultRelease",
+] as const;
+interface CommandSymbol {
+  name: string;
+  arguments: readonly string[];
+  result: string;
+}
+export interface CommandSchema<K extends string = never> {
+  readonly tableId: string;
+  readonly cursorBytes: number;
+  readonly operations: Readonly<Record<K, number>>;
+  readonly statuses: Readonly<
+    Record<"value" | "absent" | "failed" | "pending" | "released", number>
+  >;
+  readonly symbols: Readonly<
+    Record<(typeof directSymbols)[number] | "nodeLoopOpen", CommandSymbol>
+  >;
+}
+interface Reply {
+  status: number;
+  bytes: Buffer;
+  cursor: Buffer;
+}
+export interface CommandCarrier<K extends string = never, Word extends bigint | string = bigint> {
+  readonly schema: CommandSchema<K>;
+  submit(
+    reference: Word,
+    operation: number,
+    arg0: Word,
+    arg1: Word,
+    first: Buffer,
+    second: Buffer,
+  ): Word;
+  result(receipt: Word): Promise<Reply>;
+  cancel(receipt: Word): void;
+  release(receipt: Word): void;
+  cancelTurn(reference: Word): void;
+  releaseReference(reference: Word): void;
+}
+
+function decimalReceipt(value: string) {
+  // Rust emits a decimal u64. BigInt alone turns empty text into a refusal,
+  // which would authorize replay without evidence that nothing ran.
+  if (value === "0") return 0n;
+  return checkedReceipt(
+    typeof value === "string" && /^[1-9][0-9]{0,19}$/.test(value) ? BigInt(value) : undefined,
+  );
+}
+
+// Keep the decimal ABI together so direct-only builds can drop it in full.
+export function decimalCommands<K extends string>(
+  values: CommandCarrier<K, string>,
+): CommandCarrier<K> {
+  return {
+    schema: values.schema,
+    submit(reference, operation, arg0, arg1, first, second) {
+      return decimalReceipt(
+        values.submit(
+          reference.toString(),
+          operation,
+          arg0.toString(),
+          arg1.toString(),
+          first,
+          second,
+        ),
+      );
+    },
+    result: (receipt) => values.result(receipt.toString()),
+    cancel: (receipt) => values.cancel(receipt.toString()),
+    release: (receipt) => values.release(receipt.toString()),
+    cancelTurn: (reference) => values.cancelTurn(reference.toString()),
+    releaseReference: (reference) => values.releaseReference(reference.toString()),
+  };
+}
+
+const empty = Buffer.alloc(0);
+const cancellations = new WeakMap<{ cancel(): void }, CommandCancellation>();
+
+export class CommandCancellation {
+  readonly #listeners = new Set<() => void>();
+  #cancelled = false;
+  constructor() {
+    cancellations.set(this, this);
+  }
+  cancel(): void {
+    if (this.#cancelled) return;
+    this.#cancelled = true;
+    // A failed native stop must not prevent delivery to independent waits.
+    const failures: unknown[] = [];
+    for (const listener of this.#listeners) {
+      try {
+        listener();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    this.#listeners.clear();
+    if (failures.length === 1) throw failures[0];
+    if (failures.length) throw new AggregateError(failures, "Native cancellation failed");
+  }
+  check(): void {
+    // Preparation and carrier setup can run JS before a receipt exists to cancel.
+    if (this.#cancelled) throw new DOMException("Command operation cancelled", "AbortError");
+  }
+  listen(listener: () => void): () => void {
+    if (this.#cancelled) listener();
+    else this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+}
+
+// The value loader may itself use FFI or Node-API. A single path is exclusive.
+// Only an explicit second path permits recovery, at most once.
+type LoadValues<K extends string> = () => CommandCarrier<K>;
+type Routes<K extends string> =
+  | ["ffi" | LoadValues<K>]
+  | ["ffi", LoadValues<K>]
+  | [LoadValues<K>, "ffi"];
+const accepting = Symbol("accepting binding");
+// Keep only the owner and key with a live handle. Holding the whole result
+// in the finalizer would pin the reply buffers until the next collection.
+interface CommandKey {
+  readonly receipt: bigint;
+  readonly tableId: string;
+}
+export interface CommandReference extends CommandKey {
+  readonly [accepting]: CommandCarrier;
+}
+
+// Rust resolves keys on the worker, after submission. Keep this finalizer target
+// reachable through settlement, even for detached methods and cursor arguments.
+export class CommandLease {
+  #active = 0;
+  #drain?: ReturnType<typeof Promise.withResolvers<void>>;
+  #closing?: Promise<void>;
+
+  readonly owner: CommandReference;
+  constructor(owner: CommandReference) {
+    this.owner = owner;
+  }
+
+  check(): void {
+    if (this.#closing) throw new Error("Command is closing or closed");
+  }
+
+  acquire(): this {
+    this.check();
+    this.#active++;
+    return this;
+  }
+
+  [Symbol.dispose](): void {
+    if (--this.#active === 0) this.#drain?.resolve();
+  }
+
+  close(shutdown: () => Promise<Reply>, release: () => void): Promise<void> {
+    if (this.#closing) return this.#closing;
+    // Publish before entering native code, which can reenter close. Start
+    // shutdown immediately so a read waiting on shutdown can finish.
+    const closed = Promise.withResolvers<void>();
+    this.#closing = closed.promise;
+    if (this.#active) this.#drain = Promise.withResolvers<void>();
+    const drain = this.#drain?.promise;
+    closed.resolve(finish());
+    return closed.promise;
+
+    async function finish() {
+      try {
+        await shutdown();
+      } catch (error) {
+        if (drain) await drain;
+        return rollbackBinding(error, release);
+      }
+      if (drain) await drain;
+      return release();
+    }
+  }
+}
+
+function release({ receipt, [accepting]: carrier }: CommandReference) {
+  synchronous(carrier.releaseReference(receipt));
+}
+
+export function bindCommands<Operation extends string>(
+  host: CommandHost,
+  ...routes: Routes<Operation>
+) {
+  type Carrier = CommandCarrier<Operation>;
+  type Route = Routes<Operation>[number];
+  const { readFfiSchema, loadFfi } = commandFfi<Operation>(host, directSymbols);
+  // Keep the codes with the instance that accepts and settles a receipt.
+  type Refusal = { failure: Error };
+  let binding: Carrier | Refusal | undefined;
+  let ffi: Carrier | Refusal | undefined;
+  let opening = false;
+
+  // Both paths publish once. Keep the packed loader's rollback verdict even
+  // if the first use happens much later than schema discovery.
+  function initialize<T>(load: () => T): T | Refusal {
+    opening = true;
+    try {
+      return load();
+    } catch (cause) {
+      return {
+        failure: isNativeError(cause)
+          ? cause
+          : new Error("Command initialization failed", { cause }),
+      };
+    } finally {
+      opening = false;
+    }
+  }
+  function valueBinding(
+    load: LoadValues<Operation>,
+    discovery?: CommandSchema<Operation>,
+  ): Carrier {
+    binding ??= initialize(() => {
+      const value = load();
+      if (isPromise(value)) pendingWork(value);
+      checkedSchema(value.schema, discovery);
+      return value;
+    });
+    if ("failure" in binding) throw binding.failure;
+    return binding;
+  }
+  // Value discovery already opens dispatch. FFI only supplies the signatures
+  // needed to open it, so a successful schema read cannot retire a prior refusal.
+  let preferred: Carrier | undefined;
+  function readSchema(route: Route): CommandSchema<Operation> {
+    if (route === "ffi") return readFfiSchema();
+    preferred = valueBinding(route);
+    return preferred.schema;
+  }
+  let refusal: Error | undefined;
+  const schema = prepare(readSchema);
+
+  function prepare<T>(
+    open: Parameters<typeof openBinding<Route, T>>[1],
+    token?: CommandCancellation,
+  ): T {
+    // The value cache rethrows its original error without reopening. The
+    // installed loader can then preserve both failures and their retry veto.
+    const ready = openBinding<Route, T>(routes, open, (route) => {
+      token?.check();
+      return route === "ffi" ? host.failure : undefined;
+    });
+    if (!ready.ok) {
+      if (!blocksBindingFallback(ready.error)) token?.check();
+      throw ready.error;
+    }
+    if (!refusal && ready.recoveredFrom) {
+      refusal = ready.recoveredFrom;
+      try {
+        synchronous(host.reportRecovery?.(refusal));
+      } catch {
+        /* Reporting cannot undo recovery. */
+      }
+    }
+    return ready.value;
+  }
+
+  function carrierFor(route: Route) {
+    if (route !== "ffi") return valueBinding(route, schema);
+    ffi ??= initialize(() => loadFfi(schema));
+    if ("failure" in ffi) throw ffi.failure;
+    return ffi;
+  }
+
+  function submit(
+    token: CommandCancellation | undefined,
+    resource: 0n | CommandLease | CommandKey,
+    operation: Operation,
+    first: Buffer,
+    second: Buffer,
+    arg0: bigint,
+    arg1: bigint,
+  ): CommandReference {
+    // Retry only after clean setup refusal or an explicit zero. A setup error alone
+    // cannot prove cleanup. A thrown invocation may already have transferred ownership.
+    if (opening) throw new Error("Command initialization is already in progress");
+    // Shutdown keeps the key and table without acquiring a closing lease.
+    const key = resource === 0n ? undefined : "owner" in resource ? resource.owner : resource;
+    const reference = key?.receipt ?? 0n;
+    if (key && !key.tableId) throw new Error("Pass the native reference with its owning table");
+    if (!preferred) {
+      token?.check();
+      preferred = prepare(carrierFor, token);
+    }
+    for (const route of routes) {
+      let carrier = preferred;
+      if (route !== routes[0]) {
+        if (refusal) break;
+        token?.check();
+        carrier = carrierFor(route);
+      }
+      token?.check();
+      if (resource !== 0n && "owner" in resource) resource.check();
+      const { tableId, operations } = carrier.schema;
+      if (key && key.tableId !== tableId) continue;
+      const code = operations[operation];
+      if (typeof code !== "number") continue;
+      const receipt = carrier.submit(reference, code, arg0, arg1, first, second);
+      if (receipt !== 0n) return { receipt, tableId, [accepting]: carrier };
+    }
+
+    throw new Error("no native carrier accepted the command operation", { cause: refusal });
+  }
+
+  async function receive<T>(
+    deliver: (owner: CommandReference, result: Reply) => T,
+    reference: 0n | CommandLease | CommandKey,
+    operation: Operation,
+    first: Buffer = empty,
+    second: Buffer = empty,
+    arg0: bigint | CommandLease = 0n,
+    arg1 = 0n,
+    cancellation?: { cancel(): void },
+  ) {
+    // Validate before dispatch. Once accepted only this binding can settle the call.
+    const token = cancellation === undefined ? undefined : cancellations.get(cancellation);
+    if (cancellation !== undefined && token === undefined)
+      throw new Error("use the command binding cancellation handle");
+    using resource =
+      typeof reference !== "bigint" && "owner" in reference ? reference.acquire() : undefined;
+    using previous = typeof arg0 === "bigint" ? undefined : arg0.acquire();
+    if (previous && previous.owner.tableId !== resource?.owner.tableId)
+      throw new Error("Use a reference from the same native table");
+    const owner = submit(
+      token,
+      reference,
+      operation,
+      first,
+      second,
+      typeof arg0 === "bigint" ? arg0 : arg0.owner.receipt,
+      arg1,
+    );
+    const { receipt, [accepting]: carrier } = owner;
+    let dispose: (() => void) | undefined;
+    let result: Reply;
+    try {
+      dispose = token?.listen(() => carrier.cancel(receipt));
+      result = await carrier.result(receipt);
+      // FFI validates status before allocating. Values arrive as a complete reply.
+      if (carrier === binding) {
+        const status = completedStatus(result.status, carrier.schema, schema);
+        if (status !== result.status) result = { ...result, status };
+      }
+      if (result.status === schema.statuses.failed) {
+        throw new Error(result.bytes.toString("utf8"));
+      }
+    } catch (error) {
+      return rollbackBinding(error, releaseReply, () => release(owner));
+    }
+    // Drop temporary bytes before publishing a handle. If that fails there
+    // must still be exactly one owner able to abandon the native resource.
+    try {
+      releaseReply();
+      token?.check();
+      return deliver(owner, result);
+    } catch (error) {
+      return rollbackBinding(error, () => release(owner));
+    }
+
+    function releaseReply() {
+      dispose?.();
+      synchronous(carrier.release(receipt));
+    }
+  }
+  return {
+    schema,
+    call: (receive<Reply>).bind(undefined, (_, result) => result),
+    receive,
+    release,
+    cancelTurn({ receipt, [accepting]: carrier }: CommandReference) {
+      carrier.cancelTurn(receipt);
+    },
+  };
+}
