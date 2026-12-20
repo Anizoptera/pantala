@@ -3,6 +3,7 @@ import { addon, library } from "./native";
 import { moduleBinding } from "./wasm";
 import { bunValues, nodeValues } from "./host-values";
 import { share } from "./share";
+import { isPromise } from "./ownership";
 
 // An installed producer supplies a projection, never an open or cleanup loop.
 // Only a read-only check on an abandonable acquisition may return this value.
@@ -189,7 +190,10 @@ export function cachedBinding<T extends object>(
     }
     if (settled.ok && settled.steps.length > 1 && onRecovery) {
       try {
-        onRecovery(settled.steps);
+        // TypeScript accepts async reporters in a void slot. An unobserved
+        // rejection could end the process after a successful recovery.
+        const report: unknown = onRecovery(settled.steps);
+        if (isPromise(report)) Promise.prototype.then.call(report, undefined, () => {});
       } catch {
         /* Reporting cannot undo publication. */
       }
