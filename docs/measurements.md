@@ -431,6 +431,8 @@ On Bun and Node a controlled ABI refusal let the alternate run after successful 
 
 Repeat with the callback throwing. Cancel one caller or both, with separate signals and with one shared signal. At 6de6315 the first waiter could miss the throw and the last could lose a queued withdrawal's reason. At 64842e6 each host delivered the startup failure after one write and one callback. Only callers withdrawn before delivery received their own reason.
 
+**Withdraw after successful startup.** On Bun and Node, inject a throw after a real FFI close. At a47772d the first of two borrowers missed the failure when both withdrew between projection and delivery or only the second withdrew then. Reversing departure order reversed the loss. At e7732f2 both received the failure after one close. With one borrower still eligible, the service stayed usable until that borrower closed it. Injection tests failure handling only.
+
 **Count work on reuse.** Keep one shared Wasm reader live. Borrow and close it 64 times with a signal, checking both string and symbol methods. On each host at ae9fe3b this enumerated the owner's keys 64 times and called `removeEventListener` 64 times without adding a listener. At 97a6569 both counts were zero during reuse.
 
 **Check fixed builds separately.** Bundle an outside entry exporting `read` with external input variables using Bun's minified Node target. Keeping choice in `prefer` and file scheduling in fresh opens excludes async filesystem imports from fixed readers. Separating lifetime handling removes revocation and in-flight accounting from cached reads. Compare the cost for closable clients too. These are emitted bytes only.
@@ -445,6 +447,8 @@ Repeat with the callback throwing. Cancel one caller or both, with separate sign
 | All binding exports | 15,679 | 15,869 | 16,063 | 16,496 |
 
 Hold the entry imports fixed. At 56d1b45 adding unused named imports changed the cached addon build by two bytes even though those adapters disappeared. Preserving failures through withdrawal at 64842e6 increased the shared addon opener from 7,754 to 8,189 bytes and the fresh opener from 5,920 to 6,009 versus 6de6315.
+
+Sharing the outcome of an unclaimed service's close at e7732f2 cost 105 bytes for the shared addon opener, 12 for the fresh opener and 13 for each cached client versus a47772d.
 
 **Do not substitute the whole host.** Comparing argument tuples and returns for 137 operations, including the two static factories, reproduced the [declaration differences](#binding-type-differences) on TypeScript 7.1.2. The two metadata readers and schema version compiled directly. On Bun and Node, replacing the matrix with an empty object before delivery made the adapter reject that call. The next read used the same host. Each request ran the reader and JSON conversion once.
 

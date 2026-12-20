@@ -50,7 +50,7 @@ Use `const borrow = shareService(binding)` when overlapping readers must see the
 
 Check `error.effect` before deciding whether to repeat an open. Startup can write memory before cancellation or permission loss prevents delivery. In that case expect `uncertain` even after successful cleanup. A `ready` step means initialization succeeded. Only an `ok` result gives you the service.
 
-If startup or rollback fails while you withdraw, expect `failed`. Each borrower receives the shared failure and only its own cancellation reason in `error.causes`. A cleanup error comes last. Withdrawal waits for that attempt's cleanup, never for a sibling's next route.
+If startup or rollback fails while you withdraw, expect `failed`. If nobody accepts a ready service, the library closes it once. Each affected borrower receives the earlier route failures, the shared failure and only its own cancellation reason in `error.causes`. A cleanup error comes last. Withdrawal waits for that attempt's cleanup, never for a sibling's next route.
 
 ## Capture an existing TypeScript interface
 
