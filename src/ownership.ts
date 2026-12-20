@@ -43,12 +43,12 @@ export function releaseOnce(release: () => void): void {
 // A close inside a callback stops new entries but cannot unmap its own stack.
 // A borrowed host has no release obligation here. The method closures keep
 // the acquisition alive, even when detached from the returned object.
-export function expose<T extends object>(
+export function expose<T extends object, L extends "cached" | "fresh">(
   methods: T,
   release: (() => void) | undefined,
   authorize: (() => boolean) | undefined,
-  owned: boolean,
-): T {
+  lifetime: L,
+): L extends "fresh" ? T & { close(): void } : T {
   if (methods === null || typeof methods !== "object")
     throw new TypeError("Return a method object.");
   let closed = false;
@@ -102,6 +102,6 @@ export function expose<T extends object>(
     count++;
   }
   if (!count) throw new TypeError("Return at least one bound method.");
-  if (owned) view.close = close;
+  if (lifetime === "fresh") view.close = close;
   return Object.freeze(view);
 }

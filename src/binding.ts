@@ -1,4 +1,4 @@
-import { acquire, alternatives, failure, hostBinding, reuse } from "./acquire";
+import { acquireCached, acquireFresh, alternatives, failure, hostBinding, reuse } from "./acquire";
 import { addon, library } from "./native";
 import { moduleBinding } from "./wasm";
 import { bunValues, nodeValues } from "./host-values";
@@ -151,7 +151,7 @@ export function cachedBinding<T extends object>(
         const current = reuse(binding, settled);
         if (current) return current;
       }
-      settled = acquire(binding, incompatible, "cached");
+      settled = acquireCached(binding, incompatible);
     } finally {
       opening = false;
     }
@@ -167,11 +167,11 @@ export function cachedBinding<T extends object>(
   };
 }
 
-export async function openService<T extends object>(
+export function openService<T extends object>(
   binding: Binding<T>,
   signal?: AbortSignal,
 ): Promise<BindingResult<T & { close(): void }>> {
-  return acquire(binding, incompatible, "fresh", signal);
+  return acquireFresh(binding, incompatible, signal);
 }
 
 export function shareService<T extends object>(

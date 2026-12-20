@@ -104,50 +104,56 @@ export function deniedHandoff<T extends object>(binding: Binding<T>, steps: read
   }
 }
 
-export function acquire<T extends object>(
+export function acquireCached<T extends object>(
   binding: Binding<T>,
   mismatch: typeof incompatible,
-  lifetime: "cached",
-): BindingResult<T>;
-export function acquire<T extends object>(
+): BindingResult<T> {
+  const owner = acquisition<T, "cached">(mismatch, "cached");
+  for (const route of resolve(binding)) {
+    try {
+      const denied = route.authorize && !route.authorize();
+      const result = owner.attempt(route, denied ? deniedReason : route.check?.());
+      if (result) return result;
+    } catch (cause) {
+      return owner.checkFailed(route, cause);
+    }
+  }
+  return owner.unavailable();
+}
+
+// Suspend only for host discovery. Enter, project and hand off in the same
+// continuation so there is no intermediate promise carrying an unowned service.
+export async function acquireFresh<T extends object>(
   binding: Binding<T>,
   mismatch: typeof incompatible,
-  lifetime: "fresh",
   signal?: AbortSignal,
-): BindingResult<T & { close(): void }> | Promise<BindingResult<T & { close(): void }>>;
-export function acquire<T extends object>(
-  binding: Binding<T>,
+): Promise<BindingResult<T & { close(): void }>> {
+  const owner = acquisition<T, "fresh">(mismatch, "fresh", signal);
+  for (const route of resolve(binding)) {
+    if (signal?.aborted) break;
+    try {
+      const blocked =
+        route.authorize && !route.authorize()
+          ? deniedReason
+          : route.checkAsync
+            ? await route.checkAsync()
+            : route.check?.();
+      const result = owner.attempt(route, blocked);
+      if (result) return result;
+    } catch (cause) {
+      return owner.checkFailed(route, cause);
+    }
+  }
+  return owner.unavailable();
+}
+
+function acquisition<T extends object, L extends "cached" | "fresh">(
   mismatch: typeof incompatible,
-  lifetime: "cached" | "fresh",
+  lifetime: L,
   signal?: AbortSignal,
-): BindingResult<T> | Promise<BindingResult<T>> {
+) {
   const steps: Attempt[] = [];
   const causes: unknown[] = [];
-  const offers = resolve(binding);
-  let next = 0;
-  // Only an async prerequisite suspends selection. Advance the cursor before
-  // entering it so a resumed attempt cannot repeat the same acquisition.
-  function advance(): BindingResult<T> | Promise<BindingResult<T>> {
-    while (next < offers.length) {
-      const route = offers[next++];
-      if (!route) break;
-      if (signal?.aborted) return failure("cancelled", steps, causes);
-      try {
-        const denied = route.authorize && !route.authorize();
-        if (!denied && lifetime === "fresh" && route.checkAsync) {
-          return route.checkAsync().then(
-            (blocked) => attempt(route, blocked) ?? advance(),
-            (cause) => checkFailed(route, cause),
-          );
-        }
-        const result = attempt(route, denied ? deniedReason : route.check?.());
-        if (result) return result;
-      } catch (cause) {
-        return checkFailed(route, cause);
-      }
-    }
-    return failure(signal?.aborted ? "cancelled" : "refused", steps, causes);
-  }
 
   function checkFailed(route: Route<T>, cause: unknown) {
     steps.push({ route: route.label, status: "check failed" });
@@ -155,7 +161,7 @@ export function acquire<T extends object>(
     return failure("failed", steps, causes);
   }
 
-  function attempt(route: Route<T>, blocked: string | undefined): BindingResult<T> | undefined {
+  function attempt(route: Route<T>, blocked: string | undefined) {
     let acquired: Acquisition | undefined;
     let entered = false;
     try {
@@ -176,7 +182,7 @@ export function acquire<T extends object>(
         pendingWork(methods, release && (() => releaseOnce(release)));
       }
       if (methods !== mismatch && !signal?.aborted) {
-        const value = expose(methods, acquired.release, route.authorize, lifetime === "fresh");
+        const value = expose(methods, acquired.release, route.authorize, lifetime);
         if (route.authorize && !route.authorize())
           throw new Error("Permission revoked during open.");
         if (!signal?.aborted) {
@@ -211,5 +217,9 @@ export function acquire<T extends object>(
       return failure("failed", steps, causes);
     }
   }
-  return advance();
+  return {
+    attempt,
+    checkFailed,
+    unavailable: () => failure(signal?.aborted ? "cancelled" : "refused", steps, causes),
+  };
 }
