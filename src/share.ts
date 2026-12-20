@@ -41,23 +41,14 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
     phase: "open" | "reuse",
   ): Result<T> {
     const { result } = ready;
-    let declined = signal?.aborted ? undefined : deniedHandoff(binding, result.steps);
-    if (signal?.aborted) declined = failure("cancelled", [...result.steps], [signal.reason]);
-    else if (declined && phase === "open") {
-      // Only a later borrower can be refused without entry. During
-      // publication startup has already run, even if nobody gets access.
-      declined = failure(
-        "failed",
-        [...result.steps, ...declined.steps],
-        [...declined.error.causes],
-      );
-    }
+    let declined = signal?.aborted ? undefined : deniedHandoff(binding, result.steps, phase);
+    if (signal?.aborted) declined = failure("cancelled", result.steps, [signal.reason]);
     if (!declined) return Object.freeze({ ...result, value: lease(ready) });
     try {
       ready.release();
       return declined;
     } catch (cause) {
-      return failure("failed", [...result.steps], [...declined.error.causes, cause]);
+      return failure("failed", result.steps, [...declined.error.causes, cause]);
     }
   }
 

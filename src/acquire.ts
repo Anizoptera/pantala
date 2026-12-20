@@ -62,12 +62,14 @@ export function alternatives<T extends object>(bindings: Binding<T>[]) {
   });
 }
 
-function history(steps: Attempt[]) {
+function history(steps: readonly Attempt[]) {
+  // Shared handoffs can fail after publication froze the same attempt list.
+  if (Object.isFrozen(steps)) return steps;
   for (const step of steps) Object.freeze(step);
   return Object.freeze(steps);
 }
 
-export function failure(kind: OpenFailure["kind"], steps: Attempt[], causes: unknown[]) {
+export function failure(kind: OpenFailure["kind"], steps: readonly Attempt[], causes: unknown[]) {
   const next =
     kind === "failed"
       ? "Do not retry. Check effects and ownership."
@@ -77,13 +79,15 @@ export function failure(kind: OpenFailure["kind"], steps: Attempt[], causes: unk
   const detail = steps
     .map((s) => s.route + " " + s.status + (s.status === "blocked" ? " (" + s.reason + ")" : ""))
     .join(", ");
+  // An entered route only permits another attempt after a clean refusal.
+  // A failure or a ready service lost in handoff is therefore always last.
+  const last = steps.at(-1)?.status;
   const error = Object.assign(new Error(detail ? detail + ". " + next : next), {
     kind,
-    effect: steps.some(
-      (step) => step.status === "failed" || step.status === "cancelled" || step.status === "ready",
-    )
-      ? ("uncertain" as const)
-      : ("none" as const),
+    effect:
+      last === "failed" || last === "cancelled" || last === "ready"
+        ? ("uncertain" as const)
+        : ("none" as const),
   });
   // An opaque native cause can expose file paths or run code when serialized.
   const diagnostic = Object.defineProperty(error, "causes", {
@@ -113,20 +117,28 @@ export function reuse<T extends object>(binding: Binding<T>, settled: BindingRes
     }
     return settled;
   }
-  return deniedHandoff(binding, settled.steps) ?? settled;
+  return deniedHandoff(binding, settled.steps, "reuse") ?? settled;
 }
 
-export function deniedHandoff<T extends object>(binding: Binding<T>, steps: readonly Attempt[]) {
+export function deniedHandoff<T extends object>(
+  binding: Binding<T>,
+  steps: readonly Attempt[],
+  phase: "open" | "reuse",
+) {
   const route = offersFor(binding).routes[steps.length - 1];
   if (route?.authorize) {
     try {
-      if (!route.authorize())
-        return failure(
-          "refused",
-          [{ route: route.label, status: "blocked", reason: deniedReason }],
-          [],
-        );
+      if (route.authorize()) return;
+      // Startup already ran on initial publication. A denial on reuse
+      // blocks a new borrower without executing the producer again.
+      if (phase === "open") return failure("failed", steps, [new Error(deniedReason)]);
+      return failure(
+        "refused",
+        [{ route: route.label, status: "blocked", reason: deniedReason }],
+        [],
+      );
     } catch (cause) {
+      if (phase === "open") return failure("failed", steps, [cause]);
       return failure("failed", [{ route: route.label, status: "check failed" }], [cause]);
     }
   }

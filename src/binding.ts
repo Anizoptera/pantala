@@ -1,4 +1,12 @@
-import { acquireCached, acquireFresh, alternatives, failure, hostBinding, reuse } from "./acquire";
+import {
+  acquireCached,
+  acquireFresh,
+  alternatives,
+  deniedHandoff,
+  failure,
+  hostBinding,
+  reuse,
+} from "./acquire";
 import { addon, library } from "./native";
 import { moduleBinding } from "./wasm";
 import { bunValues, nodeValues } from "./host-values";
@@ -203,7 +211,7 @@ export function cachedBinding<T extends object>(
       } catch {
         /* Reporting cannot undo publication. */
       }
-      return reuse(binding, settled) ?? settled;
+      return deniedHandoff(binding, settled.steps, "open") ?? settled;
     }
     return settled;
   };
