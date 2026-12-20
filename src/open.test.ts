@@ -1,5 +1,26 @@
 import { expect, test } from "bun:test";
-import { openBinding, openBindingAsync } from "./open";
+import { BindingCleanupError, openBinding, openBindingAsync } from "./open";
+
+test("failed rollback stops outer recovery even on a cached alternate failure", async () => {
+  const cleanup = new BindingCleanupError([Error("close")], "Rollback failed");
+  const inner = openBinding(["missing", "incompatible"], (route) => {
+    if (route === "missing") throw Error(route);
+    throw cleanup;
+  });
+  if (inner.ok) throw Error("Unexpected binding");
+  const cached = inner.error;
+  const attempts: string[] = [];
+  function load(route: string) {
+    attempts.push(route);
+    if (route === "cached") throw cached;
+    return route;
+  }
+  const sync = openBinding(["cached", "other"], load);
+  const result = await openBindingAsync(["cached", "other"], async (route) => load(route));
+  expect(attempts).toEqual(["cached", "cached"]);
+  expect(!sync.ok && sync.error).toBe(inner.error);
+  expect(!result.ok && result.error).toBe(inner.error);
+});
 
 function expectBothCauses(error: Error, first: Error, second: Error) {
   // Equal messages can hide a substituted cause. A correct prefix can hide a third.

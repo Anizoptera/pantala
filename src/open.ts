@@ -5,6 +5,16 @@ import { isPromise } from "node:util/types";
 // Even without a callback, initialization can write imported memory before
 // trapping. A registered host stays with the runtime even if a factory fails.
 type OneRouteOrRetrySafePair<R> = readonly [only: R] | readonly [preferred: R, alternate: R];
+
+export class BindingCleanupError extends AggregateError {
+  // A normal aggregate can represent two clean refusals. Inspecting its
+  // causes or prototype could run loader code while deciding whether to retry.
+  #cleanupFailed = true;
+
+  static is(error: unknown): error is BindingCleanupError {
+    return typeof error === "object" && error !== null && #cleanupFailed in error;
+  }
+}
 type Failure = { readonly ok: false; readonly error: Error };
 type Opened<T> = { readonly ok: true; readonly value: T; readonly recoveredFrom?: Error } | Failure;
 
@@ -48,16 +58,17 @@ function invalid(): Failure {
 const { isError } = Error as ErrorConstructor & { isError?: (value: unknown) => value is Error };
 
 function asError(cause: unknown): Error {
-  if (isError?.(cause)) return cause;
+  if (isError?.(cause) || BindingCleanupError.is(cause)) return cause;
   return new Error(typeof cause === "string" ? cause : "Binding open failed", { cause });
 }
 
 function exhausted(first: Error, second: Error): Failure {
   // A dependency check can fail before the second open. Keep one cause per
   // failed step. Inspecting nested errors can run getters and erase repeats.
+  const FailureType = BindingCleanupError.is(second) ? BindingCleanupError : AggregateError;
   return {
     ok: false,
-    error: new AggregateError([first, second], "Binding unavailable. Check both causes.", {
+    error: new FailureType([first, second], "Binding unavailable. Check both causes.", {
       cause: first,
     }),
   };
@@ -105,14 +116,14 @@ export function openBinding<R extends NonNullable<unknown>, T>(
   } catch (cause) {
     first = asError(cause);
   }
-  if (alternate === undefined) return { ok: false, error: first };
+  if (alternate === undefined || BindingCleanupError.is(first)) return { ok: false, error: first };
   try {
     // JS can supply a malformed check or a falsy verdict. Neither grants
     // permission. Even a valid check says nothing about rollback.
     if (failedDependency !== undefined) {
       const reason: unknown = failedDependency(alternate);
       if (reason !== undefined) {
-        if (isError?.(reason)) return exhausted(first, reason);
+        if (isError?.(reason) || BindingCleanupError.is(reason)) return exhausted(first, reason);
         const message = "Return an Error or undefined synchronously from the dependency check.";
         const error = isPromise(reason)
           ? unexpectedPromise(reason, message)
@@ -141,7 +152,8 @@ export async function openBindingAsync<R extends NonNullable<unknown>, T>(
     return { ok: true, value: await open(preferred) };
   } catch (cause) {
     const first = asError(cause);
-    if (alternate === undefined) return { ok: false, error: first };
+    if (alternate === undefined || BindingCleanupError.is(first))
+      return { ok: false, error: first };
     try {
       return { ok: true, value: await open(alternate), recoveredFrom: first };
     } catch (failure) {
