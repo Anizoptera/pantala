@@ -31,7 +31,7 @@ For Rust values, both outputs reference the same [declaration by type, specializ
 
 | Stored once | Contents |
 |---|---|
-| Public operation | Input and output types, promised effects, delivery, ownership and permitted losses. Name any [state shared across calls](boundary.md#handle-arguments), including tables used without an explicit key. |
+| Public operation | Input and output types, promised effects, delivery, ownership and permitted losses. Specify which results remain usable on [delivery or cleanup failure](boundary.md#what-callers-see). Name any [state shared across calls](boundary.md#handle-arguments), including tables used without an explicit key. |
 | Implementation of that operation | Required capabilities and a first step. Link each step to its target entry point, signature, argument sources and producer protocol. Choose where it runs separately. |
 | Target signature | Calling convention, ordered ABI parameter types and result layout. |
 | Argument or result mapping | Source or destination, conversion and lifetime. A span links a native address or [offset in a specific memory](#wasm-bindings) to its count, unit and storage owner. A [handle](boundary.md#handle-arguments) names its kind and issuing table. Specify whether the caller borrows access or receives ownership. |
@@ -52,6 +52,8 @@ An identical ABI can carry a scalar size or a buffer length. Share the signature
 Before emitting a binding, follow each permitted outcome through delivery or failure. Reject a missing release, a collector with the wrong owner or an unhandled status. Unknown wire results must stop replay. Compile the links into the call. Do not ship a second registry for the caller to interpret. Hold the [signature and count](measurements.md#complete-replies) fixed, change the protocol, then check the next call and which bytes remain owned.
 
 **Bound recovery across nested choices.** Two fallback loops can each enter the other once and still repeat forever if reentry resets their history. Keep remaining alternatives with the call owner. Reject unconditional retry cycles before emission. Permit revisits only on [progress within budget](boundary.md#how-a-call-chooses-its-path), such as advancing an acknowledged cursor. Waiting for a wake need not spend another attempt.
+
+Check all reachable steps, including returns to an outer choice. Set aside transitions that must spend a finite allowance or advance a bounded cursor. Count that progress only if no path can restore the allowance or rewind the cursor during the request. Reject any remaining cycle unless it has another proof of termination. Termination alone never grants replay. Waiting for new stream demand does not retry an old effect.
 
 Generate standalone declarations for type-only clients. For a public vocabulary needed at runtime, emit the values once and derive the union from them. Apply [release exposure](boundary.md#release-exposure) to generated files too. A native call need not export its internal schema to JS. Import shared host support only where needed. Bundle it only where users of the same native state still share its owner. Keep generation and host dependencies out of the [allocation-free core](boundary.md#what-callers-see).
 

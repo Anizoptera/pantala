@@ -38,6 +38,8 @@ const opened = select(routes, (route, attempt) => {
 
 Each route has a stable label and references its shared prerequisites. Use [the dependency owner's outcome](#binding-and-execution) directly. An empty entry means untested. A current refusal blocks only dependent routes. A failed or malformed check stops selection. An optional error callback [loses the distinction](measurements.md#construction-and-generated-bindings) between a skipped route and a failed open.
 
+**Keep permission separate from availability.** Omit a forbidden probe. A missing runtime facility can rule out a route before construction. An available module can still [deny the operation](measurements.md#runtime-permissions). After entry, even an access error needs the adapter's account of effects and cleanup. Never classify it by message. Revoking one route leaves independent permitted routes eligible only while the call itself remains active.
+
 Only a clean refusal from the acquiring adapter permits another open. Never submit work inside a loader.
 
 **Own each resource as soon as acquisition succeeds.** Before the next fallible step, keep the resource and its release action together. A local variable suffices for one handle. Transfer responsibility at registration or handoff. A failed factory must leave a registered host with the runtime.
@@ -164,7 +166,9 @@ The selected adapter translates the wire receipt once. Only explicit refusal can
 
 Start with client code. Name the domain action so every option preserves its meaning. Use distinct types for distinct actions instead of Boolean switches. Derive representation, size, transport and cleanup. Preserve promised synchronous calls even after asynchronous open. Expose sessions only for continuity or explicit ownership.
 
-Use Rust `Result` and an inferred TS union `{ ok: true, value: T } | { ok: false, error: E }` for fallible calls. Validate untrusted values at entry. Branch on stable tags across realms. Errors carry a [permitted reason](#release-exposure), effect status and safe next action. A valid negative answer is success. Never turn unavailable transport into empty data or offer retry on uncertain commitment.
+For new fallible calls use Rust `Result` and an inferred TS union `{ ok: true, value: T } | { ok: false, error: E }`. Preserve existing error conventions. Validate untrusted values at entry. Branch on stable tags across realms. Errors carry a [permitted reason](#release-exposure), effect status and safe next action. A valid negative answer is success. Never turn unavailable transport into empty data or offer retry on uncertain commitment.
+
+**Only the call owner settles the result.** Derive it from the [producer outcome](compatibility.md#proposed-operation-model), delivery and outstanding releases. If required cleanup fails after a valid read, report failure without erasing a committed effect or authorizing replay. Retain a usable value in that failure only where the contract permits delivery and the value survives cleanup. Never hand out an invalid borrow. For a result already delivered, report a later close failure through its owner. Do not settle the call twice.
 
 Keep pointers and transport choices out of domain calls. A loader can constrain construction to one permitted route. Expert controls may narrow authority or request richer delivery. Name irreversible effects explicitly, support preview where meaningful and require explicit commitment. Treat types, order, timing guarantees, errors, ownership and defaults as observable.
 
@@ -324,6 +328,7 @@ Each [producer](measurements.md#complete-replies) owns execution and recovery. N
 
 | Producer | Delivery contract |
 |---|---|
+| Direct conversion | Validate the input before encoding. A result that must fit the supplied buffer cannot claim the batch slot. Reject a reported overrun without collecting or discarding another call's reply. |
 | Stateful batch | A bound for one successful batch cannot cover arbitrary replies. Refuse competing batches at the [shared dispatcher](measurements.md#complete-replies). On overflow collect on the same thread. Never repeat the batch. |
 | State update | Reject malformed input before dispatch. Check failure before collection. Only the matching ticket on the issuing thread can collect the exact reply or discard it. A legacy last-result slot can survive failure and cannot authorize writeback. |
 | Live text | Zero is empty. Repeat a read only with the same snapshot guaranteed. Retaining assembled bytes on overflow costs storage but avoids a second traversal. A later selection can have the same size and different content. Preserve promised prefixes for existing readers. |
@@ -551,7 +556,9 @@ When an export breaks compatibility, migrate its callers together wherever they 
 
 Rebuild embedded imports against the candidate. Keep the old bundle as a control. [It can still run the old loader](measurements.md#construction-and-generated-bindings) after the installed package changes. Count loader entries in each shipped client. A mixed bundle needs both build and runtime checks. Package checks grant no publishing authority.
 
-**Loader clients.** Compare each installed operation before and after migration. File conversion, metadata, service construction, schema reads and the first catalog request can share discovery but differ in [when they take effect](#opening-a-binding). Trace each through outer retries and the next call. Keep direct factory calls and synchronous calls after async open. Distinguish [known and unknown keys](measurements.md#runtime-permissions) from unavailable metadata. Force refusal, exhaust eligible routes, restore access and check recovery after expiry. Count forbidden opens even when the answer is correct.
+**Loader clients.** Derive required hosts, builds, permissions and modes from each caller and its launcher before generation. Compare the installed operation before and after migration. Omit a caller or host and its tests together. The missing result must still show up. An unavailable host leaves that claim open. A version alone cannot identify [the installed code](measurements.md#construction-and-generated-bindings).
+
+Exercise ordinary selection separately from forced transports. A launcher can force every route and never exercise the default. Trace conversion, batch, metadata, service construction, schema reads and the first catalog request through outer retries and the next call. Keep direct factories and synchronous calls after async open. Distinguish [known and unknown keys](measurements.md#runtime-permissions) from unavailable metadata. Force refusal, exhaust eligible routes, restore access and check recovery after expiry. Count forbidden opens even when the answer is correct.
 
 Where a host supports independent owners, close one and use another and the borrowed service. Contrast refusal before construction with failure after publication. Check which owner the next lookup reaches and count constructors. A failed wrapper alone cannot show whether construction ran twice.
 

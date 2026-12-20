@@ -19,7 +19,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before choosing or reporting priorities**, read the root work order. Check [caller needs](HLD.md), entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Future or paused uses inform design only. They grant no permission or adoption credit.
 
-**Read the first unchecked delivery alone, then with its prerequisites and acceptance criteria.** It must name an [installed operation](docs/boundary.md#package-adoption), never a framework first. Withhold each caller, its tests and optional inputs in turn. Give independent installations separate completion checks. Put each prerequisite before first use. Check promises at first risk in each delivery. Fix failures before extraction. Trace effects before migrating incompatible callers together per installation.
+**Read each delivery alone, then with prerequisites and acceptance criteria.** Lead with an [installed operation](docs/boundary.md#package-adoption), never a framework. Omit each caller or host with its tests. The gap must show. Remove optional inputs separately. Put prerequisites before use. Check promises at first risk. Trace effects and fix failures before extraction. Migrate incompatible callers together per installation. Judge installations separately.
 
 **Reproduce the delivery's last caller failure before polishing tools or adding features.** Name the trigger and effect. [Injected faults](docs/boundary.md#verification) prove handling, never ordinary reachability. Fix shared and local causes. Check loss, replay and invalid handles through the next call. A failed design alone cannot disprove the need.
 
@@ -29,7 +29,7 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 **Before blocking work on a proposal, remove it from the caller's path.** Trace [build inputs through installation and failure](docs/boundary.md#package-adoption), including generated and embedded copies. Use existing permissions and no unapproved exports. Schedule surviving work independently.
 
-**Before queuing work**, trace each [promise and failure](docs/boundary.md#verification) through delivery and the next read. Queue decided changes with edits, decisions removed and outcomes. Attach checks to the change they judge. Verify each link, combination, adoption and deletion separately. Keep ownership, writers and expiry in design, evidence in measurements.
+**Before queuing work**, trace each [promise and failure](docs/boundary.md#verification) through delivery, cleanup and next use. Queue decided changes with edits, decisions removed and outcomes. Attach checks to the change they judge. Verify each link, combination, adoption and deletion separately. Keep owners, writers and expiry in design, evidence in measurements.
 
 **Write the ordinary call first.** Name the answer, effects and owner. For each [public choice](docs/boundary.md#what-to-share), name what callers lose without it. Try deletion, reuse and a narrower result. Restructure separately only to remove a specific obstacle. State what would support or overturn the choice first. Keep constraints, alternatives and reasons beside the deciding code.
 

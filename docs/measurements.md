@@ -182,6 +182,8 @@ After rebuilding the independent development addon, fresh processes on both reco
 
 ### Construction and generated bindings
 
+**Installed loader control (Bun 1.4.5, 2026-12-20).** Resolve `native-boundary/open` from the sync and async caller directories. Both installed JS files had SHA-256 prefix `4d3eee6a9216`. Compare with `src/open.ts` at `815f3d1`. In each helper throw the same error before or after incrementing a counter. A forced route failed with zero or one increment respectively. With a second route that incremented and returned 13, both calls succeeded with 13 and the counts were one and two. Throwing the same error on both routes yielded one error in the installed copies and two ordered entries in the checkout. This isolates JS retry and reporting with injected loaders. No native write was observed.
+
 **Reachable causes.** On Bun 1.4.5 (2026-12-19), both helpers in the local `native-boundary/open` build returned the injected first error by identity as `error` on a forced failure, as both `error.cause` and `error.errors[0]` on exhaustion, and as `recoveredFrom` on success through the alternate. JSON serialization of each result omitted the injected message. Checking only serialized output misses [what a JS client can read](boundary.md#release-exposure).
 
 **Same error, different effects.** With the packed helpers at `1318cc4` on Bun 1.4.5 and Node 26.15.1 (2026-12-19), throw one error object before changing a counter, then repeat with an increment before the throw. Both sync and async helpers returned the same error on a forced route. With two routes both delivered the alternate and retained that error in both cases. The counter distinguished the effects. The error could not.
