@@ -204,7 +204,7 @@ export class CommandLease {
     if (--this.#active === 0) this.#drain?.resolve();
   }
 
-  close(shutdown: () => Promise<Reply>, release: () => void): Promise<void> {
+  close(shutdown: () => Promise<Reply>, releaseOwner: () => void): Promise<void> {
     if (this.#closing) return this.#closing;
     // Publish before entering native code, which can reenter close. Start
     // shutdown immediately so a read waiting on shutdown can finish.
@@ -220,10 +220,10 @@ export class CommandLease {
         await shutdown();
       } catch (error) {
         if (drain) await drain;
-        return rollbackBinding(error, release);
+        return rollbackBinding(error, releaseOwner);
       }
       if (drain) await drain;
-      return release();
+      return releaseOwner();
     }
   }
 }
