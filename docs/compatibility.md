@@ -29,7 +29,7 @@ Start from requested declarations and operations and follow only their reference
 
 **Avoid a circular build.** A [source scan](boundary.md#generating-bindings) can miss macro exports or include disabled symbols. Emit signature facts and compile checks from the same declaration in the producer's scope. For a cross-build, read target constants from the build output or a target-side export. Never substitute host layout. When facts exist only after loading, generate the fixed bootstrap alone and [finish binding on that instance](#foreign-calls). Verify the binary that actually runs.
 
-For Rust values, both outputs reference the same [declaration by type, specialization and wire direction](#rust-to-typescript) within one export configuration. Choose direction by who writes the value. Rust decodes arguments and encodes results when JS calls Rust. Rust encodes arguments and decodes results when it calls JS. A field skipped only on serialization exposes a reversed mapping.
+For Rust values, both outputs reference the same [definition by type, specialization and wire direction](#rust-to-typescript) within one export configuration. Choose direction by who writes the value. Keep the [public value and its transport](#shared-types-in-installed-calls) distinct.
 
 | Stored once | Contents |
 |---|---|
@@ -62,7 +62,7 @@ The generator checks both **which values exist** and **who may use them** before
 2. Select the case using only observations valid on entry to that decision. Capture return status and any required native error together. Read a conditional length only on the branch that supplies it. Check units, bounds and owner before accessing bytes. Reject circular rules such as reading an output flag to learn whether the flag was written.
 3. At a join retain only facts true on every incoming path. Keep branches separate when a saved outcome selects different reads or obligations. Reject any other read without a producer. Report the operation, step, field and path missing the write. Apply the same rules to runtime declarations before binding.
 
-Generate branches and local values for fixed cases. Check dynamic bounds and identities at use. The contract specifies what a producer guarantees. A plausible count or prefilled destination cannot prove that the producer honored it. Check [actual writes](boundary.md#validate-the-final-write) at the producer.
+Generate branches and local values for fixed cases. Check dynamic bounds and identities at use. The contract specifies what a producer guarantees. A plausible count or prefilled destination cannot prove that the producer honored it. Check [actual writes](boundary.md#validate-the-final-write) at the producer. Leave a valid cursor in reused storage on the no-cursor branch. Require no read there and release on both branches.
 
 #### Ownership and progress
 
@@ -77,6 +77,23 @@ Use finite field and acquisition indices, never concrete handles or cursor value
 Check all reachable steps, including returns to an outer choice. Set aside transitions that must spend a finite allowance or advance a bounded cursor. Count that progress only if no path can restore the allowance or rewind the cursor during the request. Reject any remaining cycle unless it has another proof of termination. Termination alone never grants replay. Waiting for new stream demand does not retry an old effect.
 
 Generate standalone declarations for type-only clients. For a public vocabulary needed at runtime, emit the values once and derive the union from them. Apply [release exposure](boundary.md#release-exposure) to generated files too. A native call need not export its internal schema to JS. Import shared host support only where needed. Bundle it only where users of the same native state still share its owner. Keep generation and host dependencies out of the [allocation-free core](boundary.md#what-callers-see).
+
+### Shared types in installed calls
+
+The producer links each logical argument and reply to its Rust definition before lowering it to text, bytes or a host value. A string parameter cannot identify which command Rust reads. A generic host result cannot identify which frames it writes.
+
+| Caller | Arguments | Successful reply |
+|---|---|---|
+| JS calls Rust | Rust reader accepts | Rust writer produces |
+| Rust calls JS | Rust writer produces | Rust reader accepts |
+
+Store the definition reference on the operation. Store conversion on the [implementation mapping](#proposed-operation-model). The adapter supplies the conversion or uses one generated from a known codec. Reuse an existing checked value directly. Without a mapping for an opaque codec, expose only the established representation where the caller permits it. Reject a request for a stronger type.
+
+For example, the caller passes a command and awaits frames. The binding encodes the command once for a JSON text argument. A host that already returns frame objects needs no JSON round trip. Validate untrusted results before delivery. A malformed reply after execution is a delivery failure. Keep the effect and any outstanding release. Never resend the command to repair the reply.
+
+**Select the outputs independently.** Declarations alone require no callable client. Bindings alone carry the reachable types they need. When both are requested together, refer to the same emitted definitions by type-only imports or local references. Keep private types private. Removing one output must preserve definitions still reachable from the other.
+
+In an installed client, use a field accepted on input and skipped on serialization. Change only its input name in a test producer. Check the declaration and inferred call on both sides of the table against actual Rust reads and writes. Send a nondefault value. A stale mapping can silently substitute the default even when both generated types agree. Keep the original protocol unchanged for [compatibility checks](#proof-of-coverage).
 
 ## Rust to TypeScript
 

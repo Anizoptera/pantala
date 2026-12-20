@@ -8,7 +8,7 @@ The application names the answer, permitted effects, losses and limits. The prod
 
 | Who needs the result | Sole writer and handoff | Failure this prevents |
 |---|---|---|
-| Type-only client | The Rust exporter resolves [wire definitions](compatibility.md#rust-to-typescript) into declarations. Bindings can use the same definitions directly. | Requiring a loader or reinterpreting generated TS to bind a call |
+| Type-only client | The Rust exporter resolves [wire definitions](compatibility.md#rust-to-typescript) into declarations. Calls involving those types use [the same definitions](compatibility.md#shared-types-in-installed-calls) directly. | Requiring a loader or reinterpreting generated TS to bind a call |
 | Binding author | The generator links the [operation](compatibility.md#proposed-operation-model) to implementations and emits only reachable checks, factories and calls. The [writer](#package-adoption) publishes them together. | Mixing target facts, partial generations or independent copies of policy |
 | Caller opening a service | The [factory](#opening-a-binding) owns each acquisition until release or transfer. The receiving binding alone publishes [prepared calls](compatibility.md#foreign-calls). | Mistaking discovery for authority to dispatch |
 | Caller choosing a path | [Selection](#how-a-call-chooses-its-path) takes constraints and observations and returns an eligible action or reason to stop. The adapter alone performs host I/O and reports what happened. | Recovery hidden inside adapters, outside the caller's authority or budget |
@@ -498,11 +498,13 @@ Direct symbols can preserve fast typed calls. Opaque names still reveal arity, l
 
 ## Verification
 
-Trace each [caller requirement](../HLD.md) to an installed client that would expose its loss. Check independent uses and promised combinations. A declaration and binding can disagree about the same field. Verify installed use and deletion separately. Generated tables, local patches, unused exports and hidden fallbacks cannot prove adoption.
+Trace each [caller requirement](../HLD.md) to an installed client that would expose its loss. Check independent uses and [promised combinations](compatibility.md#shared-types-in-installed-calls). Verify installed use and deletion separately. Generated tables, local patches, unused exports and hidden fallbacks cannot prove adoption.
 
 **Start from required calls, even when no output exists.** Take them from [independent inputs](compatibility.md#proof-of-coverage) and the caller's launch configuration. Match observations by installation, operation, direction, target, build and permitted mode where these change the promise. Keep absent results visible. A forced call cannot fill an automatic result. Omit a required host or client together with its tests and require the missing use to surface. Removing an optional input must preserve the promised alternatives.
 
 **Check effects per call and owner.** A combined count can hide two attempts by one caller and none by another. Trace the arguments the ordinary caller actually supplies. A handle-free read cannot exercise authority transfer. A call without cancellation cannot prove a pending stop. Require the intended transfer and forbid duplicates.
+
+Revoke one route before discovery and between attempts. Forbid its probes and entries. Cancel the whole call separately. Verify actual stop where promised. Hide warnings and fail cleanup together. The delivered outcome must still disclose effects, uncertainty and permitted losses.
 
 Change only the authority to advance. On acknowledged streams, require replay before acknowledgement and the next distinct result afterwards. A consuming copy instead ends the claim even if decoding fails.
 
@@ -597,7 +599,7 @@ Derive local and release packages from the same manifest and compiled output. In
 |---|---|
 | Rust writer | Depend on the core alone for exact writes. No derive, exporter or host. |
 | Rust type author | Enable the derive or implement the trait directly. The exporter takes selected roots and wire settings. A type-only client imports just the resulting declarations. |
-| Binding author | A build-only TS entry takes requested operations, target facts and references to consumer adapters. It emits typed factories and calls. Rust producers can supply [the same definitions](compatibility.md#proposed-operation-model) to both generators. Foreign declarations need no Rust exporter. |
+| Binding author | A build-only TS entry takes requested operations, target facts and references to consumer adapters. It emits typed factories and calls. For a Rust type shared with declarations, both generators consume [one definition per direction](compatibility.md#shared-types-in-installed-calls). Foreign declarations need no Rust exporter. |
 | Application | Import the emitted client. Load only selected host support. For signatures supplied at run time, use the installed host adapter directly with the [same binding checks](compatibility.md#foreign-calls). |
 
 **Keep dependency direction explicit.** For Rust, the public crate can re-export the optional derive. The macro emits references through the consumer's resolved crate name, including aliases. It cannot depend back on the crate that imports it. Install any separately packaged macro and support dependencies from their own archives first. Check a consumer with local paths and workspace overrides removed.
@@ -621,7 +623,9 @@ Use independent clients outside the checkout to establish what the archive deliv
 
 Check type inference and require the compiler to reject invalid calls. Test plain JavaScript misuse, unused imports, shipped size and Rust builds with default features disabled.
 
-When an export breaks compatibility, migrate callers together per installation. Resolve aliases and derived types with the compiler. If a use cannot be resolved, name its location and leave the client untouched. Stage connected edits together. Running migration again must change nothing. Cross old and new clients with both package versions. Compatible pairs must give the usual result. Incompatible pairs must fail before any effect.
+Group a migration by what can safely coexist. An additive factory can replace one caller while others keep a compatible helper. Trace outer retries, shared state and cleanup across that split. If either side can retry an uncertain effect, bypass ownership or misread a result, switch them together even if their imports still compile.
+
+When an export breaks compatibility, migrate affected callers together per installation. Resolve aliases and derived types with the compiler. If a use cannot be resolved, name its location and leave the client untouched. Stage connected edits together. Running migration again must change nothing. Cross old and new clients with both package versions. Compatible pairs must give the usual result. Incompatible pairs must fail before any effect.
 
 **Check the code that ships.** Disable shared behavior where the client gets it. Detect its absence even when fallback preserves the answer. For external imports, change the runtime package. For generated clients, cross build inputs with generator versions and check the emitted support. A missing required generator must fail the build without replacing working output. A self-contained client must still run after removing its build tools.
 
