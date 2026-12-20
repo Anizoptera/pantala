@@ -18,6 +18,10 @@
     "./binding": {
       "types": "./dist/binding.d.ts",
       "import": "./dist/binding.js"
+    },
+    "./generate": {
+      "types": "./dist/generate.d.ts",
+      "import": "./dist/generate.js"
     }
   },
   "scripts": {
