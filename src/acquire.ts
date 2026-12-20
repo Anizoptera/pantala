@@ -20,7 +20,7 @@ function plan<T extends object>(offers: readonly Route<T>[]): Binding<T> {
   return binding as Binding<T>;
 }
 
-function resolve<T extends object>(binding: Binding<T>) {
+function routesFor<T extends object>(binding: Binding<T>) {
   const offers = routes.get(binding);
   if (!offers) throw new TypeError("Use a binding created by this installation.");
   return offers as readonly Route<T>[];
@@ -39,7 +39,7 @@ export function alternatives<T extends object>(bindings: Binding<T>[]) {
   // Flatten before opening. An outer choice must see a failed inner rollback,
   // and a repeated branch must not give an acquisition another attempt.
   const offers = new Set<Route<T>>();
-  for (const binding of bindings) for (const offer of resolve(binding)) offers.add(offer);
+  for (const binding of bindings) for (const offer of routesFor(binding)) offers.add(offer);
   return plan([...offers]);
 }
 
@@ -84,7 +84,7 @@ export function reuse<T extends object>(binding: Binding<T>, settled: BindingRes
       for (const [i, step] of settled.steps.entries()) {
         if (step.status !== "blocked" || step.reason !== deniedReason) continue;
         try {
-          if (resolve(binding)[i]?.authorize?.()) return undefined;
+          if (routesFor(binding)[i]?.authorize?.()) return undefined;
         } catch (cause) {
           return failure("failed", [{ route: step.route, status: "check failed" }], [cause]);
         }
@@ -96,7 +96,7 @@ export function reuse<T extends object>(binding: Binding<T>, settled: BindingRes
 }
 
 export function deniedHandoff<T extends object>(binding: Binding<T>, steps: readonly Attempt[]) {
-  const route = resolve(binding)[steps.length - 1];
+  const route = routesFor(binding)[steps.length - 1];
   if (route?.authorize) {
     try {
       if (!route.authorize())
@@ -116,7 +116,7 @@ export function acquireCached<T extends object>(
   mismatch: typeof incompatible,
 ): BindingResult<T> {
   const owner = acquisition<T, "cached">(mismatch, "cached");
-  for (const route of resolve(binding)) {
+  for (const route of routesFor(binding)) {
     try {
       const denied = route.authorize && !route.authorize();
       const result = owner.attempt(route, denied ? deniedReason : route.check?.());
@@ -147,7 +147,7 @@ export async function acquireFresh<T extends object>(
   signal?: AbortSignal,
 ): Promise<BindingResult<T & { close(): void }>> {
   const owner = acquisition<T, "fresh">(mismatch, "fresh", signal);
-  for (const route of resolve(binding)) {
+  for (const route of routesFor(binding)) {
     if (signal?.aborted) break;
     try {
       const blocked =
