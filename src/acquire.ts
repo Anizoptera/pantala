@@ -20,7 +20,8 @@ export type Opening = DiscoveryState & {
 
 type Route<T> = {
   label: string;
-  acquire: () => Acquisition;
+  // A sibling already owns startup. Stop this request without poisoning the cache.
+  acquire: () => Acquisition | null;
   project: (exports: unknown) => T | typeof incompatible;
   check?: (deferredFiles?: string[]) => string | undefined;
   checkAsync?: () => Discovery;
@@ -185,12 +186,13 @@ export function deniedHandoff<T extends object, R>(
 export function acquireCached<T extends object>(
   binding: Binding<T>,
   mismatch: typeof incompatible,
-): BindingResult<T> {
+): BindingResult<T> | { pending: BindingResult<T> } {
   const owner = acquisition<T, T>(mismatch, exposeCached);
   const result = offersFor(binding).cached((route) => {
     try {
       const denied = route.authorize && !route.authorize();
-      return owner.attempt(route, denied ? deniedReason : route.check?.());
+      const result = owner.attempt(route, denied ? deniedReason : route.check?.());
+      return result === null ? { pending: owner.busy(route) } : result;
     } catch (cause) {
       return owner.checkFailed(route, cause);
     }
@@ -256,6 +258,7 @@ export async function acquireFresh<
       // A caller lost during authorization never joined the sibling's startup.
       opening?.settleWithdrawals();
       const result = owner.attempt(route, denied ? deniedReason : blocked);
+      if (result === null) return owner.busy(route);
       // Only a clean refusal ends this attempt here. A ready service can
       // still need rollback if no borrower accepts it during publication.
       if (result) return result;
@@ -310,7 +313,9 @@ function acquisition<T extends object, V extends object, Group extends Opening =
     let acquired: Acquisition | undefined;
     let status: "failed" | "refused" | "cancelled" = "refused";
     try {
-      acquired = route.acquire();
+      const current = route.acquire();
+      if (current === null) return null;
+      acquired = current;
       const methods = signal?.aborted ? mismatch : route.project(acquired.exports);
       if (isPromise(methods)) {
         const release = acquired.release;
@@ -350,5 +355,8 @@ function acquisition<T extends object, V extends object, Group extends Opening =
     steps.push({ route: route.label, status });
     if (status !== "refused") return unavailable(status, cleanup);
   }
-  return { attempt, checkFailed, unavailable };
+  function busy(route: Route<T>) {
+    return checkFailed(route, new Error("Registration still in progress."));
+  }
+  return { attempt, busy, checkFailed, unavailable };
 }

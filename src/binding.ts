@@ -199,7 +199,9 @@ export function cachedBinding<T extends object>(
         const current = reuse(binding, settled);
         if (current) return current;
       }
-      settled = acquireCached(binding, incompatible);
+      const result = acquireCached(binding, incompatible);
+      if ("pending" in result) return result.pending;
+      settled = result;
     } finally {
       opening = false;
     }
