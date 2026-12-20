@@ -59,6 +59,38 @@ test("withdrawal cannot cancel a sibling or publish a stale generation", async (
   fresh.value.close();
 });
 
+test("closing the last borrower during handoff cannot deliver a dead service", async () => {
+  let interrupt: (() => void) | undefined;
+  let released = 0;
+  const borrow = shareService(
+    hostBinding(
+      "reader",
+      () => ({
+        exports: {},
+        release() {
+          released++;
+        },
+      }),
+      () => methods,
+      {
+        authorize() {
+          interrupt?.();
+          return true;
+        },
+      },
+    ),
+  );
+  const first = await borrow();
+  if (!first.ok) throw first.error;
+  interrupt = first.value.close;
+  const next = await borrow();
+  if (!next.ok) throw next.error;
+  expect(next.value.read()).toBe(17);
+  expect(released).toBe(0);
+  next.value.close();
+  expect(released).toBe(1);
+});
+
 test("revocation before shared delivery releases an unclaimed service exactly once", async () => {
   let allowed = true;
   let releases = 0;

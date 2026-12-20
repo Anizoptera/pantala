@@ -21,7 +21,7 @@ export function share<T extends object>(
     if (current === group) current = undefined;
   }
   function release(group: Group<T>, owner: Service<T>) {
-    if (--group.borrowers) return;
+    if (--group.borrowers || group.waiting.size) return;
     detach(group);
     owner.close();
   }
@@ -43,6 +43,9 @@ export function share<T extends object>(
     });
     return new Promise((resolve) => {
       function cancel() {
+        // Publication checks each signal before handoff. Aborting discovery
+        // now would detach a generation already serving another borrower.
+        if (group.ready) return;
         if (group.waiting.size === 1) {
           // The last withdrawal still receives any rollback failure. A new
           // generation may proceed without waiting for the old check to finish.
@@ -53,28 +56,25 @@ export function share<T extends object>(
         }
       }
       function deliver(result: Result<T>) {
+        // Renewing permission can reenter close on the last sibling. Reserve
+        // before calling out and give back the same reservation on refusal.
+        if (result.ok) group.borrowers++;
         signal?.removeEventListener("abort", cancel);
         if (!result.ok) return resolve(result);
         const denied = deniedHandoff(binding, result.steps);
         const declined = signal?.aborted ? failure("cancelled", [], [signal.reason]) : denied;
         if (declined) {
-          if (!group.borrowers && !group.waiting.size) {
-            detach(group);
-            try {
-              result.value.close();
-            } catch (cause) {
-              return resolve(
-                failure("failed", [{ route: result.route, status: "failed" }], [cause]),
-              );
-            }
+          try {
+            release(group, result.value);
+          } catch (cause) {
+            return resolve(failure("failed", [{ route: result.route, status: "failed" }], [cause]));
           }
           return resolve(declined);
         }
-        group.borrowers++;
         resolve(
           Object.freeze({
             ...result,
-            value: lease(result.value, () => release(group, result.value)),
+            value: lease({ owner: result.value, group, release }),
           }),
         );
       }
@@ -90,12 +90,18 @@ export function share<T extends object>(
   };
 }
 
-function lease<T extends object>(owner: Service<T>, release: () => void): Service<T> {
+// Pass the release inputs directly. A closure created in deliver can keep the
+// caller's signal and promise alive long after the handoff.
+function lease<T extends object>(loan: {
+  owner: Service<T>;
+  group: Group<T>;
+  release(group: Group<T>, owner: Service<T>): void;
+}): Service<T> {
   // The owner is already frozen and guards each call. Capture just the key
   // so a closed borrower cannot keep the owner or its group alive.
-  let live: { owner: Service<T>; release(): void } | undefined = { owner, release };
+  let live: typeof loan | undefined = loan;
   const view = Object.create(null);
-  for (const key of Reflect.ownKeys(owner)) {
+  for (const key of Reflect.ownKeys(loan.owner)) {
     if (key === "close") continue;
     view[key] = (...args: unknown[]) => {
       if (!live) throw new Error("Borrow closed. Borrow the service again.");
@@ -106,7 +112,7 @@ function lease<T extends object>(owner: Service<T>, release: () => void): Servic
   view.close = () => {
     const held = live;
     live = undefined;
-    held?.release();
+    if (held) held.release(held.group, held.owner);
   };
   return Object.freeze(view);
 }
