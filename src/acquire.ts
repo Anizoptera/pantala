@@ -1,29 +1,34 @@
 import type { Binding, BindingResult, Attempt, OpenFailure, incompatible } from "./binding";
 import { expose, isPromise, pendingWork, releaseOnce } from "./ownership";
+import { checkFiles } from "./native";
 
 type Acquisition = { exports: unknown; release?: () => void };
 type Route<T> = {
   label: string;
   acquire: () => Acquisition;
   project: (exports: unknown) => T | typeof incompatible;
-  check?: () => string | undefined;
+  check?: (deferredFiles?: string[]) => string | undefined;
   checkAsync?: () => Promise<string | undefined>;
   authorize?: () => boolean;
 };
 
 // The public plan is opaque. No client can replace an adapter, obtain the raw
 // entry point or manufacture a clean refusal by returning a lookalike object.
-const routes = new WeakMap<object, readonly Route<object>[]>();
-function plan<T extends object>(offers: readonly Route<T>[]): Binding<T> {
+type Offers<T> = {
+  routes: readonly Route<T>[];
+  cached<R>(attempt: (route: Route<T>) => R | undefined): R | undefined;
+};
+const installations = new WeakMap<object, Offers<object>>();
+function plan<T extends object>(offers: Offers<T>): Binding<T> {
   const binding = Object.freeze({});
-  routes.set(binding, offers);
+  installations.set(binding, offers);
   return binding as Binding<T>;
 }
 
-function routesFor<T extends object>(binding: Binding<T>) {
-  const offers = routes.get(binding);
+function offersFor<T extends object>(binding: Binding<T>) {
+  const offers = installations.get(binding);
   if (!offers) throw new TypeError("Use a binding created by this installation.");
-  return offers as readonly Route<T>[];
+  return offers as Offers<T>;
 }
 
 export function hostBinding<T extends object>(
@@ -32,15 +37,25 @@ export function hostBinding<T extends object>(
   project: Route<T>["project"],
   options: Pick<Route<T>, "check" | "checkAsync" | "authorize"> = {},
 ): Binding<T> {
-  return plan([{ label, acquire, project, ...options }]);
+  const route = { label, acquire, project, ...options };
+  return plan({ routes: [route], cached: (attempt) => attempt(route) });
 }
 
 export function alternatives<T extends object>(bindings: Binding<T>[]) {
   // Flatten before opening. An outer choice must see a failed inner rollback,
   // and a repeated branch must not give an acquisition another attempt.
   const offers = new Set<Route<T>>();
-  for (const binding of bindings) for (const offer of routesFor(binding)) offers.add(offer);
-  return plan([...offers]);
+  for (const binding of bindings) for (const offer of offersFor(binding).routes) offers.add(offer);
+  const ordered = [...offers];
+  return plan<T>({
+    routes: ordered,
+    cached(attempt) {
+      for (const route of ordered) {
+        const result = attempt(route);
+        if (result !== undefined) return result;
+      }
+    },
+  });
 }
 
 function history(steps: Attempt[]) {
@@ -84,7 +99,7 @@ export function reuse<T extends object>(binding: Binding<T>, settled: BindingRes
       for (const [i, step] of settled.steps.entries()) {
         if (step.status !== "blocked" || step.reason !== deniedReason) continue;
         try {
-          if (routesFor(binding)[i]?.authorize?.()) return undefined;
+          if (offersFor(binding).routes[i]?.authorize?.()) return undefined;
         } catch (cause) {
           return failure("failed", [{ route: step.route, status: "check failed" }], [cause]);
         }
@@ -96,7 +111,7 @@ export function reuse<T extends object>(binding: Binding<T>, settled: BindingRes
 }
 
 export function deniedHandoff<T extends object>(binding: Binding<T>, steps: readonly Attempt[]) {
-  const route = routesFor(binding)[steps.length - 1];
+  const route = offersFor(binding).routes[steps.length - 1];
   if (route?.authorize) {
     try {
       if (!route.authorize())
@@ -116,16 +131,21 @@ export function acquireCached<T extends object>(
   mismatch: typeof incompatible,
 ): BindingResult<T> {
   const owner = acquisition<T, "cached">(mismatch, "cached");
-  for (const route of routesFor(binding)) {
+  const result = offersFor(binding).cached((route) => {
     try {
       const denied = route.authorize && !route.authorize();
-      const result = owner.attempt(route, denied ? deniedReason : route.check?.());
-      if (result) return result;
+      return owner.attempt(route, denied ? deniedReason : route.check?.());
     } catch (cause) {
       return owner.checkFailed(route, cause);
     }
-  }
-  return owner.unavailable();
+  });
+  return result ?? owner.unavailable();
+}
+
+function discover(route: Route<object>) {
+  if (route.authorize && !route.authorize()) return deniedReason;
+  if (route.checkAsync) return route.checkAsync();
+  if (route.check) return checkFiles(route.check);
 }
 
 // Only discovery can be abandoned. It owns no handle and may still finish
@@ -147,15 +167,13 @@ export async function acquireFresh<T extends object>(
   signal?: AbortSignal,
 ): Promise<BindingResult<T & { close(): void }>> {
   const owner = acquisition<T, "fresh">(mismatch, "fresh", signal);
-  for (const route of routesFor(binding)) {
+  for (const route of offersFor(binding).routes) {
     if (signal?.aborted) break;
     try {
-      const blocked =
-        route.authorize && !route.authorize()
-          ? deniedReason
-          : route.checkAsync
-            ? await (signal ? waitForCheck(route.checkAsync(), signal) : route.checkAsync())
-            : route.check?.();
+      const check = discover(route);
+      const blocked = isPromise(check)
+        ? await (signal ? waitForCheck(check, signal) : check)
+        : check;
       if (signal?.aborted) break;
       const result = owner.attempt(route, blocked);
       if (result) return result;

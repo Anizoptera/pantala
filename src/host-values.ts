@@ -36,12 +36,8 @@ function pair(file: string, bridge: string, key: string, identity: string) {
   const producer = fileAccess(file);
   const shim = fileAccess(bridge);
   return {
-    check: () => (registrations.has(key) ? undefined : (producer.check() ?? shim.check())),
-    async checkAsync() {
-      if (registrations.has(key)) return;
-      const [a, b] = await Promise.all([producer.checkAsync(), shim.checkAsync()]);
-      return a ?? b;
-    },
+    check: (files?: string[]) =>
+      registrations.has(key) ? undefined : (producer.check(files) ?? shim.check(files)),
     registered() {
       const entry = registrations.get(key);
       if (!entry) return;
@@ -122,8 +118,7 @@ export function nodeValues(
   return {
     ...host,
     authorize: ffiAllowed,
-    check: () => unavailable() ?? host.check(),
-    checkAsync: async () => unavailable() ?? host.checkAsync(),
+    check: (files?: string[]) => unavailable() ?? host.check(files),
     acquire() {
       const prior = host.registered();
       if (prior) return prior;

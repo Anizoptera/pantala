@@ -421,6 +421,8 @@ On Bun and Node a controlled ABI refusal let the alternate run after successful 
 
 **Separate Wasm startup from dispatch.** On all three hosts, a scalar reader needed no memory. Changing only the import width stopped startup. A callback followed by a trap and a data write followed by a trap each stopped fallback. Two instances sharing memory reused offset zero. Per-instance handle tables rejected a foreign handle and a freed one after growth. The adapter owns allocation identity. The runtime can refresh the view without knowing which allocation is live.
 
+**Check fixed builds separately.** Bundle an outside entry exporting `cachedBinding` of one adapter, with external input variables, using Bun's minified Node target. Moving the cached choice loop into `prefer` and file scheduling into fresh opens removed the async filesystem import. Against 56d1b45, the Bun value reader went from 7,257 to 7,034 bytes and the addon reader from 5,768 to 5,653. The Wasm reader grew from 8,950 to 8,993 bytes with the separate fixed dispatch. These compare emitted code only.
+
 ### Loader type checks
 
 TypeScript 7.1.2, strict mode, declaration prototypes only (2026-12-19). In a loader callback experiment a plain symbol erased binding inference. A branded symbol preserved it but still needed a separate owner for the result. [Private adapters](boundary.md#acquisition-outcomes) can return the result directly.

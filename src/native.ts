@@ -44,20 +44,35 @@ export function fileAccess(file: string) {
     }),
     // A missing file before entry is distinguishable from a failed symbol
     // lookup. Both can produce the same exception after dlopen.
-    check: () =>
-      !canInspect() || statSync(file, { throwIfNoEntry: false })?.isFile()
-        ? undefined
-        : "file unavailable",
-    async checkAsync() {
+    check(deferred?: string[]) {
       if (!canInspect()) return;
-      try {
-        return (await stat(file)).isFile() ? undefined : "file unavailable";
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return "file unavailable";
-        throw error;
+      if (deferred) {
+        deferred.push(file);
+        return;
       }
+      return statSync(file, { throwIfNoEntry: false })?.isFile() ? undefined : "file unavailable";
     },
   };
+}
+
+// Fresh opens collect only permitted paths and check independent files in
+// parallel. This leaves async file I/O out of a fixed reader bundle.
+export function checkFiles(check: (files: string[]) => string | undefined) {
+  const files: string[] = [];
+  const blocked = check(files);
+  if (blocked !== undefined || !files.length) return blocked;
+  const first = files[0];
+  if (first !== undefined && files.length === 1) return inspectFile(first);
+  return Promise.all(files.map(inspectFile)).then((results) => results.find(Boolean));
+}
+
+async function inspectFile(file: string) {
+  try {
+    return (await stat(file)).isFile() ? undefined : "file unavailable";
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "file unavailable";
+    throw error;
+  }
 }
 
 function addonsAllowed() {
@@ -107,8 +122,7 @@ export function library(file: string, symbols: NativeSymbols) {
     ...(!deno &&
       !bun && {
         authorize: ffiAllowed,
-        check: () => (nodeFfi() ? access.check() : "FFI unavailable"),
-        checkAsync: async () => (nodeFfi() ? access.checkAsync() : "FFI unavailable"),
+        check: (files?: string[]) => (nodeFfi() ? access.check(files) : "FFI unavailable"),
       }),
     acquire() {
       const host: FfiHost = deno
