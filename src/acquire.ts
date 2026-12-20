@@ -128,6 +128,17 @@ export function acquireCached<T extends object>(
   return owner.unavailable();
 }
 
+// Only discovery can be abandoned. It owns no handle and may still finish
+// (or reject) for another reader after this caller leaves.
+function waitForCheck(pending: Promise<string | undefined>, signal: AbortSignal) {
+  const { promise, resolve, reject } = Promise.withResolvers<string | undefined>();
+  const cancel = () => resolve(undefined);
+  if (signal.aborted) cancel();
+  else signal.addEventListener("abort", cancel, { once: true });
+  pending.then(resolve, reject);
+  return promise.finally(() => signal.removeEventListener("abort", cancel));
+}
+
 // Suspend only for host discovery. Enter, project and hand off in the same
 // continuation so there is no intermediate promise carrying an unowned service.
 export async function acquireFresh<T extends object>(
@@ -143,8 +154,9 @@ export async function acquireFresh<T extends object>(
         route.authorize && !route.authorize()
           ? deniedReason
           : route.checkAsync
-            ? await route.checkAsync()
+            ? await (signal ? waitForCheck(route.checkAsync(), signal) : route.checkAsync())
             : route.check?.();
+      if (signal?.aborted) break;
       const result = owner.attempt(route, blocked);
       if (result) return result;
     } catch (cause) {

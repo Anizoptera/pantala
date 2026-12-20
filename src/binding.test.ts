@@ -31,6 +31,9 @@ test("withdrawal cannot cancel a sibling or publish a stale generation", async (
   const old = new AbortController();
   const stale = borrow(old.signal);
   old.abort();
+  // The host check owns no resource. Waiting for it here deadlocks a caller
+  // that frees the prerequisite only after withdrawal completes.
+  expect(await stale).toMatchObject({ ok: false, error: { kind: "cancelled" } });
   const stop = new AbortController();
   const one = borrow(stop.signal),
     two = borrow(),
@@ -42,7 +45,7 @@ test("withdrawal cannot cancel a sibling or publish a stale generation", async (
   if (!a.ok) throw a.error;
   if (!b.ok) throw b.error;
   first.resolve(undefined);
-  expect((await stale).ok).toBe(false);
+  await first.promise;
   expect(checks).toBe(2);
   a.value.close();
   expect(a.value.read).toThrow(/closed/);
@@ -285,6 +288,17 @@ test("losing handoff closes the acquisition without assimilating the service", a
   const result = await openService(plan, stop.signal);
   expect(result).toMatchObject({ ok: false, error: { kind: "cancelled" } });
   expect(events).toEqual(["release"]);
+  const abort = new AbortController();
+  const rollback = Error("rollback failed");
+  const dirty = attempts(events, () => {
+    abort.abort();
+    throw rollback;
+  });
+  const failed = await openService(dirty, abort.signal);
+  if (failed.ok) throw Error("retried after interrupted rollback");
+  expect(failed.error).toMatchObject({ kind: "failed", effect: "uncertain" });
+  expect(failed.error.causes.at(-1)).toBe(rollback);
+  expect(events).toEqual(["release", "open"]);
 });
 
 test("wrapped handoff never assimilates the producer and revocation also covers saved methods", async () => {
