@@ -63,8 +63,9 @@ export function moduleBinding(
   if (!isUint8Array(bytes)) throw new TypeError("Pass the Wasm bytes as a Uint8Array.");
   let source: Uint8Array<ArrayBuffer> | undefined = new Uint8Array(bytes);
   const fields = capture(imports);
-  const exports = Object.entries(required).map(([name, sig]) => [name, signature(sig)] as const);
-  if (!exports.length || exports.some(([name]) => name === "close" || name === "then"))
+  const exports = new Map<string, WasmSignature>();
+  for (const [name, sig] of Object.entries(required)) exports.set(name, signature(sig));
+  if (!exports.size || exports.has("close") || exports.has("then"))
     throw new TypeError("Provide at least one callable Wasm export. Reserve close and then.");
   let compiled: WebAssembly.Module | undefined;
   let checking: Promise<string | undefined> | undefined;
@@ -72,8 +73,9 @@ export function moduleBinding(
   function verify(module: WebAssembly.Module) {
     // A synchronous reader can finish while asynchronous compilation is pending.
     if (!source) return refusal;
-    refusal = verifySignatures(source, Object.fromEntries(exports), fields);
-    compiled = module;
+    refusal = verifySignatures(source, exports, fields);
+    // A refused plan needs only its verdict on reuse, never the compiled code.
+    if (!refusal) compiled = module;
     source = undefined;
     return refusal;
   }

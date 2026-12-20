@@ -8,7 +8,7 @@ export const scalarTypes = ["f64", "f32", "i64", "i32"] as const;
 
 export function verifySignatures(
   bytes: Uint8Array,
-  exports: Record<string, WasmSignature>,
+  exports: ReadonlyMap<string, WasmSignature>,
   imports: Record<string, Record<string, WasmSignature | WebAssembly.Memory>>,
 ): string | undefined {
   let offset = 8;
@@ -51,7 +51,6 @@ export function verifySignatures(
       offset = saved;
     }
   }
-  const required = new Set(Object.keys(exports));
   while (offset < bytes.length) {
     const id = byte();
     const size = index();
@@ -97,18 +96,21 @@ export function verifySignatures(
     } else if (id === 3) {
       for (let n = index(); n > 0; n--) functions.push(index());
     } else if (id === 7) {
+      // Validation guarantees unique export names. Count matches without
+      // copying or consuming the signatures needed for every instance.
+      let missing = exports.size;
       for (let n = index(); n > 0; n--) {
         const key = name(),
           kind = byte(),
           ref = index();
-        if (!required.delete(key)) continue;
-        const expected = exports[key];
-        if (kind !== 0 || !expected || !matches(functions[ref], expected))
-          return "incompatible Wasm export";
+        const expected = exports.get(key);
+        if (!expected) continue;
+        if (kind !== 0 || !matches(functions[ref], expected)) return "incompatible Wasm export";
+        if (!--missing) return;
       }
+      break;
     }
     offset = end;
-    if (id === 7) break;
   }
-  return required.size ? "missing Wasm export" : undefined;
+  return "missing Wasm export";
 }
