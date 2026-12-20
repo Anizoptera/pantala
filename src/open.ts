@@ -1,4 +1,4 @@
-import { isPromise, releaseOnce } from "./release";
+import { isPromise, releaseOnce, synchronous } from "./release";
 import { retryStopped, stopRetry } from "./retry";
 
 // Never submit work inside a loader. Permit a second route only if every
@@ -176,6 +176,86 @@ export function openBinding<R extends NonNullable<unknown>, T>(
   } catch (cause) {
     return exhausted(first, asError(cause));
   }
+}
+
+type Factory<T extends object> = () => T & (T extends PromiseLike<unknown> ? never : T);
+
+// A process-owned host may lend constructors and asynchronous methods. Only
+// acquisition is synchronous. Wrapping its members would change their receivers.
+export function pinService<T extends object>(
+  load: Factory<T>,
+  { retry, beforeOpen }: { retry?: "clean"; beforeOpen?: () => void } = {},
+) {
+  let settled: Opened<T> | undefined;
+  let opening = false;
+  function assertIdle() {
+    if (opening) throw stopRetry(new Error("Native host initialization is already in progress"));
+  }
+  function acquire(): Opened<T> {
+    if (settled) return settled;
+    assertIdle();
+    opening = true;
+    try {
+      // A sibling may own startup. Its refusal is local to this nested read.
+      if (beforeOpen) synchronous(beforeOpen());
+      try {
+        settled = synchronousResult<T>(load());
+      } catch (cause) {
+        const error = asError(cause);
+        if (retry === "clean" && !terminal(error)) return { ok: false, error };
+        settled = { ok: false, error };
+      }
+      return settled;
+    } finally {
+      opening = false;
+    }
+  }
+  function read(): T {
+    const result = acquire();
+    if (!result.ok) throw result.error;
+    return result.value;
+  }
+  function optional(): T | undefined {
+    const result = acquire();
+    if (result.ok) return result.value;
+    if (terminal(result.error)) throw result.error;
+    return undefined;
+  }
+  return Object.assign(read, { optional, assertIdle });
+}
+
+// Resolve an interchangeable borrow before any product work. A lost
+// constructor return is not a refusal, even inside another selector.
+export function constructService<T extends object>(create: Factory<T>): T {
+  try {
+    const result = synchronousResult<T>(create());
+    if (!result.ok) throw result.error;
+    return result.value;
+  } catch (cause) {
+    throw stopRetry(asError(cause));
+  }
+}
+
+export function borrowService<T extends object>(
+  primary: Factory<T>,
+  alternate: Factory<NoInfer<T>>,
+  report?: (cause: Error) => void,
+): T {
+  const opened = openBinding<Factory<T>, T>([primary, alternate], (load) => load());
+  if (!opened.ok) throw opened.error;
+  const cause = opened.recoveredFrom;
+  if (cause && report) {
+    // Let the enclosing reader publish before a warning can reenter.
+    queueMicrotask(() => {
+      try {
+        const result: unknown = report(cause);
+        if (isPromise(result)) Promise.prototype.then.call(result, discard, discard);
+      } catch {
+        /* Reporting cannot undo a borrow. */
+      }
+    });
+  }
+  return opened.value;
 }
 
 export async function openBindingAsync<R extends NonNullable<unknown>, T>(

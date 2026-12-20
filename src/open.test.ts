@@ -1,5 +1,42 @@
 import { expect, test } from "bun:test";
-import { BindingCleanupError, openBinding, openBindingAsync, rollbackBinding } from "./open";
+import {
+  BindingCleanupError,
+  borrowService,
+  constructService,
+  openBinding,
+  openBindingAsync,
+  pinService,
+  rollbackBinding,
+} from "./open";
+
+test("lost construction cannot select another owner or poison a sibling borrow", () => {
+  let owners = 0;
+  const host = pinService(() => new Set<number>());
+  const opened = openBinding(["first", "other"], () =>
+    constructService(() => {
+      host().add(++owners);
+      throw Error("lost return");
+    }),
+  );
+  expect(opened.ok).toBe(false);
+  expect([...host()]).toEqual([1]);
+});
+
+test("a temporary refusal can recover but pending work stops even optional lookups", () => {
+  let attempts = 0;
+  const pending = Promise.resolve({});
+  const host = pinService(
+    (): object => {
+      if (++attempts === 1) throw Error("temporary");
+      return pending;
+    },
+    { retry: "clean" },
+  );
+  expect(host.optional()).toBeUndefined();
+  expect(() => borrowService(host, () => ({}))).toThrow();
+  expect(host.optional).toThrow();
+  expect(attempts).toBe(2);
+});
 
 test("pending rollback blocks recovery without skipping an independent release", () => {
   const failure = Error("setup");
