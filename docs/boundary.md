@@ -654,6 +654,8 @@ Cancel the last waiter during read-only discovery. Require cancellation to settl
 
 Withdraw inside startup, between a write and delivery, and during rollback. Check the [actual write and cancellation reason](measurements.md#installed-binding-clients) with and without a surviving sibling. Repeat with startup and rollback both throwing. Every waiter present at entry must see those failures and only its own cancellation reason. Settle after rollback, before waiting for any alternate's discovery.
 
+Repeat with successful startup but no recipient. Withdraw or deny access between startup and delivery. Fail the unclaimed service’s close and reverse departure order. Require one release and its failure for every affected waiter. Keep one borrower eligible and require a working service until its own close.
+
 Cancel a new borrow during authorization. It must not report the original startup as a new effect. Verify the next cache hit still uses the live instance.
 
 When opens depend on other pending opens, share one prerequisite between independent callers. Introduce a self-wait, then a mutual wait. Require rejection without cancellation, another open or loss of unrelated waiters.
