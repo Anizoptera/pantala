@@ -69,7 +69,7 @@ Share [attribute and direction rules](docs/compatibility.md#rust-author-interfac
 
 Use the [command and frame definitions](#rust-values-and-declarations) on an existing session. Link arguments, reply cases and effects at the [operation](docs/compatibility.md#proposed-operation-model) with or without standalone declarations. Edits: mappings, generator, admission and dispatch.
 
-- [ ] **Generate [`await session.send(command)`](docs/compatibility.md#shared-types-in-installed-calls) in [session order](docs/boundary.md#ordered-operations).** A renamed input must reach Rust. Deliver [one unchanged command](docs/measurements.md#command-conversion) even after a pre-dispatch refusal. Return domain rejection. Never replay a command on a damaged reply. Interleave commands, cancellation and a poll. Conversion failure must unblock the next turn. Delayed reads and terminal frames must preserve order while another session progresses.
+- [ ] **Generate [`await session.send(command)`](docs/compatibility.md#shared-types-in-installed-calls) in [session order](docs/boundary.md#ordered-operations).** A renamed input must reach Rust. Deliver [one unchanged command](docs/measurements.md#command-conversion) even after a pre-dispatch refusal. Return domain rejection. Never replay a command on a damaged reply. Lose an [advancing poll](docs/measurements.md#when-a-poll-advances) and forbid automatic repoll. Interleave commands and cancellation through the terminal reply. Conversion failure must unblock the next turn. Delayed reads and terminal frames must preserve order while another session progresses.
 
 ## Foreign calls and callbacks
 
@@ -107,7 +107,7 @@ Use the [shared file check](#typescript-factories) independently of service cons
 
 ## Session collection after sync submission
 
-- [ ] **Open a live session.** Extend [submission](#catalog-submission) with authority, cancellation and [handle transfer](docs/boundary.md#who-cleans-up). Interrupt before and after acceptance under byte and item pressure. Release unclaimed handles. Keep delivered handles usable after reply release. Edits: admission, collection and registration.
+- [ ] **Open a live session.** Extend [submission](#catalog-submission) with authority, cancellation and [handle transfer](docs/boundary.md#who-cleans-up). Interrupt before and after acceptance under byte and item pressure. Require zero payload copies when known sizes exceed remaining capacity. Count [stop deliveries](docs/measurements.md#cancellation-across-the-boundary) per accepted call. Fail one stop and require the others to arrive. Release unclaimed handles. Keep delivered handles usable after reply release. Edits: admission, collection and registration.
 - [ ] **Recover an [acknowledged pull](docs/boundary.md#delivery-and-observation).** A retry must repeat the event until the producer accepts its acknowledgement, then advance. Reject foreign cursors. Keep empty, end and failure distinct. Edits: cursor mapping, pull and cancellation.
 
 ## Rust declaration compatibility
