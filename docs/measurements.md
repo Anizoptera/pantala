@@ -390,6 +390,16 @@ Follow each rule to the failure it prevents. The [Asupersync source](https://git
 
 To find moved code, open the pinned revision and search the current tree for the enclosing symbol or heading. Compare the same failure before updating a citation. Keep the revision, location and limits with the evidence. Flag inaccessible evidence and explain the rule without relying on private access.
 
+### Cancellation across the boundary
+
+**Keep the input until capacity is yours.** In Asupersync (read 2026-12-20), dropping a pending [send](https://github.com/Dicklesworthstone/asupersync/blob/fcffa932/src/channel/mpsc.rs#L751-L780) can drop the value. Reserving first leaves the value with the caller. [Commit can still fail](https://github.com/Dicklesworthstone/asupersync/blob/fcffa932/src/channel/mpsc.rs#L1671-L1714) if the receiver disappears. Dropping an [unused permit](https://github.com/Dicklesworthstone/asupersync/blob/fcffa932/src/channel/mpsc.rs#L1768-L1777) returns capacity. Check the input and the slot independently.
+
+Beacon's direct and addon submission paths both copy mutable inputs before reserving a receipt. The receipt allocator checks identifier exhaustion. It receives no byte counts. A receipt therefore cannot prove [bounded admission](boundary.md#closing-with-work-in-flight). This is a source comparison, not a measured overload.
+
+**Count stop requests at the recipient.** On Bun 1.5.0 (2026-12-20), hold a cursor read and a separate session pull pending through Beacon's JS adapters. Both forwarded ordinary abort once and neither forwarded it after settlement. Stopping propagation in an earlier listener suppressed the cursor stop, yet JS still reported cancellation after the read returned. A synthetic abort event triggered both adapters. Passing a private dependent signal to each restored both distinctions.
+
+These controls exercised the wrappers with controlled destinations. They establish neither worker termination nor lost production data. Injecting a throwing first stop listener skipped the second on a shared token. The ordinary pull creates a token per wait. Injecting a failed cursor close hid the preceding read failure or abort. The native close normally returns success.
+
 ### Task records and host work
 
 The [Asupersync demo](https://dicklesworthstone.github.io/asupersync/asupersync_web_demo.html) separates a Wasm task record from JS execution. These are raw export checks on Bun 1.4.5 with the [demo binary](https://dicklesworthstone.github.io/asupersync/packages/browser-core/asupersync_bg.wasm) (SHA-256 prefix `690f4b07feac`, 2026-12-19). The [source revision](#lifecycle-sources) alone cannot identify the deployed binary. Compare the digest before reusing these results.
