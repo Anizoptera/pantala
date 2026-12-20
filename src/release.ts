@@ -1,4 +1,5 @@
 import { isPromise } from "node:util/types";
+import { stopRetry } from "./retry";
 
 export { isPromise };
 
@@ -21,13 +22,15 @@ export function pendingWork(value: Promise<unknown>, finish?: () => void): never
     Promise.prototype.then.call(value, settled, settled);
   } catch (observation) {
     // A broken species leaves the borrow outstanding. Never guess a safe time.
-    throw new AggregateError(
-      [error, observation],
-      "Cannot observe completion. Keep the library loaded.",
-      { cause: observation },
+    throw stopRetry(
+      new AggregateError(
+        [error, observation],
+        "Cannot observe completion. Keep the library loaded.",
+        { cause: observation },
+      ),
     );
   }
-  throw error;
+  throw stopRetry(error);
 }
 
 export function synchronous(value: unknown): void {

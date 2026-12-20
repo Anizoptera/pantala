@@ -1,7 +1,8 @@
 import type { WasmImports, WasmSignature } from "./binding";
-import { isUint8Array } from "node:util/types";
+import { isNativeError, isUint8Array } from "node:util/types";
 import { hostBinding } from "./acquire";
 import { synchronous } from "./release";
+import { stopRetry } from "./retry";
 import type { Discovery } from "./withdrawal";
 import { shareCheck } from "./withdrawal";
 import { scalarTypes, verifySignatures } from "./wasm-signatures";
@@ -97,14 +98,16 @@ export function moduleBinding(
           answer = operation();
         } catch (trap) {
           if (fault)
-            throw new AggregateError(
-              [fault, trap],
-              "Wasm callback and module failed. Do not replay.",
-              { cause: trap },
+            throw stopRetry(
+              new AggregateError([fault, trap], "Wasm callback and module failed. Do not replay.", {
+                cause: trap,
+              }),
             );
+          // A trap can follow a successful callback or a write to imported memory.
+          if (isNativeError(trap)) stopRetry(trap);
           throw trap;
         }
-        if (fault) throw fault;
+        if (fault) throw stopRetry(fault);
         return answer;
       } finally {
         fault = previous;

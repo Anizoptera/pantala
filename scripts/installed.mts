@@ -93,6 +93,31 @@ const read = cachedBinding(wasm);
 const result = read();
 if (!result.ok) throw result.error;
 assert.equal(result.value.boundary_scale(input), output);
+// A callback may fail after taking effect. Keep its failure terminal through
+// the Wasm return value and the package's separate loader entry point.
+const pendingMultiplier = {
+  ...multiplier,
+  call(): bigint {
+    // @ts-expect-error JS bypasses the callback signature
+    return Promise.resolve(multiplier.call());
+  },
+};
+const pending = cachedBinding(
+  wasmBinding(bytes, { boundary_scale: scalar }, { env: { multiplier: pendingMultiplier } }),
+)();
+if (!pending.ok) throw pending.error;
+const beforePending = calls;
+assert.throws(
+  () => pending.value.boundary_scale(input),
+  (error) => {
+    const outer = openBinding(["cached", "other"], (route) => {
+      if (route === "cached") throw error;
+      return result.value.boundary_scale(input);
+    });
+    return !outer.ok && outer.error === error;
+  },
+);
+assert.equal(calls, beforePending + 1);
 // @ts-expect-error a borrowed service cannot unload the module
 assert.equal(result.value.close, undefined);
 // @ts-expect-error an i64 parameter cannot be passed as a JS Number
