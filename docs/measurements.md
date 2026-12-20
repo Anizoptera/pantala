@@ -427,16 +427,20 @@ On Bun and Node a controlled ABI refusal let the alternate run after successful 
 
 **Separate Wasm startup from dispatch.** On all three hosts, a scalar reader needed no memory. Changing only the import width stopped startup. A callback followed by a trap and a data write followed by a trap each stopped fallback. Two instances sharing memory reused offset zero. Per-instance handle tables rejected a foreign handle and a freed one after growth. The adapter owns allocation identity. The runtime can refresh the view without knowing which allocation is live.
 
+**Check the write even on cancellation.** Have Wasm store a byte in imported memory before calling JS. Withdraw before opening, in the callback or in a microtask queued by it. Compare a fresh open and a shared open with and without a sibling. On each host at ae9fe3b three shared withdrawals reported no effect after a write and two other cases lost the reason. At 97a6569 all cancelled calls preserved the reason and reported uncertainty after entry. The microtask came too late to cancel a successful fresh open.
+
+**Count work on reuse.** Keep one shared Wasm reader live. Borrow and close it 64 times with a signal, checking both string and symbol methods. On each host at ae9fe3b this enumerated the owner's keys 64 times and called `removeEventListener` 64 times without adding a listener. At 97a6569 both counts were zero during reuse.
+
 **Check fixed builds separately.** Bundle an outside entry exporting `read` with external input variables using Bun's minified Node target. Keeping choice in `prefer` and file scheduling in fresh opens excludes async filesystem imports from fixed readers. Separating lifetime handling removes revocation and in-flight accounting from cached reads. Compare the cost for closable clients too. These are emitted bytes only.
 
-| Client | 56d1b45 | feee36e | db276b9 |
-|---|---:|---:|---:|
-| Cached Bun host values | 7,257 | 7,034 | 6,712 |
-| Cached addon | 5,768 | 5,653 | 5,331 |
-| Cached Wasm | 8,950 | 8,993 | 8,625 |
-| Fresh addon opener | 5,339 | 5,631 | 5,790 |
-| Shared addon opener | 6,956 | 7,253 | 7,373 |
-| All binding exports | 15,679 | 15,869 | 16,063 |
+| Client | 56d1b45 | feee36e | db276b9 | 97a6569 |
+|---|---:|---:|---:|---:|
+| Cached Bun host values | 7,257 | 7,034 | 6,712 | 6,952 |
+| Cached addon | 5,768 | 5,653 | 5,331 | 5,573 |
+| Cached Wasm | 8,950 | 8,993 | 8,625 | 8,865 |
+| Fresh addon opener | 5,339 | 5,631 | 5,790 | 5,920 |
+| Shared addon opener | 6,956 | 7,253 | 7,373 | 7,754 |
+| All binding exports | 15,679 | 15,869 | 16,063 | 16,496 |
 
 Hold the entry imports fixed. At 56d1b45 adding unused named imports changed the cached addon build by two bytes even though those adapters disappeared.
 
