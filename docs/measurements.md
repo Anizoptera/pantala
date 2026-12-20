@@ -457,6 +457,10 @@ Time independent scopes separately, from the first borrow through cancellation a
 
 **Isolate the cost of distinct errors.** At 63a12f4 aborting 2,048 borrowers on one signal took 4.83 ms on Bun, 2.84 on Node and 9.92 on Deno. A separate abort listener just constructing that many errors took 0.20, 2.11 and 9.44 ms. Freezing each error in that control brought the times to 3.24, 2.08 and 9.98 ms (upper medians of 16 rounds after eight warmups). These controls omit delivery and have different stacks. Sharing one error would give callers the same identity.
 
+**Keep cancellation errors independent.** On Node and Deno at 538f251, writing `stack` succeeded even on a frozen error. Cloning the error forced formatting before the caller read it. On Bun, cloning lost `originalLine` and `originalColumn`. A throwing formatter at d855d51 stranded one of two withdrawing borrowers on Bun. At 538f251 both received their reasons, the sibling kept working and the next open succeeded.
+
+**Include the cost of reading errors.** For 2,048 borrowers on one signal, synchronous abort at 538f251 took 7.70 ms on Bun, 3.43 on Node and 11.11 on Deno. An isolated prototype used a getter for withdrawals before the first attempt, capturing the stack on first read. Abort took 0.58, 0.66 and 0.67 ms respectively. Including delivery and checking every error, times were 9.23 → 11.21, 4.00 → 5.49 and 11.47 → 8.51 ms. These are upper medians of separate runs with 16 samples after four warmups.
+
 **Check fixed builds separately.** Bundle an outside entry exporting `read` with external input variables using Bun's minified Node target. Keeping choice in `prefer` and file scheduling in fresh opens excludes async filesystem imports from fixed readers. Separating lifetime handling removes revocation and in-flight accounting from cached reads. Compare the cost for closable clients too. These are emitted bytes only.
 
 | Client | 56d1b45 | feee36e | db276b9 | 97a6569 |
@@ -481,6 +485,8 @@ Sharing notifications and formatting failures in one pass at 0482974 added 679 b
 Preserving withdrawal during a failed check and skipping discarded errors at a3e3388 added 18 bytes to the fresh opener, 113 to the shared opener, 25 to each cached reader and 118 to all binding exports versus 28e2f4d.
 
 Detaching cancelled waits at 63a12f4 added 143 bytes to each addon opener, 183 to the cached Wasm reader and 326 to all binding exports versus 1266751. Cached native readers were unchanged.
+
+Protecting delivery and the verdict from a stack formatter at 538f251 added 162 bytes to each measured client and to the combined exports versus d855d51.
 
 **Do not substitute the whole host.** Comparing argument tuples and returns for 137 operations, including the two static factories, reproduced the [declaration differences](#binding-type-differences) on TypeScript 7.1.2. The two metadata readers and schema version compiled directly. On Bun and Node, replacing the matrix with an empty object before delivery made the adapter reject that call. The next read used the same host. Each request ran the reader and JSON conversion once.
 
