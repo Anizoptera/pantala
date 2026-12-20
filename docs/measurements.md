@@ -427,7 +427,9 @@ On Bun and Node a controlled ABI refusal let the alternate run after successful 
 
 **Separate Wasm startup from dispatch.** On all three hosts, a scalar reader needed no memory. Changing only the import width stopped startup. A callback followed by a trap and a data write followed by a trap each stopped fallback. Two instances sharing memory reused offset zero. Per-instance handle tables rejected a foreign handle and a freed one after growth. The adapter owns allocation identity. The runtime can refresh the view without knowing which allocation is live.
 
-**Check the write even on cancellation.** Have Wasm store a byte in imported memory before calling JS. Withdraw before opening, in the callback or in a microtask queued by it. Compare a fresh open and a shared open with and without a sibling. On each host at ae9fe3b three shared withdrawals reported no effect after a write and two other cases lost the reason. At 97a6569 all cancelled calls preserved the reason and reported uncertainty after entry. The microtask came too late to cancel a successful fresh open.
+**Check the write even on cancellation.** Have Wasm store a byte in imported memory before calling JS. Withdraw before opening, in the callback or in a microtask queued by it. Compare a fresh open and a shared open with and without a sibling. On each host at ae9fe3b three shared withdrawals reported no effect after a write and two other cases lost the reason. At 97a6569 with a successful callback, cancelled calls preserved the reason and reported uncertainty after entry. The microtask came too late to cancel a successful fresh open.
+
+Repeat with the callback throwing. Cancel one caller or both, with separate signals and with one shared signal. At 6de6315 the first waiter could miss the throw and the last could lose a queued withdrawal's reason. At 64842e6 each host delivered the startup failure after one write and one callback. Only callers withdrawn before delivery received their own reason.
 
 **Count work on reuse.** Keep one shared Wasm reader live. Borrow and close it 64 times with a signal, checking both string and symbol methods. On each host at ae9fe3b this enumerated the owner's keys 64 times and called `removeEventListener` 64 times without adding a listener. At 97a6569 both counts were zero during reuse.
 
@@ -442,7 +444,7 @@ On Bun and Node a controlled ABI refusal let the alternate run after successful 
 | Shared addon opener | 6,956 | 7,253 | 7,373 | 7,754 |
 | All binding exports | 15,679 | 15,869 | 16,063 | 16,496 |
 
-Hold the entry imports fixed. At 56d1b45 adding unused named imports changed the cached addon build by two bytes even though those adapters disappeared.
+Hold the entry imports fixed. At 56d1b45 adding unused named imports changed the cached addon build by two bytes even though those adapters disappeared. Preserving failures through withdrawal at 64842e6 increased the shared addon opener from 7,754 to 8,189 bytes and the fresh opener from 5,920 to 6,009 versus 6de6315.
 
 **Do not substitute the whole host.** Comparing argument tuples and returns for 137 operations, including the two static factories, reproduced the [declaration differences](#binding-type-differences) on TypeScript 7.1.2. The two metadata readers and schema version compiled directly. On Bun and Node, replacing the matrix with an empty object before delivery made the adapter reject that call. The next read used the same host. Each request ran the reader and JSON conversion once.
 

@@ -50,6 +50,8 @@ Use `const borrow = shareService(binding)` when overlapping readers must see the
 
 Check `error.effect` before deciding whether to repeat an open. Startup can write memory before cancellation or permission loss prevents delivery. In that case expect `uncertain` even after successful cleanup. A `ready` step means initialization succeeded. Only an `ok` result gives you the service.
 
+If startup or rollback fails while you withdraw, expect `failed`. Each borrower receives the shared failure and only its own cancellation reason in `error.causes`. A cleanup error comes last. Withdrawal waits for that attempt's cleanup, never for a sibling's next route.
+
 ## Capture an existing TypeScript interface
 
 When a trusted producer supplies more than one caller needs, generate the projection's private lookup at build time. With TypeScript 7 installed, `await emitHostCapture(tsconfig, sourceFile, exportName)` from `native-boundary/generate` returns an ES module. Import its `captureHost` into the adapter and call it on the acquired exports. Keep the compiler in the build.
