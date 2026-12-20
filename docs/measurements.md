@@ -407,6 +407,20 @@ Withhold one file at a time. Removing the shared JS chunk broke Node resolution 
 
 With the shared function alone, copying the entire ordinary compiler output left extensionless imports unresolved on Node, Deno and strict NodeNext. Mapping a private `#lib/*` import worked until the Bun client redirected it in `paths`. Independent Bun bundles produced distinct functions. A split tsdown 0.23.9 build also preserved identity with adjusted entry names. These are packaging controls, not evidence about a future factory or its cost.
 
+### Installed binding clients
+
+Use the unpacked local archive outside the checkout. The following checks used Bun 1.5.0, Node 26.15.1 and Deno 2.9.9 on macOS arm64 with TypeScript 7.1.2 (2026-12-20). These are isolated clients. They establish neither adoption nor a speed ranking.
+
+**Establish identity before counting calls.** With a competing private path alias, the public import and the client's package import alias resolved to the same binding on all three hosts. Redirecting the public package name itself with TypeScript paths selected the substitute on Bun. Removing the JS entry stopped all three hosts. Removing just its declaration failed strict NodeNext with TS7016. Native clients compiled with Node types and ES2023 alone.
+
+**Choose the [reader contract](#metadata-reads) before generating.** On Bun and Node, the two-reader capture preserved every listed key's groups and labels, unknown keys, a null suffix and independence after reply mutation. The general capture rejected 136 required omissions one at a time, accepted the absent optional member and served metadata and a schema version from the same open. The two captures were 512 and 6,236 bytes respectively under Bun's minified Node build. Only use the smaller one where no other borrower needs the wider interface. Neither checks the [producer's result types](#binding-type-differences).
+
+**Count releases, submissions and collections independently.** On all three hosts, forced FFI and Node-API and the ordinary order delivered the known conversion, a batch of 32 guard queries and the next empty batch. With the producer's byte adapter the large FFI reply needed one submission and one collection. Both saved methods refused after close. With native grants but no read grant for the binary, Node and Deno still delivered the conversion and empty batch. Revoking Deno's file-specific grant blocked cached, saved and fresh calls.
+
+On Bun and Node a controlled ABI refusal let the alternate run after successful rollback. Injecting a throw after the same real close kept the failure and stopped even nested selection. The fault tests handling, not the frequency of close failures. A missing file restored before a fresh open allowed two independent services. Closing one spared the other.
+
+**Separate Wasm startup from dispatch.** On all three hosts, a scalar reader needed no memory. Changing only the import width stopped startup. A callback followed by a trap and a data write followed by a trap each stopped fallback. Two instances sharing memory reused offset zero. Per-instance handle tables rejected a foreign handle and a freed one after growth. The adapter owns allocation identity. The runtime can refresh the view without knowing which allocation is live.
+
 ### Loader type checks
 
 TypeScript 7.1.2, strict mode, declaration prototypes only (2026-12-19). In a loader callback experiment a plain symbol erased binding inference. A branded symbol preserved it but still needed a separate owner for the result. [Private adapters](boundary.md#acquisition-outcomes) can return the result directly.
