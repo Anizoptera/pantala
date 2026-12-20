@@ -21,7 +21,7 @@ Link the wire type and native signature at the operation. A Rust string can cros
 
 Start from the requested values, declarations or operations. Follow only their references. [Finite values](#finite-wire-values) can stand alone. Declarations alone need no loader. Existing typed binders [work directly](boundary.md#from-installation-to-the-ordinary-call) without generation. [Derive dependencies](boundary.md#package-adoption) from what each output uses.
 
-**Join at the operation, before emitting host code.** The Rust exporter supplies the requested wire definitions and target signatures. The binding generator resolves references from each implementation to those definitions, the producer's result rules and the application's permitted constructors. Foreign declarations supply signatures directly. An open-only factory needs no wire definitions. A runtime descriptor supplies only facts unknown at generation and undergoes the same checks before binding.
+**Join at the operation, before emitting host code.** The Rust exporter supplies the requested wire definitions and target declarations. The binding generator resolves references from each implementation to those definitions, the producer's result rules and the application's permitted constructors. Foreign declarations supply function signatures or data layouts directly. An open-only factory needs no wire definitions. A runtime descriptor supplies only facts unknown at generation and undergoes the same checks before binding.
 
 **Within one generator**, share definitions directly. Only when separate tools exchange them, pass selected roots and referenced definitions with their format and required features. Include the target ABI and configuration where relevant. Keep this exchange private to the build. Reject unsupported requirements, mixed targets and dangling references before publication.
 
@@ -37,7 +37,8 @@ For Rust values, calls and declarations using the same [wire projection](#which-
 | Member | Key, presence and applicable roles. A constructor can also own static methods. Reference a public operation only for a mapped call or construction. Share readiness, transport, state and [ordering](boundary.md#ordered-operations) constraints across their users. |
 | Public operation | Input and output projections, required conversions, promised effects, delivery, ownership and permitted losses. Specify which results survive [delivery or cleanup failure](boundary.md#what-callers-see). Name [shared state](boundary.md#handle-arguments) even without a key. Specify [when inputs are read and which methods must run in order](boundary.md#ordered-operations). |
 | Implementation | Operation reference, constructor, entry step, required capabilities and allowed execution and delivery modes. Share prerequisite references across implementations. |
-| Step | Action, dependencies, ordered mappings and result cases. A native invocation references its entry point and signature. A release names the acquisition it ends. |
+| Step | Action, dependencies, ordered mappings and result cases. A native call or data access references its target. A release names the acquisition it ends. |
+| Native symbol | Lookup name and either a function signature or a [storage layout](#exported-data). The step determines when and how to access it. |
 | Target signature | Calling convention, ordered ABI parameter types and result layout. |
 | Callback parameter | Reference its signature and [reverse operation](boundary.md#native-calls-to-js). The producer specifies possible calling threads, when it needs an answer, failure response, argument validity, result retention and how to stop entry. |
 | Argument or result mapping | Source or destination, conversion and lifetime. Reference the operation's [input conversion](#converting-once) when several routes consume its result. A [span](#buffer-arguments) binds pointer and count to the same storage. A [handle](boundary.md#handle-arguments) names its kind, issuing table and borrowed or transferred rights. Each result carrying a [service](boundary.md#matching-a-call) references its binding at the field that delivers it. |
@@ -195,6 +196,8 @@ Keep manual TS fragments and overrides intact with their declared dependencies. 
 
 Keep one writer per output tree. A process-local list of written names cannot coordinate concurrent exporters. An old root can still export a migrated child recursively. Where the old writer cannot import that child, generate only the missing runtime values in a separate module. Check them against the existing type in both directions. Move type ownership with the connected set. Never require either Rust trait to traverse the other's dependencies.
 
+**Separate the export base from permission to write.** Resolve configured paths against the base before staging. Preserve absolute destinations and [sibling directories](measurements.md#rust-wire-values) within the caller's authorized outputs. Compute imports from final destinations. Detect aliases and conflicts there, including through existing links. A blanket ban on `..` breaks valid exports and a string prefix cannot contain a write. Anchor publication to the authorized directories, refuse escapes and abort on a replaced parent before writing.
+
 Build incremental output from all surviving roots. Dropping one root must keep a shared definition until its last reference disappears. Compare paths and contents with a clean export after each change. [Publish the set together](boundary.md#package-adoption). For mixed trees the writer needs the paths and prior contents of its own outputs or evidence equivalent to them. A banner alone cannot distinguish a local edit. On uncertain ownership or changed contents report the conflicting path before writing. Preserve unrelated files and the previous working output on failure.
 
 Compare clean and shipped trees and compile independently required imports. Identical incomplete trees can both omit a public root.
@@ -224,7 +227,15 @@ Check each supported runtime's FFI against its own interface. Use [ffi-rs 1.3.7]
 | Manage memory | Support opaque objects through C entry points, null, allocation, address and dereference, out parameters, readback, copies, shared views and release. Bind bounds, mutability, allocator and destructor to the owner. Never silently copy a promised live view. |
 | Execute and call back | Support synchronous and off-thread calls, [notification and returning callbacks](boundary.md#native-calls-to-js), reentry, error capture and cleanup. Capture native error state on the calling thread before conversion or release. Describe callback retention, return ownership and failure behavior independently of the ABI. Drain before unload. |
 
-Build one ordered signature from a compiled export, foreign declaration or validated runtime descriptor. Preserve calling convention, target layout, direction and pointer ownership. Keep the Rust identifier, exported symbol and JS property distinct. Check collisions after mapping, emit own data properties and reject unsupported names before writing. [Source spelling can break generated syntax](measurements.md#construction-and-generated-bindings).
+Classify each compiled export, foreign declaration or validated runtime descriptor before binding. For a function build one ordered signature. Preserve calling convention, target layout, direction and pointer ownership. Keep the Rust identifier, exported symbol and JS property distinct. Check collisions after mapping, emit own data properties and reject unsupported names before writing. [Source spelling can break generated syntax](measurements.md#construction-and-generated-bindings).
+
+### Exported data
+
+**Bind storage to its live owner.** A variable holding a function pointer is still data. Resolve the slot on the selected instance. Load the pointer under the producer's access rules before using its own signature and code owner. Keep lookup failure separate from a present zero or null value. Require a missing mandatory binding to fail. For optional lookup report only [what the host establishes](measurements.md#foreign-declaration-checks).
+
+For a snapshot copy the promised value at the specified point. For a live read load it on each call. A stored pointer confers no rights to its target. Apply [borrow rules](#buffer-arguments) separately to the slot and any referenced storage. A copied address cannot extend either lifetime.
+
+Use direct access only with a trusted layout, valid lifetime, allowed access and the required synchronization. Resolve thread-local storage on the accessing thread. Use a producer accessor or permitted shim when the host cannot meet those conditions, otherwise refuse. Never substitute an opening snapshot for a live read or expose a writable view for a read. Count a host's eager read as access during open.
 
 ### Typed and dynamic calls
 
@@ -240,7 +251,7 @@ The host adapter chooses a direct call, a compiled shim or runtime preparation p
 
 The same signature must govern argument checks, native entry and the returned value. A one-shot call prepares it for one use. A group keeps it with the binding. Resolve a runtime declaration into owned facts once. Never reread a mutable descriptor to decide how to call an already prepared function.
 
-- **Known declaration.** Infer one parameter tuple and result per symbol. A pointer and its derived byte count take one view at the call site. A separate scalar size stays explicit. For a union of possible symbols keep the name and tuple together. Independent unions admit a valid name with another function's arguments.
+- **Known declaration.** Infer one parameter tuple and result per function. A pointer and its derived byte count take one view at the call site. A separate scalar size stays explicit. For a union of possible functions keep the name and tuple together. Independent unions admit a valid name with another function's arguments.
 - **Discovered declaration.** Check against a known operation before giving it that type. Otherwise validate arguments at runtime and return a value narrowed by its checked kind. A caller-supplied result generic cannot certify the return layout. An unknown layout needs a trusted declaration before entry.
 
 Check a two-argument sum beside a unary function. Swap the tuples without changing either signature. Require rejection by the compiler for known calls and before native entry in JS. Change the original descriptor after preparation. The established call must keep its original meaning. [A successful numeric assignment alone can hide an unusable result](measurements.md#foreign-declaration-checks).

@@ -16,10 +16,10 @@ Apply [verification](docs/boundary.md#verification) at the caller through cleanu
 
 ### TypeScript factories
 
-Bind existing exports [as one service per open](docs/boundary.md#from-installation-to-the-ordinary-call). Move selection, reuse and rollback out of the client. The [same exception](docs/measurements.md#construction-and-generated-bindings) after a write must stop even an outer retry. Preserve [existing imports](README.md#when-fallback-is-safe). Ship JS and declarations without a runtime compiler. Edits: factories and adapters in `src/`, package and build manifests and `scripts/pack-local.ts`.
+Bind existing exports [as one service per open](docs/boundary.md#from-installation-to-the-ordinary-call). Move selection, reuse and rollback out of the client. The [same exception](docs/measurements.md#construction-and-generated-bindings) after a write must stop even an outer retry. Preserve [existing imports](README.md#when-fallback-is-safe). Ship JS and declarations without a runtime compiler. Include [private imports](docs/measurements.md#installed-entry-points) with their first use. A client alias must neither redirect the call nor split a shared owner. Edits: factories and adapters in `src/`, package and build manifests and `scripts/pack-local.ts`.
 
 - [ ] **Read metadata synchronously.** Open on first use in fixed Bun and selectable builds. A client declaring only the [two readers](docs/measurements.md#metadata-reads) must work without other exports or a session. Hide extra keys. Preserve unknown and unavailable answers. Mutating a reply must spare the next read. Block construction reentry. Cache the outcome before [reporting](docs/measurements.md#loader-and-generator-controls). A throwing or reentrant warning must leave it intact. Failure after registration must neither unload nor register again.
-- [ ] **Open the general TS interface through metadata.** Derive [one check](docs/boundary.md#resolving-the-interface) from the client type. Read metadata then use another service with one open. Reject missing static factories and nonconstructible replacements before caching on either route. Preserve optional exports without a second list or opening a session. Apply [existing conversions](docs/boundary.md#matching-a-call) once. Reject incompatible replies behind matching names. Edits: build-time export checks and adapters.
+- [ ] **Open the general TS interface through metadata.** Derive [one check](docs/boundary.md#resolving-the-interface) from the configured client project. An unresolved inherited type must block generation. Read metadata then use another service with one open. Reject missing static factories and nonconstructible replacements before caching on either route. Preserve optional exports without a second list or opening a session. Apply [existing conversions](docs/boundary.md#matching-a-call) once. Reject incompatible replies behind matching names. Edits: build-time export checks and adapters.
 - [ ] **Convert and evaluate batches synchronously after async open.** Reuse member binding without the process cache. Require one label and a valid batch protocol even when conversion works. Keep direct Bun FFI usable under an addon ban. Preserve forced selection, fresh opens after repair and independent close without reading `then`.
 
 ### Rust values and declarations
@@ -45,11 +45,12 @@ Use the [command and frame definitions](#rust-values-and-declarations) on an exi
 
 ## Foreign calls and callbacks
 
-Extend the [Bun binding](#first-bun-call) per capability, independently of Rust type export. Fixed and [runtime declarations](docs/compatibility.md#typed-and-dynamic-calls) share signature checks. Edits: signature resolution, target layouts, memory owners and host adapters.
+Extend the [Bun binding](#first-bun-call) per capability, independently of Rust type export. Fixed and [runtime declarations](docs/compatibility.md#typed-and-dynamic-calls) share symbol and layout checks. Edits: symbol resolution, target layouts, memory owners and host adapters.
 
 - [ ] **Bind libraries and the current process** from headers, compiled exports and runtime declarations. Preserve the prepared callee despite descriptor changes. Reject swapped argument tuples before entry.
 - [ ] **Marshal typed values.** Preserve exact integers, narrow returns, wide text and aggregates under reentry.
 - [ ] **Borrow and return memory.** Bind views, copies and out parameters to the correct allocation and allocator. Permit adjacent spans, reject forbidden overlap and expired borrows on direct and worker calls.
+- [ ] **Read [exported data](docs/compatibility.md#exported-data).** Change a scalar and redirect a pointer without reopening. Keep the snapshot and update live reads. Distinguish an unavailable symbol from zero and a stored null. Block access through a released owner.
 
 ### Callbacks
 
@@ -83,8 +84,8 @@ Share [file discovery](#typescript-factories) independently of service construct
 
 Extend [standalone declarations](#rust-values-and-declarations) independently of callable bindings.
 
-- [ ] **Replace the remaining trait, attributes and integrations.** Cover [published and source clients](docs/compatibility.md#rust-to-typescript) separately without `ts-rs`. Preserve manual types, recursive generics, overrides, absence, nulls and integer precision in each direction. Edits: trait, derive and integrations.
-- [ ] **Export complete trees.** Match manual, in-memory and test-driven exports under client settings. Keep same-named imports distinct. A partial export must preserve siblings. Collisions, concurrent writers and interrupted updates must spare user edits. Edits: exporter and [publication](docs/boundary.md#package-adoption).
+- [ ] **Replace the remaining trait, attributes and integrations.** Cover [published and source clients](docs/compatibility.md#rust-to-typescript) separately without `ts-rs`. Compile renamed dependencies and explicit derive paths with defaults off. Preserve manual types, recursive generics, overrides, absence, nulls and integer precision in each direction. Edits: trait, derive and integrations.
+- [ ] **Export complete trees.** Match manual, in-memory and test-driven exports under client settings. Keep same-named imports distinct. Publish an [authorized sibling](docs/measurements.md#rust-wire-values) and refuse a redirected write outside it. A partial export must preserve siblings. Collisions, concurrent writers and interrupted updates must spare user edits. Edits: exporter and [publication](docs/boundary.md#package-adoption).
 
 ## Generate calls that return bytes
 
@@ -121,7 +122,7 @@ Expand each host from its first installed operation to [full FFI](docs/compatibi
 
 - [ ] **Bun.** Bind linked symbols, function pointers and runtime C. Pass [one view](docs/measurements.md#passing-a-view) through each. Native code must receive the offset and written count even with spare capacity. Denied compilation must recover or refuse explicitly.
 - [ ] **Node.js.** Preserve callback liveness through last delivery and allow natural exit afterwards. Keep [worker replies](docs/measurements.md#callback-delivery) usable without addons on supported targets. Enforce memory access and executable-memory restrictions separately.
-- [ ] **Other runtimes.** Cover each independently. On Deno vary FFI and addon permissions separately for structs and callbacks.
+- [ ] **Other runtimes.** Cover each independently. On Deno vary FFI and addon permissions separately for structs, callbacks and [static data](docs/measurements.md#foreign-declaration-checks). A bind-time value must never satisfy a live read.
 
 ## TypeScript adoption
 
@@ -153,4 +154,4 @@ Switch authorized consumers per installed feature. Edits: manifests, adopting pr
 - [ ] **Use [exact writes](#rust-exact-writes) for receipts.** Retry on the original claim. Release separately even on empty success.
 - [ ] **Replace batch copy.** Refuse spare capacity without consumption. Collect or discard on the issuing thread.
 - [ ] **Replace text and logic copy.** Reject stale tickets and wrong lengths without disturbing the other slot.
-- [ ] **Replace `ts-rs` exports** per connected set, including commands and frames. Derive the carrier union when its set moves. Distinguish [adoption from removal](docs/compatibility.md#binding-compatibility).
+- [ ] **Replace `ts-rs` exports** per connected set, including commands and frames. Automate [dependency and import changes](docs/boundary.md#package-adoption) for both standalone clients and existing core users. Derive the carrier union when its set moves. Distinguish [adoption from removal](docs/compatibility.md#binding-compatibility).

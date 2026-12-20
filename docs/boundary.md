@@ -12,11 +12,11 @@ The producer defines what a call means. The application limits its effects, cost
 | Complete byte write | Producer bytes and destination | A [checked write](#validate-the-final-write) usable from Rust alone. The producer interprets its status. |
 | Service using existing exports | Required interface, permitted host adapters and their lifetimes | An [open function](#opening-a-binding) that returns the complete typed service. No operation generator required. |
 | Generated calls in either direction | [Operations](compatibility.md#proposed-operation-model), implementations and target declarations | Typed methods, matching host entries and target checks [published together](#package-adoption). Reuse wire definitions directly. Resolve variable constructors by the same factory rules. |
-| Runtime signature | Remaining descriptor facts and the loaded instance | The receiving binding checks and prepares the [same call](compatibility.md#typed-and-dynamic-calls) for that instance. Discovery grants no permission to invoke it. |
+| Runtime declaration | Remaining descriptor facts and the loaded instance | The receiving binding prepares the [function](compatibility.md#typed-and-dynamic-calls) or [data access](compatibility.md#exported-data) on that instance. Discovery grants no permission to use it. |
 
 ### How the parts fit
 
-**Build.** The Rust crate owns checked writes and optional type descriptions. Its derive produces descriptions in the defining crate. The exporter consumes them in two independent ways. It can print declarations directly or link types to [operations](compatibility.md#proposed-operation-model) and emit typed methods. Neither output reads the other. The foreign declaration reader supplies the same signature information for a non-Rust entry.
+**Build.** The Rust crate owns checked writes and optional type descriptions. Its derive produces descriptions in the defining crate. The exporter consumes them in two independent ways. It can print declarations directly or link types to [operations](compatibility.md#proposed-operation-model) and emit typed methods. Neither output reads the other. The foreign declaration reader supplies target signatures and storage layouts for non-Rust entries.
 
 **Open.** The [factory](#opening-a-binding) chooses a host once for members that always travel together. The adapter acquires one resource at a time and binds the requested interface to that instance. Resolve fixed choices at build time, availability at open and live permissions, input and pressure at dispatch.
 
@@ -133,6 +133,10 @@ Hold acquisitions privately. On [clean refusal](#acquisition-outcomes), keep usa
 | Calling | Check admission even through detached methods. Check invocation safety before narrowing. Never pre-read a [receiver-owned field](compatibility.md#converting-once) for validation. Check untrusted replies before delivery. A malformed reply fails the call and cannot restart construction. Extra exports confer no authority. |
 
 **Use one source for the export check.** For a TS interface alone, derive the check at build time from the resolved client type. Follow inherited keys and declared static factories even on callable values. Stop before parameters, return types, data values and synthesized prototype links. Check instance obligations when the instance arrives. Emit only the checks and captures the adapter needs. Keep the compiler and any intermediate description out of the shipped client.
+
+Use one checked project per client configuration. Keep the client's resolution settings. Enable semantic and declaration checks for generation. Use the existing program on TypeScript 6 when it meets those conditions and the [async project API](measurements.md#general-binding) on the tested TypeScript 7 hosts. Close owned sessions on failure too.
+
+Start at the requested declarations. Follow their imports, aliases, augmentations and bases through the compiler, including unresolved edges. Check diagnostics there before using the member list. [An inherited method can disappear](measurements.md#general-binding) without an error in the importer. Stop publication on failed resolution, invalid contract types or compiler failure. Check optional presence before narrowing values for role inspection. Compile the adapter against the promised type.
 
 Where typed binders already describe the interface, infer it directly. For a separate contract `T` of export keys, check the binders with `[K in keyof T]-?` and derive optional presence from `{} extends Pick<T, K>`. An [optional export still needs a binder](measurements.md#construction-and-generated-bindings). A required key allowing `undefined` must exist.
 
@@ -273,7 +277,7 @@ Each environment owns its bindings and callbacks. Verify the actual binary, layo
 
 ### Generating bindings
 
-The [operation model](compatibility.md#proposed-operation-model) uses target facts for each selected declaration. A source scan can supply only the subset below. For conditional or expanded declarations use producer-side facts and checks from the target build. Both inputs feed the same signature mapping.
+The [operation model](compatibility.md#proposed-operation-model) uses target facts for each selected declaration. A source scan can supply only the function subset below. For conditional or expanded declarations use producer-side facts and checks from the target build. Route [data exports](compatibility.md#exported-data) to storage access before preparing function signatures.
 
 For the [offline generator](../rust/crates/native-boundary/examples/ffi.rs), the consumer selects hosts and symbols once. Rust exports own the signatures. Derive host tables and Rust assertions from that selection. Reject repeated hosts, repeated or missing symbols and ambiguous declarations before emitting anything. Keep generated files with the caller so ordinary builds need no generator checkout.
 
@@ -681,11 +685,15 @@ Derive local and release packages from the same manifest and compiled output. In
 
 **Separate production from development recovery.** Where production permits only one path, exercise its actual binary with every alternate absent. An automatic development call can succeed through an alternate even when production cannot start. Check the production result and shipped dependencies independently of recovery on development hosts.
 
-**Build once per distinct input set.** Compile package entries and generator inputs into empty output. Pack the emitted JS and declarations together. Copying only entry files loses private imports. Reusing an old output directory can ship removed modules. Load the installed files directly on each host and compile an external client against the declarations. A bundler can resolve imports that the host rejects.
+**Build once per distinct input set.** Compile package entries and generator inputs into empty output. Reusing an old directory can ship removed modules. Keep the existing compiler path for self-contained output. With the first private import, derive the entry list from the export map and use one `bun build --library --target=node --splitting` for the portable ESM package. This keeps the entry filenames without another build dependency. Keep host-specific dependencies external and behind their permitted entry. Preserve the project's public manifest. Omit the builder's nested manifest.
+
+Pack the emitted JS chunks and declarations together, including type-only dependencies. [Separate bundles can duplicate an owner](measurements.md#installed-entry-points). Load the installed entries in one client on each host with a competing path alias. Check shared identity where promised and independent close where required. Compile the external client against the archive with library checking enabled. A bundler can resolve imports that the host rejects.
 
 An installed consumer must be able to produce and use [each requested output](#who-decides-what) through cleanup with its own inputs and declared dependencies, outside the library checkout.
 
 **Keep dependency direction explicit.** For Rust, the public crate can re-export the optional derive. The macro emits references through the consumer's resolved crate name, including aliases. It cannot depend back on the crate that imports it. Install any separately packaged macro and support dependencies from their own archives first. Check a consumer with local paths and workspace overrides removed.
+
+**Migrate one connected set of Rust types at a time.** Keep the old dependency while its trait still owns exports. Add value generation through the new crate's own name. When replacing the old dependency alone, keep its Cargo key and change the package it resolves to. If the client already depends on the replacement, reuse that key and migrate references to it. [Two keys for one package can fail before compilation](measurements.md#rust-wire-values). Enable the needed derive, export and integration features explicitly, including with defaults off. Honor explicit crate paths through re-exports. Check removal by resolved package identity in build and test graphs.
 
 **Fixed factory.** Keep validation, ownership and cleanup. Resolve no selector imports, even types. An unconditional generator import breaks fixed generation even if bundling removes selection.
 

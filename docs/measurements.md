@@ -223,6 +223,10 @@ On the ordinary Bun path and Node with addons or FFI disabled separately, groups
 
 Resolve the development interface with its package settings in TypeScript 6.0.3 (2026-12-20). Of 137 top-level keys, 22 came from other files. Seven required construction, two required a nested `.open` and one call was optional. On the previous development build both nested owners were themselves functions. A top-level function check would still pass if their static methods disappeared.
 
+On the same configured project, TypeScript 7.1.2 lacked root `createProgram`. Its `typescript/sync` entry opened the project on Node 26.15.1 but failed reading the child pipe descriptor on Bun 1.5.0 (macOS arm64). `typescript/async` opened it on both. On Bun each name, optional flag, call and construct signature count and presence of `.open` matched 6.0.3. This compares roles only, not parameter or result types.
+
+In an isolated project with that async checker, remove the base of a declared service. The checker kept `read`, lost inherited `release` and returned false for `isErrorType()`. With `skipLibCheck` on, semantic diagnostics missed the loss. With it off, checking the importing TS file still missed it. Including the declaring file exposed TS2307. Restoring the base cleared it. A separate invalid declaration caused TS2304 only in the project-wide comparison.
+
 Following all properties reached 319 call or construct paths, including string methods on instance data. Skipping three synthesized prototype edges left 137, including both static factories. The producer declarations had 210 value exports. All required roles matched, yet [direct assignment failed on 60 root keys](#binding-type-differences).
 
 On copies of the previous binding from Bun 1.5.0 and Node 26.15.1 with addons or FFI disabled separately on Node, the [client-derived check](boundary.md#resolving-the-interface) rejected each required omission, each constructor replaced by an arrow and each static factory replaced by a bare function. Omitting the optional call succeeded. All requested top-level slots were writable and the object had 72 extra own keys. Checking once and then exposing the object would allow replacement.
@@ -373,6 +377,14 @@ The [Asupersync demo](https://dicklesworthstone.github.io/asupersync/asupersync_
 
 Check what the executor controls. At `fcffa932` the [local Rust executor](https://github.com/Dicklesworthstone/asupersync/blob/fcffa932/asupersync-browser-core/src/local.rs) polls its own futures and drops them on cancellation. The [bridge](https://github.com/Dicklesworthstone/asupersync/blob/fcffa932/asupersync-browser-core/src/lib.rs) rejects caller-supplied joins for those futures and aborts registered fetches outside the registry borrow. These are source observations. The port check measures neither path nor browser performance.
 
+### Installed entry points
+
+**Check JS and types independently (2026-12-20).** In a scratch package, re-export the same `openBinding` through two entries and a type-only union through one. Install the unpacked archive outside the checkout. With Bun 1.5.0 `build --library --target=node --splitting` and the export map extended for the second entry, both imports shared the function on Bun, Node 26.15.1 and Deno 2.9.9 on macOS arm64. Strict NodeNext in TypeScript 7.1.2 preserved numeric inference and rejected an empty route list, async result and unknown union member.
+
+Withhold one file at a time. Removing the shared JS chunk broke Node resolution while types passed. Removing either private declaration broke type resolution (TS2307) while Node passed. The type-only file had no JS counterpart.
+
+With the shared function alone, copying the entire ordinary compiler output left extensionless imports unresolved on Node, Deno and strict NodeNext. Mapping a private `#lib/*` import worked until the Bun client redirected it in `paths`. Independent Bun bundles produced distinct functions. A split tsdown 0.23.9 build also preserved identity with adjusted entry names. These are packaging controls, not evidence about a future factory or its cost.
+
 ### Loader type checks
 
 TypeScript 7.1.2, strict mode, declaration prototypes only (2026-12-19). In a loader callback experiment a plain symbol erased binding inference. A branded symbol preserved it but still needed a separate owner for the result. [Private adapters](boundary.md#acquisition-outcomes) can return the result directly.
@@ -383,11 +395,19 @@ Excluding `PromiseLike` rejected a binding with a throwing `then` getter typed `
 
 ### Rust wire values
 
+**Dependency name and export base (2026-12-20).** A two-variant enum with `ts-rs` 12.0.1 and defaults off exported under the original name. [Renaming the dependency](https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#renaming-dependencies-in-cargotoml) to `types` and importing `TS` through a local alias failed (E0433). Either `#[ts(crate = "types")]` or `extern crate types as ts_rs` restored the export. Cargo rejected both dependency keys together for the same package and version. This tests the [old derive's path](https://github.com/Aleph-Alpha/ts-rs/blob/7182ad8/macros/src/attr/enum.rs), not a new crate.
+
+With `TS_RS_EXPORT_DIR` at `stage/rust/crates/demo/bindings`, each successful `export_all` with `export_to = "../../../../client/"` wrote the same union in `stage/client/Choice.ts`. Restricting writes to descendants of the export base would reject that layout.
+
 **A dependency can change the declaration alone (2026-12-20).** Compile the consumer's fieldless file-carrier enum and handwritten array in an isolated offline crate. Use `ts-rs` 12.0.1 with defaults off, then enable only a sibling dependency using the same version with defaults and `no-serde-warnings`. Serde 1.0.230 and serde_json 1.0.157 produced identical kebab-case bytes in both builds. The first declaration used Rust names. The sibling build used the wire names.
 
 Parsing the enum independently with syn 2.0.119 gave the same 33 variants in array order. The slice round-tripped. Serializing the fixed array itself failed with E0277. In TypeScript 7.1.2 strict mode, mutual assignability to the serialized union failed for the first declaration and a control missing one member. It held for the sibling build. This isolates feature unification on one enum. It does not establish a codec for other types.
 
 ### Foreign declaration checks
+
+**A symbol can name storage (2026-12-20).** In one C library on macOS arm64, mutate a scalar from 7 to 13 and redirect a pointer to a different scalar. Compare against native accessors. Bun 1.5.0 via an accessor, Node 26.15.1 via `getSymbol` and Deno 2.9.9 via a pointer view observed the changes. Deno's scalar declaration still returned 7 on the original binding. A second open saw 13.
+
+Node and Deno returned the address of the pointer slot even when it held null. Reading the slot exposed the stored value. Deno's zero scalar stayed distinct from an unavailable optional symbol. A required missing symbol failed. The [Deno loader](https://github.com/denoland/deno/blob/v2.9.9/ext/ffi/static.rs#L35-L47) maps optional lookup errors to null, so that result alone cannot explain the failure. These were sequential reads while loaded.
 
 **An untouched buffer can hide a skipped entry (2026-12-20).** On macOS arm64, Bun 1.5.0, Node 26.15.1 and Deno 2.9.9 called the same C shim through their own FFI. On separate streams give the same view at offset five a capacity of eight bytes, enough for only the inode. Checking before or after `readdir` returned `-ERANGE` with every byte intact. The late check lost the first entry. The next read returned `..`. With the early check, even a second refusal one byte below the target bound preserved `.` then `..`. Compare against actual stream order, never assume that order elsewhere.
 
