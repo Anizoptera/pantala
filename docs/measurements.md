@@ -671,6 +671,10 @@ On Node 26.15.1 with addons disabled, a forced bridge failure followed by clean 
 
 **Change discovery only.** Renumber one operation or swap success and failure. Direct reopen and fallback to values both returned the original schema preparation result. Changing cursor width instead rejected setup. In reverse, a refusing value adapter with both code tables changed still recovered the original catalog through direct FFI on Bun and Node 26.15.1, including Node with addons disabled.
 
+**Installed commands (packed `e03e2a7`, 2026-12-20).** Withholding only the installed command binding blocked the ordinary catalog read on Bun 1.5.0. Metadata still worked. The consumer emitted declarations naming the packed binding. Both catalogs matched on Bun and Node 26.15.1, including Node without addons. On both hosts the forced value route failed on explicit refusal and permitted direct recovery delivered the catalog. Failed bridge cleanup on Node without addons stopped submission in either call order. These checks cover command execution. Service factories remain separate.
+
+The minified Bun binding entry with release defines grew from 15,052 to 15,225 bytes. Two development method names survived before adoption and none afterwards. The development entry grew from 16,192 to 16,874 bytes. These are isolated JS bundles, not whole applications or runtime timings.
+
 ### Shared dependencies
 
 **Factory ownership ([Beacon](#lifecycle-sources)).** The host lends a cached service but creates a fresh Job owner per call. The original factory published a weak reference before completing the wrapper (source read 2026-12-19). Throwing after the real constructor returned produced two distinct authority keys for one request while metadata stayed usable (2026-12-20). This tests lost delivery, not the frequency of wrapper failure. [Select before construction](boundary.md#opening-a-binding).

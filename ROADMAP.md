@@ -45,7 +45,7 @@ Reuse the [installed reader and bridge](docs/measurements.md#installed-binding-c
 
 ## Catalog submission
 
-Use the [shared file check](#typescript-factories) independently of service construction. Install the [command protocol](README.md#bind-receipt-based-commands) and remove the local implementation. Withhold the installed call and require the ordinary read to fail. Edits: generator, command artifact, schema binding, submission and collection.
+Use the [shared file check](#typescript-factories) independently of service construction. Keep the [installed command protocol](docs/measurements.md#recovery-across-callers) on the generated path. Withhold the installed call and require the ordinary read to fail. Edits: generator, command artifact, schema binding, submission and collection.
 
 - [ ] **Read a catalog without a session.** Bind [command, decoder and release](docs/compatibility.md#binding-identity) to the accepting instance. On reopen or fallback, remap compatible codes and refuse incompatible versions before dispatch. An [early wake](docs/measurements.md#callback-delivery) must deliver once on acceptance and never trigger collection on refusal. Replacement must spare existing work. Identical bytes under different reply codes must distinguish failure from empty.
 
