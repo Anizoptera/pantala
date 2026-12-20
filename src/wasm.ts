@@ -1,4 +1,5 @@
 import type { WasmImports, WasmSignature } from "./binding";
+import { isUint8Array } from "node:util/types";
 import { hostBinding } from "./acquire";
 import { synchronous } from "./ownership";
 import { scalarTypes, verifySignatures } from "./wasm-signatures";
@@ -59,6 +60,7 @@ export function moduleBinding(
   project: (methods: unknown) => object,
 ) {
   // A mutable subview can be replaced during compilation. Copy only its span.
+  if (!isUint8Array(bytes)) throw new TypeError("Pass the Wasm bytes as a Uint8Array.");
   let source: Uint8Array<ArrayBuffer> | undefined = new Uint8Array(bytes);
   const fields = capture(imports);
   const exports = Object.entries(required).map(([name, sig]) => [name, signature(sig)] as const);

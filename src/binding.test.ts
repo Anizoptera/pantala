@@ -229,6 +229,7 @@ test("a throw after entry stops even with nested alternatives and an opaque caus
   const result = read();
   if (result.ok) throw Error("repeated initialization");
   expect(result.error.causes[0]).toBe(cause);
+  expect(() => JSON.stringify(result)).not.toThrow();
   expect(read()).toBe(result);
   expect(events).toEqual(["write"]);
 });

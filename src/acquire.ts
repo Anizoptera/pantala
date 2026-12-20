@@ -63,9 +63,16 @@ export function failure(kind: OpenFailure["kind"], steps: Attempt[], causes: unk
     effect: steps.some((step) => step.status === "failed" || step.status === "cancelled")
       ? ("uncertain" as const)
       : ("none" as const),
-    causes: Object.freeze(causes),
   });
-  return Object.freeze({ ok: false, error: Object.freeze(error), steps: history(steps) } as const);
+  // An opaque native cause can expose file paths or run code when serialized.
+  const diagnostic = Object.defineProperty(error, "causes", {
+    value: Object.freeze(causes),
+  }) as OpenFailure;
+  return Object.freeze({
+    ok: false,
+    error: Object.freeze(diagnostic),
+    steps: history(steps),
+  } as const);
 }
 
 const deniedReason = "permission denied";

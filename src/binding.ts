@@ -77,9 +77,16 @@ export type WasmImports = Readonly<
     >
   >
 >;
+// A contextual void return accepts async functions. Check the actual return
+// type before widening the callback to its declared signature.
+type ImportCheck<F> = F extends WasmSignature & { call: (...args: never[]) => infer R }
+  ? [R] extends [Value<F["result"]>]
+    ? WasmCallback<F>
+    : never
+  : ImportedMemory;
 type HostImports<I extends WasmImports> = {
   [M in keyof I]: {
-    [K in keyof I[M]]: I[M][K] extends WasmSignature ? WasmCallback<I[M][K]> : ImportedMemory;
+    [K in keyof I[M]]: ImportCheck<I[M][K]>;
   };
 };
 
