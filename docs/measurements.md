@@ -461,6 +461,16 @@ Time independent scopes separately, from the first borrow through cancellation a
 
 **Include the cost of reading errors.** For 2,048 borrowers on one signal, synchronous abort at 538f251 took 7.70 ms on Bun, 3.43 on Node and 11.11 on Deno. An isolated prototype used a getter for withdrawals before the first attempt, capturing the stack on first read. Abort took 0.58, 0.66 and 0.67 ms respectively. Including delivery and checking every error, times were 9.23 → 11.21, 4.00 → 5.49 and 11.47 → 8.51 ms. These are upper medians of separate runs with 16 samples after four warmups.
 
+Cancel 2,048 borrowers on one signal before startup on a warm Wasm plan. From the start of abort, time its return, delivery of all results and the first read of every error with `results.map(r => r.error)`. Require zero starts, distinct errors and the original reason. The table gives upper medians in ms for c7fd03b → packed b6d51b7 over 16 alternating pairs after eight warmups.
+
+| Runtime | Abort returns | Results delivered | All errors read |
+|---|---:|---:|---:|
+| Bun | 5.344 → 0.246 | 5.396 → 0.288 | 5.404 → 3.426 |
+| Node | 2.865 → 0.573 | 2.922 → 0.629 | 2.931 → 3.566 |
+| Deno | 10.363 → 0.564 | 10.454 → 0.618 | 10.486 → 4.573 |
+
+Reading every error cost more overall on Node. On Bun, retaining 16,384 results in batches of 512 took 1,942 → 456–457 live bytes per result before inspection and 1,922 → 1,551–1,552 after reading each error in a loop (two processes per build). The minified clients below each grew by 136 bytes, including cached readers that share failure reporting.
+
 **Check fixed builds separately.** Bundle an outside entry exporting `read` with external input variables using Bun's minified Node target. Keeping choice in `prefer` and file scheduling in fresh opens excludes async filesystem imports from fixed readers. Separating lifetime handling removes revocation and in-flight accounting from cached reads. Compare the cost for closable clients too. These are emitted bytes only.
 
 | Client | 56d1b45 | feee36e | db276b9 | 97a6569 |
