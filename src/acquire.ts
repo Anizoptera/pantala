@@ -2,6 +2,7 @@ import type { Binding, BindingResult, Attempt, OpenFailure, incompatible } from 
 import type { Owner } from "./ownership";
 import { exposeCached, isPromise, pendingWork, releaseOnce } from "./ownership";
 import { checkFiles } from "./native";
+import { stopRetry } from "./retry";
 import type { Discovery, DiscoveryState } from "./withdrawal";
 import { waitForCheck, Withdrawal } from "./withdrawal";
 
@@ -127,6 +128,7 @@ export function failure(
     diagnostic = Object.defineProperty(error, "causes", {
       value: Object.freeze(causes),
     }) as OpenFailure;
+    if (kind !== "refused") stopRetry(diagnostic);
     try {
       Object.freeze(diagnostic);
     } catch {

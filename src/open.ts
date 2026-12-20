@@ -1,4 +1,5 @@
 import { isPromise } from "node:util/types";
+import { retryStopped, stopRetry } from "./retry";
 
 // Never submit work inside a loader. Permit a second route only if every
 // failure leaves no pending cleanup or uncertain effect and retry is safe.
@@ -58,8 +59,12 @@ function invalid(): Failure {
 // keep the value as an opaque cause instead of probing it.
 const { isError } = Error as ErrorConstructor & { isError?: (value: unknown) => value is Error };
 
+function terminal(cause: unknown) {
+  return BindingCleanupError.is(cause) || retryStopped(cause);
+}
+
 function asError(cause: unknown): Error {
-  if (isError?.(cause) || BindingCleanupError.is(cause)) return cause;
+  if (isError?.(cause) || terminal(cause)) return cause;
   return new Error(typeof cause === "string" ? cause : "Binding open failed", { cause });
 }
 
@@ -67,12 +72,10 @@ function exhausted(first: Error, second: Error): Failure {
   // A dependency check can fail before the second open. Keep one cause per
   // failed step. Inspecting nested errors can run getters and erase repeats.
   const FailureType = BindingCleanupError.is(second) ? BindingCleanupError : AggregateError;
-  return {
-    ok: false,
-    error: new FailureType([first, second], "Binding unavailable. Check both causes.", {
-      cause: first,
-    }),
-  };
+  const error = new FailureType([first, second], "Binding unavailable. Check both causes.", {
+    cause: first,
+  });
+  return { ok: false, error: retryStopped(second) ? stopRetry(error) : error };
 }
 
 const discard = () => undefined;
@@ -85,7 +88,7 @@ function unexpectedPromise(promise: Promise<unknown>, message: string): TypeErro
   } catch {
     // A custom constructor can refuse subscription. Never retry the open.
   }
-  return new TypeError(message, { cause: promise });
+  return stopRetry(new TypeError(message, { cause: promise }));
 }
 
 function synchronousResult<T>(value: T, first?: Error): Opened<T> {
@@ -117,14 +120,14 @@ export function openBinding<R extends NonNullable<unknown>, T>(
   } catch (cause) {
     first = asError(cause);
   }
-  if (alternate === undefined || BindingCleanupError.is(first)) return { ok: false, error: first };
+  if (alternate === undefined || terminal(first)) return { ok: false, error: first };
   try {
     // JS can supply a malformed check or a falsy verdict. Neither grants
     // permission. Even a valid check says nothing about rollback.
     if (failedDependency !== undefined) {
       const reason: unknown = failedDependency(alternate);
       if (reason !== undefined) {
-        if (isError?.(reason) || BindingCleanupError.is(reason)) return exhausted(first, reason);
+        if (isError?.(reason) || terminal(reason)) return exhausted(first, reason);
         const message = "Return an Error or undefined synchronously from the dependency check.";
         const error = isPromise(reason)
           ? unexpectedPromise(reason, message)
@@ -153,8 +156,7 @@ export async function openBindingAsync<R extends NonNullable<unknown>, T>(
     return { ok: true, value: await open(preferred) };
   } catch (cause) {
     const first = asError(cause);
-    if (alternate === undefined || BindingCleanupError.is(first))
-      return { ok: false, error: first };
+    if (alternate === undefined || terminal(first)) return { ok: false, error: first };
     try {
       return { ok: true, value: await open(alternate), recoveredFrom: first };
     } catch (failure) {

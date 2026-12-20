@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { openBinding, openBindingAsync } from "native-boundary/open";
 import type { Binding } from "native-boundary/binding";
 import {
   cachedBinding,
@@ -67,6 +68,27 @@ export function rejectNarrowFallback(
 }
 const denied = await openService(wrong);
 assert(!denied.ok && denied.error.kind === "refused");
+// Losing the first answer after a real call must stop an older outer loader.
+// The same signature mismatch before startup must still allow recovery.
+const lost = cachedBinding(
+  wasmBinding(bytes, { boundary_scale: scalar }, { env: { multiplier } }, (host) => {
+    host.boundary_scale(1n);
+    throw Error("Lost service");
+  }),
+);
+const beforeLoss = calls;
+for (const failure of [denied, lost(), lost()]) {
+  if (failure.ok) throw Error("Expected failed open");
+  let retries = 0;
+  const load = (route: string) => {
+    if (route === "cached") throw failure.error;
+    return ++retries;
+  };
+  openBinding(["cached", "other"], load);
+  await openBindingAsync(["cached", "other"], async (route) => load(route));
+  assert.equal(retries, failure === denied ? 2 : 0);
+}
+assert.equal(calls, beforeLoss + 1);
 const read = cachedBinding(wasm);
 const result = read();
 if (!result.ok) throw result.error;

@@ -172,6 +172,14 @@ test("a promise cannot report synchronous success or authorize another open", ()
   expect(fallback.error.errors[0]).toBe(first);
   expect(fallback.error.errors[1]).toBeInstanceOf(TypeError);
   expect(fallback.error.errors[1].cause).toBe(rejected);
+  for (const inner of [result, fallback]) {
+    if (inner.ok) throw Error("Unexpected open");
+    const outer = openBinding(["cached", "other"], (route) => {
+      if (route === "cached") throw inner.error;
+      return route;
+    });
+    expect(outer.ok).toBe(false);
+  }
 });
 
 test("direct sync and wrapped async bindings never need a then lookup", async () => {
