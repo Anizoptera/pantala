@@ -204,7 +204,7 @@ Check required roles and protocol version before preparing calls. Finding a symb
 
 For fixed signatures, open the bootstrap and required symbols together. For runtime declarations, resolve symbols on the same handle. If the host requires a second open, check the final instance through its bootstrap before using discovered signatures, including callback setup. Reject the route if it cannot establish that match. A discovery-only read need not load the operation.
 
-Prepare one call per operation on that binding. Pair its entry point, local number and argument layout with its decoder, cancellation and release actions. Keep the prepared call with any receipt. Looking it up again by name after replacement can select a new decoder for an old reply.
+Prepare each **implementation** on its receiving instance. One public method can have several implementations. Two operations can also use the same native entry with different command numbers. Share ABI preparation for the same entry and signature on that instance. Keep the command, argument mapping, decoder, cancellation and release actions together per implementation. A receipt holds that exact reference. Looking it up again by operation, symbol or path can select a new decoder for an old reply.
 
 Interpret the status and validate the cursor width there. Pass the caller a typed outcome, never a number it must decode again against discovery. Scope an opaque cursor to the issuing stream and generation. Equal width cannot establish authority to acknowledge another stream. An empty payload can accompany a new handle or mark the end of a read. Only the operation's result case decides which resource exists.
 

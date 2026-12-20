@@ -107,6 +107,8 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 Each binder resolves its required exports and protocol on the candidate and returns a method bound to that receiver. Check shared ABI facts once per instance. Keep the resolved methods private until complete. Extra exports confer no additional capability. A method missing at validation allows fallback only after clean refusal.
 
+**[Example of fixed output for a borrowed addon](borrowed-addon.ts).** One client needs conversion alone. Another needs both methods and a particular batch ABI. The installation supplies that requirement. Only the second binding reads the protocol. Either can close independently. An incompatibility leaves the host intact but says nothing about whether loading it had effects.
+
 Reuse known host adapters. For a custom step, expose only that step's inputs and observe its outcome. Never give it the next route. If it hides a partial acquisition, it must settle it or report failure. An opaque throw stops selection. A fixed route calls its constructor directly. Alternatives reference shared [prerequisites](#binding-and-execution) by identity. Two constructors on one host can acquire different resources.
 
 The adapter may certify refusal after read-only discovery confirms a missing file. Validate the result once into local values. A malformed verdict or throw during construction stops selection. If discovery can run caller code, recheck admission before opening even on a fixed route.
@@ -135,7 +137,9 @@ For a caller-supplied route list, capture the ordered identities once from own d
 
 **A fixed factory owns its one attempt directly.** Keep the acquisition and release action together until transfer. If validation or handoff fails, release once when safe and preserve both causes. Return the same ready, refused or failed decision to the parent. A fixed route removes local choice but an outer caller can still retry.
 
-**For alternatives the selector owns the remaining choices per request.** Give each distinct acquisition a local index. Two branches referencing the same acquisition consume one choice. Equal arguments to one constructor need not identify the same acquisition, especially for fresh owners. Mark the choice visited before calling out, even when joining a [shared open](#execution-and-lifetime). A shared refusal consumes that choice for each participant. It cannot consume another waiter's alternatives or grant permission to try them.
+**Track acquisition and method choices separately.** Give each distinct acquisition a local slot. Mark it visited for this request before opening or joining. Two branches can reuse one acquired host. If a method requires an incompatible protocol, exclude only the implementations requiring it. A shared host refusal excludes all its dependents for each participant. Fresh acquisitions have distinct slots even with identical arguments.
+
+Each request owns its remaining combinations. After a clean refusal resume at the first affected choice, retaining unrelated selections. Neither joining a [shared open](#execution-and-lifetime) nor trying another combination resets the request's budget or authorizes another acquisition of the same slot.
 
 Keep ordered steps for diagnostics. Refer to reused observations and preserve causes by reference, even if identical or nested. Never reconstruct retry rights from this history or hold a live binding just to explain a choice. Only **Entered** counts as a loader invocation.
 
@@ -274,7 +278,7 @@ Classify each selected signature once. Keep the Rust spelling and scope, ordered
 
 On [synchronous reentry](measurements.md#construction-and-generated-bindings), fail the nested call without fallback. A pending open cannot certify clean refusal. Only shared asynchronous acquisition needs a set of live waiters. Keep each waiter's remaining choices, authority and cancellation there.
 
-Share only acquisitions with compatible results and lifetimes. After a shared refusal, resume each [waiter](#state-and-lifetime) at its own next choice. The first arrival cannot choose for the rest. Before each probe or open require a live owner authorized for that step. Recheck eligibility before handoff and after a yield before dispatch.
+Share only compatible results and lifetimes. A host slot holds the acquisition outcome and, on success, the live instance. It says nothing about readiness for a particular request. Cache a service only for its interface, policy and generation. An incompatible request cannot evict it or widen its authority. After a shared refusal resume each [waiter](#state-and-lifetime) at its own next choice. Before each probe or open require a live owner authorized for that step. Recheck eligibility before handoff and after a yield before dispatch.
 
 **A shared open must never wait for itself.** Resolve fixed prerequisites in dependency order. Reject a required cycle before entry. Before joining pending acquisitions, check whether the target already depends directly or indirectly on the requester. Record the dependency atomically with the check and remove it when the wait ends. Use the pending entries. A stack of callers misses cycles between independently started opens. Independent observers need no dependency links.
 
