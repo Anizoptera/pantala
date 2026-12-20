@@ -1,5 +1,6 @@
 import { isPromise, pendingWork, releaseOnce } from "./release";
-import { BindingCleanupError, closeBinding } from "./open";
+import { stopRetry } from "./retry";
+import { isNativeError } from "node:util/types";
 
 export type Owner<T> = {
   methods: T;
@@ -32,8 +33,17 @@ export function exposeCached<T extends object>(owner: Owner<T>): T {
 function activeCalls<T extends object>(owner: Owner<T>) {
   const calls: Function[] = [];
   let uses = 1;
-  function finish(release: (action: () => void) => void = releaseOnce) {
-    if (!--uses && owner.release) release(owner.release);
+  function finish() {
+    if (--uses || !owner.release) return;
+    try {
+      releaseOnce(owner.release);
+    } catch (cause) {
+      // Preserve the original Error across rethrows without loading the selector.
+      // A primitive has no identity on which to carry the recovery decision.
+      throw stopRetry(
+        isNativeError(cause) ? cause : new Error("Binding close failed. Do not retry.", { cause }),
+      );
+    }
   }
 
   function invoke(method: Function, args: unknown[]) {
@@ -45,19 +55,17 @@ function activeCalls<T extends object>(owner: Owner<T>) {
       try {
         finish();
       } catch (cleanup) {
-        throw new BindingCleanupError(
-          [failure, cleanup],
-          "Call and release failed. Do not replay.",
-          {
+        throw stopRetry(
+          new AggregateError([failure, cleanup], "Call and release failed. Do not replay.", {
             cause: cleanup,
-          },
+          }),
         );
       }
       throw failure;
     }
     if (isPromise(result)) pendingWork(result, finish);
     // A reentrant close can leave this successful call responsible for cleanup.
-    finish(closeBinding);
+    finish();
     return result;
   }
   return { owner, calls, invoke, release: finish };
@@ -83,9 +91,7 @@ function serviceView(
   function close() {
     const held = borrower ?? live;
     live = borrower = undefined;
-    // Only public close wraps failure. Failed handoff keeps the raw cause
-    // in the acquisition report alongside any withdrawal.
-    if (held) closeBinding(() => held.release());
+    held?.release();
   }
   return { call, close };
 }
