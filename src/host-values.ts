@@ -2,6 +2,7 @@ import type { DynamicLibrary } from "node:ffi";
 import { createRequire } from "node:module";
 import { addon, ffiAllowed, fileAccess, nodeFfi } from "./native";
 import { releaseOnce } from "./release";
+import { rollbackBinding } from "./open";
 
 // Native finalizers can run after the last JS method disappears. A linked
 // name belongs to one producer for the lifetime of this JS environment.
@@ -37,7 +38,7 @@ function pair(
   bridge: string,
   key: string,
   identity: string,
-  start: () => { exports: unknown; release?: () => void },
+  start: () => { exports: unknown; version?: unknown; release?: () => void },
 ) {
   const producer = fileAccess(file);
   const shim = fileAccess(bridge);
@@ -76,44 +77,50 @@ export function bunValues(file: string, { shim, address }: { shim: string; addre
   };
   function start() {
     const { dlopen }: typeof import("bun:ffi") = createRequire(file)("bun:ffi");
-    const library = dlopen(file, { [address]: { args: [], returns: "u64" } });
-    let open: (address: number) => unknown;
-    let pointer: number;
-    try {
-      const values = bridge.acquire().exports;
-      if (
-        !values ||
-        typeof values !== "object" ||
-        !("open" in values) ||
-        typeof values.open !== "function"
-      )
-        throw new TypeError("Expected a value shim with open(address).");
-      open = values.open as typeof open;
-      const read = library.symbols[address];
-      if (!read) throw new Error("Missing address function.");
-      pointer = Number(read());
-      if (!Number.isSafeInteger(pointer) || pointer <= 0)
-        throw new RangeError("Invalid host value address.");
-    } catch (error) {
-      rollback(error, library);
-    }
+    const table = bunTable(dlopen, file, () => bridge.acquire().exports, { value: address });
     // Even a throwing constructor can publish callbacks.
-    return registerOnce(key, key, library, open, () => open(pointer));
+    return registerOnce(key, key, table.library, table, () => table.create("value"));
   }
 }
 
-function rollback(error: unknown, ...owners: { close(): void }[]): never {
-  const causes = [error];
-  for (const owner of owners) {
-    try {
-      releaseOnce(() => owner.close());
-    } catch (cause) {
-      causes.push(cause);
+export function bunTable<K extends string>(
+  dlopen: typeof import("bun:ffi").dlopen,
+  file: string,
+  loadShim: () => unknown,
+  addresses: Readonly<Record<K, string>>,
+) {
+  const slots = Object.entries<string>(addresses);
+  const signature = { args: [], returns: "u64" } as const;
+  const library = dlopen(file, Object.fromEntries(slots.map(([, symbol]) => [symbol, signature])));
+  try {
+    const values = loadShim();
+    if (
+      !values ||
+      typeof values !== "object" ||
+      !("open" in values) ||
+      typeof values.open !== "function"
+    )
+      throw new TypeError("Expected a value shim with open(address).");
+    const open = values.open;
+    const pointers = new Map<string, number>();
+    for (const [key, symbol] of slots) {
+      const pointer = Number(library.symbols[symbol]?.());
+      if (!Number.isSafeInteger(pointer) || pointer <= 0)
+        throw new RangeError(`Invalid host value address for ${symbol}.`);
+      pointers.set(key, pointer);
     }
+    return {
+      library,
+      shim: values,
+      create(key: K): unknown {
+        const pointer = pointers.get(key);
+        if (!pointer) throw new TypeError("Use a service declared by this host.");
+        return open(pointer);
+      },
+    };
+  } catch (error) {
+    return rollbackBinding(error, () => library.close());
   }
-  if (causes.length > 1)
-    throw new AggregateError(causes, "Bridge setup and rollback failed.", { cause: error });
-  throw error;
 }
 
 function linkedBinding() {
@@ -125,6 +132,7 @@ export function nodeValues(
   file: string,
   { bridge, abi, register, name }: { bridge: string; abi: string; register: string; name: string },
   mismatch: symbol,
+  open?: (path: string) => { ffi: typeof import("node:ffi"); library: DynamicLibrary },
 ) {
   const key = "linked:" + name;
   const identity = JSON.stringify([file, bridge, abi, register]);
@@ -135,25 +143,33 @@ export function nodeValues(
     check: (files?: string[]) => unavailable() ?? host.check(files),
   };
   function start() {
-    const ffi = nodeFfi();
     const link = linkedBinding();
-    if (!ffi || !link) throw new Error("Linked values unavailable.");
-    const library = new ffi.DynamicLibrary(file);
+    if (!link) throw new Error("Linked values unavailable.");
+    const { ffi, library } = (open ?? openNodeLibrary)(file);
     let shim: DynamicLibrary | undefined;
     try {
       shim = new ffi.DynamicLibrary(bridge);
       const version = shim.getFunction(abi, { arguments: [], return: "u32" })();
       if (version !== Number(process.versions.modules))
-        return { exports: mismatch, release: () => rollbackMismatch(shim, library) };
+        return { exports: mismatch, version, release: () => rollbackMismatch(shim, library) };
       const publish = shim.getFunction(register, { arguments: ["u64"], return: "bool" });
       if (!publish(library.getSymbol("napi_register_module_v1")))
         throw new Error("No active native environment.");
     } catch (error) {
-      if (shim) rollback(error, shim, library);
-      rollback(error, library);
+      return rollbackBinding(
+        error,
+        () => shim?.close(),
+        () => library.close(),
+      );
     }
     return registerOnce(key, identity, library, shim, () => link.call(process, name));
   }
+}
+
+function openNodeLibrary(file: string) {
+  const ffi = nodeFfi();
+  if (!ffi) throw new Error("Linked values unavailable.");
+  return { ffi, library: new ffi.DynamicLibrary(file) };
 }
 
 function unavailable() {
@@ -168,7 +184,7 @@ function rollbackMismatch(shim: DynamicLibrary | undefined, library: DynamicLibr
   try {
     releaseOnce(() => shim?.close());
   } catch (cause) {
-    rollback(cause, library);
+    return rollbackBinding(cause, () => library.close());
   }
   return library.close();
 }
