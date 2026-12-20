@@ -163,10 +163,12 @@ function unavailable() {
 }
 
 function rollbackMismatch(shim: DynamicLibrary | undefined, library: DynamicLibrary) {
+  // This route can fall back only after both closes finish. The acquisition
+  // owner observes the last return, so check the first here.
   try {
-    shim?.close();
+    releaseOnce(() => shim?.close());
   } catch (cause) {
     rollback(cause, library);
   }
-  library.close();
+  return library.close();
 }
