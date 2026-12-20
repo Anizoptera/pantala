@@ -12,7 +12,7 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 ## Protect recovery through the first call
 
-Start with the cached metadata reader and catalog submission in isolated clients of the [installed factories](#typescript-factories). Break rollback at the inner loader with a working alternate outside it. Require the library to stop both callers even on cache hits. Allow independent recovery after clean refusal. A caller that still decides whether a throw permits fallback fails the delivery.
+Replace the cached metadata and catalog clients' local recovery decisions with the [installed factories](#typescript-factories). Use the [corrected legacy callers](docs/measurements.md#recovery-across-callers) as controls. Passing by translating errors or choosing retries in either client fails the delivery.
 
 Use existing bindings for these calls. [Rust types](#rust-values-and-declarations), [Bun FFI](#first-bun-call) and [exact writes](#rust-exact-writes) are independent. Switch the [independently owned bridge](#independent-async-installation) as soon as authorized. It need not wait for shared recovery.
 
@@ -30,7 +30,7 @@ Each result includes its first [outside client](docs/boundary.md#package-adoptio
 
 Use the [shared file check](#typescript-factories) independently of service construction. Edits: generator, schema binding, submission and collection.
 
-- [ ] **Bound submission before copying.** On direct and addon calls exhaust bytes and items separately. Require zero copies for known oversize input, the original snapshot on acceptance and capacity back on refusal or last use. Keep stops possible under pressure. Edits: submission and admission.
+- [ ] **Bound simultaneous submissions.** [Individual allocations](docs/measurements.md#cancellation-across-the-boundary) do not bound their sum. Exhaust the caller's byte and item budgets separately across direct and addon calls. Require zero copies on known overflow, the original snapshot on acceptance and capacity back on refusal or last use. Keep stops possible under pressure. Edits: submission and admission.
 
 - [ ] **Read a catalog without a session.** Bind [command, decoder and release](docs/compatibility.md#binding-identity) to the accepting instance. On reopen or fallback, remap compatible codes and refuse incompatible versions before dispatch. An [early wake](docs/measurements.md#callback-delivery) must deliver once on acceptance and never trigger collection on refusal. Replacement must spare existing work. Identical bytes under different reply codes must distinguish failure from empty.
 
