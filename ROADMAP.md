@@ -32,7 +32,7 @@ Use the first installed factory to replace unsafe retry. Preserve [compatible us
 
 Generate [acquisition through release](docs/boundary.md#opening-a-binding) around existing methods. Use an outside client that supplies constructor facts and policy without a retry loop. Resolve fixed choices at build time. Acquire each shared prerequisite once across branches. Revoke one route during discovery. Require no entry there until restored and preserve independent eligible alternatives.
 
-Exercise each [marked loader failure](.gitattributes) in its affected factory. Keep a working alternate except when testing exhaustion. A fixed route must report the same outcome to its parent.
+Exercise the [retry limits](README.md#when-fallback-is-safe) below in each affected factory. Keep a working alternate except when testing exhaustion. A fixed route must report the same outcome to its parent.
 
 - **Initialization.** Use the same error after a clean refusal and after a write. Only refusal permits recovery.
 - **Rollback.** Fail validation and then release. Keep both causes and forbid retry even through a parent or cache.

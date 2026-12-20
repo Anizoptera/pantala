@@ -3,7 +3,7 @@
 Use the [benchmark tables](benchmarks.md) to choose candidates or [reproduce a result](benchmarks.md#rerunning). A default needs a [public call measurement](boundary.md#verification) from selection through cleanup for the stated host, version and input class. Mark unmeasured choices `(not run)`.
 
 > [!CAUTION]
-> Keep `bench/` byte-identical for reproduction. Never ship a probe. Before using a result, run `git check-attr deprecated -- <file>` on the driver and cases. Read the [counterexamples](#counterexamples-to-check-before-reusing-a-benchmark). Exclude broken cases. A changed program needs a new study and new figures.
+> Keep `bench/` byte-identical for reproduction. Never ship a probe. Before using a result, check the [driver](benchmarks.md#rerunning), the warning beside the result and the [counterexamples](#counterexamples-to-check-before-reusing-a-benchmark). Exclude broken cases. A changed program needs a new study and new figures.
 
 Make the final report reject a missing route and a wrong answer of the right type and size. Trace what each route checks and when it stops observing. A skipped case, printed failure or missing answer invalidates the comparison even on exit 0. Carry exclusions into recommendations wherever they appear.
 

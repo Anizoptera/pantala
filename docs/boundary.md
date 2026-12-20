@@ -518,7 +518,9 @@ Keep a check only if it catches a material failure other safeguards miss or loca
 
 For generated compile checks, compile the same output against matching and incompatible producers. A matching build alone succeeds even with empty output. Change only the disputed type and require a type mismatch. A broken fixture or missing compiler proves nothing.
 
-**Known defects.** Scope `deprecated` in [Git attributes](../.gitattributes) to the affected path and cases. Remove it only when those cases pass there or the path is gone. A replacement can work while an old bundle still retries. Keep a failing test only if correct behavior can satisfy it alongside its controls. Requiring a getter's error forces a forbidden read. Check refusal, reads and loader entries separately. In Bun use `test.todo` and inspect the mismatch with `bun test --todo <file>`. An unrelated throw can satisfy `test.failing`.
+**Known defects.** Mark the affected [usage](../README.md#when-fallback-is-safe) or [benchmark claim](benchmarks.md) with `@deprecated`. A file can contain both safe and unsafe cases. Clear the warning only when the affected case passes there or the path is gone. A replacement can work while an old bundle still retries.
+
+Keep a failing test only if correct behavior can satisfy it alongside its controls. Requiring a getter's error forces a forbidden read. Check refusal, reads and loader entries separately. In Bun use `test.todo` and inspect the mismatch with `bun test --todo <file>`. An unrelated throw can satisfy `test.failing`.
 
 **When the interface hides the deciding fact**, keep the counterexample in [measurements](measurements.md#construction-and-generated-bindings) and test the safe use of the current API. Require the missing distinction on the replacement. For example, pass the same error to `refused` in one run and throw it in another. Require recovery only after refusal. Count effects, deliveries and releases independently.
 

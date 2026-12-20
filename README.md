@@ -29,7 +29,7 @@ Close the binding after its last use. Keep the operation outside the loader. If 
 
 ## When fallback is safe
 
-**Check every retry, including outer loaders and later calls.** One route prevents retries only inside that helper. Supply a distinct permitted alternate only when the first loader always finishes cleanup on failure and leaves no uncertain or unsafe effect. Keep the preferred route first.
+**@deprecated** Automatic retry after incomplete cleanup or an uncertain effect. Use one route if initialization or async handoff can leave either behind. Check outer loaders and later calls too. Supply a distinct permitted alternate only when every first-loader failure leaves cleanup complete and retry safe. Keep the preferred route first.
 
 The package has no built-in Wasm loader. Instantiation can [change imported memory before trapping](docs/measurements.md#wasm-ownership-and-initialization) without calling the host. If that write matters, stop fallback at every level.
 
@@ -39,7 +39,9 @@ You own the returned binding. Keep reporting failures from interrupting delivery
 
 The optional third argument to `openBinding` checks the alternate's dependencies after the first open fails. Return an `Error` to block the alternate. Only `undefined` allows it. Keep this check synchronous. The helper does not await a promise.
 
-When the helper combines two failures, `AggregateError.errors` keeps both causes in order, even when identical or nested. Count entries inside the loader. A blocked dependency and a failed alternate can yield the same two causes. Even one loader can throw its own aggregate. [Older copies](docs/measurements.md#construction-and-generated-bindings) can drop repeated causes or allow fallback on `false`.
+When the helper combines two failures, `AggregateError.errors` keeps both causes in order, even when identical or nested. [Older copies](docs/measurements.md#construction-and-generated-bindings) can drop repeated causes or allow fallback on `false`.
+
+**@deprecated** Inferring attempts from errors. Count entries inside the loader. A blocked dependency and a failed alternate can yield the same two causes. Even one loader can throw its own aggregate.
 
 ## Local use
 
