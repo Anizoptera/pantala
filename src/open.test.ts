@@ -28,63 +28,40 @@ test("a forced route cannot acquire a fallback through iteration", async () => {
   expect(attempts).toEqual(["only"]);
 });
 
-test("an inherited fallback blocks acquisition even on the first route", async () => {
+async function expectRejectedRoutes(routes: [string, string]) {
+  const attempts: string[] = [];
+  const acquire = (route: string) => attempts.push(route);
+  expect(openBinding(routes, acquire).ok).toBe(false);
+  const failed = await openBindingAsync(routes, async (route) => acquire(route));
+  expect(failed.ok).toBe(false);
+  // Failure alone can hide a forbidden acquisition.
+  expect(attempts).toEqual([]);
+}
+
+test("duplicate or inherited routes block acquisition before the first open", async () => {
+  await expectRejectedRoutes(["first", "first"]);
   const sparse: [string, string] = ["first", "second"];
   Reflect.deleteProperty(sparse, 1);
   Object.setPrototypeOf(sparse, { 1: "forbidden" });
-  const attempts: string[] = [];
-  expect(openBinding(sparse, (route) => attempts.push(route)).ok).toBe(false);
-  const failed = await openBindingAsync(sparse, async (route) => attempts.push(route));
-  expect(failed.ok).toBe(false);
-  expect(attempts).toEqual([]);
+  await expectRejectedRoutes(sparse);
 });
 
-for (const mode of ["sync", "async"] as const) {
-  for (const slot of [0, 1]) {
-    test(`${mode} open rejects a getter in slot ${slot} before either loader runs`, async () => {
-      const routes: [string, string] = ["first", "allowed"];
-      let reads = 0;
-      Object.defineProperty(routes, slot, {
-        get() {
-          reads++;
-          if (slot === 1) return "replacement";
-          routes[1] = "replacement";
-          return "first";
-        },
-      });
-      const attempts: string[] = [];
-      function refuse(route: string): never {
-        attempts.push(route);
-        throw new Error("unavailable");
-      }
-      const result =
-        mode === "sync"
-          ? openBinding(routes, refuse)
-          : await openBindingAsync(routes, async (route) => refuse(route));
-      // Both paths can report failure even after opening the replacement.
-      expect(result.ok).toBe(false);
-      expect({ reads, attempts }).toEqual({ reads: 0, attempts: [] });
+for (const slot of [0, 1]) {
+  test(`route selection must not read a getter in slot ${slot}`, async () => {
+    const routes: [string, string] = ["first", "allowed"];
+    let reads = 0;
+    Object.defineProperty(routes, slot, {
+      get() {
+        reads++;
+        if (slot === 1) return "replacement";
+        routes[1] = "replacement";
+        return "first";
+      },
     });
-  }
-}
-
-// The current API signals even a clean refusal by throwing. These loaders know
-// they acquired nothing. An arbitrary throw gives no such assurance.
-test("a clean refusal cannot replace the permitted fallback during an async open", async () => {
-  const routes: [string, string] = ["first", "second"];
-  const opaque = Proxy.revocable({}, {});
-  opaque.revoke();
-  const attempts: string[] = [];
-  const result = await openBindingAsync(routes, async (route) => {
-    attempts.push(route);
-    if (route !== "first") return route;
-    routes[1] = "forbidden";
-    throw opaque.proxy;
+    await expectRejectedRoutes(routes);
+    expect(reads).toBe(0);
   });
-  expect(attempts).toEqual(["first", "second"]);
-  expect(result.ok && result.value).toBe("second");
-  expect(result.ok && result.recoveredFrom?.cause).toBe(opaque.proxy);
-});
+}
 
 for (const check of ["available", "blocked", "throws", "blocked by nested cause"] as const) {
   test(`direct access after bridge refusal — dependency check: ${check}`, () => {
@@ -120,10 +97,9 @@ for (const check of ["available", "blocked", "throws", "blocked by nested cause"
 }
 
 test("only undefined from a dependency check authorizes the alternate", () => {
-  // Exercise the rejection first so a failed assertion cannot leave it unobserved.
-  for (const invalid of [Promise.reject(new Error("denied")), false, null, 0, NaN, "", {}]) {
+  const first = new Error("unavailable");
+  function blockedBy(check: unknown): TypeError {
     const attempts: string[] = [];
-    const first = new Error("unavailable");
     const result = openBinding(
       ["first", "alternate"],
       (route) => {
@@ -131,32 +107,23 @@ test("only undefined from a dependency check authorizes the alternate", () => {
         if (route === "first") throw first;
         return route;
       },
-      // @ts-expect-error JS callers can return a malformed verdict.
-      () => invalid,
+      // @ts-expect-error JS callers can supply a malformed check or verdict.
+      check,
     );
     expect(attempts).toEqual(["first"]);
     if (result.ok || !(result.error instanceof AggregateError)) throw new Error("lost check");
     expect(result.error.errors).toHaveLength(2);
     expect(result.error.errors[0]).toBe(first);
     expect(result.error.errors[1]).toBeInstanceOf(TypeError);
-    expect(result.error.errors[1].cause).toBe(invalid);
+    return result.error.errors[1];
+  }
+
+  // Optional chaining would treat a null callback as permission to proceed.
+  blockedBy(null);
+  for (const invalid of [Promise.reject(new Error("denied")), false, null, 0, NaN, "", {}]) {
+    expect(blockedBy(() => invalid).cause).toBe(invalid);
   }
 });
-
-for (const kind of ["nested", "identical"] as const) {
-  test(`two clean refusals keep both attempts in order with ${kind} causes`, () => {
-    const first = new Error("first");
-    const second = kind === "identical" ? first : new AggregateError([new Error("other"), first]);
-    const attempts: string[] = [];
-    const result = openBinding(["raw", "wrapped"], (route) => {
-      attempts.push(route);
-      throw route === "raw" ? first : second;
-    });
-    expect(attempts).toEqual(["raw", "wrapped"]);
-    if (result.ok) throw new Error("both routes refused");
-    expectBothCauses(result.error, first, second);
-  });
-}
 
 test("a promise cannot report synchronous success or authorize another open", () => {
   // Widening the return type removes the same check that JavaScript callers lack.
@@ -211,31 +178,9 @@ test("direct sync and wrapped async bindings never need a then lookup", async ()
   expect(reads).toBe(1);
 });
 
-test("failure reporting preserves both causes without reading aggregate accessors", () => {
-  const first = new Error("first");
-  const nested = new AggregateError([]);
+test("opaque failures survive reporting and recovery without prototype checks", async () => {
   let reads = 0;
-  Object.defineProperty(nested, "errors", {
-    get() {
-      reads++;
-      return [];
-    },
-  });
-  const attempts: string[] = [];
-  const result = openBinding(["first", "second"], (route) => {
-    attempts.push(route);
-    throw route === "first" ? first : nested;
-  });
-  expect(attempts).toEqual(["first", "second"]);
-  // Dropping the opaque cause would also leave the getter untouched.
-  if (result.ok) throw new Error("both routes refused");
-  expectBothCauses(result.error, first, nested);
-  expect(reads).toBe(0);
-});
-
-test("report a thrown value without inspecting its prototype", () => {
-  let reads = 0;
-  const cause = new Proxy(
+  const cause = Proxy.revocable(
     {},
     {
       getPrototypeOf() {
@@ -245,10 +190,21 @@ test("report a thrown value without inspecting its prototype", () => {
     },
   );
   const result = openBinding(["only"], () => {
-    throw cause;
+    throw cause.proxy;
   });
-  expect(!result.ok && result.error.cause).toBe(cause);
+  expect(!result.ok && result.error.cause).toBe(cause.proxy);
   expect(reads).toBe(0);
+
+  cause.revoke();
+  const attempts: string[] = [];
+  const recovered = await openBindingAsync(["first", "second"], async (route) => {
+    attempts.push(route);
+    if (route === "first") throw cause.proxy;
+    return route;
+  });
+  expect(attempts).toEqual(["first", "second"]);
+  expect(recovered.ok && recovered.value).toBe("second");
+  expect(recovered.ok && recovered.recoveredFrom?.cause).toBe(cause.proxy);
 });
 
 for (const mode of ["sync", "async"] as const) {
@@ -272,6 +228,7 @@ for (const mode of ["sync", "async"] as const) {
     expect(result.ok && result.recoveredFrom).toBeUndefined();
   });
 
+  // These loaders acquire nothing before throwing. A throw alone cannot prove rollback.
   test(`${mode} clean refusal preserves the original alternate and nested cause`, async () => {
     const routes: [string, string] = ["first", "alternate"];
     const cause = new AggregateError([new Error("missing file"), new Error("missing package")]);
@@ -293,17 +250,33 @@ for (const mode of ["sync", "async"] as const) {
     expect(result.ok && result.value).toBe("alternate");
     expect(result.ok && result.recoveredFrom).toBe(cause);
   });
-}
 
-test("independent failures with identical messages survive in order, even after a yield", async () => {
-  const first = new Error("missing");
-  const second = new Error("missing");
-  const attempts: string[] = [];
-  const result = await openBindingAsync(["a", "b"], (route) => {
-    attempts.push(route);
-    return Promise.reject(route === "a" ? first : second);
+  test(`${mode} keeps both failures in attempt order without inspecting their contents`, async () => {
+    const first = new Error("unavailable");
+    const nested = new AggregateError([first]);
+    const opaque = new AggregateError([]);
+    let reads = 0;
+    Object.defineProperty(opaque, "errors", {
+      get() {
+        reads++;
+        return [first];
+      },
+    });
+    // Equality, equal messages and containment never erase an attempt.
+    for (const second of [first, new Error(first.message), nested, opaque]) {
+      const attempts: string[] = [];
+      function refuse(route: string): never {
+        attempts.push(route);
+        throw route === "first" ? first : second;
+      }
+      const result =
+        mode === "sync"
+          ? openBinding(["first", "second"], refuse)
+          : await openBindingAsync(["first", "second"], async (route) => refuse(route));
+      expect(attempts).toEqual(["first", "second"]);
+      if (result.ok) throw new Error("both routes refused");
+      expectBothCauses(result.error, first, second);
+      expect(reads).toBe(0);
+    }
   });
-  expect(attempts).toEqual(["a", "b"]);
-  if (result.ok) throw new Error("both routes refused");
-  expectBothCauses(result.error, first, second);
-});
+}
