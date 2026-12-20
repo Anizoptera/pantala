@@ -96,23 +96,28 @@ test("cancelling reuse or closing a sibling during handoff preserves the live ge
 test("revocation before shared delivery releases an unclaimed service exactly once", async () => {
   let allowed = true;
   const host = countedHost();
-  const borrow = shareService(
-    hostBinding(
-      "reader",
-      host.acquire,
-      () => {
-        queueMicrotask(() => {
-          allowed = false;
-        });
-        return methods;
-      },
-      { authorize: () => allowed },
-    ),
+  const missing = hostBinding("preferred", host.acquire, () => methods, { check: () => "missing" });
+  const reader = hostBinding(
+    "reader",
+    host.acquire,
+    () => {
+      queueMicrotask(() => {
+        allowed = false;
+      });
+      return methods;
+    },
+    { authorize: () => allowed },
   );
+  const borrow = shareService(prefer(missing, reader));
   // Closing an unclaimed instance does not undo initialization.
   for (const result of await Promise.all([borrow(), borrow()])) {
-    expect(result).toMatchObject({ ok: false, error: { kind: "failed", effect: "uncertain" } });
-    expect(result.steps).toEqual([{ route: "reader", status: "ready" }]);
+    if (result.ok) throw Error("delivered after revocation");
+    expect(result.error).toMatchObject({ kind: "failed", effect: "uncertain" });
+    expect(result.error.causes).toEqual([Error("missing"), Error("permission denied")]);
+    expect(result.steps).toEqual([
+      { route: "preferred", status: "blocked", reason: "missing" },
+      { route: "reader", status: "ready" },
+    ]);
   }
   expect(host.releases).toBe(1);
 });
