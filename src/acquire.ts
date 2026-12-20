@@ -99,13 +99,14 @@ export function failure(
   // An entered route only permits another attempt after a clean refusal.
   // A failure or a ready service lost in handoff is therefore always last.
   const last = steps.at(-1)?.status;
-  const error = Object.assign(new Error(detail ? detail + ". " + next : next), {
-    kind,
-    effect:
-      last === "failed" || last === "cancelled" || last === "ready"
-        ? ("uncertain" as const)
-        : ("none" as const),
-  });
+  const effect: OpenFailure["effect"] =
+    last === "failed" || last === "cancelled" || last === "ready" ? "uncertain" : "none";
+  // The formatter receives the error before freeze finishes. It must not
+  // be able to change what took effect or advise an unsafe retry.
+  const error = new Error();
+  Object.defineProperty(error, "message", { value: detail ? detail + ". " + next : next });
+  Object.defineProperty(error, "kind", { value: kind, enumerable: true });
+  Object.defineProperty(error, "effect", { value: effect, enumerable: true });
   // An opaque native cause can expose file paths or run code when serialized.
   const diagnostic = Object.defineProperty(error, "causes", {
     value: Object.freeze(causes),

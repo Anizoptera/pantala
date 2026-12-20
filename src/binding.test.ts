@@ -13,7 +13,10 @@ test("a broken stack formatter cannot replace a cancellation", async () => {
   const format = Error.prepareStackTrace;
   let pending;
   try {
-    Error.prepareStackTrace = () => {
+    Error.prepareStackTrace = (error) => {
+      Reflect.set(error, "kind", "refused");
+      Reflect.set(error, "effect", "uncertain");
+      Reflect.set(error, "message", "Retry now.");
       throw Error("formatter");
     };
     pending = openService(plan, signal);
@@ -23,6 +26,8 @@ test("a broken stack formatter cannot replace a cancellation", async () => {
   const result = await pending;
   if (result.ok) throw Error("opened after cancellation");
   expect(result.error.kind).toBe("cancelled");
+  expect(result.error.effect).toBe("none");
+  expect(result.error.message).not.toBe("Retry now.");
   expect(result.error.causes).toEqual(["withdraw"]);
   expect(Object.isFrozen(result.error)).toBe(true);
 });
