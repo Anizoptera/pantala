@@ -36,8 +36,6 @@ Reuse the [installed reader and bridge](docs/measurements.md#installed-binding-c
 
 - [ ] **Open borrowed and fresh services** from the [sync factory](#typescript-factories). Clean refusal leaves siblings usable. Failed handoff after publication forbids replacement. Close must block [constructor and detached method access](docs/measurements.md#binding-type-differences) through the closed service while accepted work finishes and the borrowed host stays usable. Interrupt registration and [shutdown](docs/boundary.md#closing-with-work-in-flight) under load. Verify late release and owner death from a survivor. Edits: acquisition ownership and service constructors.
 
-- [ ] **Replace the [partial development guards](docs/measurements.md#loader-and-generator-controls).** Apply the [general interface check](#typescript-factories) on both routes before caching, independently of switching retry policy. Preserve every [required conversion and reply check](docs/boundary.md#matching-a-call) on the wider interface. Keep freshness checks. Remove only the single-key reader and require rejection even with the matrix intact. Edits: development guard and binding contract.
-
 ### Sync installation
 
 - [ ] **Switch [shared recovery](docs/measurements.md#recovery-across-callers) together.** Replace local retries from the checked general binding through service lookup, catalog open and first submission. Exercise metadata, ancestry, jobs and catalog reads with and without the host shim. Run metadata first and catalog first. Preserve answers through reporting failure. Failed cleanup must stop outer retries even on cache hits. Keep independent direct calls usable. Edits: loader, caches, service types, constructors and catalog adapter.

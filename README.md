@@ -113,6 +113,8 @@ Close the binding after its last use if `load` transfers ownership. Leave a borr
 
 ## When fallback is safe
 
+When adapting a binding result to an older loader from the same installation, throw its original error. Only a clean refusal permits fallback. A failed or cancelled open and a promise returned to a synchronous loader stop outer selection even through a cached error or an exhausted pair. Wrapping the error yourself loses that decision.
+
 For existing `native-boundary/open` loaders, throw `new BindingCleanupError([failure, cleanup], "Binding cleanup failed", { cause: failure })` when rollback fails. Include just the cleanup error if acquisition succeeded. Both helpers stop on this error, including when a nested alternate failed to close. Preserve it through caches and rethrows. Use `BindingCleanupError.is(error)` before translating a failure into unavailability. Keep the loader and selector on the same installed copy. An ordinary throw still permits retry under the legacy contract.
 
 **@deprecated** Automatic retry after incomplete cleanup or an uncertain effect. Use one route if initialization or async handoff can leave uncertain effects or cannot reliably mark failed cleanup. Check outer loaders and later calls too.
