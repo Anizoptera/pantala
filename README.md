@@ -88,6 +88,12 @@ The binding snapshots the byte span and checks signatures before startup. Use si
 
 For offsets or handles, pass a fourth argument to `wasmBinding`, a projection from checked exports to domain methods. Create the handle table **inside** that projection, once per instance. Give the caller opaque objects and resolve them only through that table. Retire a handle before release. A new view after growth cannot prove that the allocation is still live. Startup has already run, so projection failure stops selection.
 
+## Bind receipt-based commands
+
+Use `native-boundary/commands` inside the producer adapter for a command table with two byte inputs, two integer arguments and a u64 receipt. `bindCommands<Schema>(host, "ffi")` uses the host's schema symbol, library opener and wakeup mechanism. For development, pass a value binding factory alone or alongside `"ffi"` in preference order. Supply the producer's decimal methods by role. Keep this low-level interface private to the adapter.
+
+Call `commands.call(0n, operation, bytes)` for a read without a handle. Only a canonical zero refuses submission. A throw or invalid receipt stops the call. Each accepting instance owns its wakeups, status codes, cancellation and release. Use `receive` for synchronous handle construction after reply release. A failed handoff releases the reference. Keep the returned owner in a `CommandLease` until shutdown and outstanding calls finish.
+
 ## Open a binding
 
 **Pass one route unless every unmarked failure is safe to retry.** Both helpers stop on [`BindingCleanupError`](#when-fallback-is-safe). An ordinary throw permits the alternate even if the loader wrote data or failed to clean up. TypeScript cannot check native effects.
