@@ -38,7 +38,9 @@ Grant access to the exact binary. When the runtime allows native loading without
 
 For native callbacks created inside a JS environment use the producer's matched value bridge. Use `bunHostValues(file, { shim, address }, project)` with a Node-API shim whose `open` accepts the result of the named address function. Use `nodeHostValues(file, { bridge, abi, register, name }, project)` with the bridge's module ABI function, registration function and linked name. Only use these contracts with a trusted producer. They pin code in this environment once callbacks can escape. Closing a service ends its access without unloading registered code.
 
-Use `prefer(first, second)` only for equivalent permitted offers. Missing prerequisites can skip a route. Return `incompatible` only when initialization and your compatibility check leave no effect that would make another attempt unsafe. A throw or failed rollback stops selection. Inspect `steps` for actual entries. Keep causes private. Never retry a failed or cancelled open automatically.
+Use `prefer(first, second)` only for equivalent permitted offers. The first sets the interface. Each alternate must accept the entire argument tuple and deliver the promised result. Use strict TypeScript and give each operation a single signature. Wrap overloads or argument conversions in the adapter.
+
+Missing prerequisites can skip a route. Return `incompatible` only when initialization and your compatibility check leave no effect that would make another attempt unsafe. A throw or failed rollback stops selection. Inspect `steps` for actual entries. Keep causes private. Never retry a failed or cancelled open automatically.
 
 `cachedBinding` returns a lazy reader pinned to its installation. Reuse it for that owner's lifetime. The optional recovery reporter runs after publication. Delivery never waits for the reporter. Handle reporting errors there if they matter. The binding ignores both throws and rejected promises.
 

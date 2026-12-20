@@ -9,9 +9,15 @@ import { isPromise } from "./ownership";
 // Only a read-only check on an abandonable acquisition may return this value.
 export const incompatible = Symbol("incompatible producer");
 declare const serviceType: unique symbol;
-export interface Binding<T extends object> {
-  readonly [serviceType]: T;
-}
+declare const callTypes: unique symbol;
+// Keep the mapped calls inline on a separate intersection member. Comparing
+// T alone or through a generic wrapper can admit narrower method inputs.
+// Check the whole argument tuple and box void to forbid arbitrary replies.
+export type Binding<T extends object> = { readonly [serviceType]: T } & {
+  readonly [callTypes]: {
+    [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (args: A) => [R] : never;
+  };
+};
 export type Attempt = Readonly<
   { route: string } & (
     | { status: "blocked"; reason: string }

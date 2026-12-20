@@ -56,6 +56,15 @@ const native = nativeLibrary(file, { boundary_scale: signature }, (raw) => {
 // The result would round if any boundary passed through a JS Number.
 const input = 9007199254740993n;
 const output = 27021597764222980n;
+// Method syntax permits narrower arguments even under strict TypeScript.
+// Check the public composition, where a fallback would inherit that promise.
+const oneInput = nativeLibrary(file, { boundary_scale: signature }, () => ({
+  boundary_scale(value: typeof input) {
+    return value;
+  },
+}));
+// @ts-expect-error a route for one literal cannot replace a general operation
+prefer(native, oneInput);
 const denied = await openService(wrong);
 assert(!denied.ok && denied.error.kind === "refused");
 const read = cachedBinding(wasm);
