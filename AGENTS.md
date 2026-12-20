@@ -27,9 +27,11 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 **Before requiring rejection**, name who can decide and what the caller must receive. [Compare an invalid invocation, a valid error reply and a damaged reply](docs/compatibility.md#who-rejects-a-call). Blocking all three before entry breaks protocols. Check each [wire direction](docs/compatibility.md#rust-to-typescript) against its writer and reader. Generated outputs can agree on the same omission.
 
-**Same result, different safe actions?** Vary one fact through direct calls, fallback, release and warnings. Fix the first lossy handoff. Define writer, representation and expiry.
+**Design from the ordinary call back to its author.** At generation, open, dispatch and release, name who writes each deciding fact, how it reaches the next owner and when it expires. Vary one fact through direct calls, fallback, release and warnings. If identical records require different actions, fix the first lost distinction before adding cases. Keep fixed facts out of live selection.
 
-**Before splitting work, withhold the later task.** Remove a required method while another still works. Can the [whole binding](docs/boundary.md#opening-a-binding) still pass? Check shared promises and [order across methods](docs/boundary.md#ordered-operations) at first handoff. Order independent results first. Include embedded copies. Migrate together only where mixed versions break a promise. Each task names the result, prerequisites, edits and failure that disproves it. Link [shared checks](docs/boundary.md#verification) once at first use. A failed design leaves the need open. Keep evidence in measurements.
+**Before splitting work, withhold the later task.** Remove a required method, then offer all methods on incompatible owners. Neither may yield a [whole binding](docs/boundary.md#opening-a-binding). Check shared promises and [order across methods](docs/boundary.md#ordered-operations) at first handoff.
+
+Order by prerequisites. Deliver each independent capability or repair with its first caller. Separate installed use from authorized migration, including embedded copies. Migrate together only where mixed versions break a promise. Give each task a result, inputs, edit targets and a failure that disproves it. Keep mechanisms in the design, evidence in measurements and [shared checks](docs/boundary.md#verification) at one link. A failed design leaves the need open.
 
 ## Calls and recovery
 

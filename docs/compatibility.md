@@ -33,13 +33,17 @@ For Rust values, both outputs reference the same [definition by type, specializa
 
 | Stored once | Contents |
 |---|---|
-| Binding | References to the requested operations and their shared constraints. Methods with one [transport label](boundary.md#opening-a-binding) share a transport choice. References to the same state owner constrain dispatch separately. |
+| Binding | Required methods in interface order. Each references one operation, when it must be ready and any shared transport, state or [ordering](boundary.md#ordered-operations) constraints. |
 | Public operation | Input and output types, promised effects, delivery, ownership and permitted losses. Specify which results survive [delivery or cleanup failure](boundary.md#what-callers-see). Name [shared state](boundary.md#handle-arguments) even without a key. Specify [when inputs are read and which methods must run in order](boundary.md#ordered-operations). |
-| Implementation of that operation | Entry step, required capabilities and allowed execution and delivery modes. Share prerequisite references across implementations. |
+| Implementation | Operation reference, constructor, entry step, required capabilities and allowed execution and delivery modes. Share prerequisite references across implementations. |
 | Step | Action, dependencies, ordered mappings and result cases. A native invocation references its entry point and signature. A release names the acquisition it ends. |
 | Target signature | Calling convention, ordered ABI parameter types and result layout. |
 | Argument or result mapping | Source or destination, conversion and lifetime. A [span](#buffer-arguments) binds the pointer and count to the same storage. A [handle](boundary.md#handle-arguments) names its kind and issuing table. Specify whether the caller borrows access or receives ownership. |
 | Producer result case | Observable status or range, valid [output group](boundary.md#validate-the-final-write), effects, losses, [claims created, transferred or consumed](boundary.md#when-another-attempt-is-safe) and permitted next steps, delivery or failure. |
+
+**Link offers to requirements, never derive requirements from offers.** An absent export would disappear from both sides. Group reachable implementations by operation. For each [shared choice](boundary.md#opening-a-binding), refer to the same constraint from its participating methods. Keep transport, state access, ordering and release rights distinct. Two methods can share a queue across transports while their acquisitions close independently.
+
+Emit fixed calls as direct references. For variable choices retain just the alternatives and shared references that can still change the answer. At open, resolve instance references on the receiving binding. A method can point directly at its prepared calls. Only runtime lookup by name needs a name index. Local indices never cross an instance or generation boundary.
 
 **Generate the decision with the call.** The producer defines what can follow each observation. The application may narrow those choices. Before emission reject any declared result without a handler and overlapping cases that demand different actions on the same observations. Require another producer signal or preserve uncertainty.
 
@@ -119,6 +123,8 @@ Use the published [trait and configuration](https://docs.rs/ts-rs/12.0.1/ts_rs/)
 | Export | Preserve in-memory, manual and test-driven export, single and recursive roots, shared files, formatting, errors, environment and programmatic settings including import extensions, integer mapping, tuple limits and legacy map behavior. |
 
 Expose the trait and derive through one Rust dependency. Keep macros and export tools out of the default core. The derive reads local attributes and emits references to the field types' trait implementations. Rust resolves aliases and enabled implementations. The macro cannot discover a dependency's codec from the spelling of a field type.
+
+Keep optional implementations for third-party types with the trait. A consuming crate cannot implement that foreign trait directly on another crate's type. For a different wire representation, let the local owner supply a field override or a local wrapper. An override that supplies only TS text cannot authorize runtime conversion.
 
 **Keep one definition per type, direction and relevant specialization within an export configuration.** Reserve its index before following references from a required root. Reuse identical projections. Keep ordered fields on records, ordered elements on tuples and the tag rule and payloads on variants. A reference holds a definition index and its arguments. Project declarations, callable types and requested values from those same definitions.
 
