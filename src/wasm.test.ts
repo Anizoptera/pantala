@@ -26,9 +26,13 @@ test("an abort event alone cannot bypass Wasm signature checks", async () => {
 
 test("withdrawal before delivery preserves a failed compile and the caller's reason", async () => {
   const plan = wasmBinding(new Uint8Array(), { next });
-  // Reuse a settled rejection so compilation cannot race the withdrawal.
-  await openService(plan);
   const stop = new AbortController();
+  // A retry reads the settled promise even if the first waiter lost the failure.
+  const initial = await openService(plan, stop.signal);
+  if (initial.ok) throw Error("opened an invalid module");
+  expect(initial.error.kind).toBe("failed");
+  expect(initial.error.causes).toEqual([expect.any(WebAssembly.CompileError)]);
+  // Reuse a settled rejection so compilation cannot race the withdrawal.
   const pending = openService(plan, stop.signal);
   queueMicrotask(() => stop.abort("withdraw"));
   const result = await pending;
