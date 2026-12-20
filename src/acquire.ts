@@ -90,40 +90,54 @@ export function failure(
       ? "Opening cancelled. Check effects before retrying."
       : "Check prerequisites and compatibility.",
 ) {
-  let detail = "";
-  for (const step of steps) {
-    if (detail) detail += ", ";
-    detail += step.route + " " + step.status;
-    if (step.status === "blocked") detail += " (" + step.reason + ")";
+  // A single abort can wake many callers. Capture a stack only for readers
+  // unless an attempt or failure needs its original diagnostic context.
+  let diagnostic: OpenFailure | undefined;
+  if (kind === "cancelled" && !steps.length) {
+    return Object.freeze({
+      ok: false,
+      get error() {
+        return readError();
+      },
+      steps: history(steps),
+    } as const);
   }
-  // An entered route only permits another attempt after a clean refusal.
-  // A failure or a ready service lost in handoff is therefore always last.
-  const last = steps.at(-1)?.status;
-  const effect: OpenFailure["effect"] =
-    last === "failed" || last === "cancelled" || last === "ready" ? "uncertain" : "none";
-  // The formatter receives the error before freeze finishes. It must not
-  // be able to change what took effect or advise an unsafe retry.
-  const error = new Error();
-  Object.defineProperty(error, "message", { value: detail ? detail + ". " + next : next });
-  Object.defineProperty(error, "kind", { value: kind, enumerable: true });
-  Object.defineProperty(error, "effect", { value: effect, enumerable: true });
-  // An opaque native cause can expose file paths or run code when serialized.
-  const diagnostic = Object.defineProperty(error, "causes", {
-    value: Object.freeze(causes),
-  }) as OpenFailure;
-  try {
-    Object.freeze(diagnostic);
-  } catch {
-    // Bun calls the application's stack formatter during freeze. If it throws,
-    // Bun installs a fallback stack but leaves the error writable. Finish
-    // freezing that same error so reporting cannot strand a waiting caller.
-    Object.freeze(diagnostic);
+  return Object.freeze({ ok: false, error: readError(), steps: history(steps) } as const);
+
+  function readError() {
+    if (diagnostic) return diagnostic;
+    let detail = "";
+    for (const step of steps) {
+      if (detail) detail += ", ";
+      detail += step.route + " " + step.status;
+      if (step.status === "blocked") detail += " (" + step.reason + ")";
+    }
+    // An entered route only permits another attempt after a clean refusal.
+    // A failure or a ready service lost in handoff is therefore always last.
+    const last = steps.at(-1)?.status;
+    const effect: OpenFailure["effect"] =
+      last === "failed" || last === "cancelled" || last === "ready" ? "uncertain" : "none";
+    // The formatter receives the error before freeze finishes. It must not
+    // be able to change what took effect or advise an unsafe retry.
+    const error = new Error();
+    Object.defineProperty(error, "message", { value: detail ? detail + ". " + next : next });
+    Object.defineProperty(error, "kind", { value: kind, enumerable: true });
+    Object.defineProperty(error, "effect", { value: effect, enumerable: true });
+    // An opaque native cause can expose file paths or run code when serialized.
+    // Cache before freeze so a reentrant formatter sees the same error.
+    diagnostic = Object.defineProperty(error, "causes", {
+      value: Object.freeze(causes),
+    }) as OpenFailure;
+    try {
+      Object.freeze(diagnostic);
+    } catch {
+      // Bun calls the application's stack formatter during freeze. If it throws,
+      // Bun installs a fallback stack but leaves the error writable. Finish
+      // freezing that same error so reporting cannot strand a waiting caller.
+      Object.freeze(diagnostic);
+    }
+    return diagnostic;
   }
-  return Object.freeze({
-    ok: false,
-    error: diagnostic,
-    steps: history(steps),
-  } as const);
 }
 
 const deniedReason = "permission denied";

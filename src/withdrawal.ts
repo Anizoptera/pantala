@@ -42,8 +42,7 @@ export class Withdrawal {
     this.handleEvent();
   }
 
-  // Dispatch directly from the host listener. Each waiter can capture
-  // an error stack here, so another frame costs once per withdrawal.
+  // Detach first so reentrant cleanup cannot change which waiters receive the abort.
   handleEvent() {
     const waits = this.waits;
     this.waits = undefined;

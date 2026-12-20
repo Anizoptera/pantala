@@ -10,21 +10,25 @@ const methods = { read: () => 17 };
 test("a broken stack formatter cannot replace a cancellation", async () => {
   const plan = hostBinding("reader", countedHost().acquire, () => methods);
   const signal = AbortSignal.abort("withdraw");
+  const result = await openService(plan, signal);
+  if (result.ok) throw Error("opened after cancellation");
   const format = Error.prepareStackTrace;
-  let pending;
+  let reentered: Error | undefined;
+  let first;
   try {
     Error.prepareStackTrace = (error) => {
+      reentered = result.error;
       Reflect.set(error, "kind", "refused");
       Reflect.set(error, "effect", "uncertain");
       Reflect.set(error, "message", "Retry now.");
       throw Error("formatter");
     };
-    pending = openService(plan, signal);
+    first = result.error;
   } finally {
     Error.prepareStackTrace = format;
   }
-  const result = await pending;
-  if (result.ok) throw Error("opened after cancellation");
+  expect(reentered).toBe(first);
+  expect(result.error).toBe(first);
   expect(result.error.kind).toBe("cancelled");
   expect(result.error.effect).toBe("none");
   expect(result.error.message).not.toBe("Retry now.");
