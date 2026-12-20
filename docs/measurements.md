@@ -196,6 +196,8 @@ Check the delivered value independently of entry. With `result` and `returns` bu
 
 **Revocation can leave a callable binding.** With the marker library on that Deno build, revoke the file grant after opening. The permission query changed from granted to prompt. A fresh open failed with `NotCapable`, yet the original call still returned 17. Without revocation both returned 17. Two runs agreed. Treat [current authority](boundary.md#binding-and-execution) separately from a cached open.
 
+**Reopening the client can also succeed after revocation.** Force each route in the bundled Deno bridge above. After revoking its sole file grant, both the original permission status and a fresh [synchronous query](https://docs.deno.com/api/deno/permissions/#Deno.Permissions) reported `prompt`. Both existing services still converted the known identifier and evaluated the empty batch. Opening again failed with `NotCapable` for direct FFI but succeeded for Node-API, including both calls. Keeping the grant allowed both opens on both routes. Two fresh runs per case agreed. A new service need not load a new binary.
+
 Module discovery alone can pick an unusable fallback. With both files from [the binding probe](#binding-identity) present, open automatically, then force each route independently as a control. Check a known conversion, a domain error, repeated close and rejection after close. Two fresh processes per setting agreed on macOS arm64 with empty `NODE_OPTIONS`, 2026-12-12.
 
 | Runtime and switches | Automatic choice | Forced controls |

@@ -249,6 +249,8 @@ Preserve these [client choices](measurements.md#runtime-permissions) for equival
 
 On each host exercise fixed and selectable acquisition, sync and async setup, independent release and [both Wasm directions](compatibility.md#wasm-bindings). Cross only legal combinations. Keep a negative control for an unavailable route. A forbidden route gets no probe. A permitted route denied by its host gets the actual failed step. Never widen permissions or prompt to make a fallback work. Separate discovery, initialization, symbol resolution, protocol checks and first use in the [evidence](#selection-and-recovery-checks).
 
+On Deno check the current `ffi` grant for the resolved file before opening or reusing either native route and before new work enters it. Use `Deno.permissions.querySync` at synchronous admission. Treat `prompt` as unavailable. [Even a fresh addon service can succeed after revocation](measurements.md#runtime-permissions). This check governs new entries. It cannot stop code already running.
+
 Keep slow discovery, compilation and loading off a latency-sensitive loop. Prepare a synchronous binding on its owning environment before serving requests or run the whole operation on a worker when async delivery is allowed. A prewarmed success cannot establish cold-call responsiveness. Include setup in [the cost](measurements.md#avoidable-work).
 
 ## How a call chooses its path
