@@ -322,6 +322,8 @@ Static imports of a missing export or subpath failed before the client ran. Impo
 
 **Reentry during acquisition.** In two Bun 1.4.5 runs (2026-12-19), a bundled client used the installed selector with one permitted route. An injected loader called the same synchronous open once before returning. The nested call got a second binding. The outer call overwrote it with its own binding or failure. The next call saw the outer result. Without reentry each case entered the loader once. No native resource was acquired.
 
+**Reentry across readers.** On Bun, open the same host through a second reader during shim loading. Reserving only the first reader allowed two shim loads and two successful handoffs. Reserve the shared registration before loading. Require one load, immediate refusal of the nested request and successful reuse by both readers after publication.
+
 **Warning after recovery.** Both installed copies matched the local JS. Both helpers returned the alternate and the original error. Reading `recoveredFrom.message` ran a throwing getter once and prevented delivery. An ordinary message or skipping the read allowed delivery. One run per case and host, with no native resource or warning sink.
 
 **Nested recovery.** On Bun 1.4.5 and Node 26.15.1 (2026-12-19), a bundled session client used the installed helper with injected host operations. Fail schema reading or let it succeed and fail callback setup on first use. Vary only whether close throws. Also fail close alone after a successful read. Each case stopped a forced route. With two routes, even a failed close allowed the alternate to submit and release once per call on two successive calls. In the callback case the second call reused the failed setup.

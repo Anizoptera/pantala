@@ -42,7 +42,7 @@ Use `prefer(first, second)` only for equivalent permitted offers. The first sets
 
 Missing prerequisites can skip a route. Return `incompatible` only when initialization and your compatibility check leave no effect that would make another attempt unsafe. A throw or failed rollback stops selection. Inspect `steps` for actual entries. Keep causes private. Never retry a failed or cancelled open automatically.
 
-`cachedBinding` returns a lazy reader pinned to its installation. Reuse it for that owner's lifetime. The optional recovery reporter runs after publication. Delivery never waits for the reporter. Handle reporting errors there if they matter. The binding ignores both throws and rejected promises.
+`cachedBinding` returns a lazy reader pinned to its installation. Reuse it for that owner's lifetime. Reentry during host registration fails only the nested request, even through a second reader. The optional recovery reporter runs after publication. Delivery never waits for the reporter. Handle reporting errors there if they matter. The binding ignores both throws and rejected promises.
 
 For fresh ownership use `await openService(binding, signal)`. Cancellation can end the wait for file discovery or Wasm compilation. After entry, rollback must finish before the caller can know whether cleanup succeeded. Close the successful value on every exit. Close is idempotent and stops new calls immediately. Keep both errors if work and close fail. Native initialization and the methods themselves run on the calling thread. Run blocking work on a worker.
 
