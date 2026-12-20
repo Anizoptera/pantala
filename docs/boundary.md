@@ -102,7 +102,7 @@ At installation define the interface, permitted adapters in preference order, li
 
 **Cached host.** `backendMetadataSupport(id)` and `backendMetadataSupportMatrix()` borrow the same binding as other services. Share the process file check across constructors and direct readers. Keep the [open outcome](#execution-and-lifetime) private to its JS environment. [Warn once](#what-callers-see) on recovery. The application keeps its domain and error conventions.
 
-Both routes capture the [two readers](measurements.md#metadata-reads) together. Run only the requested reader. Parse JSON only for the matrix, which omits detail fields. Return a fresh answer because callers can mutate it.
+Both routes capture the [two readers](measurements.md#metadata-reads) together. Run only the requested reader. Pass the whole key through the existing string conversion. A null-terminated key can select the wrong entry. An echoed key can merge distinct inputs. Never use it to identify the request. Parse JSON only for the matrix, which omits detail fields. Return a fresh answer because callers can mutate it.
 
 **Fresh bridge.** Each `await openBridge()` resolves the files anew. On success call `value.plain(id)` and `value.evaluate(batch)` synchronously, then `value.close()` in `finally`. A fresh service can borrow a cached host. One label covers both methods.
 
@@ -693,7 +693,7 @@ An installed consumer must be able to produce and use [each requested output](#w
 
 **Keep dependency direction explicit.** For Rust, the public crate can re-export the optional derive. The macro emits references through the consumer's resolved crate name, including aliases. It cannot depend back on the crate that imports it. Install any separately packaged macro and support dependencies from their own archives first. Check a consumer with local paths and workspace overrides removed.
 
-**Migrate one connected set of Rust types at a time.** Keep the old dependency while its trait still owns exports. Add value generation through the new crate's own name. When replacing the old dependency alone, keep its Cargo key and change the package it resolves to. If the client already depends on the replacement, reuse that key and migrate references to it. [Two keys for one package can fail before compilation](measurements.md#rust-wire-values). Enable the needed derive, export and integration features explicitly, including with defaults off. Honor explicit crate paths through re-exports. Check removal by resolved package identity in build and test graphs.
+**Migrate one [connected set of Rust types](compatibility.md#when-declarations-feed-another-generator) at a time.** Keep the old dependency while its trait still owns exports. Add value generation through the new crate's own name. When replacing the old dependency alone, keep its Cargo key and change the package it resolves to. If the client already depends on the replacement, reuse that key and migrate references to it. [Two keys for one package can fail before compilation](measurements.md#rust-wire-values). Enable the needed derive, export and integration features explicitly, including with defaults off. Honor explicit crate paths through re-exports. Check removal by resolved package identity in build and test graphs.
 
 **Fixed factory.** Keep validation, ownership and cleanup. Resolve no selector imports, even types. An unconditional generator import breaks fixed generation even if bundling removes selection.
 

@@ -219,6 +219,8 @@ On the previous development build (2026-12-20), open the FFI and addon adapters 
 
 On the ordinary Bun path and Node with addons or FFI disabled separately, groups and labels agreed for all 17 keys. Two also had recorded fields, absent from the matrix. Unknown keys including `__proto__` and `constructor` returned unavailable groups and unchecked labels. Mutating either reply left the next read unchanged. Sharing JS replies would leak writes across callers. A generated table alone would bypass [binary freshness](#runtime-permissions).
 
+On the previous binary, separate FFI and addon opens on both hosts echoed all listed identifiers. Appending a null character and suffix to a known identifier preserved the full string and returned no available group. A lone high surrogate, a lone low surrogate and U+FFFD all came back as U+FFFD. This compares the adapters' string conversion. The echo cannot identify the original JS key.
+
 #### General binding
 
 Resolve the development interface with its package settings in TypeScript 6.0.3 (2026-12-20). Of 137 top-level keys, 22 came from other files. Seven required construction, two required a nested `.open` and one call was optional. On the previous development build both nested owners were themselves functions. A top-level function check would still pass if their static methods disappeared.
@@ -395,6 +397,8 @@ Excluding `PromiseLike` rejected a binding with a throwing `then` getter typed `
 
 ### Rust wire values
 
+**Closed and extensible fields (2026-12-20).** On Bun 1.5.0 the payload decoder, directly and through the catalog page reader, accepted all 33 declared file carriers with and without a string identifier, including a spelling retained for old archives. Unknown and mistyped carriers, a null or numeric identifier and an extra field failed. A separate stored content reader preserved unfamiliar strings and a number with an extra field through decode and encode. A null tag also round-tripped. Missing and explicit undefined tags failed. Neither result defines the other reader's input.
+
 **Dependency name and export base (2026-12-20).** A two-variant enum with `ts-rs` 12.0.1 and defaults off exported under the original name. [Renaming the dependency](https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#renaming-dependencies-in-cargotoml) to `types` and importing `TS` through a local alias failed (E0433). Either `#[ts(crate = "types")]` or `extern crate types as ts_rs` restored the export. Cargo rejected both dependency keys together for the same package and version. This tests the [old derive's path](https://github.com/Aleph-Alpha/ts-rs/blob/7182ad8/macros/src/attr/enum.rs), not a new crate.
 
 With `TS_RS_EXPORT_DIR` at `stage/rust/crates/demo/bindings`, each successful `export_all` with `export_to = "../../../../client/"` wrote the same union in `stage/client/Choice.ts`. Restricting writes to descendants of the export base would reject that layout.
@@ -402,6 +406,16 @@ With `TS_RS_EXPORT_DIR` at `stage/rust/crates/demo/bindings`, each successful `e
 **A dependency can change the declaration alone (2026-12-20).** Compile the consumer's fieldless file-carrier enum and handwritten array in an isolated offline crate. Use `ts-rs` 12.0.1 with defaults off, then enable only a sibling dependency using the same version with defaults and `no-serde-warnings`. Serde 1.0.230 and serde_json 1.0.157 produced identical kebab-case bytes in both builds. The first declaration used Rust names. The sibling build used the wire names.
 
 Parsing the enum independently with syn 2.0.119 gave the same 33 variants in array order. The slice round-tripped. Serializing the fixed array itself failed with E0277. In TypeScript 7.1.2 strict mode, mutual assignability to the serialized union failed for the first declaration and a control missing one member. It held for the sibling build. This isolates feature unification on one enum. It does not establish a codec for other types.
+
+### Declaration consumers
+
+**Rust dependency and file dependency differ (2026-12-20).** In an isolated `ts-rs` 12.0.1 export with defaults off, an ordinary field needed its type's `TS` implementation. A skipped field and a literal package import compiled without it. An `as` projection required the substitute's implementation instead. Removing that implementation failed with E0277 even when inlining removed the separate output file. Compare the [trait and dependency visits](https://docs.rs/ts-rs/12.0.1/ts_rs/trait.TS.html) with the files actually imported.
+
+In the checked-in client trees, the command reached 11 declarations and the frame 37 through local imports. Nine overlapped. Together they reached all 39 in that tree. Across five trees six filenames appeared in more than one. Two same-named node declarations reached four and 119 files respectively, including themselves.
+
+The frame imports a terminal state through its events. A separate live session export inlines that same Rust enum as three literals. In isolation, removing only the enum's derive left the session field unable to compile (E0277). A reduced row with a flattened envelope failed the same way when the envelope lost its derive. Neither generated field imports the hidden type. Counting files alone would split the first pair and overlook the second dependency.
+
+**Read the generated decoder's answer.** On isolated copies, changing a record alias to an interface stopped the consumer's schema generator. A local import alias made it look for a file named after the alias. Changing only the package of a qualified type retained the old schema. Renaming a required title field let generation finish, but decoding the old payload returned an empty object. Originally a title with only its value worked and an empty object failed. These mutations isolate the downstream generator. They do not establish which changes would pass compilation.
 
 ### Foreign declaration checks
 

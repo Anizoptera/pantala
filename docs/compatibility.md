@@ -202,11 +202,25 @@ Build incremental output from all surviving roots. Dropping one root must keep a
 
 Compare clean and shipped trees and compile independently required imports. Identical incomplete trees can both omit a public root.
 
+### When declarations feed another generator
+
+**Group migration by what breaks together.** Follow Rust references in both directions across crates, including derives outside the export roots. An ordinary field needs its type's trait implementation. An `as` projection needs the substitute's. [Inlining and flattening](measurements.md#declaration-consumers) can hide both from the import graph. A skipped field or literal TS override alone adds no such edge. Keep explicit bounds and manual visits.
+
+Before splitting, withhold the old implementation from the remaining derives. Move roots together if either still needs it. A package import can stay across that split if the old and new consumers still agree. Keep the old dependency in a shared crate until its last user moves.
+
+**Keep the consumer's parser contract until it migrates.** Where a decoder generator reads record aliases from matching files, retain those aliases and filenames in compatibility output. Keep package references qualified. Type equivalence alone cannot establish that the next generator reads the same definition. Do not make the library depend on a client's schema framework.
+
+The client owns its field rules. Bind each override to the declaring type, field, expected wire type, presence and nullability before substituting a codec. Resolve imported types by module and export through local aliases. Stop generation on a missing or incompatible target. Otherwise a default for optional fields can silently drop a required value or an override can hide a type change.
+
+In clean staging, finish each dependent generator's declarations and producer-owned value lists before running it. Resolve local imports against that generation alone. [Publish](boundary.md#package-adoption) the results together only after the actual reader preserves the expected values and rejects invalid input. A failed second generator must leave the previous working set intact.
+
 ### Finite wire values
 
 Only `WireValues` supplies `ALL: [Self; N]` in declaration order for a fieldless enum. Keep by-value Rust iteration. Serialize a [slice](measurements.md#rust-wire-values) when checking the list so adding a variant cannot exceed the serializer's fixed-array support.
 
 The library's `TS` and `WireValues` derives share attribute parsing and projection rules. Keep Rust identity, optional emitted spelling and accepted names together per variant. TS membership includes only spellings for its direction. Skipping one direction leaves the other intact.
+
+**Distinguish a closed field from a list of known values.** Use strict membership for the [file carrier](measurements.md#rust-wire-values), including values still read from old archives. Keep the existing reader for an extensible field. There the list identifies recognized values only. Preserve the reader's unknown branch, raw value and retained fields through re-encoding. An unknown value, absent field and explicit undefined are separate cases. Never generate a second vocabulary from a rendered union.
 
 For example, if Rust writes `"text"` and also reads `"txt"`, a TS validator of Rust output rejects `"txt"`. A client encoding Rust input may use it. Keep the membership values private or freeze an exported string tuple. TypeScript's `readonly` cannot stop JS from changing validation. Derive the union from those values when one writer owns both. Type-only export needs no runtime module.
 
