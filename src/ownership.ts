@@ -101,11 +101,12 @@ type Reservation = { release(): void };
 
 // Detached methods must release every reference to the instance on close.
 // Only the slot survives. A sibling may still own the very same calls.
-export function serviceView(
-  live: ReturnType<typeof activeCalls> | undefined,
+function serviceView(
+  calls: ReturnType<typeof activeCalls>,
   closed: string,
   borrower?: Reservation,
 ) {
+  let live: typeof calls | undefined = calls;
   function call(slot: number, args: unknown[]) {
     if (!live) throw new Error(closed);
     requireAccess(live.owner);
@@ -132,6 +133,8 @@ export function exposeFresh<T extends object>(owner: Owner<T>): T & { close(): v
   return Object.freeze(view);
 }
 
+// Capture only the slot and revocable call. Keep the existing function
+// shape here and the non-constructible methods on borrowed views.
 function freshMethod(call: ReturnType<typeof serviceView>["call"], slot: number) {
   return function (...args: unknown[]) {
     return call(slot, args);
@@ -147,7 +150,27 @@ export function exposeShared<T extends object>(owner: Owner<T>) {
     keys.push(key);
     live.calls.push(fn);
   });
-  return { keys, live, close: live.release };
+  function borrow(reservation: Reservation) {
+    const access = serviceView(live, "Borrow closed. Borrow the service again.", reservation);
+    return borrowedMethods<T>(keys, access);
+  }
+  return { borrow, close: live.release };
+}
+
+// The factory retains the producer. Keep saved methods outside its scope
+// so a closed borrower pins neither the instance nor its opening signal.
+function borrowedMethods<T>(
+  keys: (string | symbol)[],
+  { call, close }: ReturnType<typeof serviceView>,
+): T & { close(): void } {
+  const view = Object.create(null);
+  let slot = 0;
+  for (const key of keys) {
+    const index = slot++;
+    view[key] = (...args: unknown[]) => call(index, args);
+  }
+  view.close = () => close();
+  return Object.freeze(view);
 }
 
 function eachMethod(methods: object, bind: (key: string | symbol, method: Function) => void) {

@@ -1,7 +1,7 @@
 import type { Attempt, Binding, BindingResult, incompatible } from "./binding";
 import type { Opening, ReleaseFailure } from "./acquire";
 import { acquireFresh, deniedHandoff, failure } from "./acquire";
-import { exposeShared, serviceView } from "./ownership";
+import { exposeShared } from "./ownership";
 
 type Service<T> = T & { close(): void };
 type Result<T> = BindingResult<Service<T>>;
@@ -129,17 +129,6 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
   };
 }
 
-// Capture the shared owner outside delivery so the borrow never retains
-// the caller's signal or promise.
 function lease<T extends object>(ready: Ready<T>): Result<T> {
-  const { keys, live } = ready.result.value;
-  const { call, close } = serviceView(live, "Borrow closed. Borrow the service again.", ready);
-  const view = Object.create(null);
-  let slot = 0;
-  for (const key of keys) {
-    const index = slot++;
-    view[key] = (...args: unknown[]) => call(index, args);
-  }
-  view.close = () => close();
-  return Object.freeze({ ...ready.result, value: Object.freeze(view) });
+  return Object.freeze({ ...ready.result, value: ready.result.value.borrow(ready) });
 }
