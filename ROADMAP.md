@@ -26,7 +26,7 @@ Bind existing exports [as one service per open](docs/boundary.md#from-installati
 
 Share [attribute and direction rules](docs/compatibility.md#rust-author-interfaces) without coupling the outputs. Edits: `rust/crates/native-boundary`, optional derive crate, exports and feature wiring.
 
-- [ ] **Decode file carriers.** Generate [ordered Rust values and TS membership](docs/compatibility.md#finite-wire-values) beside a recursively exported `ts-rs` tree without rewriting it. Preserve Rust iteration and the [serialized union across sibling builds](docs/measurements.md#rust-wire-values). Accept a read alias without emitting it. Reject ambiguous identity and detect omissions from both lists against the enum and real serialization.
+- [ ] **Decode file carriers.** Generate [ordered Rust values and TS membership](docs/compatibility.md#finite-wire-values) in the existing export beside unchanged recursive `ts-rs` declarations. Preserve Rust iteration and the [serialized union across sibling builds](docs/measurements.md#rust-wire-values). Accept a read alias without emitting it. Reject ambiguous identity and detect omissions from both lists against the enum and real serialization.
 - [ ] **Exchange commands and frames.** Replace `ts-rs` in memory for these roots. Give a standalone TS client [the actual input and output shapes](docs/compatibility.md#which-codec-decides-the-shape). Distinguish two uses of one type where only one reader accepts null. Preserve legacy declarations across writer omissions and sibling Serde features. Handle a reversed range rejection and the next valid completion.
 
 ### First Bun call
@@ -150,17 +150,16 @@ Only in authorized installations. [Switch connected uses together](docs/boundary
 
 Switch authorized consumers per installed feature. Edits: manifests, adopting producers, decoders, imports and generated outputs.
 
-- [ ] **Replace the handwritten carrier list with generated membership.** Keep selector order. Match the [existing union](docs/compatibility.md#rust-to-typescript) in both directions. Accept [older carriers](docs/measurements.md#rust-wire-values) directly and through the catalog. Reject unknown carriers, invalid identifiers and extra fields.
+- [ ] **Replace the handwritten carrier list with generated membership.** Publish both files through the existing export. Keep selector order. Match the [existing union](docs/compatibility.md#rust-to-typescript) in both directions. Accept [older carriers](docs/measurements.md#rust-wire-values) directly and through the catalog. Reject unknown carriers, invalid identifiers and extra fields.
 - [ ] **Use [exact writes](#rust-exact-writes) for receipts.** Retry on the original claim. Release separately even on empty success.
 - [ ] **Replace batch copy.** Refuse spare capacity without consumption. Collect or discard on the issuing thread.
 - [ ] **Replace text and logic copy.** Reject stale tickets and wrong lengths without disturbing the other slot.
 
 ### Replace `ts-rs` exports
 
-Use the [complete tree exporter](#rust-declaration-compatibility). Automate [dependency and import changes](docs/boundary.md#package-adoption) for standalone clients and existing core users. Apply each change to its [connected set](docs/compatibility.md#when-declarations-feed-another-generator). Distinguish [adoption from removal](docs/compatibility.md#binding-compatibility). Edits: migration tooling, derives, export roots, consumer generators and publication.
+Use the [complete tree exporter](#rust-declaration-compatibility). Automate [dependency and import changes](docs/boundary.md#package-adoption) for standalone clients and existing core users. Batch edits by [shared dependencies](docs/compatibility.md#when-declarations-feed-another-generator). Distinguish [adoption from removal](docs/compatibility.md#binding-compatibility). Edits: migration tooling, derives, export roots, consumer generators and publication.
 
-- [ ] **Move commands, frames and stored session exports together.** The frame and live session event need [one terminal state implementation](docs/measurements.md#declaration-consumers). Keep shared prompt and approval types usable from both roots. Preserve readonly inputs and independently imported declarations.
-  Publish the producer’s value lists with the title, node and manifest decoders in the same migration. Preserve unknown stored tags through re-encoding. Accept a title with only its string value. Reject an empty title object. A renamed or incompatible value field must stop publication.
+- [ ] **Switch the protocol and session crates together.** Keep [terminal state](docs/measurements.md#declaration-consumers) usable from frames and live session events. Preserve shared prompts, approval types, readonly inputs and independently imported declarations. Use the same session dependency for ingestion. Resolve raw entry and section fields through the installed UI and domain packages without importing another package's source.
+  Publish the producer’s value lists with the title, node and manifest decoders. Preserve unknown stored tags through re-encoding. Accept a title with only its string value. Reject an empty title object. Stop publication on a renamed or incompatible value field or a changed role type hidden by an override.
 - [ ] **Move preservation exports.** Derive the carrier union from its values. Remove the two-way type comparison once the union and membership share one definition. A missing variant must still fail against Rust serialization.
-- [ ] **Move ingestion exports.** Resolve raw entry and section fields through the installed UI and domain packages. Neither may import another package's source tree. Keep the other session exports buildable while both traits coexist.
 - [ ] **Move settlement exports.** Move the flattened envelope with the row. Publish the materialized session decoder with its declarations. Preserve the domain schema through a local alias. Reject a same-named replacement from the wrong package before publication.

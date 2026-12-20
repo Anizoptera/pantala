@@ -194,7 +194,7 @@ Bind each imported definition by module and exported name. [Indexing by short na
 
 Keep manual TS fragments and overrides intact with their declared dependencies. Reserve their fixed local names before assigning aliases. Reject incompatible fixed bindings at their origins. A manual trait implementation can supply only text and dependency visits. Preserve that path for type export. Never infer a validator, runtime values or imports by scanning rendered text.
 
-Keep one writer per output tree. A process-local list of written names cannot coordinate concurrent exporters. An old root can still export a migrated child recursively. Where the old writer cannot import that child, generate only the missing runtime values in a separate module. Check them against the existing type in both directions. Move type ownership with the connected set. Never require either Rust trait to traverse the other's dependencies.
+Keep one publisher per output tree. A process-local list of written names cannot coordinate concurrent exporters. An old root can still export a migrated child recursively. Leave its declarations intact when adding [values](#finite-wire-values). Neither Rust trait should have to traverse the other's dependencies.
 
 **Separate the export base from permission to write.** Resolve configured paths against the base before staging. Preserve absolute destinations and [sibling directories](measurements.md#rust-wire-values) within the caller's authorized outputs. Compute imports from final destinations. Detect aliases and conflicts there, including through existing links. A blanket ban on `..` breaks valid exports and a string prefix cannot contain a write. Anchor publication to the authorized directories, refuse escapes and abort on a replaced parent before writing.
 
@@ -204,9 +204,9 @@ Compare clean and shipped trees and compile independently required imports. Iden
 
 ### When declarations feed another generator
 
-**Group migration by what breaks together.** Follow Rust references in both directions across crates, including derives outside the export roots. An ordinary field needs its type's trait implementation. An `as` projection needs the substitute's. [Inlining and flattening](measurements.md#declaration-consumers) can hide both from the import graph. A skipped field or literal TS override alone adds no such edge. Keep explicit bounds and manual visits.
+**Separate what must compile together from what can be changed once.** Follow Rust references in both directions across crates, including derives outside the export roots. An ordinary field needs its type's implementation. An `as` projection needs the substitute's. [Inlining and flattening](measurements.md#declaration-consumers) hide dependencies from imports. A skipped field or literal TS override alone adds none. Include explicit bounds and manual visits.
 
-Before splitting, withhold the old implementation from the remaining derives. Move roots together if either still needs it. A package import can stay across that split if the old and new consumers still agree. Keep the old dependency in a shared crate until its last user moves.
+Compile both mixed directions before promising independent upgrades. [Two copies of the same trait](measurements.md#declaration-consumers) can be incompatible. Switch dependent derives together where required. Batch compatible roots using the same [Cargo key](boundary.md#package-adoption) to avoid temporary imports. Keep package imports across the split when both clients agree.
 
 **Keep the consumer's parser contract until it migrates.** Where a decoder generator reads record aliases from matching files, retain those aliases and filenames in compatibility output. Keep package references qualified. Type equivalence alone cannot establish that the next generator reads the same definition. Do not make the library depend on a client's schema framework.
 
@@ -224,7 +224,7 @@ The library's `TS` and `WireValues` derives share attribute parsing and projecti
 
 For example, if Rust writes `"text"` and also reads `"txt"`, a TS validator of Rust output rejects `"txt"`. A client encoding Rust input may use it. Keep the membership values private or freeze an exported string tuple. TypeScript's `readonly` cannot stop JS from changing validation. Derive the union from those values when one writer owns both. Type-only export needs no runtime module.
 
-An application replacing a handwritten `ALL` imports the generated list in its selectors and the output membership check in its decoders. When a different writer owns the union, keep the value module outside its tree. The generated list must contain every member of that union and no others if they promise the same vocabulary. An input alias alone cannot expand output membership.
+**Add values to the existing export when it can stage both files.** Keep a separate module beside the old union. The [same publisher](measurements.md#rust-wire-values) can check both without another directory or update command. Use a separate destination only for independent writers. Rust selectors use `ALL`. TS decoders use generated membership. While the union has an independent definition, check agreement in both directions for the same vocabulary. Drop that comparison when the union derives from the values. A read alias alone cannot expand output membership.
 
 Membership can merge equal spellings. Recovering a variant requires a unique answer. Resolve names after renames, skips and aliases in each direction. Where identity is promised, check each encoded variant against the actual reader. If two meanings remain possible, name both variants and the spelling and reject that projection before writing. Preserve valid aliases for one variant and independent output-only uses.
 

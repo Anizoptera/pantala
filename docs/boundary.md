@@ -590,7 +590,7 @@ Change only the authority to advance. On acknowledged streams, require replay be
 
 Distinguish what triggers a fault from what happens afterwards. An [injected close failure](measurements.md#construction-and-generated-bindings) can expose a forbidden retry. To claim an ordinary call leaks or repeats a write, reproduce the trigger without substitution and observe ownership or the write at the producer. Keep the recovery check even when only injection reaches the fault.
 
-Keep a check only if it catches a material failure other safeguards miss or locate too late, within the feedback limits below. Derive expectations from caller needs. Remove the promised effect and require failure. Keep valid refactors passing. Replace slow or flaky checks that provide unique evidence. Delete duplicates and checks of incidental structure.
+Keep a check only if it fits the feedback limits below and catches a material failure other safeguards miss or locate too late. Derive expectations from caller needs. Break each path independently, including by removing a promised effect. Keep valid refactors passing. Replace slow or flaky checks that provide unique evidence. Delete duplicates and checks of incidental structure. Test a host effect where it changes a library decision.
 
 For generated compile checks, compile the same output against matching and incompatible producers. A matching build alone succeeds even with empty output. Change only the disputed type and require a type mismatch. A broken fixture or missing compiler proves nothing.
 
@@ -603,6 +603,8 @@ Keep a failing test only if correct behavior can satisfy it alongside its contro
 ### Selection and recovery checks
 
 Run the same policy alone and through the ordinary call. Trace the loaded artifact, opens, accepted submissions, delivery and releases per input. Force a route to refuse. Require failure. Under automatic selection disable the preferred route, then all routes. Check each cause, cleanup and next use. Count entries in order even on success. Credit only the route that delivered.
+
+For the [existing helpers](../README.md#open-a-binding), return an error as a successful value, then throw it. Replace the alternate inside the preferred loader. Check the original route and result by identity in sync and async calls. A loader can reenter before it yields.
 
 Offer a cheaper reduced answer beside an exact one. Require exact, then remove it and check the permitted loss on the value with warnings disabled. Reject forbidden combined losses and unresolved trade-offs before consuming input. With equivalent peers withdraw and restore C in the [three-way example](#binding-and-execution). Require B, A, B.
 
@@ -675,7 +677,7 @@ For [performance decisions](measurements.md), locate avoidable work across both 
 
 ### Package adoption
 
-Before importing a consumer, read its build guide and use its launcher environment. Trace features, link inputs and runtime loads. A launcher may also build an independent component. The wrong library can mimic ABI drift. Keep provenance and freshness checks. If inputs change concurrently, run prepared cases as soon as the build succeeds. A stale build refusal says nothing about the transport.
+Before importing a consumer, read its build guide and use its launcher environment. In isolated copies keep declarations outside the source directory and dependencies installed under the package. Trace features, link inputs and runtime loads. A launcher may also build an independent component. The wrong library can mimic ABI drift. Keep provenance and freshness checks. If inputs change concurrently, run prepared cases as soon as the build succeeds. A stale build refusal says nothing about the transport.
 
 **Derive dependencies from the [requested outputs](compatibility.md#proposed-operation-model).** Give an outside client only the support each stage needs. Compile declarations alone. Run [fixed and runtime signatures](compatibility.md#typed-and-dynamic-calls) independently. A library needed for one path must not become an unconditional import on another.
 
@@ -693,7 +695,7 @@ An installed consumer must be able to produce and use [each requested output](#w
 
 **Keep dependency direction explicit.** For Rust, the public crate can re-export the optional derive. The macro emits references through the consumer's resolved crate name, including aliases. It cannot depend back on the crate that imports it. Install any separately packaged macro and support dependencies from their own archives first. Check a consumer with local paths and workspace overrides removed.
 
-**Migrate one [connected set of Rust types](compatibility.md#when-declarations-feed-another-generator) at a time.** Keep the old dependency while its trait still owns exports. Add value generation through the new crate's own name. When replacing the old dependency alone, keep its Cargo key and change the package it resolves to. If the client already depends on the replacement, reuse that key and migrate references to it. [Two keys for one package can fail before compilation](measurements.md#rust-wire-values). Enable the needed derive, export and integration features explicitly, including with defaults off. Honor explicit crate paths through re-exports. Check removal by resolved package identity in build and test graphs.
+**Keep the Cargo key when replacing the sole dependency.** Change the package it resolves to for [all its compatible users](compatibility.md#when-declarations-feed-another-generator). If the client already uses the replacement for values or core functions, reuse that key and migrate references to it. [Two keys for one package can fail before compilation](measurements.md#rust-wire-values). Retain the old dependency only while old users remain. Enable required derive, export and integration features explicitly, including with defaults off. Honor explicit crate paths through re-exports. Check removal by resolved package identity in build and test graphs.
 
 **Fixed factory.** Keep validation, ownership and cleanup. Resolve no selector imports, even types. An unconditional generator import breaks fixed generation even if bundling removes selection.
 
