@@ -52,13 +52,43 @@ export class Withdrawal {
   }
 }
 
+type Check = Promise<string | undefined>;
+type Waiter = ReturnType<typeof Promise.withResolvers<string | undefined>>;
+type SharedCheck = { promise: Check; waits?: Set<Waiter> | null };
+export type Discovery = Check | SharedCheck;
+
+// A .then per open retains cancelled requests until compilation finishes.
+// Subscribe once while pending. Settled checks must keep normal promise order.
+export function shareCheck(promise: Check) {
+  const check: SharedCheck = { promise };
+  promise.then(
+    (result) => {
+      if (check.waits) for (const wait of check.waits) wait.resolve(result);
+      check.waits = null;
+    },
+    (cause) => {
+      if (check.waits) for (const wait of check.waits) wait.reject(cause);
+      check.waits = null;
+    },
+  );
+  return check;
+}
+
 // Only discovery can be abandoned. It owns no handle and may still finish
 // (or reject) for another reader after this caller leaves.
-export function waitForCheck(pending: Promise<string | undefined>, signal: Withdrawal) {
-  const { promise, resolve, reject } = Promise.withResolvers<string | undefined>();
-  const cancel = () => resolve(undefined);
-  pending.then(resolve, reject);
+export function waitForCheck(check: Discovery, signal?: Withdrawal) {
+  const shared = "promise" in check;
+  const pending = shared ? check.promise : check;
+  if (!signal) return pending;
+  const waits = shared && check.waits !== null ? (check.waits ??= new Set<Waiter>()) : undefined;
+  const wait = Promise.withResolvers<string | undefined>();
+  const cancel = () => {
+    waits?.delete(wait);
+    wait.resolve(undefined);
+  };
+  if (waits) waits.add(wait);
+  else pending.then(wait.resolve, wait.reject);
   if (signal.aborted) cancel();
   else signal.watch(cancel);
-  return promise.finally(() => signal.forget(cancel));
+  return wait.promise.finally(() => signal.forget(cancel));
 }

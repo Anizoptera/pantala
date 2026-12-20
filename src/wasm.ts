@@ -2,6 +2,8 @@ import type { WasmImports, WasmSignature } from "./binding";
 import { isUint8Array } from "node:util/types";
 import { hostBinding } from "./acquire";
 import { synchronous } from "./ownership";
+import type { Discovery } from "./withdrawal";
+import { shareCheck } from "./withdrawal";
 import { scalarTypes, verifySignatures } from "./wasm-signatures";
 
 type ImportField = WasmImports[string][string];
@@ -68,7 +70,7 @@ export function moduleBinding(
   if (!exports.size || exports.has("close") || exports.has("then"))
     throw new TypeError("Provide at least one callable Wasm export. Reserve close and then.");
   let compiled: WebAssembly.Module | undefined;
-  let checking: Promise<string | undefined> | undefined;
+  let checking: Discovery | undefined;
   let refusal: string | undefined;
   function verify(module: WebAssembly.Module) {
     // A synchronous reader can finish while asynchronous compilation is pending.
@@ -152,6 +154,8 @@ export function moduleBinding(
   return hostBinding("Wasm", instantiate, project, {
     check: () => (source ? verify(new WebAssembly.Module(source)) : refusal),
     checkAsync: () =>
-      (checking ??= source ? WebAssembly.compile(source).then(verify) : Promise.resolve(refusal)),
+      (checking ??= source
+        ? shareCheck(WebAssembly.compile(source).then(verify))
+        : Promise.resolve(refusal)),
   });
 }

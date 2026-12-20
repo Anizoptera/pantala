@@ -2,6 +2,7 @@ import type { Binding, BindingResult, Attempt, OpenFailure, incompatible } from 
 import type { Owner } from "./ownership";
 import { exposeCached, isPromise, pendingWork, releaseOnce } from "./ownership";
 import { checkFiles } from "./native";
+import type { Discovery } from "./withdrawal";
 import { waitForCheck, Withdrawal } from "./withdrawal";
 
 type Acquisition = { exports: unknown; release?: () => void };
@@ -22,7 +23,7 @@ type Route<T> = {
   acquire: () => Acquisition;
   project: (exports: unknown) => T | typeof incompatible;
   check?: (deferredFiles?: string[]) => string | undefined;
-  checkAsync?: () => Promise<string | undefined>;
+  checkAsync?: () => Discovery;
   authorize?: () => boolean;
 };
 
@@ -217,9 +218,7 @@ export async function acquireFresh<
     if (signal?.aborted) break;
     try {
       const check = discover(route);
-      const blocked = isPromise(check)
-        ? await (signal ? waitForCheck(check, signal) : check)
-        : check;
+      const blocked = typeof check === "object" ? await waitForCheck(check, signal) : check;
       if (signal?.aborted) break;
       // Discovery may have yielded or called the host since the first check.
       const denied = blocked === undefined && route.authorize && !route.authorize();

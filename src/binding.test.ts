@@ -1,40 +1,42 @@
 import { expect, test } from "bun:test";
 import { cachedBinding, incompatible, openService, prefer, shareService } from "./binding";
 import { hostBinding } from "./acquire";
+import { shareCheck } from "./withdrawal";
 
 // Observe the owner and the consumer separately. A successful answer can hide
 // an extra open or a leaked handle. No platform error codes drive these cases.
 const methods = { read: () => 17 };
-const projectReader = () => methods;
 
 test("withdrawal cannot cancel a sibling or publish a stale generation", async () => {
   const first = Promise.withResolvers<undefined>();
   const second = Promise.withResolvers<undefined>();
   const host = countedHost();
+  let check = shareCheck(first.promise);
   let checks = 0;
-  const borrow = shareService(
-    hostBinding("count", host.acquire, (generation) => ({ read: () => generation }), {
-      checkAsync: () => (++checks === 1 ? first : second).promise,
-    }),
-  );
+  const plan = hostBinding("count", host.acquire, (generation) => ({ read: () => generation }), {
+    checkAsync() {
+      checks++;
+      return check;
+    },
+  });
+  const borrow = shareService(plan);
   const old = new AbortController();
   const stale = borrow(old.signal);
   // Finishing one wait must not detach the other requests on its signal.
-  const other = countedHost();
-  const slow = hostBinding("slow", other.acquire, projectReader, {
-    checkAsync: () => first.promise,
-  });
-  const pending = openService(slow, old.signal);
-  const fast = await shareService(hostBinding("fast", other.acquire, projectReader))(old.signal);
+  const pending = openService(plan, old.signal);
+  const other = hostBinding("fast", countedHost().acquire, () => methods);
+  const fast = await shareService(other)(old.signal);
   if (!fast.ok) throw fast.error;
   old.abort();
+  check = shareCheck(second.promise);
+  checks = 0;
   // Reopen in the same turn. Joining the abandoned generation would
   // leave the replacement blocked on the first prerequisite.
   const stop = new AbortController();
   const one = borrow(stop.signal),
     two = borrow(),
     three = borrow();
-  expect(checks).toBe(2);
+  expect(checks).toBe(1);
   // The host check owns no resource. Waiting for it here deadlocks a caller
   // that frees the prerequisite only after withdrawal completes.
   expect(await stale).toMatchObject({ ok: false, error: { kind: "cancelled" } });
@@ -49,7 +51,6 @@ test("withdrawal cannot cancel a sibling or publish a stale generation", async (
   if (!b.ok) throw b.error;
   first.resolve(undefined);
   await first.promise;
-  expect(checks).toBe(2);
   a.value.close();
   expect(a.value.read).toThrow();
   expect(b.value.read()).toBe(1);
