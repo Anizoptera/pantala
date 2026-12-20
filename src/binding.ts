@@ -1,6 +1,7 @@
 import { acquire, alternatives, failure, hostBinding, reuse } from "./acquire";
 import { addon, library } from "./native";
 import { moduleBinding } from "./wasm";
+import { bunValues, nodeValues } from "./host-values";
 
 // An installed producer supplies a projection, never an open or cleanup loop.
 // Only a read-only check on an abandonable acquisition may return this value.
@@ -88,6 +89,29 @@ export function wasmBinding<
 export function nativeAddon<T extends object>(file: string, project: Projection<T>): Binding<T> {
   const host = addon(file);
   return hostBinding("Node-API", host.acquire, project, host);
+}
+
+export function bunHostValues<T extends object>(
+  file: string,
+  bridge: { shim: string; address: string },
+  project: Projection<T>,
+): Binding<T> {
+  const host = bunValues(file, bridge);
+  return hostBinding("Bun host values", host.acquire, project, host);
+}
+
+export function nodeHostValues<T extends object>(
+  file: string,
+  bridge: { bridge: string; abi: string; register: string; name: string },
+  project: Projection<T>,
+): Binding<T> {
+  const host = nodeValues(file, bridge, incompatible);
+  return hostBinding<T>(
+    "Node host values",
+    host.acquire,
+    (raw) => (raw === incompatible ? incompatible : project(raw)),
+    host,
+  );
 }
 
 export function nativeLibrary<T extends object>(

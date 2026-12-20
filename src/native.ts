@@ -21,7 +21,7 @@ interface FfiHost {
       };
 }
 
-function fileAccess(file: string) {
+export function fileAccess(file: string) {
   if (typeof file !== "string" || !isAbsolute(file) || file.includes("\0")) {
     throw new TypeError("Pass an absolute native library filename.");
   }
@@ -51,16 +51,26 @@ function fileAccess(file: string) {
   };
 }
 
+function addonsAllowed() {
+  return !process.execArgv.includes("--no-addons") && (process.permission?.has("addons") ?? true);
+}
+
 export function addon(file: string) {
+  if (!file.endsWith(".node")) throw new TypeError("Pass the exact .node addon filename.");
   const access = fileAccess(file);
   return {
     ...access,
-    authorize:
-      access.authorize ??
-      (() =>
-        !process.execArgv.includes("--no-addons") && (process.permission?.has("addons") ?? true)),
+    authorize: access.authorize ?? addonsAllowed,
     acquire: () => ({ exports: createRequire(file)(file) as unknown }),
   };
+}
+
+export function ffiAllowed() {
+  return process.permission?.has("ffi") ?? true;
+}
+
+export function nodeFfi() {
+  return process.getBuiltinModule?.("node:ffi");
 }
 
 export function library(file: string, symbols: NativeSymbols) {
@@ -77,8 +87,9 @@ export function library(file: string, symbols: NativeSymbols) {
     ...access,
     ...(!deno &&
       !bun && {
-        authorize: () =>
-          !!process.getBuiltinModule("node:ffi") && (process.permission?.has("ffi") ?? true),
+        authorize: ffiAllowed,
+        check: () => (nodeFfi() ? access.check() : "FFI unavailable"),
+        checkAsync: async () => (nodeFfi() ? access.checkAsync() : "FFI unavailable"),
       }),
     acquire() {
       const host: FfiHost = deno

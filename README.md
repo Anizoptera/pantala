@@ -34,6 +34,8 @@ function installReader(file: string) {
 
 Use `nativeLibrary(file, symbols, project)` for direct FFI. Supply the actual host's declarations from the trusted producer. A wrong ABI can corrupt memory. Keep the acquired exports inside the projection. Return own synchronous methods. Reserve `close` and `then` for the boundary.
 
+For native callbacks created inside a JS environment use the producer's matched value bridge. Use `bunHostValues(file, { shim, address }, project)` with a Node-API shim whose `open` accepts the result of the named address function. Use `nodeHostValues(file, { bridge, abi, register, name }, project)` with the bridge's module ABI function, registration function and linked name. Only use these contracts with a trusted producer. They pin code in this environment once callbacks can escape. Closing a service ends its access without unloading registered code.
+
 Use `prefer(first, second)` only for equivalent permitted offers. Missing prerequisites can skip a route. Return `incompatible` only when initialization and your compatibility check leave no effect that would make another attempt unsafe. A throw or failed rollback stops selection. Inspect `steps` for actual entries. Keep causes private. Never retry a failed or cancelled open automatically.
 
 `cachedBinding` returns a lazy reader pinned to its installation. Reuse it for that owner's lifetime. Its optional recovery reporter runs after publication. For fresh ownership use `await openService(binding, signal)`. Close the successful value on every exit. Close is idempotent and stops new calls immediately. Keep both errors if work and close fail. File discovery can suspend, but native initialization and the methods themselves run on the calling thread. Run blocking work on a worker.

@@ -73,11 +73,16 @@ export function reuse<T extends object>(binding: Binding<T>, settled: BindingRes
   // Only a live grant can invalidate a pinned installation. Keep the registered
   // host even across revocation. A denial before acquisition owns nothing.
   if (!settled.ok) {
-    if (
-      settled.error.kind === "refused" &&
-      settled.steps.some((s) => s.status === "blocked" && s.reason === deniedReason)
-    )
-      return undefined;
+    if (settled.error.kind === "refused") {
+      for (const [i, step] of settled.steps.entries()) {
+        if (step.status !== "blocked" || step.reason !== deniedReason) continue;
+        try {
+          if (resolve(binding)[i]?.authorize?.()) return undefined;
+        } catch (cause) {
+          return failure("failed", [{ route: step.route, status: "check failed" }], [cause]);
+        }
+      }
+    }
     return settled;
   }
   const route = resolve(binding)[settled.steps.length - 1];
