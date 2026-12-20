@@ -1,6 +1,6 @@
 import type { Binding, BindingResult, Attempt, OpenFailure, incompatible } from "./binding";
 import type { Owner } from "./ownership";
-import { exposeCached, exposeFresh, isPromise, pendingWork, releaseOnce } from "./ownership";
+import { exposeCached, isPromise, pendingWork, releaseOnce } from "./ownership";
 import { checkFiles } from "./native";
 
 type Acquisition = { exports: unknown; release?: () => void };
@@ -188,13 +188,14 @@ function waitForCheck(pending: Promise<string | undefined>, signal: AbortSignal)
 
 // Suspend only for host discovery. Enter, project and hand off in the same
 // continuation so there is no intermediate promise carrying an unowned service.
-export async function acquireFresh<T extends object>(
+export async function acquireFresh<T extends object, V extends object>(
   binding: Binding<T>,
   mismatch: typeof incompatible,
+  expose: (owner: Owner<T>) => V,
   signal?: AbortSignal,
   opening?: Opening,
-): Promise<BindingResult<T & { close(): void }>> {
-  const owner = acquisition<T, T & { close(): void }>(mismatch, exposeFresh, signal, opening);
+): Promise<BindingResult<V>> {
+  const owner = acquisition(mismatch, expose, signal, opening);
   for (const route of offersFor(binding).routes) {
     if (signal?.aborted) break;
     try {
@@ -224,7 +225,7 @@ export async function acquireFresh<T extends object>(
   return owner.unavailable();
 }
 
-function acquisition<T extends object, V extends T>(
+function acquisition<T extends object, V extends object>(
   mismatch: typeof incompatible,
   expose: (owner: Owner<T>) => V,
   signal?: AbortSignal,

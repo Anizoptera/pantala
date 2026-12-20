@@ -54,80 +54,107 @@ function requireAccess({ authorize }: Owner<object>) {
 // Cached readers never close. Pin the owner even for a detached method
 // without charging each call for reservations it will never need.
 export function exposeCached<T extends object>(owner: Owner<T>): T {
-  return capture(
-    owner.methods,
-    (method) =>
-      function (...args: unknown[]) {
-        requireAccess(owner);
-        const result: unknown = Reflect.apply(method, owner.methods, args);
-        if (isPromise(result)) pendingWork(result, () => owner);
-        return result;
-      },
-  );
-}
-
-// Detached methods must pin the acquisition only until the last use. Capture
-// a slot, never the producer function itself, which can own an entire instance.
-export function exposeFresh<T extends object>(owner: Owner<T>): T & { close(): void } {
-  const calls: Function[] = [];
-  let live: Owner<T> | undefined = owner;
-  // One reference for the service and one for each accepted call. A close
-  // inside a callback blocks new entries but cannot unmap its own stack.
-  let uses = 1;
-  function close() {
-    if (!calls.length) return;
-    calls.length = 0;
-    finish();
-  }
-
-  function finish() {
-    if (--uses) return;
-    const cleanup = live?.release;
-    live = undefined;
-    if (cleanup) releaseOnce(cleanup);
-  }
-
-  function guard(fn: Function) {
-    const slot = calls.length;
-    calls.push(fn);
-    return function (...args: unknown[]) {
-      if (!live || !calls.length) throw new Error("Binding closed. Open a new service.");
-      requireAccess(live);
-      const method = calls[slot];
-      if (!method) throw new Error("Binding closed during authorization.");
-      uses++;
-      let result: unknown;
-      try {
-        result = Reflect.apply(method, live.methods, args);
-      } catch (failure) {
-        try {
-          finish();
-        } catch (cleanup) {
-          throw new AggregateError([failure, cleanup], "Call and release failed. Do not replay.", {
-            cause: cleanup,
-          });
-        }
-        throw failure;
-      }
-      if (isPromise(result)) pendingWork(result, finish);
-      finish();
+  const view = Object.create(null);
+  eachMethod(owner.methods, (key, method) => {
+    view[key] = function (...args: unknown[]) {
+      requireAccess(owner);
+      const result: unknown = Reflect.apply(method, owner.methods, args);
+      if (isPromise(result)) pendingWork(result, () => owner);
       return result;
     };
-  }
-
-  return capture(owner.methods, guard, close);
+  });
+  return Object.freeze(view);
 }
 
-function capture<T extends object, C extends (() => void) | undefined = undefined>(
-  methods: T,
-  guard: (method: Function) => Function,
-  close?: C,
-): C extends undefined ? T : T & { close(): void } {
+// A service owns one reservation and each admitted call owns another.
+// Closing inside a callback cannot unmap its own stack.
+function activeCalls<T extends object>(owner: Owner<T>) {
+  const calls: Function[] = [];
+  let uses = 1;
+  function finish() {
+    if (!--uses && owner.release) releaseOnce(owner.release);
+  }
+
+  function invoke(method: Function, args: unknown[]) {
+    uses++;
+    let result: unknown;
+    try {
+      result = Reflect.apply(method, owner.methods, args);
+    } catch (failure) {
+      try {
+        finish();
+      } catch (cleanup) {
+        throw new AggregateError([failure, cleanup], "Call and release failed. Do not replay.", {
+          cause: cleanup,
+        });
+      }
+      throw failure;
+    }
+    if (isPromise(result)) pendingWork(result, finish);
+    finish();
+    return result;
+  }
+  return { owner, calls, invoke, release: finish };
+}
+
+type Reservation = { release(): void };
+
+// Detached methods must release every reference to the instance on close.
+// Only the slot survives. A sibling may still own the very same calls.
+export function serviceView(
+  live: ReturnType<typeof activeCalls> | undefined,
+  closed: string,
+  borrower?: Reservation,
+) {
+  function call(slot: number, args: unknown[]) {
+    if (!live) throw new Error(closed);
+    requireAccess(live.owner);
+    const method = live?.calls[slot];
+    if (!method) throw new Error("Binding closed during authorization.");
+    return live.invoke(method, args);
+  }
+  function close() {
+    const held = borrower ?? live;
+    live = borrower = undefined;
+    held?.release();
+  }
+  return { call, close };
+}
+
+export function exposeFresh<T extends object>(owner: Owner<T>): T & { close(): void } {
+  const live = activeCalls(owner);
+  const { call, close } = serviceView(live, "Binding closed. Open a new service.");
+  const view = Object.create(null);
+  eachMethod(owner.methods, (key, fn) => {
+    view[key] = freshMethod(call, live.calls.push(fn) - 1);
+  });
+  view.close = close;
+  return Object.freeze(view);
+}
+
+function freshMethod(call: ReturnType<typeof serviceView>["call"], slot: number) {
+  return function (...args: unknown[]) {
+    return call(slot, args);
+  };
+}
+
+// Capture once per instance. A borrower needs only its own close right and
+// a method per slot, never a second dispatch through a fresh service.
+export function exposeShared<T extends object>(owner: Owner<T>) {
+  const live = activeCalls(owner);
+  const keys: (string | symbol)[] = [];
+  eachMethod(owner.methods, (key, fn) => {
+    keys.push(key);
+    live.calls.push(fn);
+  });
+  return { keys, live, close: live.release };
+}
+
+function eachMethod(methods: object, bind: (key: string | symbol, method: Function) => void) {
   if (methods === null || typeof methods !== "object")
     throw new TypeError("Return a method object.");
   // Read descriptors once. Looking up methods on every call would allow the
   // producer to replace one after validation. Never assimilate a then getter.
-  const view = Object.create(null);
   let count = 0;
   for (const key of Reflect.ownKeys(methods)) {
     if (key === "then") continue;
@@ -135,10 +162,8 @@ function capture<T extends object, C extends (() => void) | undefined = undefine
     if (key === "close" || typeof fn !== "function") {
       throw new TypeError("Return own methods only. The binding owns close.");
     }
-    view[key] = guard(fn);
+    bind(key, fn);
     count++;
   }
   if (!count) throw new TypeError("Return at least one bound method.");
-  if (close) view.close = close;
-  return Object.freeze(view);
 }

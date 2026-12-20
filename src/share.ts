@@ -1,21 +1,22 @@
 import type { Attempt, Binding, BindingResult, incompatible } from "./binding";
 import type { Opening, ReleaseFailure } from "./acquire";
 import { acquireFresh, deniedHandoff, failure } from "./acquire";
+import { exposeShared, serviceView } from "./ownership";
 
 type Service<T> = T & { close(): void };
 type Result<T> = BindingResult<Service<T>>;
-type Pending<T> = Opening & {
+type Shared<T extends object> = BindingResult<ReturnType<typeof exposeShared<T>>>;
+type Pending<T extends object> = Opening & {
   stop: AbortController;
   waiting: Set<(result: Published<T>) => void>;
 };
-type Ready<T> = {
-  result: Extract<Result<T>, { ok: true }>;
-  keys: (string | symbol)[];
+type Ready<T extends object> = {
+  result: Extract<Shared<T>, { ok: true }>;
   borrowers: number;
   release(): void;
 };
 type Failure = Extract<BindingResult<never>, { ok: false }>;
-type Published<T> = Ready<T> | Failure;
+type Published<T extends object> = Ready<T> | Failure;
 
 // Keep the shared attempt intact. Permission checks and release can each
 // withdraw a borrower, so add its private reason only after cleanup.
@@ -55,12 +56,10 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
       return { cause };
     }
   }
-  function publish(group: Pending<T>, result: Result<T>) {
+  function publish(group: Pending<T>, result: Shared<T>) {
     // One reservation covers publication, including reentrant permission
     // checks. If nobody accepts, every refusal shares the same close outcome.
-    const outcome: Published<T> = result.ok
-      ? { result, keys: Reflect.ownKeys(result.value), borrowers: 1, release }
-      : result;
+    const outcome: Published<T> = result.ok ? { result, borrowers: 1, release } : result;
     if (current === group) current = "result" in outcome ? outcome : undefined;
     for (const deliver of group.waiting) deliver(outcome);
     if ("result" in outcome) group.cleanup = returnReservation(outcome);
@@ -115,7 +114,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
       group.waiting.add(deliver);
       signal?.addEventListener("abort", cancel, { once: true });
       if (group.waiting.size === 1)
-        void acquireFresh(binding, mismatch, group.stop.signal, group).then(
+        void acquireFresh(binding, mismatch, exposeShared, group.stop.signal, group).then(
           (result) => publish(group, result),
           (cause) => publish(group, failure("failed", [], [cause])),
         );
@@ -126,22 +125,14 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
 // Capture the shared owner outside delivery so the borrow never retains
 // the caller's signal or promise.
 function lease<T extends object>(ready: Ready<T>): Result<T> {
-  // The owner is already frozen and guards each call. Capture just the key
-  // so a closed borrower cannot keep the owner or its group alive.
-  let live: Ready<T> | undefined = ready;
+  const { keys, live } = ready.result.value;
+  const { call, close } = serviceView(live, "Borrow closed. Borrow the service again.", ready);
   const view = Object.create(null);
-  for (const key of ready.keys) {
-    if (key === "close") continue;
-    view[key] = (...args: unknown[]) => {
-      if (!live) throw new Error("Borrow closed. Borrow the service again.");
-      const call = Reflect.get(live.result.value, key) as (...args: unknown[]) => unknown;
-      return call(...args);
-    };
+  let slot = 0;
+  for (const key of keys) {
+    const index = slot++;
+    view[key] = (...args: unknown[]) => call(index, args);
   }
-  view.close = () => {
-    const held = live;
-    live = undefined;
-    held?.release();
-  };
+  view.close = () => close();
   return Object.freeze({ ...ready.result, value: Object.freeze(view) });
 }

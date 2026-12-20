@@ -11,7 +11,7 @@ import { addon, library } from "./native";
 import { moduleBinding } from "./wasm";
 import { bunValues, nodeValues } from "./host-values";
 import { share } from "./share";
-import { isPromise } from "./ownership";
+import { exposeFresh, isPromise } from "./ownership";
 
 // An installed producer supplies a projection, never an open or cleanup loop.
 // Only a read-only check on an abandonable acquisition may return this value.
@@ -221,7 +221,7 @@ export function openService<T extends object>(
   binding: Binding<T>,
   signal?: AbortSignal,
 ): Promise<BindingResult<T & { close(): void }>> {
-  return acquireFresh(binding, incompatible, signal);
+  return acquireFresh(binding, incompatible, exposeFresh, signal);
 }
 
 export function shareService<T extends object>(

@@ -65,14 +65,25 @@ function countedHost() {
 
 test("cancelling reuse or closing a sibling during handoff preserves the live generation", async () => {
   let interrupt: (() => void) | undefined;
+  let entries = 0;
   const host = countedHost();
   const borrow = shareService(
-    hostBinding("reader", host.acquire, (generation) => ({ read: () => generation }), {
-      authorize() {
-        interrupt?.();
-        return true;
+    hostBinding(
+      "reader",
+      host.acquire,
+      (generation) => ({
+        read() {
+          entries++;
+          return generation;
+        },
+      }),
+      {
+        authorize() {
+          interrupt?.();
+          return true;
+        },
       },
-    }),
+    ),
   );
   const first = await borrow();
   if (!first.ok) throw first.error;
@@ -87,6 +98,13 @@ test("cancelling reuse or closing a sibling during handoff preserves the live ge
   interrupt = first.value.close;
   const next = await borrow();
   if (!next.ok) throw next.error;
+  interrupt = undefined;
+  const sibling = await borrow();
+  if (!sibling.ok) throw sibling.error;
+  // The sibling pins the producer but cannot admit a closed caller.
+  interrupt = sibling.value.close;
+  expect(sibling.value.read).toThrow();
+  expect(entries).toBe(0);
   expect(next.value.read()).toBe(1);
   expect(host.releases).toBe(0);
   next.value.close();
