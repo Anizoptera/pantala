@@ -221,6 +221,8 @@ An adapter owns its acquisition until handoff. Check readiness and the [receivin
 
 **Keep sync cleanup synchronous.** Infer the release function before checking its return type. Allow `void` for sync and `void | Promise<void>` for async. [Widening can hide a promise](measurements.md#loader-type-checks). Translate native release failure to an error. Require `undefined` on return or after awaiting async cleanup. Otherwise stop with uncertain cleanup, observe any late rejection and never repeat release.
 
+Carry the stop decision on the error that reaches the caller. A pending method, a failed close and a combined call and close failure can all escape after successful startup. Rethrow each through an outer selector with a working alternate and require zero alternate entries. A diagnostic alone cannot prevent replay.
+
 **Return a decision with the failure**, including for a [forced inner route](measurements.md#wasm-ownership-and-initialization). Report refusal only when every permitted route either lacks a known prerequisite or has a clean refusal, including reused results. Propagate failure immediately.
 
 The parent uses that result directly, including on [first submission](measurements.md#construction-and-generated-bindings). After refusal check [input availability](#what-survives-a-refusal), effects, cleanup, cancellation and budget before trying an independent alternative. Never infer permission from an exception, absent value or history length.
