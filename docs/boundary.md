@@ -674,7 +674,7 @@ When opens depend on other pending opens, share one prerequisite between indepen
 
 **Attempt history.** Hold both causes fixed. Block the alternate at its prerequisite, then allow entry and fail it with that same cause. Require one open, then two. Compare the entire sequence of route labels, [checks and entries](#opening-a-binding) against observed calls. Repeat with one shared error, distinct errors with equal messages and nested errors. Require zero getter reads. A correct error list can hide a forbidden open.
 
-**Delivery.** Make the stack formatter try to change the outcome and then throw while several borrowers withdraw. Every caller must still receive the original status, effect, advice and causes. Freezing an error can invoke application code before the promise settles.
+**Delivery.** Make the stack formatter try to change the outcome and then throw while several borrowers withdraw. Every caller must still receive the original status, effect, advice and causes. Freezing an error can invoke application code. For cancellation with no recorded attempt, have the formatter read the same result's error during its first read. Require one stable error per caller even on reentry.
 
 Exercise warnings after discovery and first-use recovery separately. Make a cause getter and the reporter throw independently. Reenter from the warning. Require one open of the shared binding, delivery to each caller and eventual release. Count each caller's submissions. A cached setup can survive while the [first request disappears](measurements.md#construction-and-generated-bindings). Cancel during input conversion and between attempts. A rejected promise can hide accepted work.
 

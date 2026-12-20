@@ -1,6 +1,6 @@
 # native-boundary
 
-Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of success, check it against the maintainer's words.** An example can expose a missing capability. It cannot require a package, input form or user count. Ask before changing caller impact, risks, commitments or permissions. Fix guidance and contracts before plans, then code.
+Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of success, check it against the maintainer's words.** An example can expose a missing capability. It cannot require a package, input form or user count. Decide implementation details from the HLD and measured caller outcomes. Ask before changing caller impact, risks, commitments or permissions. Fix guidance and contracts before plans, then code.
 
 **Every tracked file and commit message is public.** Keep private names, local paths, machine details and personal data in ignored `.private/`. Cite private sources by stable alias only. Map each alias in `.private/consumers.md`. Register private names and distinctive path fragments in `.private/leak-tokens`. Relative links can omit the project name. Review the commit for details no token covers.
 
