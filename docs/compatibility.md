@@ -23,11 +23,11 @@ Start from requested declarations and operations and follow only their reference
 
 **Join at the operation, before emitting host code.** The Rust exporter supplies the requested wire definitions and target signatures. The binding generator resolves references from each implementation to those definitions, the producer's result rules and the application's permitted constructors. Foreign declarations supply signatures directly. An open-only factory needs no wire definitions. A runtime descriptor supplies only facts unknown at generation and undergoes the same checks before binding.
 
-**Across package versions**, pass the selected definitions, roots and references together with their format, target ABI and configuration. Keep this exchange private to the build. Reject an unsupported required feature, mixed targets or a dangling reference before writing either output. An exporter running on the build host needs the target's layout evidence. It need not execute a target binary. Check the actual artifact at binding.
+**Across package versions**, pass selected roots and referenced definitions with their format and required features. Include the target ABI and configuration where they affect the result. Keep this exchange private to the build. Reject unsupported requirements, mixed targets and dangling references before publication. Type-only export needs no native binary.
 
 **Build only the graph reachable from the requested roots.** Resolve names once per target and configuration. Give types, signatures, steps and dependencies distinct local indices. Store ordered fields, arguments and alternatives in slices. Share definitions by reference. Across builds match by defining identity and compatible contract, never by index. Reject missing, ambiguous or incompatible links before publication.
 
-**Use the producer's target configuration.** A [source scan](boundary.md#generating-bindings) can miss a macro export or include a disabled symbol. Emit signature facts alongside the selected definitions, compile the checks in the producer's scope and verify symbols against the resulting binary. A build host's layout cannot stand in for the target's.
+**Avoid a circular build.** A [source scan](boundary.md#generating-bindings) can miss macro exports or include disabled symbols. Emit signature facts and compile checks from the same declaration in the producer's scope. For a cross-build, read target constants from the build output or a target-side export. Never substitute host layout. When facts exist only after loading, generate the fixed bootstrap alone and [finish binding on that instance](#foreign-calls). Verify the binary that actually runs.
 
 For Rust values, both outputs reference the same [declaration by type, specialization and wire direction](#rust-to-typescript) within one export configuration. Choose direction by who writes the value. Rust decodes arguments and encodes results when JS calls Rust. Rust encodes arguments and decodes results when it calls JS. A field skipped only on serialization exposes a reversed mapping.
 
@@ -41,6 +41,8 @@ For Rust values, both outputs reference the same [declaration by type, specializ
 | Producer result case | Observable status or range, valid [output group](boundary.md#validate-the-final-write), effects, losses, [claims created, transferred or consumed](boundary.md#when-another-attempt-is-safe) and permitted next steps, delivery or failure. |
 
 **Generate the decision with the call.** The producer defines what can follow each observation. The application may narrow those choices. Before emission reject any declared result without a handler and overlapping cases that demand different actions on the same observations. Require another producer signal or preserve uncertainty.
+
+**Give each outcome one meaning across routes.** Link producer cases to the operation's [permitted results](boundary.md#what-callers-see). Two success codes can share a byte decoder and still owe different releases. Generate each branch with the fields it can deliver and actions still legal there. A receipt belongs inside the binding unless the caller must use it independently.
 
 For example, the batch writer can reserve 1 for busy because its shortest success is `[]` (two bytes). Decode that refusal before comparing length with capacity. It grants no claim on the other call's bytes. The same value can be a valid length elsewhere. A legacy writer reports busy and failure alike, so it cannot certify a clean refusal from that code.
 
@@ -117,6 +119,17 @@ Cover the operations in [ffi-rs 1.3.7](https://registry.npmjs.org/ffi-rs/1.3.7),
 
 Build one ordered signature from a compiled export, foreign declaration or validated runtime descriptor. Preserve calling convention, target layout, direction and pointer ownership. Keep the Rust identifier, exported symbol and JS property distinct. Check collisions after mapping, emit own data properties and reject unsupported names before writing. [Source spelling can break generated syntax](measurements.md#construction-and-generated-bindings).
 
+### Typed and dynamic calls
+
+The same signature must govern argument checks, native entry and the returned value. A one-shot call prepares it for one use. A group keeps it with the binding. Resolve a runtime declaration into owned facts once. Never reread a mutable descriptor to decide how to call an already prepared function.
+
+- **Known declaration.** Infer one parameter tuple and result per symbol. A pointer and its derived byte count take one view at the call site. A separate scalar size stays explicit. For a union of possible symbols keep the name and tuple together. Independent unions admit a valid name with another function's arguments.
+- **Discovered declaration.** Check against a known operation before giving it that type. Otherwise validate arguments at runtime and return a value narrowed by its checked kind. A caller-supplied result generic cannot certify the return layout. An unknown layout needs a trusted declaration before entry.
+
+Check a two-argument sum beside a unary function. Swap the tuples without changing either signature. Require rejection by the compiler for known calls and before native entry in JS. Change the original descriptor after preparation. The established call must keep its original meaning. [A successful numeric assignment alone can hide an unusable result](measurements.md#foreign-declaration-checks).
+
+### Binding identity
+
 Import the generated module and inspect each factory's returned table. Check own keys for raw Rust identifiers and `__proto__`. Register pointer arguments and results independently on each host, including Deno. Reject unsupported results before writing files. A valid module can still omit a symbol or fail registration.
 
 Check required roles and protocol version before preparing calls. Finding a symbol proves nothing about its signature. For ABI facts the library cannot verify, require a trusted declaration or an explicit unsafe contract with the caller.
@@ -126,6 +139,8 @@ Check required roles and protocol version before preparing calls. Finding a symb
 For fixed signatures, open the bootstrap and required symbols together. For runtime declarations, resolve symbols on the same handle. If the host requires a second open, check the final instance through its bootstrap before using discovered signatures, including callback setup. Reject the route if it cannot establish that match. A discovery-only read need not load the operation.
 
 Prepare one call per operation on that binding. Pair its entry point, local number and argument layout with its decoder, cancellation and release actions. Keep the prepared call with any receipt. Looking it up again by name after replacement can select a new decoder for an old reply.
+
+Interpret the status and validate the cursor width there. Pass the caller a typed outcome, never a number it must decode again against discovery. Scope an opaque cursor to the issuing stream and generation. Equal width cannot establish authority to acknowledge another stream. An empty payload can accompany a new handle or mark the end of a read. Only the operation's result case decides which resource exists.
 
 Compare the protocol version and fields the call needs, including status codes and reply layout. Reject incompatible contracts before dispatch. An unused optional symbol can differ. Accept renumbering only where the protocol permits remapping by name.
 

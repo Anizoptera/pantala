@@ -15,7 +15,11 @@ The application names the answer, permitted effects, losses and limits. The prod
 | Caller awaiting a result | The [call owner](#state-and-lifetime) admits attempts, applies producer outcomes and settles once. The executor confirms acceptance, effects, stop and last access. | Treating a cancelled wait as rollback or release |
 | Caller retaining a result | The [issuing owner](#who-cleans-up) transfers each live resource separately. The [reader](#delivery-and-observation) acknowledges progress independently of releasing reply storage. | Invalidating a delivered handle or skipping an unread event |
 
-**Follow one catalog read.** Discovery on A supplies no authority on B. After A refuses, B needs [the same request](#what-survives-a-refusal), access to every required table and its own command and decoder. Once B accepts, even a replacement C at the same path cannot collect, interpret, stop or release B's receipt. A [wrong decoder can turn a failure into an empty catalog](measurements.md#construction-and-generated-bindings).
+**Example of a proposed catalog read.** The client awaits `binding.describeRoutes()`. The generated method supplies the operation. The caller needs no live session, command number, output size or retry callback.
+
+Discovery on A supplies no authority on B. After A refuses, B needs [the same request](#what-survives-a-refusal) and its own command and decoder. Once B accepts, only B can interpret and release its receipt, even if C replaces it. [Identical bytes](measurements.md#construction-and-generated-bindings) can mean an empty catalog or failure. Deliver the decoded result after reply cleanup. If cleanup fails, preserve the effect and report that failure.
+
+**Opening a session also requires authority, cancellation and [handle transfer](#who-cleans-up).** The accepting binding must reach the caller's authority and own cancellation of the pending operation. The returned session has a lifetime independent of its reply.
 
 **Remove whatever the operation does not use.** A bounded conversion on a fixed binding needs a validated input, destination and checked return. No choice history, receipt, queue or acknowledgement survives. A foreign call can start from an ABI declaration without a Rust type.
 
@@ -189,8 +193,11 @@ Use a local answer only while its owner can establish permission, the requested 
 
 1. **Derive only reachable paths.** Use the [authoritative declaration](compatibility.md#one-owner-per-fact) for each fact. Compare compatible combinations of implementation, representation, transport, execution and delivery. Ranking transports alone can discard the only viable combination.
 2. **Check the whole path.** Apply permissions and disclosure limits before probes or loads. Match each step's output and lifetime to the next through disposal. Exclude paths that can break a guarantee or lose more than the application allows across all steps. Preserve capacity and input for promised recovery. Reject infeasible paths before consuming input. [Discovery, permission and binding can disagree](measurements.md#runtime-permissions).
-3. **Choose at the earliest sufficient point.** Eliminate impossible branches at build time. Bind invariant choices once. Use cheap call facts such as existing form, size, destination capacity and queue pressure only where they can change the decision. Follow required priorities. Within delegated choices use measured rankings or a validated compatible path outside measured classes. Dispatch directly with one eligible path.
-4. **Recover within the same call.** Apply the rules below. Exclude only the failed dependency at its actual scope. A missing addon can leave standalone FFI usable. A stale shared library invalidates both bindings to it. Try each eligible alternative once per unchanged state. Further attempts require progress and remaining budget. Return a typed reason on exhaustion.
+3. **Preserve the richest permitted answer.** For each feasible path, derive the guarantees that survive every step. Respect the caller's fixed choices. Among delegated choices prefer an answer that preserves everything another offers and more. Permission to lose information on fallback alone cannot make that loss preferable for speed.
+4. **Compare costs only where the choice is delegated.** Bind invariant choices once. Use existing form, size, destination capacity or pressure only when they can change the decision. Use [measured rankings](#binding-and-execution) within their scope and a validated compatible path elsewhere. Dispatch directly with one eligible path.
+5. **Recover within the same call.** Exclude only the failed dependency at its actual scope. A missing addon can leave standalone FFI usable. A stale shared library invalidates both bindings to it. Try each eligible alternative once per unchanged state. Further attempts require progress and remaining budget. Return a typed reason on exhaustion.
+
+Keep the affected promises on each result case. Two steps can each lose one field and together lose both. Check the combination against the operation's allowed outcomes. For incomparable answers, use the application's stated priorities or equivalences. If neither decides and the difference matters, report the missing choice before effects. Counting fields cannot decide whether order or freshness matters more.
 
 **Report what the caller lost.** Compare what each step delivered with the operation's promises. Keep any permitted loss with the affected typed value or event even on success. An equivalent fallback adds no loss. A first choice can still lose information. Private attempt history and warnings cannot tell the caller what survived. If that is uncertain, report uncertainty and a safe next action without claiming an exact answer or replaying an uncertain effect.
 
@@ -204,13 +211,15 @@ An exact copy preserves any loss already in its input. An exact [snapshot](#deli
 
 **Check the whole path before committing.** Work backwards from delivery and release. A fast entry with no legal release cannot win. Discovery itself needs a safe exit. Share a continuation only for equivalent owners, permissions, remaining budgets and loss allowances. Walk choices on demand without storing every combination. Resume after refusal without repeating valid discovery.
 
+**Use one decision for generated and dynamic calls.** Given the operation, remaining choices and live observations, selection returns a permitted step or a reason to stop. Only the call owner records entry and spends the reservation before invoking the adapter. Feed its observation back into the same decision. Resolve constant branches during generation. Keep only variable decisions in the running client. An adapter that retries internally hides a second entry from both the budget and the caller.
+
 **Separate open-time fallback from per-call choice.** [The first successful open](measurements.md#binding-identity) supplies one binding. For a fixed route, use its prepared call directly. When a synchronous operation needs alternatives that require async setup, finish that setup before publishing the client. Never block on an import or silently turn the call into a promise.
 
 The generated client holds references to that operation's [prepared calls](compatibility.md#foreign-calls). Each stays with its own binding. Recheck permission, liveness and [table access](#handle-arguments) before dispatch. Rank only usable choices. A route needing fresh async setup cannot rescue this synchronous call.
 
 Prepare extra routes only when selection or recovery can use them. A clean refusal removes that option. Publish only if the remaining routes meet the promise. On failed setup or abandoned publication, unwind owned acquisitions and end borrows. On close, stop new calls across all routes and release each acquisition once after its last use. Include unused preparation in startup and retention costs.
 
-For delegated choices in a measured class, consider eligible paths in caller priority order, breaking ties in validated order. Take the first that no eligible path beats (no worse on every relevant measure and better on one). Compare against the whole eligible set, including later choices. Cache comparisons only while costs hold and reuse pays for storage. Recheck eligibility on refusal. Live feedback affects future calls only. Include [observation and switching costs](measurements.md#avoidable-work) before adding sampling.
+For equivalent answers in a measured class, compare paths within the highest eligible priority. In tie order take the first that no peer beats (no worse on every relevant measure and better on one). Compare against all peers, including later choices. Cache comparisons only while costs hold and reuse pays. After refusal reconsider eligibility, guarantees and priority. Live feedback affects future calls only. Include [observation and switching costs](measurements.md#avoidable-work) before adding sampling.
 
 For example, minimize two costs with ties in A, B, C order. With A (3, 2), B (1, 4) and C (2, 1), only C beats A on both. Choose B. Keeping A over B and then C over A loses B's priority. Withdraw C and A wins again. The costs illustrate the rule.
 
@@ -481,7 +490,9 @@ Trace each [caller requirement](../HLD.md) to an installed client that would exp
 
 **Start from required calls, even when no output exists.** Take them from [independent inputs](compatibility.md#proof-of-coverage) and the caller's launch configuration. Match observations by installation, operation, direction, target, build and permitted mode where these change the promise. Keep absent results visible. A forced call cannot fill an automatic result. Omit a required host or client together with its tests and require the missing use to surface. Removing an optional input must preserve the promised alternatives.
 
-**Check effects per call and owner.** A combined count can hide two attempts by one caller and none by another. Require the intended transfer and forbid duplicates. Change only the authority to advance. On acknowledged streams, require replay before acknowledgement and the next distinct result afterwards. A consuming copy instead ends the claim even if decoding fails.
+**Check effects per call and owner.** A combined count can hide two attempts by one caller and none by another. Trace the arguments the ordinary caller actually supplies. A handle-free read cannot exercise authority transfer. A call without cancellation cannot prove a pending stop. Require the intended transfer and forbid duplicates.
+
+Change only the authority to advance. On acknowledged streams, require replay before acknowledgement and the next distinct result afterwards. A consuming copy instead ends the claim even if decoding fails.
 
 Distinguish what triggers a fault from what happens afterwards. An [injected close failure](measurements.md#construction-and-generated-bindings) can expose a forbidden retry. To claim an ordinary call leaks or repeats a write, reproduce the trigger without substitution and observe ownership or the write at the producer. Keep the recovery check even when only injection reaches the fault.
 
@@ -564,7 +575,7 @@ Derive local and release packages from the same manifest and compiled output. In
 
 **Build once per distinct input set.** Compile package entries and generator inputs into empty output. Pack the emitted JS and declarations together. Copying only entry files loses private imports. Reusing an old output directory can ship removed modules. Load the installed files directly on each host and compile an external client against the declarations. A bundler can resolve imports that the host rejects.
 
-**Proposed package interfaces.** Keep build tools out of the running client. An installed consumer must be able to produce and use each requested output without a library checkout.
+**Proposed package interfaces.** Keep build tools out of the running client. An installed consumer must be able to produce and use each requested output without a library checkout. A package can stand alone when its documented call works through cleanup using only its declared dependencies and the caller's own inputs.
 
 | Consumer | Installed input and result |
 |---|---|
@@ -572,6 +583,10 @@ Derive local and release packages from the same manifest and compiled output. In
 | Rust type author | Enable the derive or implement the trait directly. The exporter takes selected roots and wire settings. A type-only client imports just the resulting declarations. |
 | Binding author | A build-only TS entry takes requested operations, target facts and references to consumer adapters. It emits typed factories and calls. Rust producers can supply [the same definitions](compatibility.md#proposed-operation-model) to both generators. Foreign declarations need no Rust exporter. |
 | Application | Import the emitted client. Load only selected host support. For signatures supplied at run time, use the installed host adapter directly with the [same binding checks](compatibility.md#foreign-calls). |
+
+**Keep dependency direction explicit.** For Rust, the public crate can re-export the optional derive. The macro emits references through the consumer's resolved crate name, including aliases. It cannot depend back on the crate that imports it. Install any separately packaged macro and support dependencies from their own archives first. Check a consumer with local paths and workspace overrides removed.
+
+For TS, resolve the build entry and any [runtime binding](compatibility.md#typed-and-dynamic-calls) independently. Code embedded in a generated client travels with it. Code still imported at runtime needs a shipped module or declared dependency. Remove the generator after generation. A direct client must still load without it. A dynamic client must still have its runtime support.
 
 **Fixed factory.** Generate validation, ownership and cleanup without resolving selector imports, even types. An unconditional generator import breaks fixed generation even if bundling removes selection.
 
@@ -586,13 +601,13 @@ After generation the client needs neither a deep import into the generator packa
 
 Share the resulting archive among consumers. Separate builds where targets, features or release settings differ. Keep one writer per generated tree. Run independent clients in parallel with separate mutable state. Reuse build products, never a live binding across isolation checks.
 
-Use independent clients outside the checkout to establish what the archive delivers. For adoption install that exact candidate through an isolated local registry in each authorized consumer. Resolve the entry from the importer and check installed bytes and declarations. A [package self-reference](measurements.md#construction-and-generated-bindings), source alias or stale vendored copy can hide a broken archive. Run the ordinary operation and check its artifacts. Disable shared behavior at use. Detect its absence even when fallback preserves the answer.
+Use independent clients outside the checkout to establish what the archive delivers. For adoption install that exact candidate through an isolated local registry in each authorized consumer. Resolve the entry from the importer and check installed bytes and declarations. A [package self-reference](measurements.md#construction-and-generated-bindings), source alias or stale vendored copy can hide a broken archive. Run the ordinary operation and check its artifacts.
 
 Check type inference and require the compiler to reject invalid calls. Test plain JavaScript misuse, unused imports, shipped size and Rust builds with default features disabled.
 
 When an export breaks compatibility, migrate callers together per installation. Resolve aliases and derived types with the compiler. If a use cannot be resolved, name its location and leave the client untouched. Stage connected edits together. Running migration again must change nothing. Cross old and new clients with both package versions. Compatible pairs must give the usual result. Incompatible pairs must fail before any effect.
 
-**Check the code that ships.** For external imports, change the runtime package. For generated clients, cross build inputs with generator versions and check the emitted support. A missing required generator must fail the build without replacing working output. A self-contained client must still run after removing its build tools.
+**Check the code that ships.** Disable shared behavior where the client gets it. Detect its absence even when fallback preserves the answer. For external imports, change the runtime package. For generated clients, cross build inputs with generator versions and check the emitted support. A missing required generator must fail the build without replacing working output. A self-contained client must still run after removing its build tools.
 
 Rebuild embedded imports against the candidate. Keep the old bundle as a control. [It can still run the old loader](measurements.md#construction-and-generated-bindings) after the installed package changes. Count loader entries in each shipped client. A mixed bundle needs both build and runtime checks. Package checks grant no publishing authority.
 
