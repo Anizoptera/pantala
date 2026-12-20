@@ -4,9 +4,27 @@ import { exposeCached, exposeFresh, isPromise, pendingWork, releaseOnce } from "
 import { checkFiles } from "./native";
 
 type Acquisition = { exports: unknown; release?: () => void };
-// A borrower may withdraw inside an initializer, before it has an outcome.
-// Only the acquisition writes this history. A sibling still needs it live.
-export type Opening = { steps: Attempt[]; entering?: string | undefined };
+// Only read-only discovery may outlive a withdrawal. A synchronous attempt
+// must finish rollback before anyone can report what happened.
+export type Opening = {
+  steps: Attempt[];
+  causes: unknown[];
+  entering?: boolean;
+  withdrawn?: (() => void)[] | undefined;
+  cleanupIndex?: number;
+};
+
+// Never expose another waiter's reason. A shared failure is final, but a
+// sibling may still extend the history after a clean refusal or discovery.
+export function withdrawal({ steps, causes, cleanupIndex }: Opening, reason: unknown) {
+  const status = steps.at(-1)?.status;
+  return failure(
+    status === "failed" || status === "check failed" ? "failed" : "cancelled",
+    Object.isFrozen(steps) ? steps : steps.slice(),
+    causes.toSpliced(cleanupIndex ?? causes.length, 0, reason),
+  );
+}
+
 type Route<T> = {
   label: string;
   acquire: () => Acquisition;
@@ -196,7 +214,15 @@ export async function acquireFresh<T extends object>(
       if (signal?.aborted) break;
       // Discovery may have yielded or called the host since the first check.
       const denied = blocked === undefined && route.authorize && !route.authorize();
+      if (opening) opening.entering = true;
       const result = owner.attempt(route, denied ? deniedReason : blocked);
+      if (opening) {
+        opening.entering = false;
+        if (opening.withdrawn) {
+          for (const settle of opening.withdrawn) settle();
+          opening.withdrawn = undefined;
+        }
+      }
       if (result) return result;
     } catch (cause) {
       return owner.checkFailed(route, cause);
@@ -212,7 +238,7 @@ function acquisition<T extends object, V extends T>(
   opening?: Opening,
 ) {
   const steps = opening?.steps ?? [];
-  const causes: unknown[] = [];
+  const causes = opening?.causes ?? [];
 
   function checkFailed(route: Route<T>, cause: unknown) {
     steps.push({ route: route.label, status: "check failed" });
@@ -222,7 +248,9 @@ function acquisition<T extends object, V extends T>(
 
   function unavailable() {
     if (!signal?.aborted) return failure("refused", steps, causes);
-    causes.push(signal.reason);
+    // Shared borrowers add their own reasons on delivery. The last one's
+    // reason must never reach the others through the group signal.
+    if (!opening) causes.push(signal.reason);
     return failure("cancelled", steps, causes);
   }
 
@@ -235,7 +263,6 @@ function acquisition<T extends object, V extends T>(
     if (signal?.aborted) return unavailable();
     let acquired: Acquisition | undefined;
     let status: "failed" | "refused" | "cancelled" = "refused";
-    if (opening) opening.entering = route.label;
     try {
       acquired = route.acquire();
       const methods = signal?.aborted ? mismatch : route.project(acquired.exports);
@@ -249,7 +276,6 @@ function acquisition<T extends object, V extends T>(
         if (route.authorize && !route.authorize())
           throw new Error("Permission revoked during open.");
         if (!signal?.aborted) {
-          if (opening) opening.entering = undefined;
           steps.push({ route: route.label, status: "ready" });
           return Object.freeze({
             ok: true,
@@ -274,14 +300,14 @@ function acquisition<T extends object, V extends T>(
       cleanup = { cause };
     }
     if (signal?.aborted) {
-      causes.push(signal.reason);
+      if (!opening) causes.push(signal.reason);
       if (status === "refused") status = "cancelled";
     }
     if (cleanup) {
+      if (opening) opening.cleanupIndex = causes.length;
       causes.push(cleanup.cause);
       status = "failed";
     }
-    if (opening) opening.entering = undefined;
     steps.push({ route: route.label, status });
     if (status !== "refused") return failure(status, steps, causes);
   }

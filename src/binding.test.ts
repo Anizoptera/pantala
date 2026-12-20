@@ -332,6 +332,43 @@ test("withdrawal during projection or rollback preserves the reason and cleanup 
   expect(events).toEqual(["release", "open"]);
 });
 
+test("withdrawal preserves shared failures and keeps each reason private", async () => {
+  for (const timing of ["during rollback", "before delivery"]) {
+    const first = new AbortController();
+    const second = new AbortController();
+    const startup = Error("startup");
+    const cleanup = Error("cleanup");
+    const withdraw = () => {
+      first.abort(Error("first"));
+      second.abort(Error("second"));
+    };
+    const borrow = shareService(
+      hostBinding(
+        "reader",
+        () => ({
+          exports: {},
+          release() {
+            if (timing === "during rollback") withdraw();
+            else queueMicrotask(withdraw);
+            throw cleanup;
+          },
+        }),
+        () => {
+          throw startup;
+        },
+        { checkAsync: async () => undefined },
+      ),
+    );
+    const callers = [first, second];
+    const results = await Promise.all(callers.map((c) => borrow(c.signal)));
+    for (const [i, result] of results.entries()) {
+      if (result.ok) throw Error("delivered a failed service");
+      expect(result.error.kind).toBe("failed");
+      expect(result.error.causes).toEqual([startup, callers[i]?.signal.reason, cleanup]);
+    }
+  }
+});
+
 test("wrapped handoff never assimilates the producer and revocation also covers saved methods", async () => {
   let allowed = true;
   let reads = 0;

@@ -1,6 +1,6 @@
 import type { Binding, BindingResult, incompatible } from "./binding";
 import type { Opening } from "./acquire";
-import { acquireFresh, deniedHandoff, failure } from "./acquire";
+import { acquireFresh, deniedHandoff, failure, withdrawal } from "./acquire";
 
 type Service<T> = T & { close(): void };
 type Result<T> = BindingResult<Service<T>>;
@@ -41,18 +41,26 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
     phase: "open" | "reuse",
   ): Result<T> {
     const { result } = ready;
-    let declined = signal?.aborted ? undefined : deniedHandoff(binding, result.steps, phase);
-    // A withdrawn reuse never ran startup. A failed last release below
-    // still belongs to the original owner.
-    if (signal?.aborted)
-      declined = failure("cancelled", phase === "open" ? result.steps : [], [signal.reason]);
-    if (!declined) return Object.freeze({ ...result, value: lease(ready) });
+    const denied = signal?.aborted ? undefined : deniedHandoff(binding, result.steps, phase);
+    if (!denied && !signal?.aborted) return Object.freeze({ ...result, value: lease(ready) });
+    // Both permission checks and release can withdraw the borrower. Read
+    // its reason only after returning the reservation, even when close fails.
+    let cleanup: { cause: unknown } | undefined;
     try {
       ready.release();
-      return declined;
     } catch (cause) {
-      return failure("failed", result.steps, [...declined.error.causes, cause]);
+      cleanup = { cause };
     }
+    if (denied && !signal?.aborted && !cleanup) return denied;
+    const causes = denied ? [...denied.error.causes] : [];
+    if (signal?.aborted) causes.push(signal.reason);
+    if (cleanup) {
+      causes.push(cleanup.cause);
+      return failure("failed", result.steps, causes);
+    }
+    // A withdrawn reuse did not run the original startup.
+    const steps = denied?.steps ?? (phase === "open" ? result.steps : []);
+    return failure(denied?.error.kind === "failed" ? "failed" : "cancelled", steps, causes);
   }
 
   return (signal?: AbortSignal): Promise<Result<T>> => {
@@ -61,7 +69,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
       current.borrowers++;
       return Promise.resolve(handoff(current, signal, "reuse"));
     }
-    current ??= { steps: [], stop: new AbortController(), waiting: new Set() };
+    current ??= { steps: [], causes: [], stop: new AbortController(), waiting: new Set() };
     const group = current;
     return new Promise((resolve) => {
       function cancel() {
@@ -74,17 +82,18 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
           current = undefined;
           group.stop.abort(signal?.reason);
         } else if (group.waiting.delete(deliver)) {
-          // A synchronous startup callback can cancel just this borrower.
-          // Snapshot before settlement so its siblings can finish the open.
-          const steps = group.steps.slice();
-          if (group.entering !== undefined)
-            steps.push({ route: group.entering, status: "cancelled" });
-          resolve(failure("cancelled", steps, [signal?.reason]));
+          if (group.entering) (group.withdrawn ??= []).push(withdraw);
+          else withdraw();
         }
+      }
+      function withdraw() {
+        resolve(withdrawal(group, signal?.reason));
       }
       function deliver(outcome: Published<T>) {
         signal?.removeEventListener("abort", cancel);
-        resolve("result" in outcome ? handoff(outcome, signal, "open") : outcome);
+        if ("result" in outcome) resolve(handoff(outcome, signal, "open"));
+        else if (signal?.aborted) withdraw();
+        else resolve(outcome);
       }
       group.waiting.add(deliver);
       signal?.addEventListener("abort", cancel, { once: true });
