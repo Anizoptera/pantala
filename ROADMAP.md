@@ -8,7 +8,7 @@ The deliveries and order below are proposals. Only the maintainer can change [ca
 
 ## First usable results
 
-Start [TS factories](#typescript-factories), [Rust projections](#rust-values-and-declarations) and [exact writes](#rust-exact-writes) independently. Install each in an [outside client](docs/boundary.md#package-adoption) locally under working names. Include only required dependencies. Edits: manifests, packaging, installed clients and guides.
+Start with the [metadata call](#typescript-factories) to settle what the library opens and owns. [Rust types and values](#rust-values-and-declarations), [Bun FFI](#first-bun-call) and [exact writes](#rust-exact-writes) have independent callers and can start alongside it. Install each result locally in an [outside client](docs/boundary.md#package-adoption) under working names. Edits: manifests, packaging, clients and guides.
 
 Build each extension with its first use below. Start [TS](#typescript-adoption) or [Rust adoption](#rust-adoption) when that result and permission exist. Neither migration nor [full parity](#host-parity) blocks independent work.
 
@@ -16,21 +16,49 @@ Apply [verification](docs/boundary.md#verification) at the caller through cleanu
 
 ### TypeScript factories
 
-Wrap existing methods with [complete bindings](docs/boundary.md#opening-a-binding). Move selection, caching and rollback out of client setup. Preserve [compatible imports](README.md#when-fallback-is-safe). The [same exception](docs/measurements.md#construction-and-generated-bindings) after a write must stop even an outer retry. Edits: factories, host adapters and packaging.
+Bind existing methods [from installation through first use](docs/boundary.md#from-installation-to-the-ordinary-call) without generation. Move selection, reuse and rollback out of the client. The [same exception](docs/measurements.md#construction-and-generated-bindings) after a write must stop even an outer retry. Preserve [existing imports](README.md#when-fallback-is-safe). Ship private dependencies of JS and declarations. Edits: factories and adapters in `src/`, `package.json`, `tsconfig.build.json` and `scripts/pack-local.ts`.
 
-- [ ] **Read metadata synchronously.** Load on demand in fixed Bun and selectable builds. Preserve known, unknown and unavailable results. Require both single-key and matrix readers before caching. Block reentrant construction, retain failures for the process and publish before warnings can reenter.
-- [ ] **Convert and evaluate batches synchronously after async open.** Bind both methods to one label. Reject a broken batch protocol even when conversion works. Preserve forced selection, fresh opens after repair and independent close without reading `then`.
+- [ ] **Read metadata synchronously.** Load on demand in fixed Bun and selectable builds. Preserve known, unknown and unavailable results. Require the single-key reader, matrix reader and [all other methods of the cached interface](docs/boundary.md#resolving-the-interface). Block reentrant construction. Cache success or failure for the process before warning.
+- [ ] **Convert and evaluate batches synchronously after async open.** Reuse method binding without the process cache. Require one label and a valid batch protocol even when conversion works. Preserve forced selection, fresh opens after repair and independent close without reading `then`.
 
 ### Rust values and declarations
 
-Share [directional definitions](docs/compatibility.md#rust-to-typescript) between these independent projections. Edits: trait, derive, optional exports and feature wiring.
+Share [attribute and direction rules](docs/compatibility.md#rust-author-interfaces) without coupling the outputs. Edits: `rust/crates/native-boundary`, optional derive crate, exports and feature wiring.
 
-- [ ] **Decode file carriers.** Derive ordered Rust values and TS membership without declaration export. Accept a read alias without emitting it. Reject ambiguous identity and detect a variant missing from both lists against real serialization.
-- [ ] **Exchange commands and frames.** Replace `ts-rs` for selected roots in memory. A standalone TS client must consume the existing producer's rejection of a reversed range and the next valid completion. A sibling enabling Serde must leave declarations intact.
+- [ ] **Decode file carriers.** Generate [ordered Rust values and TS membership](docs/compatibility.md#finite-wire-values) beside a recursively exported `ts-rs` tree without rewriting it. Accept a read alias without emitting it. Reject ambiguous identity and detect a variant missing from both lists against real serialization.
+- [ ] **Exchange commands and frames.** Replace `ts-rs` for selected roots in memory. Keep the legacy declaration usable when the writer omits a nullable field. Give a standalone TS client the actual command input and frame output. It must handle a reversed range rejection and the next valid completion. A sibling enabling Serde must leave declarations intact.
+
+### First Bun call
+
+- [ ] **Bind a foreign reader on Bun.** Use a directory as the caller example. Derive the call from its [target declaration](docs/compatibility.md#typed-and-dynamic-calls) and read protocol. Copy name bytes and inode before the next read invalidates the borrow. Distinguish end from read error. Close on early exit and retain both causes if read and close fail. Edits: signature reader, Bun adapter and caller.
 
 ### Rust exact writes
 
 - [ ] **Copy payload and cursor together.** Reject a short or oversized destination before either write. Retry the pair including empty output. Keep [exact writes](docs/boundary.md#validate-the-final-write) allocation-free under `no_std` and preserve prefix writes. Edits: core crate.
+
+## Send a command from JS
+
+Use the [command and frame definitions](#rust-values-and-declarations) and an existing session for [`await session.send(command)`](docs/compatibility.md#shared-types-in-installed-calls). Deliver both parts together. Neither needs full declaration compatibility or a new session transport.
+
+- [ ] **Generate a typed call from the [Rust definitions](#rust-values-and-declarations).** Link arguments, reply cases and effects at the [operation](docs/compatibility.md#proposed-operation-model). Reuse an existing producer with or without standalone declarations. A renamed input must reach Rust. Deliver domain rejection but never resubmit on damaged output. Edits: mappings and generator.
+- [ ] **Preserve [session order](docs/boundary.md#ordered-operations).** Queue commands, cancellation and a poll. A conversion failure must unblock the next turn. Delayed input reads and terminal frames must respect the session contract while another session progresses. Edits: command admission and dispatch.
+
+## Foreign calls and callbacks
+
+Extend the [Bun binding](#first-bun-call) per capability, independently of Rust type export. Fixed and [runtime declarations](docs/compatibility.md#typed-and-dynamic-calls) share signature checks. Edits: signature resolution, target layouts, memory owners and host adapters.
+
+- [ ] **Bind libraries and the current process** from headers, compiled exports and runtime declarations. Preserve the prepared callee despite descriptor changes. Reject swapped argument tuples before entry.
+- [ ] **Marshal typed values.** Preserve exact integers, narrow returns, wide text and aggregates under reentry.
+- [ ] **Borrow and return memory.** Bind views, copies and out parameters to the correct allocation and allocator. Permit adjacent spans, reject forbidden overlap and expired borrows on direct and worker calls.
+
+### Callbacks
+
+- [ ] **Send notifications and return answers to native code.** Support [direct and worker callbacks](docs/boundary.md#native-calls-to-js) independently of host parity. Distinguish zero from failure. Refuse self-blocking waits. Close during registration or return must preserve active borrows and unrelated registrations. Edits: registration, dispatch and completion.
+
+## Call JS from Rust
+
+- [ ] **Generate a typed callback** from [Rust definitions](#rust-values-and-declarations) and [callback delivery](#callbacks). Export declarations independently. A Rust input rename must change the callback reply alone in the [reverse direction](docs/compatibility.md#shared-types-in-installed-calls). Edits: generator, signatures and adapters.
+- [ ] **Serve concurrent requests.** Saturate bytes and items independently. Cancellation and owner death must free capacity safely. A stale completion must spare a reused slot. Edits: request ownership and dispatch.
 
 ## Services on a shared host
 
@@ -45,30 +73,6 @@ Extend [standalone declarations](#rust-values-and-declarations) independently of
 
 - [ ] **Replace the remaining trait, attributes and integrations.** Cover [published and source clients](docs/compatibility.md#rust-to-typescript) separately without `ts-rs`. Preserve manual types, recursive generics, overrides, absence, nulls and integer precision in each direction. Edits: trait, derive and integrations.
 - [ ] **Export complete trees.** Match manual, in-memory and test-driven exports under client settings. Keep same-named imports distinct. A partial export must preserve siblings. Collisions, concurrent writers and interrupted updates must spare user edits. Edits: exporter and [publication](docs/boundary.md#package-adoption).
-
-## Send a command from JS
-
-Deliver both parts together on an ordered session. Neither needs full declaration compatibility.
-
-- [ ] **Generate a typed call from the [Rust definitions](#rust-values-and-declarations).** Link arguments, reply cases and effects at the [operation](docs/compatibility.md#proposed-operation-model). Reuse an existing producer with or without standalone declarations. A renamed input must reach Rust. Deliver domain rejection but never resubmit on damaged output. Edits: mappings and generator.
-- [ ] **Preserve [session order](docs/boundary.md#ordered-operations).** Queue commands, cancellation and a poll. A conversion failure must unblock the next turn. Delayed input reads and terminal frames must respect the session contract while another session progresses. Edits: command admission and dispatch.
-
-## Foreign calls and callbacks
-
-Start with Bun, independently of Rust type export. Extend [each host](#host-parity) as its first operation needs it. Fixed and [runtime declarations](docs/compatibility.md#typed-and-dynamic-calls) share signature checks. Edits: signature resolution, target layouts, memory owners and host adapters.
-
-- [ ] **Bind libraries and the current process** from headers, compiled exports and runtime declarations. Preserve the prepared callee despite descriptor changes. Reject swapped argument tuples before entry.
-- [ ] **Marshal typed values.** Preserve exact integers, narrow returns, wide text and aggregates under reentry.
-- [ ] **Borrow and return memory.** Bind views, copies and out parameters to the correct allocation and allocator. Permit adjacent spans, reject forbidden overlap and expired borrows on direct and worker calls.
-
-### Callbacks
-
-- [ ] **Send notifications and return answers to native code.** Support [direct and worker callbacks](docs/boundary.md#native-calls-to-js) independently of host parity. Distinguish zero from failure. Refuse self-blocking waits. Close during registration or return must preserve active borrows and unrelated registrations. Edits: registration, dispatch and completion.
-
-## Call JS from Rust
-
-- [ ] **Generate a typed callback** from [Rust definitions](#rust-values-and-declarations) and [callback delivery](#callbacks). Export declarations independently. A Rust input rename must change the callback reply alone in the [reverse direction](docs/compatibility.md#shared-types-in-installed-calls). Edits: generator, signatures and adapters.
-- [ ] **Serve concurrent requests.** Saturate bytes and items independently. Cancellation and owner death must free capacity safely. A stale completion must spare a reused slot. Edits: request ownership and dispatch.
 
 ## Generate calls that return bytes
 
@@ -110,7 +114,7 @@ Deliver each mode independently with its first caller. Preserve cancellation and
 
 ## Host parity
 
-Cover [each host's full FFI](docs/compatibility.md#foreign-calls) from its first installed operation, including packaged Windows and Linux x64 binaries. Compare [equivalent results](docs/compatibility.md#proof-of-coverage) through cleanup. Report losses and refusals separately. Edits: package targets, loaders and adapters.
+Expand each host from its first installed operation to [full FFI](docs/compatibility.md#foreign-calls), including packaged Windows and Linux x64 binaries. Compare [equivalent results](docs/compatibility.md#proof-of-coverage) through cleanup. Report losses and refusals separately. Edits: package targets, loaders and adapters.
 
 - [ ] **Bun.** Bind linked symbols, function pointers and runtime C. Preserve view lengths. Denied compilation must recover or refuse explicitly.
 - [ ] **Node.js.** Preserve callback liveness, memory access limits and executable-memory restrictions.
