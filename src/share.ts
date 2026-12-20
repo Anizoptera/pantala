@@ -1,9 +1,10 @@
-import type { Binding, BindingResult } from "./binding";
-import { deniedHandoff, failure } from "./acquire";
+import type { Binding, BindingResult, incompatible } from "./binding";
+import type { Opening } from "./acquire";
+import { acquireFresh, deniedHandoff, failure } from "./acquire";
 
 type Service<T> = T & { close(): void };
 type Result<T> = BindingResult<Service<T>>;
-type Group<T> = {
+type Group<T> = Opening & {
   stop: AbortController;
   waiting: Set<(result: Result<T>) => void>;
   borrowers: number;
@@ -12,10 +13,7 @@ type Group<T> = {
 
 // A scope owns one immutable offer order and one authority. Only library
 // discovery suspends. Projections are synchronous, so no open waits on another.
-export function share<T extends object>(
-  binding: Binding<T>,
-  open: (signal: AbortSignal) => Promise<Result<T>>,
-) {
+export function share<T extends object>(binding: Binding<T>, mismatch: typeof incompatible) {
   let current: Group<T> | undefined;
   function detach(group: Group<T>) {
     if (current === group) current = undefined;
@@ -37,6 +35,7 @@ export function share<T extends object>(
   return (signal?: AbortSignal): Promise<Result<T>> => {
     if (signal?.aborted) return Promise.resolve(failure("cancelled", [], [signal.reason]));
     const group: Group<T> = (current ??= {
+      steps: [],
       stop: new AbortController(),
       waiting: new Set(),
       borrowers: 0,
@@ -50,9 +49,14 @@ export function share<T extends object>(
           // The last withdrawal still receives any rollback failure. A new
           // generation may proceed without waiting for the old check to finish.
           detach(group);
-          group.stop.abort();
+          group.stop.abort(signal?.reason);
         } else if (group.waiting.delete(deliver)) {
-          resolve(failure("cancelled", [], [signal?.reason]));
+          // A synchronous startup callback can cancel just this borrower.
+          // Snapshot before settlement so its siblings can finish the open.
+          const steps = group.steps.slice();
+          if (group.entering !== undefined)
+            steps.push({ route: group.entering, status: "cancelled" });
+          resolve(failure("cancelled", steps, [signal?.reason]));
         }
       }
       function deliver(result: Result<T>) {
@@ -61,13 +65,22 @@ export function share<T extends object>(
         if (result.ok) group.borrowers++;
         signal?.removeEventListener("abort", cancel);
         if (!result.ok) return resolve(result);
-        const denied = deniedHandoff(binding, result.steps);
-        const declined = signal?.aborted ? failure("cancelled", [], [signal.reason]) : denied;
+        let declined = signal?.aborted ? undefined : deniedHandoff(binding, result.steps);
+        if (signal?.aborted) declined = failure("cancelled", group.steps, [signal.reason]);
+        else if (declined && !reused) {
+          // A later borrower can be refused without entry. During publication
+          // the initializer already ran, even if nobody gets the service.
+          declined = failure(
+            "failed",
+            [...group.steps, ...declined.steps],
+            [...declined.error.causes],
+          );
+        }
         if (declined) {
           try {
             release(group, result.value);
           } catch (cause) {
-            return resolve(failure("failed", [{ route: result.route, status: "failed" }], [cause]));
+            return resolve(failure("failed", group.steps, [...declined.error.causes, cause]));
           }
           return resolve(declined);
         }
@@ -78,11 +91,12 @@ export function share<T extends object>(
           }),
         );
       }
-      if (group.ready) return deliver(group.ready);
+      const reused = group.ready;
+      if (reused) return deliver(reused);
       group.waiting.add(deliver);
       signal?.addEventListener("abort", cancel, { once: true });
       if (group.waiting.size === 1)
-        void open(group.stop.signal).then(
+        void acquireFresh(binding, mismatch, group.stop.signal, group).then(
           (result) => publish(group, result),
           (cause) => publish(group, failure("failed", [], [cause])),
         );

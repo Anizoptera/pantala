@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cachedBinding, openService, wasmBinding } from "./binding";
+import { cachedBinding, openService, shareService, wasmBinding } from "./binding";
 
 // Data writes 'X' at zero, start sets an instance global from env.answer(),
 // next adds another answer, fail calls answer then traps. The memory is shared.
@@ -8,6 +8,38 @@ const bytes = Uint8Array.fromBase64(
 );
 const next = { parameters: [], result: "i32" } as const;
 const fail = { parameters: [], result: "void" } as const;
+
+test("withdrawal cannot erase a Wasm startup write or cancel a sibling", async () => {
+  for (const phase of ["startup", "handoff"]) {
+    const memory = new WebAssembly.Memory({ initial: 1, maximum: 2 });
+    const stop = new AbortController();
+    const reason = Error("withdraw");
+    const cancel = () => stop.abort(reason);
+    const answer = {
+      ...next,
+      failure: -1,
+      call() {
+        if (phase === "startup") cancel();
+        else queueMicrotask(cancel);
+        return 5;
+      },
+    };
+    const borrow = shareService(wasmBinding(bytes, { next }, { env: { memory, answer } }));
+    const first = borrow(stop.signal);
+    const sibling = phase === "startup" ? borrow() : undefined;
+    const result = await first;
+    expect(new Uint8Array(memory.buffer)[0]).toBe(88);
+    if (result.ok) throw Error("delivered after withdrawal");
+    expect(result.error).toMatchObject({ kind: "cancelled", effect: "uncertain" });
+    expect(result.error.causes).toContain(reason);
+    if (sibling) {
+      const other = await sibling;
+      if (!other.ok) throw other.error;
+      expect(other.value.next()).toBe(10);
+      other.value.close();
+    }
+  }
+});
 
 test("signature refusal precedes even the first imported memory write", () => {
   const memory = new WebAssembly.Memory({ initial: 1, maximum: 2 });

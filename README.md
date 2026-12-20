@@ -48,6 +48,8 @@ For fresh ownership use `await openService(binding, signal)`. Cancellation can e
 
 Use `const borrow = shareService(binding)` when overlapping readers must see the **same instance**. Each `await borrow(signal)` gets its own close right. Cancellation before handoff withdraws just that request. The last close releases the instance. A new group opens independently. Share only between callers with the same authority, interface and permitted alternatives.
 
+Check `error.effect` before deciding whether to repeat an open. Startup can write memory before cancellation or permission loss prevents delivery. In that case expect `uncertain` even after successful cleanup. A `ready` step means initialization succeeded. Only an `ok` result gives you the service.
+
 ## Capture an existing TypeScript interface
 
 When a trusted producer supplies more than one caller needs, generate the projection's private lookup at build time. With TypeScript 7 installed, `await emitHostCapture(tsconfig, sourceFile, exportName)` from `native-boundary/generate` returns an ES module. Import its `captureHost` into the adapter and call it on the acquired exports. Keep the compiler in the build.

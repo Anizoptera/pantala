@@ -219,5 +219,5 @@ export function openService<T extends object>(
 export function shareService<T extends object>(
   binding: Binding<T>,
 ): (signal?: AbortSignal) => Promise<BindingResult<T & { close(): void }>> {
-  return share(binding, (signal) => openService(binding, signal));
+  return share(binding, incompatible);
 }

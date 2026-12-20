@@ -111,8 +111,10 @@ test("revocation before shared delivery releases an unclaimed service exactly on
       { authorize: () => allowed },
     ),
   );
-  const outcomes = await Promise.all([borrow(), borrow()]);
-  expect(outcomes.map((result) => result.ok)).toEqual([false, false]);
+  // Closing an unclaimed instance does not undo initialization.
+  for (const result of await Promise.all([borrow(), borrow()])) {
+    expect(result).toMatchObject({ ok: false, error: { kind: "failed", effect: "uncertain" } });
+  }
   expect(host.releases).toBe(1);
 });
 

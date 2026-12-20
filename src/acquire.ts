@@ -4,6 +4,9 @@ import { exposeCached, exposeFresh, isPromise, pendingWork, releaseOnce } from "
 import { checkFiles } from "./native";
 
 type Acquisition = { exports: unknown; release?: () => void };
+// A borrower may withdraw inside an initializer, before it has an outcome.
+// Only the acquisition writes this history. A sibling still needs it live.
+export type Opening = { steps: Attempt[]; entering?: string | undefined };
 type Route<T> = {
   label: string;
   acquire: () => Acquisition;
@@ -69,14 +72,16 @@ export function failure(kind: OpenFailure["kind"], steps: Attempt[], causes: unk
     kind === "failed"
       ? "Do not retry. Check effects and ownership."
       : kind === "cancelled"
-        ? "Opening cancelled."
+        ? "Opening cancelled. Check effects before retrying."
         : "Check prerequisites and compatibility.";
   const detail = steps
     .map((s) => s.route + " " + s.status + (s.status === "blocked" ? " (" + s.reason + ")" : ""))
     .join(", ");
   const error = Object.assign(new Error(detail ? detail + ". " + next : next), {
     kind,
-    effect: steps.some((step) => step.status === "failed" || step.status === "cancelled")
+    effect: steps.some(
+      (step) => step.status === "failed" || step.status === "cancelled" || step.status === "ready",
+    )
       ? ("uncertain" as const)
       : ("none" as const),
   });
@@ -166,8 +171,9 @@ export async function acquireFresh<T extends object>(
   binding: Binding<T>,
   mismatch: typeof incompatible,
   signal?: AbortSignal,
+  opening?: Opening,
 ): Promise<BindingResult<T & { close(): void }>> {
-  const owner = acquisition<T, T & { close(): void }>(mismatch, exposeFresh, signal);
+  const owner = acquisition<T, T & { close(): void }>(mismatch, exposeFresh, signal, opening);
   for (const route of offersFor(binding).routes) {
     if (signal?.aborted) break;
     try {
@@ -191,8 +197,9 @@ function acquisition<T extends object, V extends T>(
   mismatch: typeof incompatible,
   expose: (owner: Owner<T>) => V,
   signal?: AbortSignal,
+  opening: Opening = { steps: [] },
 ) {
-  const steps: Attempt[] = [];
+  const { steps } = opening;
   const causes: unknown[] = [];
 
   function checkFailed(route: Route<T>, cause: unknown) {
@@ -201,17 +208,22 @@ function acquisition<T extends object, V extends T>(
     return failure("failed", steps, causes);
   }
 
+  function unavailable() {
+    if (!signal?.aborted) return failure("refused", steps, causes);
+    causes.push(signal.reason);
+    return failure("cancelled", steps, causes);
+  }
+
   function attempt(route: Route<T>, blocked: string | undefined) {
+    if (blocked !== undefined) {
+      steps.push({ route: route.label, status: "blocked", reason: blocked });
+      causes.push(new Error(blocked));
+      return;
+    }
+    if (signal?.aborted) return unavailable();
     let acquired: Acquisition | undefined;
-    let entered = false;
+    opening.entering = route.label;
     try {
-      if (blocked !== undefined) {
-        steps.push({ route: route.label, status: "blocked", reason: blocked });
-        causes.push(new Error(blocked));
-        return;
-      }
-      if (signal?.aborted) return failure("cancelled", steps, causes);
-      entered = true;
       acquired = route.acquire();
       const methods = signal?.aborted ? mismatch : route.project(acquired.exports);
       if (isPromise(methods)) {
@@ -251,13 +263,11 @@ function acquisition<T extends object, V extends T>(
           causes.push(cleanup);
         }
       }
-      steps.push({ route: route.label, status: entered ? "failed" : "check failed" });
+      steps.push({ route: route.label, status: "failed" });
       return failure("failed", steps, causes);
+    } finally {
+      opening.entering = undefined;
     }
   }
-  return {
-    attempt,
-    checkFailed,
-    unavailable: () => failure(signal?.aborted ? "cancelled" : "refused", steps, causes),
-  };
+  return { attempt, checkFailed, unavailable };
 }
