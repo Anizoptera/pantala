@@ -3,7 +3,8 @@
 // the declared ABI before any data segment, start function or callback runs.
 import type { WasmSignature } from "./binding";
 
-const types = ["f64", "f32", "i64", "i32"] as const;
+// In binary tag order starting at 0x7c.
+export const scalarTypes = ["f64", "f32", "i64", "i32"] as const;
 
 export function verifySignatures(
   bytes: Uint8Array,
@@ -42,9 +43,10 @@ export function verifySignatures(
     offset = start;
     try {
       if (index() !== expected.parameters.length) return false;
-      for (const param of expected.parameters) if (types[byte() - 0x7c] !== param) return false;
+      for (const param of expected.parameters)
+        if (scalarTypes[byte() - 0x7c] !== param) return false;
       if (expected.result === "void") return index() === 0;
-      return index() === 1 && types[byte() - 0x7c] === expected.result;
+      return index() === 1 && scalarTypes[byte() - 0x7c] === expected.result;
     } finally {
       offset = saved;
     }

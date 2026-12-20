@@ -1,7 +1,7 @@
 import type { WasmImports, WasmSignature } from "./binding";
 import { hostBinding } from "./acquire";
 import { synchronous } from "./ownership";
-import { verifySignatures } from "./wasm-signatures";
+import { scalarTypes, verifySignatures } from "./wasm-signatures";
 
 type ImportField = WasmImports[string][string];
 
@@ -22,12 +22,11 @@ function valid(type: WasmSignature["result"], value: unknown) {
 }
 
 function signature({ parameters, result }: WasmSignature): WasmSignature {
-  const numeric = ["i32", "i64", "f32", "f64"];
   if (!Array.isArray(parameters)) throw new TypeError("Provide the Wasm parameter types.");
   const captured = [...parameters];
   if (
-    captured.some((type) => !numeric.includes(type)) ||
-    (result !== "void" && !numeric.includes(result))
+    captured.some((type) => !scalarTypes.includes(type)) ||
+    (result !== "void" && !scalarTypes.includes(result))
   )
     throw new TypeError("Provide the Wasm parameters and result type.");
   return { parameters: captured, result };
@@ -57,6 +56,7 @@ export function moduleBinding(
   bytes: Uint8Array,
   required: Record<string, WasmSignature>,
   imports: WasmImports,
+  project: (methods: unknown) => object,
 ) {
   // A mutable subview can be replaced during compilation. Copy only its span.
   let source: Uint8Array<ArrayBuffer> | undefined = new Uint8Array(bytes);
@@ -145,7 +145,7 @@ export function moduleBinding(
     }
     return { exports: methods };
   }
-  return hostBinding("Wasm", instantiate, (methods) => methods as Record<string, Function>, {
+  return hostBinding("Wasm", instantiate, project, {
     check: () => (source ? verify(new WebAssembly.Module(source)) : refusal),
     checkAsync: () =>
       (checking ??= source ? WebAssembly.compile(source).then(verify) : Promise.resolve(refusal)),

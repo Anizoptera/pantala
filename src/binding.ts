@@ -7,9 +7,9 @@ import { share } from "./share";
 // An installed producer supplies a projection, never an open or cleanup loop.
 // Only a read-only check on an abandonable acquisition may return this value.
 export const incompatible = Symbol("incompatible producer");
-declare const service: unique symbol;
+declare const serviceType: unique symbol;
 export interface Binding<T extends object> {
-  readonly [service]: T;
+  readonly [serviceType]: T;
 }
 export type Attempt = Readonly<
   { route: string } & (
@@ -86,8 +86,33 @@ type HostImports<I extends WasmImports> = {
 export function wasmBinding<
   const E extends Record<string, WasmSignature>,
   const I extends WasmImports,
->(bytes: Uint8Array, exports: E, imports?: I & HostImports<I>): Binding<WasmMethods<E>> {
-  return moduleBinding(bytes, exports, imports ?? {}) as Binding<WasmMethods<E>>;
+>(bytes: Uint8Array, exports: E, imports?: I & HostImports<I>): Binding<WasmMethods<E>>;
+export function wasmBinding<
+  const E extends Record<string, WasmSignature>,
+  const I extends WasmImports,
+  T extends object,
+>(
+  bytes: Uint8Array,
+  exports: E,
+  imports: I & HostImports<I>,
+  project: (methods: WasmMethods<E>) => T & SyncMethods<T>,
+): Binding<T>;
+export function wasmBinding<E extends Record<string, WasmSignature>>(
+  bytes: Uint8Array,
+  exports: E,
+  imports: WasmImports = {},
+  project?: (methods: WasmMethods<E>) => object,
+): Binding<object> {
+  return moduleBinding(bytes, exports, imports, (raw) => {
+    // The engine and the signature check establish these methods before
+    // handoff. Startup may already have written shared memory, so even a
+    // native mismatch sentinel from JS must stop selection.
+    const methods = raw as WasmMethods<E>;
+    const service = project ? project(methods) : methods;
+    if (typeof service !== "object" || service === null)
+      throw new TypeError("Return Wasm service methods.");
+    return service;
+  });
 }
 
 export function nativeAddon<T extends object>(file: string, project: Projection<T>): Binding<T> {
