@@ -19,13 +19,15 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 **Before choosing or reporting priorities**, open the current work order at the repository root. Check its first deliverables against [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
 
-**Write the ordinary call first.** Name its answer, effects and owner. Withhold consumer edits and each proposed prerequisite. Trace the [installed result](docs/boundary.md#package-adoption) through cleanup. Require a dependency only at the stage that needs it. For adoption, disable shared behavior where consumed. Fallback can hide its absence.
+**Write the ordinary call first.** Name its answer, effects and owner. Withhold consumer edits and each proposed prerequisite. Trace the [installed result](docs/boundary.md#package-adoption) from setup through cleanup. What must the author supply? What can the caller delete? A one-line call can hide local retry in setup. Require a dependency only where needed. For adoption, disable shared behavior where consumed. Fallback can hide its absence.
 
 **Before extending or replacing a path, reproduce its last [caller failure](docs/measurements.md).** For loaders check [retry safety](README.md#when-fallback-is-safe). Distinguish failures where evidence first differs. [Injection](docs/boundary.md#verification) proves handling only. Fix shared causes at origin and local bypasses on adoption. Keep controls through next use. A safe replacement cannot clear a warning on the old path.
 
 [Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Distinguish repeated logic from a need for a public API. Replace qualifying copies on authorized adoption. Reconsider when a use, failure or premise changes.
 
-**Same result, different safe actions?** Vary one fact through direct calls, fallback, release and warnings. Check [wire names](docs/compatibility.md#rust-to-typescript) against each actual writer and reader. Generated outputs can agree on the same omission. Fix the first lossy handoff. Define writer, representation and expiry.
+**Before requiring rejection**, name who can decide and what the caller must receive. [Compare an invalid invocation, a valid error reply and a damaged reply](docs/compatibility.md#who-rejects-a-call). Blocking all three before entry breaks protocols. Check each [wire direction](docs/compatibility.md#rust-to-typescript) against its writer and reader. Generated outputs can agree on the same omission.
+
+**Same result, different safe actions?** Vary one fact through direct calls, fallback, release and warnings. Fix the first lossy handoff. Define writer, representation and expiry.
 
 **Order independent results first.** Include embedded copies. Migrate together only where mixed versions break a promise. Read each task alone, then check dependencies and [order across methods](docs/boundary.md#ordered-operations). Name the result, edits and failure that would disprove it. Apply [shared checks](docs/boundary.md#verification) at first use. Link them once. A failed design leaves the need open. Keep evidence in measurements.
 

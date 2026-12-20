@@ -59,7 +59,7 @@ The selected adapter translates the wire receipt once. Only explicit refusal can
 
 Start with client code. Name the domain action so every option preserves its meaning. Use distinct types for distinct actions instead of Boolean switches. Derive representation, size, transport and cleanup. Preserve promised synchronous calls even after asynchronous open. Expose sessions only for continuity or explicit ownership.
 
-For new fallible calls use Rust `Result` and an inferred TS union `{ ok: true, value: T } | { ok: false, error: E }`. Preserve existing error conventions. Validate untrusted values at entry. Branch on stable tags across realms. A valid negative answer is success. Never turn unavailable transport into empty data.
+For new fallible calls use Rust `Result` and an inferred TS union `{ ok: true, value: T } | { ok: false, error: E }`. Preserve existing error conventions. Check [invocation safety and domain validity](compatibility.md#who-rejects-a-call) at their respective owners. Branch on stable tags across realms. A valid negative answer is success. Never turn unavailable transport into empty data.
 
 Generate only outcomes the operation permits. When [loss](#how-a-call-chooses-its-path) is possible, distinguish exact and reduced answers in the result type. Require the specific loss on the reduced branch. Failures carry a [permitted reason](#release-exposure), effect status and safe next action. Only a failure that preserves a usable value can carry it. Exclude retry from uncertain commitment. Neither warnings nor optional unrelated fields can express these dependencies.
 
@@ -87,15 +87,23 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 **Only the acquiring adapter can certify a clean refusal.** A loader can throw [the same error](measurements.md#construction-and-generated-bindings) before acquisition or after a lasting write. The [existing helpers](../README.md#when-fallback-is-safe) receive no distinguishing fact. Preserve their compatible uses. Never nest their two-route calls inside recovery. The inner helper can retry before its parent sees the failure.
 
-**Proposed factory contract.** The client opens a binding and uses its typed methods. The library owns selection through release. A fixed route calls its constructor directly. Alternatives reference the same acquisition wherever they share a [prerequisite](#binding-and-execution). Two constructors on one host can acquire different resources. Keep live state with its actual owner across package copies.
+**Proposed factory contract.** The installed library produces the open function. The caller supplies only live facts such as a deployment path. An open around existing methods needs neither operation generation nor [public loader callbacks](#handwritten-loader-callbacks).
 
-**What the author supplies.** Link each constructor to its prerequisites, readiness check and ownership on success and failure. Reuse known host contracts. An opaque constructor must establish clean refusal itself or selection stops on failure. A wrapper cannot infer this from a throw. Apply the application's permissions and preferences to those links. Keep retry, rollback and reporting inside the factory.
+| Input to the factory | Owned by | What the library derives |
+|---|---|---|
+| Permitted constructors, preference, reuse lifetime and reporting policy | Installation | Reachable routes and the [owner of each observation](#execution-and-lifetime) |
+| One construction step with its prerequisites, readiness evidence and release or transfer | Host adapter or producer | Call order, rollback of untransferred acquisitions and whether another step can run |
+| Required methods and their contracts | Binding author | Eligible routes per method. Keep route-specific methods private. |
+
+Combine routes for independent methods. Methods that share state must reach the same [owner](#handle-arguments), even across package copies. A binding that promises ready methods must cover them all before handoff. A lazy method must declare how it reports unavailability.
+
+Reuse known host adapters. For a custom step, expose only that step's inputs and observe its outcome. Never give it the next route. If it hides a partial acquisition, it must settle it or report failure. An opaque throw stops selection. A fixed route calls its constructor directly. Alternatives reference shared [prerequisites](#binding-and-execution) by identity. Two constructors on one host can acquire different resources.
 
 The adapter may certify refusal after read-only discovery confirms a missing file. Validate the result once into local values. A malformed verdict or throw during construction stops selection. If discovery can run caller code, recheck admission before opening even on a fixed route.
 
 Keep the decision local when possible. Across a private return boundary use a union. Only success carries the binding and its release obligation. Only a proven refusal leaves another route eligible. Failure carries the original cause and any cleanup errors. Check the producer's result before forming the union. An arbitrary returned object cannot certify rollback.
 
-Wrap the binding before **any** promise can resolve with it. An async constructor returning a bare binding may already have run [its `then` getter](measurements.md#construction-and-generated-bindings) before its caller can protect it.
+Keep the binding inside the result through **every** promise resolution. Returning a bare binding from an async constructor or unwrapping it in an async forwarding method can run [its `then` getter](measurements.md#construction-and-generated-bindings) after acquisition. Unwrap synchronously at the point of use.
 
 Each route has a stable label and references its shared prerequisites. Use [the dependency owner's outcome](#binding-and-execution) directly. An empty entry means untested. A current refusal blocks only dependent routes. A failed or malformed check stops selection. An optional error callback [loses the distinction](measurements.md#construction-and-generated-bindings) between a skipped route and a failed open.
 

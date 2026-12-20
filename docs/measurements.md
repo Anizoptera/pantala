@@ -345,6 +345,8 @@ In the same revision, synchronous `load` passes the address of Rust's zero-sized
 
 ### Ordered commands
 
+**A rejected command can have a valid reply (2026-12-20).** The same strict TS client compiled two starts against the generated command type. The file reference had inclusive lines 9–4, then 4–9. Sent in that order over the existing Rust diagnostic server's standard input, the first returned one protocol decode error frame. The second started and reached a completed terminal frame after the completion command. This distinguishes [receiver rejection](compatibility.md#who-rejects-a-call) from a failed exchange. It exercises the reader and server, leaving native binding delivery unverified.
+
 **JS dispatch, Bun 1.4.5 (2026-12-20).** Queue two sends, a cancellation command and a poll on one session. Throw during the first conversion. Change the second prompt immediately after enqueue. In two runs the session read neither command before returning, rejected the first and read the changed prompt once. Holding the second reply blocked cancellation and polling, which entered in order after release. This used the existing JS caller with an injected recording binding. It establishes [when the caller reads and dispatches](boundary.md#ordered-operations), not native execution.
 
 ### Shared dependencies

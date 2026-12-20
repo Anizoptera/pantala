@@ -37,7 +37,7 @@ For Rust values, both outputs reference the same [definition by type, specializa
 | Implementation of that operation | Entry step, required capabilities and allowed execution and delivery modes. Share prerequisite references across implementations. |
 | Step | Action, dependencies, ordered mappings and result cases. A native invocation references its entry point and signature. A release names the acquisition it ends. |
 | Target signature | Calling convention, ordered ABI parameter types and result layout. |
-| Argument or result mapping | Source or destination, conversion and lifetime. A span links a native address or [offset in a specific memory](#wasm-bindings) to its count, unit and storage owner. A [handle](boundary.md#handle-arguments) names its kind and issuing table. Specify whether the caller borrows access or receives ownership. |
+| Argument or result mapping | Source or destination, conversion and lifetime. A [span](#buffer-arguments) binds the pointer and count to the same storage. A [handle](boundary.md#handle-arguments) names its kind and issuing table. Specify whether the caller borrows access or receives ownership. |
 | Producer result case | Observable status or range, valid [output group](boundary.md#validate-the-final-write), effects, losses, [claims created, transferred or consumed](boundary.md#when-another-attempt-is-safe) and permitted next steps, delivery or failure. |
 
 **Generate the decision with the call.** The producer defines what can follow each observation. The application may narrow those choices. Before emission reject any declared result without a handler and overlapping cases that demand different actions on the same observations. Require another producer signal or preserve uncertainty.
@@ -89,11 +89,23 @@ The producer links each logical argument and reply to its Rust definition before
 
 Store the definition reference on the operation. Store conversion on the [implementation mapping](#proposed-operation-model). The adapter supplies the conversion or uses one generated from a known codec. Reuse an existing checked value directly. Without a mapping for an opaque codec, expose only the established representation where the caller permits it. Reject a request for a stronger type.
 
-For example, the caller passes a command and awaits frames. The binding encodes the command once for a JSON text argument. A host that already returns frame objects needs no JSON round trip. Validate untrusted results before delivery. A malformed reply after execution is a delivery failure. Keep the effect and any outstanding release. Never resend the command to repair the reply.
+For example, the caller passes a command and awaits frames. The binding encodes the command once for a JSON text argument. A host that already returns frame objects needs no JSON round trip. [Validate the reply](#who-rejects-a-call) before delivery.
 
 **Select the outputs independently.** Declarations alone require no callable client. Bindings alone carry the reachable types they need. When both are requested together, refer to the same emitted definitions by type-only imports or local references. Keep private types private. Removing one output must preserve definitions still reachable from the other.
 
 In an installed client, use a field accepted on input and skipped on serialization. Change only its input name in a test producer. Check the declaration and inferred call on both sides of the table against actual Rust reads and writes. Send a nondefault value. A stale mapping can silently substitute the default even when both generated types agree. Keep the original protocol unchanged for [compatibility checks](#proof-of-coverage).
+
+### Who rejects a call
+
+Keep the wire shape on the type, the conversion on the argument and the meaning of rejection on the operation. A TS pair of numbers cannot establish that a [range is ordered](measurements.md#ordered-commands). A custom Rust reader can enforce that relation. The binding must preserve the reader's answer without copying its rules into JS.
+
+| First deciding observation | Required behavior |
+|---|---|
+| Invalid invocation, expired local borrow or failed conversion | Stop before the affected entry. Preserve the cause. Release any acquired inputs. |
+| The request can cross safely and only the receiver can judge it | Submit once. Preserve a valid rejection in the promised return type, including an error frame in a successful exchange. Never treat it as permission to try another route. |
+| The receiver accepted work but the reply fails validation | Fail delivery. Retain the effect status and settle outstanding releases. Never resend to repair the reply. |
+
+Use the same distinction when Rust calls JS. Check what must hold for safe entry at the sender. Keep domain checks with their owner. Validate the received value against the selected result case before interpreting it. A host exception supplies no proof of refusal.
 
 ## Rust to TypeScript
 
@@ -105,7 +117,11 @@ Use the published [trait and configuration](https://docs.rs/ts-rs/12.0.1/ts_rs/)
 | Describe the wire | Cover all container, variant and field attributes, Serde compatibility and explicit overrides. Preserve tuple positions, tag modes, discriminants, enum values, casing, skips, flattening, optionality, nullability and custom types. Include standard types and every optional integration. |
 | Export | Preserve in-memory, manual and test-driven export, single and recursive roots, shared files, formatting, errors, environment and programmatic settings including import extensions, integer mapping, tuple limits and legacy map behavior. |
 
-Expose the trait and derive through one Rust dependency. Keep the macro implementation and export tools out of the default core. Within one export configuration, start from required public roots. Index each definition by defining type, wire direction and any specialization that changes the definition. Reserve its index before visiting dependencies. Reuse identical projections.
+Expose the trait and derive through one Rust dependency. Keep macros and export tools out of the default core. The derive reads local attributes and emits references to the field types' trait implementations. Rust resolves aliases and enabled implementations. The macro cannot discover a dependency's codec from the spelling of a field type.
+
+**Keep one definition per type, direction and relevant specialization within an export configuration.** Reserve its index before following references from a required root. Reuse identical projections. Keep ordered fields on records, ordered elements on tuples and the tag rule and payloads on variants. A reference holds a definition index and its arguments. Project declarations, callable types and requested values from those same definitions.
+
+Keep presence separate from the value. For each direction a field can be absent from the shape, required or omittable. A present field has its own type, which may include null. Keep accepted aliases with the input field. A default for an omitted field does not imply acceptance of null. A reader that rejects unknown fields still owns that check. TS structural typing cannot enforce it for every argument.
 
 **Keep type arguments on references.** A visited set stops repeated keys, but following `Nest<T>` into `Nest<Vec<T>>` produces a fresh concrete key at every depth. Emit one generic definition with a reference to itself applied to `T[]` when the codec maps vectors to arrays. Preserve distinct concrete overrides. For a required inline expansion that cannot close through a named reference, report the reference path before writing. Never truncate a type or silently widen it.
 
@@ -113,7 +129,7 @@ Expose the trait and derive through one Rust dependency. Keep the macro implemen
 
 Bind each imported definition by module and exported name. [Indexing by short name alone](https://github.com/Aleph-Alpha/ts-rs/blob/7182ad8/ts-rs/src/export.rs) can drop one of two imports named `Event`. Assign stable local aliases to colliding imports in resolved order, independent of root traversal. Preserve explicit package imports across package boundaries. A relative path into another package's sources can compile locally and break after packing.
 
-Keep manual TS fragments and overrides intact with their declared dependencies. Reserve their fixed local names before assigning aliases. Reject incompatible fixed bindings at their origins. Never infer dependencies or rewrite names by scanning rendered text.
+Keep manual TS fragments and overrides intact with their declared dependencies. Reserve their fixed local names before assigning aliases. Reject incompatible fixed bindings at their origins. A manual trait implementation can supply only text and dependency visits. Preserve that path for type export. Never infer a validator, runtime values or imports by scanning rendered text.
 
 Keep one writer per output tree. A process-local list of written names cannot coordinate concurrent exporters. An old root can still export a migrated child recursively. Where the old writer cannot import that child, generate only the missing runtime values in a separate module. Check them against the existing type in both directions. Move type ownership with the connected set. Never require either Rust trait to traverse the other's dependencies.
 
@@ -155,6 +171,22 @@ The same signature must govern argument checks, native entry and the returned va
 
 Check a two-argument sum beside a unary function. Swap the tuples without changing either signature. Require rejection by the compiler for known calls and before native entry in JS. Change the original descriptor after preparation. The established call must keep its original meaning. [A successful numeric assignment alone can hide an unusable result](measurements.md#foreign-declaration-checks).
 
+### Buffer arguments
+
+Bind a span to its allocation, offset, extent, access and lifetime. The signature gives the count's width. The operation supplies its unit, source and rule for zero. Derive the TS argument, native pointer or [Wasm offset](#wasm-bindings), count and checks together. Keep an independent scalar size explicit.
+
+| What the callee needs | Source of the count |
+|---|---|
+| Whole view | The live view's extent, excluding surrounding storage |
+| Encoded input | The encoder's written prefix. Unused capacity can contain the previous input. |
+| Initial output | Space available for this write. Read only the initialized result. |
+| Held reply | The owner's announced size for each output. Validate all destinations before copying. |
+| Explicit discard | Only the producer's discard convention. An empty successful receipt still needs release. |
+
+Never infer the relation from `usize`, parameter order or a host type name. Use the host's [automatic view length](measurements.md#construction-and-generated-bindings) only when it gives the required count. Otherwise supply the checked count or an exact subview. Check unit conversion and target width before narrowing. Bound each requested range by subtraction after validating its start. Validate the [live storage](boundary.md#preserve-the-answer) after the last operation that can move it.
+
+Compare ranges on the same allocation where the contract requires disjoint storage. Adjacent slices can share an allocation. Distinct views can overlap. Use allocation identity and half-open byte ranges while pinned. If identity or exclusion cannot be established, use separate owned storage where copying preserves semantics or refuse before entry.
+
 ### Binding identity
 
 Import the generated module and inspect each factory's returned table. Check own keys for raw Rust identifiers and `__proto__`. Register pointer arguments and results independently on each host, including Deno. Reject unsupported results before writing files. A valid module can still omit a symbol or fail registration.
@@ -172,8 +204,6 @@ Interpret the status and validate the cursor width there. Pass the caller a type
 Compare the protocol version and fields the call needs, including status codes and reply layout. Reject incompatible contracts before dispatch. An unused optional symbol can differ. Accept renumbering only where the protocol permits remapping by name.
 
 On reopen and after refusal in either direction, hold the path and symbols fixed where possible. Change the version, command number and value versus failure codes one at a time. Use [the same valid payload for both outcomes](measurements.md#construction-and-generated-bindings). Require zero submissions on incompatibility. Otherwise check the command received, the outcome delivered and one release per reply by the accepting binding.
-
-Distinguish a scalar size from a count tied to a particular pointer. Record the argument it measures and the unit. Derive a byte count from the [actual view](measurements.md#construction-and-generated-bindings), including its offset and bounds. Check explicit prefix lengths separately. Never infer these relationships from `usize`, parameter order or a host's type names. Derive the TS tuple, result, host tables and signature checks from this same description.
 
 Only the binding owner can publish a prepared call. [`define`](https://github.com/zhangyuang/node-ffi-rs/blob/d93e174/scripts/type.js) forwards to [`load`](https://github.com/zhangyuang/node-ffi-rs/blob/d93e174/src/lib.rs) which caches symbols but prepares the call again. Reuse preparation within a binding generation for the same symbol and signature. Keep argument storage per invocation. Check preparation status and [size and align result storage](https://www.chiark.greenend.org.uk/doc/libffi-dev/html/The-Basics.html) for the actual ABI, including widened narrow returns (read 2026-12-19).
 
@@ -211,6 +241,6 @@ Derive the report from the pinned interfaces, upstream clients and each supporte
 
 Count direct or recovered results only when equivalent to the required result. Report [permitted losses](boundary.md#how-a-call-chooses-its-path) separately. A refusal proves a limit, even when required for safety.
 
-Compile positive and negative clients from the installed artifacts. Reject wrong arity, argument types and [unusable inferred results](measurements.md#foreign-declaration-checks) such as accidental `never`. Repeat malformed calls from JavaScript and require zero native entries. Reject known owner mismatches before dispatch. Separately expire a valid key inside its issuing table without changing the wrapper. Only that owner can detect the expiry. Require rejection before using the resource and verify a live sibling still works.
+Compile positive and negative clients from the installed artifacts. Reject wrong arity, argument types and [unusable inferred results](measurements.md#foreign-declaration-checks) such as accidental `never`. Repeat invalid ABI arguments and known owner mismatches from JS. Require zero native entries. For [receiver decisions](#who-rejects-a-call), count entries and effects separately. Expire a valid key inside its issuing table without changing the wrapper. Only that owner can detect expiry. Require rejection before resource use and verify a live sibling still works.
 
 Check valid arguments, returned bytes, mutations, effects and releases at an independent callee. Verify [selection and cost](boundary.md#verification) on each claimed host and target, including denied routes. Measure generation, clean and incremental build cost separately from startup and repeated calls.
