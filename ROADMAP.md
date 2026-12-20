@@ -4,11 +4,11 @@
 
 Follow the [HLD](HLD.md). Bring reusable Rust ↔ JS behavior into one library. Fully replace `ts-rs` and cover each supported runtime's FFI, starting with Bun. Minimize what callers must install, write and expose while preserving automatic selection, recovery and cleanup.
 
-The deliveries and order below are proposals. Only the maintainer can change [caller guarantees](HLD.md#what-callers-get), risk or cost, authorize [conditional work](#conditional-work), select final names or approve publication and deployment. No consumer edits are granted here.
+The deliveries and order below are proposals. Only the maintainer can change [caller guarantees](HLD.md#what-callers-get), risk or cost, select final names or approve publication and deployment. No consumer edits are granted here. [Public loader callbacks](docs/boundary.md#handwritten-loader-callbacks) and [Wasm batch calls in both directions](docs/compatibility.md#wasm-bindings) require separate approval and are excluded from delivery.
 
 ## First usable results
 
-Start with the [metadata call](#typescript-factories) to settle what the library opens and owns. [Rust types and values](#rust-values-and-declarations), [Bun FFI](#first-bun-call) and [exact writes](#rust-exact-writes) have independent callers and can start alongside it. Install each result locally in an [outside client](docs/boundary.md#package-adoption) under working names. Edits: manifests, packaging, clients and guides.
+Deliver the [metadata call](#typescript-factories) through a process-owned binding first. Reuse its binding and rollback rules for fresh batch opens. [Rust types and values](#rust-values-and-declarations), [Bun FFI](#first-bun-call) and [exact writes](#rust-exact-writes) can start independently. Install each result locally in an [outside client](docs/boundary.md#package-adoption) under working names. Edits: manifests, packaging, clients and guides.
 
 Build each extension with its first use below. Start [TS](#typescript-adoption) or [Rust adoption](#rust-adoption) when that result and permission exist. Neither migration nor [full parity](#host-parity) blocks independent work.
 
@@ -16,21 +16,22 @@ Apply [verification](docs/boundary.md#verification) at the caller through cleanu
 
 ### TypeScript factories
 
-Bind existing methods [from installation through first use](docs/boundary.md#from-installation-to-the-ordinary-call) without generation. Move selection, reuse and rollback out of the client. The [same exception](docs/measurements.md#construction-and-generated-bindings) after a write must stop even an outer retry. Preserve [existing imports](README.md#when-fallback-is-safe). Ship private dependencies of JS and declarations. Edits: factories and adapters in `src/`, `package.json`, `tsconfig.build.json` and `scripts/pack-local.ts`.
+Bind existing exports [from installation through first use](docs/boundary.md#from-installation-to-the-ordinary-call) without generation. Move selection, reuse and rollback out of the client. The [same exception](docs/measurements.md#construction-and-generated-bindings) after a write must stop even an outer retry. Preserve [existing imports](README.md#when-fallback-is-safe). Ship private dependencies of JS and declarations. Edits: factories and adapters in `src/`, `package.json`, `tsconfig.build.json` and `scripts/pack-local.ts`.
 
-- [ ] **Read metadata synchronously.** Load on demand in fixed Bun and selectable builds. Preserve known, unknown and unavailable results. Require the single-key reader, matrix reader and [all other methods of the cached interface](docs/boundary.md#resolving-the-interface). Block reentrant construction. Cache success or failure for the process before warning.
-- [ ] **Convert and evaluate batches synchronously after async open.** Reuse method binding without the process cache. Require one label and a valid batch protocol even when conversion works. Preserve forced selection, fresh opens after repair and independent close without reading `then`.
+- [ ] **Read metadata synchronously.** Load on demand in fixed Bun and selectable builds. Preserve single-key and matrix answers for known, unknown and unavailable cases. Bind the [whole interface](docs/boundary.md#resolving-the-interface) without creating a session. Reject a missing nested factory or nonconstructible replacement. Preserve optional exports when present.
+- [ ] **Publish that outcome once.** Block reentry during construction. A [reentrant or throwing warning](docs/measurements.md#construction-and-generated-bindings) must leave the same outcome available on both calls. A failure after registration must neither unload nor register again.
+- [ ] **Convert and evaluate batches synchronously after async open.** Reuse member binding without the process cache. Require one label and a valid batch protocol even when conversion works. Keep direct Bun FFI usable under an addon ban. Preserve forced selection, fresh opens after repair and independent close without reading `then`.
 
 ### Rust values and declarations
 
 Share [attribute and direction rules](docs/compatibility.md#rust-author-interfaces) without coupling the outputs. Edits: `rust/crates/native-boundary`, optional derive crate, exports and feature wiring.
 
-- [ ] **Decode file carriers.** Generate [ordered Rust values and TS membership](docs/compatibility.md#finite-wire-values) beside a recursively exported `ts-rs` tree without rewriting it. Accept a read alias without emitting it. Reject ambiguous identity and detect a variant missing from both lists against real serialization.
+- [ ] **Decode file carriers.** Generate [ordered Rust values and TS membership](docs/compatibility.md#finite-wire-values) beside a recursively exported `ts-rs` tree without rewriting it. Preserve Rust iteration and the [serialized union across sibling builds](docs/measurements.md#rust-wire-values). Accept a read alias without emitting it. Reject ambiguous identity and detect omissions from both lists against the enum and real serialization.
 - [ ] **Exchange commands and frames.** Replace `ts-rs` in memory for these roots. Give a standalone TS client [the actual input and output shapes](docs/compatibility.md#which-codec-decides-the-shape). Distinguish two uses of one type where only one reader accepts null. Preserve legacy declarations across writer omissions and sibling Serde features. Handle a reversed range rejection and the next valid completion.
 
 ### First Bun call
 
-- [ ] **Bind a foreign reader on Bun.** Use a directory as the caller example. Derive the call from its [target declaration](docs/compatibility.md#typed-and-dynamic-calls) and read protocol. Copy name bytes and inode before the next read invalidates the borrow. Distinguish end from read error. Close on early exit and retain both causes if read and close fail. Edits: signature reader, Bun adapter and caller.
+- [ ] **Read a directory through Bun FFI.** Bind the [target declaration and read protocol](docs/compatibility.md#typed-and-dynamic-calls) on a worker. A [short destination](docs/measurements.md#foreign-declaration-checks) must preserve the same next name and inode. Retain raw bytes across later reads and close. Distinguish end from error. Close on early exit and retain both causes if read and close fail. Edits: signature reader, target shim, Bun adapter and caller.
 
 ### Rust exact writes
 
@@ -114,7 +115,7 @@ Deliver each mode independently with its first caller. Preserve cancellation and
 
 ## Host parity
 
-Expand each host from its first installed operation to [full FFI](docs/compatibility.md#foreign-calls), including packaged Windows and Linux x64 binaries. Compare [equivalent results](docs/compatibility.md#proof-of-coverage) through cleanup. Report losses and refusals separately. Edits: package targets, loaders and adapters.
+Expand each host from its first installed operation to [full FFI](docs/compatibility.md#foreign-calls), including packaged Windows and Linux x64 binaries. Preserve [equivalent results](docs/compatibility.md#proof-of-coverage) through cleanup. Report losses and refusals separately. Edits: package targets, loaders and adapters.
 
 - [ ] **Bun.** Bind linked symbols, function pointers and runtime C. Preserve view lengths. Denied compilation must recover or refuse explicitly.
 - [ ] **Node.js.** Preserve callback liveness, memory access limits and executable-memory restrictions.
@@ -124,7 +125,7 @@ Expand each host from its first installed operation to [full FFI](docs/compatibi
 
 Only in authorized installations. [Switch connected uses together](docs/boundary.md#package-adoption) if mixed versions can replay work, misread a result or lose ownership. Regenerate embedded copies. Edits: migration tooling, manifests, builds and adopting clients.
 
-- [ ] **Repair [development validation](docs/measurements.md#construction-and-generated-bindings) independently of migration.** Reject missing required members, including inherited requirements, before caching. Keep freshness checks. Edits: development guard and binding contract.
+- [ ] **Repair [development validation](docs/measurements.md#construction-and-generated-bindings) independently of migration.** Check inherited, nested and constructible members before caching. Preserve freshness checks. Edits: development guard and binding contract.
 
 ### Independent async installation
 
@@ -152,14 +153,3 @@ Switch authorized consumers per installed feature. Edits: manifests, adopting pr
 - [ ] **Replace batch copy.** Refuse spare capacity without consumption. Collect or discard on the issuing thread.
 - [ ] **Replace text and logic copy.** Reject stale tickets and wrong lengths without disturbing the other slot.
 - [ ] **Replace `ts-rs` exports** per connected set, including commands and frames. Derive the carrier union when its set moves. Distinguish [adoption from removal](docs/compatibility.md#binding-compatibility).
-
-## Final package names
-
-- [ ] Check registries before requesting names. After approval rebuild under final names. Resolve macros and generated imports from installed artifacts. Edits: package names and references.
-
-## Conditional work
-
-Only an explicit maintainer ruling activates these proposals.
-
-- **Handwritten loaders.** Offer [distinct sync and async callbacks](docs/boundary.md#handwritten-loader-callbacks) where factories fall short. Reject bare, duplicate and foreign outcomes. Edits: `src/open.ts`, declarations and guide.
-- **Wasm.** Generate [batch calls in both directions](docs/compatibility.md#wasm-bindings). Preserve ownership across memory growth and traps after writes. Keep native-only builds independent. Edits: generator and adapter.

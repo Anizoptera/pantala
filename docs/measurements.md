@@ -213,6 +213,24 @@ After rebuilding the independent development addon, fresh processes on both reco
 
 ### Construction and generated bindings
 
+**What the metadata binding promises (2026-12-20).** Resolve the development interface with its package settings in TypeScript 6.0.3. Of 137 top-level keys, 22 came from other files. Seven required construction, two required a nested `.open` and one call was optional. On the previous development build both nested owners were themselves functions. A top-level function check would still pass if their static methods disappeared.
+
+An ordinary mapped description accepted omission of the optional key. Requiring each description and deriving presence separately rejected that omission, wrong presence, an omitted inherited constructor, a call replacing `new` and a missing `.open` (TS2344). The complete roles compiled. A separate constructor with a static method required both roles. These checks cover the description, independent of which members exist at runtime.
+
+On Bun 1.5.0 and Node 26.15.1 the [constructibility check](boundary.md#resolving-the-interface) accepted the declared constructors, a class, its bound form and a proxy around the class. It rejected an arrow, concise method, async function and generator. Neither the monitored constructor nor its property trap ran. Replacing the probe proxy with an ordinary function triggered a property read. This checks support for `new` only.
+
+**Reporting can lose a usable binding (same hosts, macOS arm64).** Normal opens refused the library after a lockfile change. With the previous build explicitly selected, deny only the value shim on Bun by throwing at its addon load. On Node run with `--no-addons`. In fresh processes load twice and vary only the first fallback warning.
+
+| Reporter | Bun source entry | Node distribution entry |
+|---|---|---|
+| Returns | One warning, same binding | One warning, same binding |
+| Reenters once | Two warnings, same binding | Two warnings, same binding |
+| Throws once | First call threw the injected error. Second warned again and delivered. | Both threw the same cached aggregate containing the injected error. |
+
+Bun attempted the shim once per process. Duplicate warnings alone cannot count native loads. The source reports before assigning the cache. The distribution catches the report inside the fallback attempt. These are different loaders with an injected reporter fault. Neither result verifies a rebuilt library.
+
+**Independent bridge control.** With both release files present on Bun 1.5.0, use fresh processes for automatic, FFI-only and addon-only opens with and without `--no-addons`. Automatic chose FFI in both settings. Only the restricted addon failed (`ERR_DLOPEN_DISABLED`). Each success converted the known identifier, returned an empty batch, tolerated two closes and rejected both methods after close. Apply [permission failures](#runtime-permissions) to the dependencies actually used.
+
 **A partial guard can accept an incomplete binding (2026-12-20).** Compare the required members of the development TS interface, including inherited ones, with both Node-API guards. On Bun 1.5.0 the guards accepted an earlier addon's intact exports. Remove one property at a time from copies of its descriptors. The guards rejected a missing metadata matrix reader but accepted a missing single-key reader and other omissions. This checks the guards in isolation. The normal loader refused the old file on freshness grounds. No missing export was observed in that file.
 
 **Installed loader control (Bun 1.4.5, 2026-12-20).** Resolve `native-boundary/open` from the sync and async caller directories. Both installed JS files had SHA-256 prefix `4d3eee6a9216`. Compare with `src/open.ts` at `815f3d1`. In each helper throw the same error before or after incrementing a counter. A forced route failed with zero or one increment respectively. With a second route that incremented and returned 13, both calls succeeded with 13 and the counts were one and two. Throwing the same error on both routes yielded one error in the installed copies and two ordered entries in the checkout. This isolates JS retry and reporting with injected loaders. No native write was observed.
@@ -337,7 +355,17 @@ A release parameter typed `() => void` accepted an async function. Requiring `()
 
 Excluding `PromiseLike` rejected a binding with a throwing `then` getter typed `never`. Excluding `Promise` instead accepted that binding and rejected a direct `Promise` argument. Neither proves readiness at runtime.
 
+### Rust wire values
+
+**A dependency can change the declaration alone (2026-12-20).** Compile the consumer's fieldless file-carrier enum and handwritten array in an isolated offline crate. Use `ts-rs` 12.0.1 with defaults off, then enable only a sibling dependency using the same version with defaults and `no-serde-warnings`. Serde 1.0.230 and serde_json 1.0.157 produced identical kebab-case bytes in both builds. The first declaration used Rust names. The sibling build used the wire names.
+
+Parsing the enum independently with syn 2.0.119 gave the same 33 variants in array order. The slice round-tripped. Serializing the fixed array itself failed with E0277. In TypeScript 7.1.2 strict mode, mutual assignability to the serialized union failed for the first declaration and a control missing one member. It held for the sibling build. This isolates feature unification on one enum. It does not establish a codec for other types.
+
 ### Foreign declaration checks
+
+**An untouched buffer can hide a skipped entry (2026-12-20).** On macOS arm64, Bun 1.5.0, Node 26.15.1 and Deno 2.9.9 called the same C shim through their own FFI. On separate streams give the same view at offset five a capacity of eight bytes, enough for only the inode. Checking before or after `readdir` returned `-ERANGE` with every byte intact. The late check lost the first entry. The next read returned `..`. With the early check, even a second refusal one byte below the target bound preserved `.` then `..`. Compare against actual stream order, never assume that order elsewhere.
+
+Four raw names including multibyte and long names matched independent filesystem inode reads after end and close. Early close also succeeded. Separate unsigned 64-bit returns of 42 and 9007199254740993 arrived as bigint. These runs cover this target layout and ordinary reads. They establish neither an OS read failure nor a portable maximum.
 
 **Name identity, Bun 1.4.5 (2026-12-20).** At offset one in a live buffer, `new CString(ptr(buffer), 1, length).toString()` produced U+FFFD for each of the byte sequences `80`, `81` and `EF BF BD` in hex. ASCII and the euro sign round-tripped. A length bounds the read but cannot make arbitrary bytes a unique string key. This checks conversion only, independent of which names a filesystem permits.
 
@@ -347,7 +375,9 @@ In the same revision, synchronous `load` passes the address of Rust's zero-sized
 
 ### Ordered commands
 
-**A rejected command can have a valid reply (2026-12-20).** The same strict TS client compiled two starts against the generated command type. The file reference had inclusive lines 9–4, then 4–9. Sent in that order over the existing Rust diagnostic server's standard input, the first returned one protocol decode error frame. The second started and reached a completed terminal frame after the completion command. This distinguishes [receiver rejection](compatibility.md#who-rejects-a-call) from a failed exchange. It exercises the reader and server, leaving native binding delivery unverified.
+**A rejected command can have a valid reply (2026-12-20).** The same strict TS client compiled two starts against the generated command type. The file reference had inclusive lines 9–4, then 4–9. Sent in that order over the existing Rust diagnostic server's standard input, the first returned one protocol decode error frame. The second started and reached a completed terminal frame after the completion command. This distinguishes [receiver rejection](compatibility.md#who-rejects-a-call) from a failed exchange.
+
+Through the [previous development binding](#construction-and-generated-bindings) on Bun and separately on Node with addons or FFI disabled one at a time, keep the start at 4. A null end and an end of 3 each returned a decode error. An end of 9 started and completion returned a terminal frame. The known metadata group matched its matrix entry and the unknown group reported unavailable. This exercises the earlier native artifact only.
 
 **JS dispatch, Bun 1.4.5 (2026-12-20).** Queue two sends, a cancellation command and a poll on one session. Throw during the first conversion. Change the second prompt immediately after enqueue. In two runs the session read neither command before returning, rejected the first and read the changed prompt once. Holding the second reply blocked cancellation and polling, which entered in order after release. This used the existing JS caller with an injected recording binding. It establishes [when the caller reads and dispatches](boundary.md#ordered-operations), not native execution.
 

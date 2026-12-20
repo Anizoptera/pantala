@@ -33,7 +33,8 @@ For Rust values, calls and declarations using the same [wire projection](#which-
 
 | Stored once | Contents |
 |---|---|
-| Binding | Required methods in interface order. Each references one operation, when it must be ready and any shared transport, state or [ordering](boundary.md#ordered-operations) constraints. |
+| Binding | Ordered members including inherited requirements. Each key records required or optional presence and references its call, construction and nested members as applicable. A constructor can also own static methods. |
+| Bound call or construction | Operation reference, readiness and shared transport, state or [ordering](boundary.md#ordered-operations) constraints. Keep the receiver of a method distinct from the instance a constructor produces. |
 | Public operation | Input and output projections, required conversions, promised effects, delivery, ownership and permitted losses. Specify which results survive [delivery or cleanup failure](boundary.md#what-callers-see). Name [shared state](boundary.md#handle-arguments) even without a key. Specify [when inputs are read and which methods must run in order](boundary.md#ordered-operations). |
 | Implementation | Operation reference, constructor, entry step, required capabilities and allowed execution and delivery modes. Share prerequisite references across implementations. |
 | Step | Action, dependencies, ordered mappings and result cases. A native invocation references its entry point and signature. A release names the acquisition it ends. |
@@ -153,6 +154,10 @@ The export owns configuration and a table of definitions. Root requests register
 
 **Keep the compatibility projection distinct.** A legacy declaration can require a nullable field that Rust omits. Keep its existing meaning for a compatibility import. The output projection must instead reflect omission. Share a printed type only when the shapes agree. If the names must differ, keep the old public name and give the directional type a private name inside the client. Two incompatible public declarations need explicit destinations.
 
+**Pin the legacy interpretation to the export.** [Cargo combines features](https://doc.rust-lang.org/cargo/reference/features.html#feature-unification) (read 2026-12-19). A [sibling can change a declaration](measurements.md#rust-wire-values) while the wire stays identical. Preserve the defining item's names and directional overrides. Resolve the legacy choice of Rust or Serde rules from the original client contract and include it in the projection key. Features can enable support. Missing requested support must fail at the affected export. Never let a feature switch another export's rules or infer a custom codec.
+
+Check actual serialization and deserialization independently. A [skipped field](https://github.com/Aleph-Alpha/ts-rs/blob/f4b8636/ts-rs/tests/integration/serde_skip_serializing.rs) can be absent while the declaration requires a nullable value. Test missing, null, present and invalid values, unknown keys and integers beyond exact JS precision. A type override cannot restore bits lost when parsing a number. Preserve wire bytes and supply [automated migration](boundary.md#package-adoption) for changed client syntax.
+
 ### Which codec decides the shape
 
 Resolve the reader or writer at the **use of a type**. A field codec can override the type's usual representation. A custom reader for the enclosing record can bypass the field annotations entirely.
@@ -189,11 +194,15 @@ Keep manual TS fragments and overrides intact with their declared dependencies. 
 
 Keep one writer per output tree. A process-local list of written names cannot coordinate concurrent exporters. An old root can still export a migrated child recursively. Where the old writer cannot import that child, generate only the missing runtime values in a separate module. Check them against the existing type in both directions. Move type ownership with the connected set. Never require either Rust trait to traverse the other's dependencies.
 
+Build incremental output from all surviving roots. Dropping one root must keep a shared definition until its last reference disappears. Compare paths and contents with a clean export after each change. [Publish the set together](boundary.md#package-adoption). For mixed trees the writer needs the paths and prior contents of its own outputs or evidence equivalent to them. A banner alone cannot distinguish a local edit. On uncertain ownership or changed contents report the conflicting path before writing. Preserve unrelated files and the previous working output on failure.
+
 Compare clean and shipped trees and compile independently required imports. Identical incomplete trees can both omit a public root.
 
 ### Finite wire values
 
-Only `WireValues` supplies the Rust iteration array. It covers fieldless variants in declaration order. The library's `TS` and `WireValues` derives share attribute parsing and projection rules. Keep Rust identity, optional emitted spelling and accepted names together per variant. TS membership includes only spellings for its direction. Skipping one direction leaves the other intact.
+Only `WireValues` supplies `ALL: [Self; N]` in declaration order for a fieldless enum. Keep by-value Rust iteration. Serialize a [slice](measurements.md#rust-wire-values) when checking the list so adding a variant cannot exceed the serializer's fixed-array support.
+
+The library's `TS` and `WireValues` derives share attribute parsing and projection rules. Keep Rust identity, optional emitted spelling and accepted names together per variant. TS membership includes only spellings for its direction. Skipping one direction leaves the other intact.
 
 For example, if Rust writes `"text"` and also reads `"txt"`, a TS validator of Rust output rejects `"txt"`. A client encoding Rust input may use it. Keep the membership values private or freeze an exported string tuple. TypeScript's `readonly` cannot stop JS from changing validation. Derive the union from those values when one writer owns both. Type-only export needs no runtime module.
 
@@ -202,12 +211,6 @@ An application replacing a handwritten `ALL` imports the generated list in its s
 Membership can merge equal spellings. Recovering a variant requires a unique answer. Resolve names after renames, skips and aliases in each direction. Where identity is promised, check each encoded variant against the actual reader. If two meanings remain possible, name both variants and the spelling and reject that projection before writing. Preserve valid aliases for one variant and independent output-only uses.
 
 An enum alone does not establish a finite list of strings. A payload or custom serializer can change the shape. Require evidence for the mapping or reject that projection without blocking unrelated declarations. Check actual writes and reads from variants chosen independently of the generated list. Iterating that list misses a variant omitted by the derive itself. Check Rust order separately.
-
-Build incremental output from all surviving roots. Dropping one root must keep a shared definition until its last reference disappears. Compare paths and contents with a clean export after each change. [Publish the set together](boundary.md#package-adoption). For mixed trees the writer needs the paths and prior contents of its own outputs or evidence equivalent to them. A banner alone cannot distinguish a local edit. On uncertain ownership or changed contents report the conflicting path before writing. Preserve unrelated files and the previous working output on failure.
-
-Make wire policy explicit per declaration or export. [Cargo can combine features](https://doc.rust-lang.org/cargo/reference/features.html#feature-unification) (read 2026-12-19). An unrelated crate enabling Serde support must never change a sibling's contract. Keep compatibility settings available without silently inferring custom codecs. Require a mapping where inference cannot establish the shape.
-
-Check actual serialization and deserialization independently. A [skipped field](https://github.com/Aleph-Alpha/ts-rs/blob/f4b8636/ts-rs/tests/integration/serde_skip_serializing.rs) can be absent while the declaration requires a nullable value. Test missing, null, present and invalid values, unknown keys and integers beyond exact JS precision. A type override cannot restore bits lost when parsing a number. Preserve wire bytes and supply [automated migration](boundary.md#package-adoption) for changed client syntax.
 
 ## Foreign calls
 
@@ -279,9 +282,11 @@ Only the binding owner can publish a prepared call. [`define`](https://github.co
 
 Use direct host calls where sufficient. A generated C shim can adapt a fixed signature. A permitted dynamic engine can prepare runtime signatures. An addon can supply host values or callbacks. An isolated process can contain a fault but cannot transparently carry a process-local address. Apply [recovery rules](boundary.md#when-another-attempt-is-safe) across combinations. Reject an unsupported promise before dispatch.
 
-**Example for Bun FFI.** A directory read exercises borrowed results, native errors and cleanup. Compare one-shot and prepared calls. Reject missing symbols, bad arguments and expired borrows before native use. Offload blocking reads. When null means either end or error depending on `errno`, clear it immediately before the read and capture it on null on the same thread. Use a shim if the host cannot preserve that sequence.
+**Directory reads on Bun.** Give one worker exclusive access to the stream from open through close. Resolve the same target signature for a single call or a prepared loop. Reject missing symbols, bad arguments and expired borrows before entry. On Darwin use a target-compiled shim to clear `errno`, call `readdir` and capture the error on null without intervening host work. Zero error on null means end.
 
-Copy the requested name and inode before advancing or closing. Keep bytes when identity depends on them. A [lossy text conversion](measurements.md#foreign-declaration-checks) can merge distinct names. Yield owned entries. Close on end, failure, cancellation or early exit. Preserve read and close errors together.
+**Reserve space before advancing.** On a target with a proven name bound, check the destination against the inode width plus that bound before reading. Write the inode without assuming alignment and return the actual byte count for the name. Never infer a portable bound from a C array declaration. Without a bound, retain the current record under the exclusive borrow until copied or abandoned. A [short copy](measurements.md#foreign-declaration-checks) retries that record alone. A lost record after advancement is a gap.
+
+Copy the requested name and inode before advancing again or closing. Keep bytes when identity depends on them. A [lossy text conversion](measurements.md#foreign-declaration-checks) can merge distinct names. Yield owned entries. On end, failure, cancellation or early exit, stop new reads and close once after the active read and borrow end. Preserve read and close errors together.
 
 ### Wasm bindings
 

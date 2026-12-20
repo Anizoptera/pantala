@@ -29,9 +29,11 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 **Design from the ordinary call back to its author.** At generation, open, dispatch and release, name who writes each deciding fact, how it reaches the next owner and when it expires. Vary one fact through direct calls, fallback, release and warnings. If identical records require different actions, fix the first lost distinction before adding cases. Keep fixed facts out of live selection.
 
-**Before splitting work, withhold the later task.** Check the interface the cache publishes, including methods the first caller never uses. Remove a required method, then offer all methods on incompatible owners. Neither may yield a [whole binding](docs/boundary.md#opening-a-binding). Check shared promises and [order across methods](docs/boundary.md#ordered-operations) at first handoff.
+**Before splitting work, withhold the later task.** Trace the [published interface](docs/boundary.md#resolving-the-interface) through inherited keys, calls, `new`, nested factories and optional members, even those the first caller never uses. Remove a required member, then offer all members on incompatible owners. Neither may yield a whole binding. Check shared promises and [order across methods](docs/boundary.md#ordered-operations) at first handoff.
 
-Order by prerequisites. Deliver each independent capability or repair with its first caller. Separate installed use from authorized migration, including embedded copies. Migrate together only where mixed versions break a promise. Give each task a result, inputs, edit targets and a failure that disproves it. Keep mechanisms in the design, evidence in measurements and [shared checks](docs/boundary.md#verification) at one link. A failed design leaves the need open.
+**Before queuing implementation, settle choices that existing callers, sources or probes can decide.** Keep investigations and proposals requiring separate approval out of delivery. Keep mechanisms in the design, scoped evidence in measurements and [shared checks](docs/boundary.md#verification) at one link. A failed design leaves the need open.
+
+Order by prerequisites. Deliver each independent capability or repair with its first caller. Separate installed use from authorized migration, including embedded copies. Migrate together only where mixed versions break a promise. Give each task a result, inputs, edit targets and a failure only the changed artifact can rule out.
 
 ## Calls and recovery
 
