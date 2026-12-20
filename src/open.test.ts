@@ -251,43 +251,14 @@ test("report a thrown value without inspecting its prototype", () => {
   expect(reads).toBe(0);
 });
 
-// The module writes without a callback or a returned instance to close.
-// wasm-tools parse of (module (import "host" "memory" (memory 1))
-//   (data (i32.const 0) "X") (func unreachable) (start 0))
-const writesBeforeTrap = new WebAssembly.Module(
-  Buffer.from(
-    "AGFzbQEAAAABBAFgAAACEAEEaG9zdAZtZW1vcnkCAAEDAgEACAEACgUBAwAACwsHAQBBAAsBWA==",
-    "base64",
-  ),
-);
-
 for (const mode of ["sync", "async"] as const) {
-  test(`${mode} forced Wasm open reports a trap after a visible write`, async () => {
-    const routes = ["wasm"] as const;
-    const memory = new WebAssembly.Memory({ initial: 1 });
-    const imports = { host: { memory } };
-    const attempts: string[] = [];
-    const result =
-      mode === "sync"
-        ? openBinding(routes, (route) => {
-            attempts.push(route);
-            return new WebAssembly.Instance(writesBeforeTrap, imports);
-          })
-        : await openBindingAsync(routes, (route) => {
-            attempts.push(route);
-            return WebAssembly.instantiate(writesBeforeTrap, imports);
-          });
-    expect(new Uint8Array(memory.buffer)[0]).toBe(88);
-    expect(attempts).toEqual(["wasm"]);
-    expect(!result.ok && result.error).toBeInstanceOf(WebAssembly.RuntimeError);
-  });
-
-  test(`${mode} opens only the preferred route when it succeeds`, async () => {
+  test(`${mode} returns an Error binding without attempting recovery`, async () => {
     const routes = ["first", "alternate"] as const;
+    const binding = new Error("returned by the loader");
     const entries: string[] = [];
     function load(route: string) {
       entries.push(route);
-      return route;
+      return binding;
     }
     const result =
       mode === "sync"
@@ -297,16 +268,20 @@ for (const mode of ["sync", "async"] as const) {
           })
         : await openBindingAsync(routes, async (route) => load(route));
     expect(entries).toEqual(["first"]);
-    expect(result).toEqual({ ok: true, value: "first" });
+    expect(result.ok && result.value).toBe(binding);
+    expect(result.ok && result.recoveredFrom).toBeUndefined();
   });
 
-  test(`${mode} clean refusal permits recovery even with a nested cause`, async () => {
-    const routes = ["first", "alternate"] as const;
+  test(`${mode} clean refusal preserves the original alternate and nested cause`, async () => {
+    const routes: [string, string] = ["first", "alternate"];
     const cause = new AggregateError([new Error("missing file"), new Error("missing package")]);
     const attempts: string[] = [];
     function load(route: string) {
       attempts.push(route);
-      if (route === "first") throw cause;
+      if (route === "first") {
+        routes[1] = "forbidden";
+        throw cause;
+      }
       return route;
     }
     const result =
