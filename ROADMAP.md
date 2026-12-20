@@ -8,15 +8,7 @@ The deliveries and order below are proposals. Only the maintainer can change [ca
 
 ## First usable results
 
-Start independent results in parallel. Each client must work without enabling unrelated outputs.
-
-| First installed result | What can reuse it |
-|---|---|
-| [Read metadata](#typescript-factories) | Sync open for [services](#services-on-a-shared-host), [catalog](#catalog-submission) and [session](#session-collection-after-sync-submission). Include [stream delivery](#stream-delivery) with the first streaming call. |
-| [Convert an identifier](#typescript-factories) | Async open for [generated conversion and batch calls](#generate-calls-that-return-bytes). |
-| [Decode carrier values](#rust-carrier-values) | Reuse the enum mapping for [declarations](#rust--replace-ts-rs-without-changing-the-wire) when requested. |
-| [Exchange commands and frames](#rust--replace-ts-rs-without-changing-the-wire) | Extend [declaration compatibility](#rust-declaration-compatibility) independently. Reuse wire definitions in [typed commands](#send-a-command-from-js) and [callbacks](#call-js-from-rust). |
-| [Write a complete reply](#rust--copy-a-complete-reply-or-write-nothing) | [Exact writers](#exact-writers) can reuse the core without generation. |
+Start with [metadata and identifier conversion](#typescript-factories) in TS. In Rust, [carrier values](#rust-carrier-values) and [command declarations](#rust--replace-ts-rs-without-changing-the-wire) share type mappings. [Exact writes](#rust--copy-a-complete-reply-or-write-nothing) need neither. Run independent work in parallel. Enable only the requested outputs.
 
 For each result, use an outside client with [installed artifacts](docs/boundary.md#package-adoption) under working names. Preserve existing imports. Try crate-generated TS before requiring a separate package. Edits: manifests, guides and packaging.
 
@@ -28,13 +20,13 @@ Apply [verification](docs/boundary.md#verification) to the promised behavior. Fo
 
 ### TypeScript factories
 
-Use existing methods. Give the [factory](docs/boundary.md#opening-a-binding) constructor facts and application constraints on paths, freshness, routes and lifetimes. It owns retry, caching and rollback. Preserve [compatible uses](README.md#when-fallback-is-safe) of both helpers. Edits: binding factories, installed clients and required packaging or generation.
+Wrap existing methods with the [installed factory](docs/boundary.md#opening-a-binding). Supply constructor facts and application constraints on paths, freshness, routes and lifetimes. Remove retry, caching and rollback decisions from client setup as well as calls. Preserve [compatible uses](README.md#when-fallback-is-safe) of both helpers. Edits: binding factories, installed clients and packaging.
 
 Use the [same error](docs/measurements.md#construction-and-generated-bindings) after clean refusal and after a write. Only refusal allows fallback. Fail validation and release together. Require both causes and no retry through a parent or cache, even on a fixed route. Check [actual entries](docs/boundary.md#selection-and-recovery-checks) with a working alternate.
 
 - [ ] **Read metadata through an installed sync factory.** Import without loading. In fixed Bun and selectable builds distinguish known, unknown and unavailable. Block reentrant acquisition. Reenter from a warning and reuse the published binding without closing it.
   - Withhold the common file. Require zero loader entries. Restore it. The same process must retain the failure and a fresh process must succeed.
-- [ ] **Convert an identifier synchronously after installed async open.** Check the result and route on preferred, recovered and forced opens. Interrupt handoff with a throwing `then`. Require zero getter reads and one transfer or release.
+- [ ] **Convert an identifier synchronously after async open.** Check the result and route on preferred, recovered and forced opens. Carry a binding with a throwing `then` through construction and forwarding. Require zero getter reads and one transfer or release.
   - Close one bridge twice. Release only what it owns, once. Require no further entries through it and continued use of its sibling. Withhold both files before first use, then restore one. A new open in the same process must recover.
 
 Apply [waiter and cycle checks](docs/boundary.md#selection-and-recovery-checks) only where async opens [share an acquisition](docs/boundary.md#execution-and-lifetime).
@@ -46,27 +38,48 @@ Apply [waiter and cycle checks](docs/boundary.md#selection-and-recovery-checks) 
 
 ### Rust — replace `ts-rs` without changing the wire
 
-- [ ] **Exchange commands and frames with the installed trait and derive.** Share [wire mappings](docs/compatibility.md#rust-to-typescript) with carrier values. Compile declarations alone. Decode a typed client's command in Rust and consume the Rust frame in TS over the existing wire. Require identical declarations when a sibling enables Serde.
-  - Compile growing generics and distinct overrides. Import two same-named types with incompatible fields from different packages. Reverse root order. Both must still resolve and reject swapped values. A public name collision or requested inline cycle fails before writes. An unrelated cycle cannot block export.
-  - Export one root without deleting a sibling. Compare clean and incremental trees after rename and successive deletions. Detect a root missing from both via client imports. Reject competing writers and edits under an old banner without touching files.
-
-  Edits: declaration graph, exporter, installed clients and freshness checks.
+- [ ] **Exchange commands and frames with the installed trait and derive.** Generate only the requested [wire definitions](docs/compatibility.md#rust-to-typescript) and their dependencies in memory. Compile the declarations alone. Send [reversed then ordered ranges](docs/measurements.md#ordered-commands) over the existing wire. Consume the Rust rejection and completion in TS. Require unchanged declarations when a sibling enables Serde. Edits: Rust trait, derive, declaration graph and installed clients.
 
 ### Rust — copy a complete reply or write nothing
 
-- [ ] **Write payload and cursor with one [installed exact copy](docs/boundary.md#validate-the-final-write).** Start with two outputs to expose partial writes. Reject either bad length before changing either destination. Retry successfully. Build allocation-free under `no_std` without default features. Preserve legacy prefix writes. Edits: core crate and installed Rust clients.
+- [ ] **Write payload and cursor with one [installed exact copy](docs/boundary.md#validate-the-final-write).** Use unequal lengths. Reject short or excess space for either before changing either destination. Retry the same pair successfully. Repeat with one empty output. Build allocation-free under `no_std` without default features. Preserve legacy prefix writes. Edits: core crate and installed Rust clients.
+
+## Send a command from JS
+
+- [ ] **Send a typed command through the installed binding.** Reuse the [Rust wire definitions](docs/compatibility.md#shared-types-in-installed-calls) with an existing producer. Keep conversion out of the call site. Build with and without standalone declarations. Rename one input and check the nondefault value in Rust. Edits: operation mappings, generator and installed client.
+  - [Separate rejection from delivery failure](docs/compatibility.md#who-rejects-a-call). Send a reversed range then an ordered one through the binding. Require the original error frame and the next completion. Damage a frame after execution. Require delivery failure without a second submission.
+  - [Queue two commands, cancellation and a poll](docs/boundary.md#ordered-operations) on one session. Fail conversion of the first, change the second before its turn and hold its reply. Check the value read, entry order and terminal frame. A second session must progress independently.
 
 ## Rust declaration compatibility
 
 Extend [standalone declarations](#rust--replace-ts-rs-without-changing-the-wire) without waiting for any callable binding.
 
 - [ ] Give published and source clients the remaining [trait, attribute and integration mappings](docs/compatibility.md#rust-to-typescript) through the installed crate without `ts-rs`. Check each client separately. Mix manual and derived types in both directions. Distinguish omitted, null, invalid and present fields. Check integers beyond JS precision against original bytes. Require exact recovery where promised. Edits: Rust traits, derives and feature integrations.
-- [ ] Replace in-memory, manual and test-driven exports with the installed crate's [declaration graph](docs/compatibility.md#rust-to-typescript). Vary environment and programmatic overrides independently. Compare declarations, paths, imports, formatting and failures with the corresponding original client. Edits: Rust export API and compatibility clients.
+  - Compile growing generics and distinct overrides. Import two same-named types with incompatible fields from different packages. Reverse root order. Both must still resolve and reject swapped values. A public name collision or requested inline cycle fails before writes. An unrelated cycle cannot block export.
+- [ ] Extend the [declaration graph](docs/compatibility.md#rust-to-typescript) across in-memory, manual and test-driven exports. Vary environment and programmatic overrides independently. Compare declarations, paths, imports, formatting and failures with the corresponding original client. Edits: Rust export API, freshness checks and compatibility clients.
+  - Export one root without deleting a sibling. Compare clean and incremental trees after rename and successive deletions. Detect a root missing from both via client imports. Reject competing writers and edits under an old banner without touching files.
 
-## Send a command from JS
+## Generate calls that return bytes
 
-- [ ] **Send a typed command and receive frames through the installed binding.** Use the [Rust wire definitions](docs/compatibility.md#shared-types-in-installed-calls) and an existing producer as soon as the command and frame mappings work. Keep JSON text and host conversions out of the call site. Build without standalone declarations, then with them. Change one input name and check the nondefault value in Rust. Reject a malformed frame after one execution. Edits: operation mappings, generator and installed client.
-  - [Queue two commands, cancellation and a poll](docs/boundary.md#ordered-operations) on one session. Fail conversion of the first, change the second before its turn and hold its reply. Check the value read, entry order and terminal frame. A second session must progress independently.
+Generate call, host tables and Rust checks from [one operation](docs/compatibility.md#proposed-operation-model) with the installed generator. Use [async open](#typescript-factories) for conversion and batches. Other calls can use existing writers independently.
+
+Cross-build with a macro export toggled. Check loaded symbols and reject changed widths under unchanged names. Reject missing roles and invalid [buffer counts](docs/compatibility.md#buffer-arguments) before entry. Check keys and actual spans at the callee. Include [collection](#typescript--collect-held-replies) only where the producer holds replies.
+
+- [ ] **Convert an identifier directly.** Send a short value after a long one. Require only the encoded prefix at entry. Match strings and invalid input across transports. Reject objects without length reads or coercion. An overrun must leave the batch slot untouched.
+- [ ] **Evaluate a batch.** Force [overflow](docs/measurements.md#complete-replies) and compete from another build on the same thread and table, including legacy and alternate transports. Require no competing execution, copy or discard. Distinguish busy from uncertainty. Deliver once and check the next mutation.
+- [ ] **Read the last presented frame.** Compare [local and bound snapshots](docs/boundary.md#how-a-call-chooses-its-path). Render, resize, overflow a read and render again. Collect the original cells and dimensions. A new read sees the new frame. Neither read paints.
+- [ ] **Read selected text.** Reuse the frame ticket protocol without transferring or painting the frame. Substitute equally long text during overflow. Return the original once, then the replacement. Distinguish empty from failure even if diagnostics fail.
+- [ ] **Update state.** Separate logic and text tickets. Preserve [references](docs/boundary.md#verification) and caller fields. Merge equal alias writes. Exclude [unsafe setters](docs/boundary.md#synchronous-utf-8-replies) before dispatch. Reject conflicts and invalid bytes without partial writes. Check the next update advances once.
+
+Edits: producer exports, `rust/crates/native-boundary/examples/ffi.rs`, generator, Rust checks, installed bindings, TS collector and state writeback.
+
+## Batch calls — adapt within the release limits
+
+Start both changes once the installed batch call works. Check combined methods when conversion is available.
+
+- [ ] **Select per delegated batch.** Prepare [alternatives](docs/boundary.md#binding-and-execution) at async open. Force one without alternate setup. Keep a sufficient first route on second refusal. Unwind on failure. [Vary permission, priority and cost separately](docs/boundary.md#verification) without reopening. Require synchronous dispatch and [one sequence across calls](docs/measurements.md#binding-identity) even without handle arguments. Compare forced calls through close. Edits: generator, loader, installed adapters and close.
+  - Permit separate routes for conversion and batches. Require both when independent. Withhold the only batch route and reject an incomplete ready binding. For shared state, refuse incompatible owners.
+- [ ] **Offer a narrower batch interface.** Compare [combined disclosure](docs/boundary.md#release-exposure) with the option off and on. Reject leaks through other operations or fallback. Report cost and lost routes. Edits: release generator, adapters and benchmarks.
 
 ## Services on a shared host
 
@@ -74,7 +87,7 @@ Extend [standalone declarations](#rust--replace-ts-rs-without-changing-the-wire)
 
 ## TypeScript — collect held replies
 
-Generate the [collector](docs/boundary.md#validate-the-final-write) with the first call needing each held-reply protocol. Preserve each ABI. Reject a mismatched collector. Interrupt allocation, copy and decoding. Refill a consumed slot before decoding fails. Require no discard of its replacement. Release nonconsuming receipts once, even on empty success. Isolate uncertain claims.
+Generate the [collector](docs/boundary.md#validate-the-final-write) with each protocol's first use. Preserve each ABI. Reject a mismatched collector. Fail allocation before copy and require cleanup. Separately lose the copy result, then test failed decoding after consumption and refill. Never discard the replacement. Isolate uncertain claims. Release nonconsuming receipts once, even on empty success.
 
 Compare direct and retained writes on original storage before reuse. Fuse only if a bad final field still leaves destinations intact and cancellation, result and ownership match. Edits: TS reply handling, generator and installed clients.
 
@@ -104,32 +117,11 @@ Exercise each delivery mode with its first installed caller. Require cancellatio
 - [ ] **Subscribe without a gap.** [Publish during registration](docs/boundary.md#verification). Require the initial revision and updates from one operation. Stall past retention. Allow snapshot recovery for one reader, deny it for another. Preserve ordered gaps and reject a replaced producer's cursor at the same position. Edits: producer, subscriptions and cursors.
 - [ ] **Share completion.** Detach one waiter, deliver to the other and wait again. Require one execution and the same result. Use an exclusive handle after reply release. Withdraw its sole recipient before transfer and require one release instead. Edits: completion owner and installed client.
 
-## Generate calls that return bytes
-
-Generate call, host tables and Rust checks from [one operation](docs/compatibility.md#proposed-operation-model) with the installed generator. Use [async open](#typescript-factories) for conversion and batches. Other calls can use existing writers independently.
-
-Cross-build with a macro export toggled. Check loaded symbols and reject changed widths under unchanged names. Check [keys, views and sizes](docs/compatibility.md#foreign-calls) at the callee. Reject missing roles and wrong counts before entry. [Collect](#typescript--collect-held-replies) only held replies.
-
-- [ ] **Convert an identifier directly.** Match strings and invalid input across transports. Reject objects without length reads or coercion. An overrun must leave the batch slot untouched.
-- [ ] **Evaluate a batch.** Force [overflow](docs/measurements.md#complete-replies) and compete from another build on the same thread and table, including legacy and alternate transports. Require no competing execution, copy or discard. Distinguish busy from uncertainty. Deliver once and check the next mutation.
-- [ ] **Read and render frames directly.** Compare [local and bound snapshots](docs/boundary.md#how-a-call-chooses-its-path). Resize, overflow and present again. Keep the original cells and dimensions through collection without repainting. A new read sees the new frame.
-- [ ] **Read selected text.** Reuse the frame ticket protocol without transferring or painting the frame. Substitute equally long text during overflow. Return the original once, then the replacement. Distinguish empty from failure even if diagnostics fail.
-- [ ] **Update state.** Separate logic and text tickets. Preserve [references](docs/boundary.md#verification) and caller fields. Merge equal alias writes. Exclude [unsafe setters](docs/boundary.md#synchronous-utf-8-replies) before dispatch. Reject conflicts and invalid bytes without partial writes. Check the next update advances once.
-
-Edits: producer exports, `rust/crates/native-boundary/examples/ffi.rs`, generator, Rust checks, installed bindings, TS collector and state writeback.
-
-## Batch calls — adapt within the release limits
-
-Both changes depend only on the installed batch call.
-
-- [ ] **Select per delegated batch.** Prepare [alternatives](docs/boundary.md#binding-and-execution) at async open. Force one without alternate setup. Keep a sufficient first route on second refusal. Unwind on failure. [Vary permission, priority and cost separately](docs/boundary.md#verification) without reopening. Require synchronous dispatch and [one sequence across calls](docs/measurements.md#binding-identity) even without handle arguments. Compare forced calls through close. Edits: generator, loader, installed adapters and close.
-- [ ] **Offer a narrower batch interface.** Compare [combined disclosure](docs/boundary.md#release-exposure) with the option off and on. Reject leaks through other operations or fallback. Report cost and lost routes. Edits: release generator, adapters and benchmarks.
-
 ## Foreign calls and callbacks
 
 - [ ] **Bind libraries and the current process** from headers, compiled exports and [runtime declarations](docs/compatibility.md#typed-and-dynamic-calls). On Bun call linked symbols, function pointers and runtime C. Swap tuples between symbols. Require compiler rejection and zero native entries from JS. Mutate the original descriptor after preparation. Require the original callee and result. Edits: signatures, resolution and adapters.
 - [ ] **Convert [typed values](docs/compatibility.md#foreign-calls).** Reenter a prepared call. Check separate storage, exact integers, narrow returns, wide text and aggregates at the callee. Edits: target layouts and marshalling.
-- [ ] **Bind memory to its allocation.** Check [borrow expiry and native errors](docs/compatibility.md#binding-identity), out parameters, copies and live views. Check bounds on direct and worker access. Require the matching allocator and one release under reentry and close. Edits: memory owners and host adapters.
+- [ ] **Bind memory to its allocation.** Check [borrow expiry and native errors](docs/compatibility.md#binding-identity), out parameters, copies and live views. Accept adjacent slices on direct and worker calls. Reject out-of-bounds ranges and forbidden overlap before entry. Require the matching allocator and one release under reentry and close. Edits: memory owners and host adapters.
 
 ### Callbacks
 
@@ -186,7 +178,7 @@ Check outer retries through the schema reader and service factory even when only
 
 ### Generated operations
 
-- [ ] Switch command dispatch to the [installed typed call](#send-a-command-from-js). Remove local wire conversion. Repeat the ordered session calls and preserve the public result. Cross old and new endpoints. Edits: command adapter, generated client and callers.
+- [ ] Switch command dispatch to the [installed typed call](#send-a-command-from-js). Remove local wire conversion. Repeat ordering, rejection and damaged replies across old and new endpoints. Preserve the public result. Edits: command adapter, generated client and callers.
 - [ ] Replace conversion and batch wrappers as their [installed calls](#generate-calls-that-return-bytes) work. Remove local status, length and cleanup rules. Reject an injected conversion overrun. Collect a real batch overflow once and check the next batch. Edits: bridge adapters and clients.
 - [ ] Switch frame, selection and update independently where they can share the same owner safely. Remove local ticket handling. Repeat snapshot, selection and alias checks through the ordinary calls. Edits: adapters, generated bindings and writeback.
 
