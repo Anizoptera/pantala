@@ -754,7 +754,7 @@ Derive local and release packages from the same manifest and compiled output. In
 
 **Build once per distinct input set.** Compile package entries and generator inputs into empty output. Reusing an old directory can ship removed modules. Derive JS entries from the export map and split them in one portable ESM build. Use the project compiler for self-contained public declarations. Library mode also generates compiler inputs and a nested manifest that the client does not need. Keep host-specific dependencies external and behind their permitted entry.
 
-Pack the emitted JS chunks and declarations together, including type-only dependencies. [Separate bundles can duplicate an owner](measurements.md#installed-entry-points). Load the installed entries in one client on each host with a competing path alias. Check shared identity where promised and independent close where required. Compile the external client against the archive with library checking enabled. A bundler can resolve imports that the host rejects.
+Pack the emitted JS chunks and declarations together, including type-only dependencies. [Separate bundles can duplicate an owner](measurements.md#installed-entry-points). Load the installed entries in one client on each host with a competing path alias. Check shared identity where promised and independent close where required. Emit the external client's declarations against the archive with library checking enabled. An inferred wrapper can type-check yet fail to export a private type. A bundler can resolve imports that the host rejects.
 
 An installed consumer must be able to produce and use [each requested output](#who-decides-what) through cleanup with its own inputs and declared dependencies, outside the library checkout.
 

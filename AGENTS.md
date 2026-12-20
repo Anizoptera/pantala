@@ -37,7 +37,7 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 Withhold each dependency before ordering work. Batch shared edits. Deliver each capability or repair with its first installed caller. Require joint upgrades only when mixed versions break a promise. Give each task a result, inputs, edit targets and a failure only the changed artifact can rule out.
 
-**[Prove adoption per decision](docs/boundary.md#what-to-share).** First use an outside client without consumer edits. On authorized adoption disable each packed use separately, including embedded copies. Vary route and caller order. Trace who decided even on success. A package-wide failure hides bypasses. Probes and local repairs never count.
+**[Prove adoption per decision](docs/boundary.md#what-to-share).** First use an outside client without consumer edits. Emit its declarations for exported wrappers. Type checking alone misses private types escaping through inference. On authorized adoption disable each packed use separately, including embedded copies. Vary route and caller order. Trace who decided even on success. A package-wide failure hides bypasses. Probes and local repairs never count.
 
 ## Calls and recovery
 
