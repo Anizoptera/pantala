@@ -178,22 +178,73 @@ function discover(route: Route<object>) {
   if (route.check) return checkFiles(route.check);
 }
 
-// Another listener can suppress a real abort, and dispatchEvent can announce
-// one without cancelling. Observe the runtime's signal dependency privately.
-// One dependency per caller signal covers repeated opens and alternatives.
-let cancellations: WeakMap<AbortSignal, AbortSignal> | undefined;
+// A caller can withdraw several requests across independent sharing scopes.
+// Subscribe only during a wait. An idle signal must retain no finished opens.
+export class Withdrawal {
+  private waits: (() => void) | Set<() => void> | undefined;
+  private stopped = false;
+
+  // A shared attempt has no caller signal. Its last borrower stops it.
+  constructor(private readonly source?: AbortSignal) {}
+
+  get aborted() {
+    // The host updates the signal before invoking any reentrant listener.
+    return this.source?.aborted ?? this.stopped;
+  }
+
+  // abort(reason) accepts any JS value. Keep it opaque through delivery.
+  get reason(): unknown {
+    return this.source?.reason;
+  }
+
+  watch(cancel: () => void) {
+    // A group waits on one prerequisite at a time. Only overlapping
+    // requests from the same caller need a collection.
+    if (!this.waits) {
+      this.waits = cancel;
+      this.source?.addEventListener("abort", this, { once: true });
+    } else if (typeof this.waits === "function") this.waits = new Set([this.waits, cancel]);
+    else this.waits.add(cancel);
+  }
+
+  forget(cancel: () => void) {
+    if (!this.waits) return;
+    if (typeof this.waits !== "function") {
+      this.waits.delete(cancel);
+      if (this.waits.size) return;
+    } else if (this.waits !== cancel) return;
+    this.waits = undefined;
+    this.source?.removeEventListener("abort", this);
+  }
+
+  // Use the observer itself as the stable listener across waits.
+  handleEvent() {
+    this.abort();
+  }
+
+  abort() {
+    this.stopped = true;
+    const waits = this.waits;
+    this.waits = undefined;
+    if (typeof waits === "function") waits();
+    else if (waits) for (const cancel of waits) cancel();
+  }
+}
+
+let cancellations: WeakMap<AbortSignal, Withdrawal> | undefined;
 export function openingSignal(source?: AbortSignal) {
   if (source === undefined) return;
   // Validate before starting discovery (a rejected compile needs a reader)
   // and before lending an existing instance to an uncancellable caller.
   try {
     cancellations ??= new WeakMap();
-    let signal = cancellations.get(source);
-    if (!signal) {
-      signal = AbortSignal.any([source]);
-      cancellations.set(source, signal);
+    let caller = cancellations.get(source);
+    if (!caller) {
+      // Public listeners can suppress real aborts or announce synthetic ones.
+      caller = new Withdrawal(AbortSignal.any([source]));
+      cancellations.set(source, caller);
     }
-    return signal.aborted ? failure("cancelled", [], [signal.reason]) : signal;
+    return caller.aborted ? failure("cancelled", [], [caller.reason]) : caller;
   } catch (cause) {
     return failure("failed", [], [cause], "Pass controller.signal or omit the signal.");
   }
@@ -201,13 +252,13 @@ export function openingSignal(source?: AbortSignal) {
 
 // Only discovery can be abandoned. It owns no handle and may still finish
 // (or reject) for another reader after this caller leaves.
-function waitForCheck(pending: Promise<string | undefined>, signal: AbortSignal) {
+function waitForCheck(pending: Promise<string | undefined>, signal: Withdrawal) {
   const { promise, resolve, reject } = Promise.withResolvers<string | undefined>();
   const cancel = () => resolve(undefined);
-  if (signal.aborted) cancel();
-  else signal.addEventListener("abort", cancel, { once: true });
   pending.then(resolve, reject);
-  return promise.finally(() => signal.removeEventListener("abort", cancel));
+  if (signal.aborted) cancel();
+  else signal.watch(cancel);
+  return promise.finally(() => signal.forget(cancel));
 }
 
 // Suspend only for host discovery. Enter, project and hand off in the same
@@ -216,7 +267,7 @@ export async function acquireFresh<T extends object, V extends object>(
   binding: Binding<T>,
   mismatch: typeof incompatible,
   expose: (owner: Owner<T>) => V,
-  signal?: AbortSignal,
+  signal?: Withdrawal,
   opening?: Opening,
 ): Promise<BindingResult<V>> {
   const owner = acquisition(mismatch, expose, signal, opening);
@@ -252,7 +303,7 @@ export async function acquireFresh<T extends object, V extends object>(
 function acquisition<T extends object, V extends object>(
   mismatch: typeof incompatible,
   expose: (owner: Owner<T>) => V,
-  signal?: AbortSignal,
+  signal?: Withdrawal,
   opening?: Opening,
 ) {
   const steps = opening?.steps ?? [];

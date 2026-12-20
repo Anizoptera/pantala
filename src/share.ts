@@ -1,13 +1,13 @@
 import type { Attempt, Binding, BindingResult, incompatible } from "./binding";
 import type { Opening, ReleaseFailure } from "./acquire";
-import { acquireFresh, deniedHandoff, failure, openingSignal } from "./acquire";
+import { acquireFresh, deniedHandoff, failure, openingSignal, Withdrawal } from "./acquire";
 import { exposeShared } from "./ownership";
 
 type Service<T> = T & { close(): void };
 type Result<T> = BindingResult<Service<T>>;
 type Shared<T extends object> = BindingResult<ReturnType<typeof exposeShared<T>>>;
 type Pending<T extends object> = Opening & {
-  stop: AbortController | undefined;
+  stop: Withdrawal | undefined;
   waiting: Set<(result: Published<T>) => void>;
 };
 type Ready<T extends object> = {
@@ -22,7 +22,7 @@ type Published<T extends object> = Ready<T> | Failure;
 // withdraw a borrower, so add its private reason only after cleanup.
 function declined(
   steps: readonly Attempt[],
-  signal: AbortSignal | undefined,
+  signal: Withdrawal | undefined,
   denied: Failure | undefined,
   cleanup: ReleaseFailure | undefined,
   causes: unknown[] = [],
@@ -66,7 +66,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
     if (group.withdrawn) for (const settle of group.withdrawn) settle();
   }
 
-  function reuse(ready: Ready<T>, signal?: AbortSignal): Result<T> {
+  function reuse(ready: Ready<T>, signal?: Withdrawal): Result<T> {
     // Permission renewal can close the last sibling. Reserve before calling
     // out. Only a failed final release implicates the original startup.
     ready.borrowers++;
@@ -87,7 +87,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
     current ??= {
       steps: [],
       causes: [],
-      stop: signal && new AbortController(),
+      stop: signal && new Withdrawal(),
       waiting: new Set(),
     };
     const group = current;
@@ -100,7 +100,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
           // The last withdrawal still receives any rollback failure. A new
           // generation may proceed without waiting for the old check to finish.
           current = undefined;
-          group.stop?.abort(signal?.reason);
+          group.stop?.abort();
         } else if (group.waiting.delete(deliver)) {
           if (group.entered) (group.withdrawn ??= []).push(withdraw);
           else withdraw();
@@ -111,7 +111,7 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
         resolve(declined(group.steps, signal, denied, group.cleanup, group.causes.slice()));
       }
       function deliver(outcome: Published<T>) {
-        signal?.removeEventListener("abort", cancel);
+        signal?.forget(cancel);
         if (!("result" in outcome)) return signal?.aborted ? withdraw() : resolve(outcome);
         if (!signal?.aborted) denied = deniedHandoff(binding, outcome.result.steps, "open");
         if (denied || signal?.aborted) (group.withdrawn ??= []).push(withdraw);
@@ -121,9 +121,9 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
         }
       }
       group.waiting.add(deliver);
-      signal?.addEventListener("abort", cancel, { once: true });
+      signal?.watch(cancel);
       if (group.waiting.size === 1)
-        void acquireFresh(binding, mismatch, exposeShared, group.stop?.signal, group).then(
+        void acquireFresh(binding, mismatch, exposeShared, group.stop, group).then(
           (result) => publish(group, result),
           (cause) => publish(group, failure("failed", [], [cause])),
         );
