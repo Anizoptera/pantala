@@ -19,7 +19,7 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 **Before choosing or reporting priorities**, open the current work order at the repository root. Check its first deliverables against [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
 
-**Write the ordinary call first.** Name its answer, effects and owner. Withhold consumer edits and each proposed prerequisite. Trace the [installed result](docs/boundary.md#package-adoption) from setup through cleanup. What must the author supply? What can the caller delete? A one-line call can hide local retry in setup. Require a dependency only where needed. For adoption, disable shared behavior where consumed. Fallback can hide its absence.
+**Write the ordinary call first.** Name its answer, effects and owner. Trace back through [construction](docs/boundary.md#opening-a-binding) to the installed entry and its inputs. A sample starting with a ready host skips acquisition, selection and rollback. Name the decisions the client deletes. Withhold consumer edits and each proposed dependency. Require only what the call needs. For adoption, disable shared behavior where consumed. Fallback can hide its absence.
 
 **Before extending or replacing a path, reproduce its last [caller failure](docs/measurements.md).** For loaders check [retry safety](README.md#when-fallback-is-safe). Distinguish failures where evidence first differs. [Injection](docs/boundary.md#verification) proves handling only. Fix shared causes at origin and local bypasses on adoption. Keep controls through next use. A safe replacement cannot clear a warning on the old path.
 
@@ -29,7 +29,7 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 **Design from the ordinary call back to its author.** At generation, open, dispatch and release, name who writes each deciding fact, how it reaches the next owner and when it expires. Vary one fact through direct calls, fallback, release and warnings. If identical records require different actions, fix the first lost distinction before adding cases. Keep fixed facts out of live selection.
 
-**Before splitting work, withhold the later task.** Remove a required method, then offer all methods on incompatible owners. Neither may yield a [whole binding](docs/boundary.md#opening-a-binding). Check shared promises and [order across methods](docs/boundary.md#ordered-operations) at first handoff.
+**Before splitting work, withhold the later task.** Check the interface the cache publishes, including methods the first caller never uses. Remove a required method, then offer all methods on incompatible owners. Neither may yield a [whole binding](docs/boundary.md#opening-a-binding). Check shared promises and [order across methods](docs/boundary.md#ordered-operations) at first handoff.
 
 Order by prerequisites. Deliver each independent capability or repair with its first caller. Separate installed use from authorized migration, including embedded copies. Migrate together only where mixed versions break a promise. Give each task a result, inputs, edit targets and a failure that disproves it. Keep mechanisms in the design, evidence in measurements and [shared checks](docs/boundary.md#verification) at one link. A failed design leaves the need open.
 

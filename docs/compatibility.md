@@ -19,7 +19,7 @@ Link the wire type and native signature at the operation. A Rust string can cros
 
 ### Proposed operation model
 
-Start from requested declarations and operations and follow only their references. Declarations alone need no loader. Bindings alone need no separate declaration export. [Derive dependencies](boundary.md#package-adoption) from what each output uses.
+Start from the requested values, declarations or operations. Follow only their references. [Finite values](#finite-wire-values) can stand alone. Declarations alone need no loader. Existing methods can [bind directly](boundary.md#from-installation-to-the-ordinary-call) without a generator. [Derive dependencies](boundary.md#package-adoption) from what each output uses.
 
 **Join at the operation, before emitting host code.** The Rust exporter supplies the requested wire definitions and target signatures. The binding generator resolves references from each implementation to those definitions, the producer's result rules and the application's permitted constructors. Foreign declarations supply signatures directly. An open-only factory needs no wire definitions. A runtime descriptor supplies only facts unknown at generation and undergoes the same checks before binding.
 
@@ -29,7 +29,7 @@ Start from requested declarations and operations and follow only their reference
 
 **Avoid a circular build.** A [source scan](boundary.md#generating-bindings) can miss macro exports or include disabled symbols. Emit signature facts and compile checks from the same declaration in the producer's scope. For a cross-build, read target constants from the build output or a target-side export. Never substitute host layout. When facts exist only after loading, generate the fixed bootstrap alone and [finish binding on that instance](#foreign-calls). Verify the binary that actually runs.
 
-For Rust values, both outputs reference the same [definition by type, specialization and wire direction](#rust-to-typescript) within one export configuration. Choose direction by who writes the value. Keep the [public value and its transport](#shared-types-in-installed-calls) distinct.
+For Rust values, calls and directional declarations reference the same [definition by type, specialization and wire direction](#rust-author-interfaces) within one export configuration. Choose direction by who writes the value. Keep the [public value and its transport](#shared-types-in-installed-calls) distinct.
 
 | Stored once | Contents |
 |---|---|
@@ -94,7 +94,16 @@ The producer links each logical argument and reply to its Rust definition before
 
 Store the definition reference on the operation. Store conversion on the [implementation mapping](#proposed-operation-model). The adapter supplies the conversion or uses one generated from a known codec. Reuse an existing checked value directly. Without a mapping for an opaque codec, expose only the established representation where the caller permits it. Reject a request for a stronger type.
 
-For example, the caller passes a command and awaits frames. The binding encodes the command once for a JSON text argument. A host that already returns frame objects needs no JSON round trip. [Validate the reply](#who-rejects-a-call) before delivery.
+**Example mapping.** The client calls `await session.send(command)`. The producer describes one operation with the following links. The generator supplies the public method, conversion and result handling. The application supplies no command number, converter or retry policy.
+
+| Decision | Authoritative input | What reaches this call |
+|---|---|---|
+| Argument | Rust reads `Command` | Typed command. Capture at the declared read point. For a session that reads at dispatch, stringify once inside its turn. |
+| Entry | The session's host method accepts JSON text and returns a promise of host values | Call the bound receiver with the encoded string. A second implementation accepting bytes can reuse that text by encoding it. Never repeat a getter to change carriers. |
+| Result | Rust writes a sequence of `Frame` | Validate the returned host values directly. A valid rejection frame is part of the sequence. A broken response fails delivery. Neither permits resubmission. |
+| Ordering | Send, ordered cancellation and polling use one session | All enter the same [queue](boundary.md#ordered-operations). Conversion failure releases the turn. An unresolved mutation keeps it. Independent sessions can proceed. |
+
+For the reverse call, Rust supplies the request type it writes and the reply type it reads. The generated TS registration infers both callback arguments and return type. The [registration](boundary.md#native-calls-to-js) owns the callable. Only the matching pending Rust request can consume its reply. A notification has no reply slot.
 
 **Select the outputs independently.** Declarations alone require no callable client. Bindings alone carry the reachable types they need. When both are requested together, refer to the same emitted definitions by type-only imports or local references. Keep private types private. Removing one output must preserve definitions still reachable from the other.
 
@@ -122,11 +131,29 @@ Use the published [trait and configuration](https://docs.rs/ts-rs/12.0.1/ts_rs/)
 | Describe the wire | Cover all container, variant and field attributes, Serde compatibility and explicit overrides. Preserve tuple positions, tag modes, discriminants, enum values, casing, skips, flattening, optionality, nullability and custom types. Include standard types and every optional integration. |
 | Export | Preserve in-memory, manual and test-driven export, single and recursive roots, shared files, formatting, errors, environment and programmatic settings including import extensions, integer mapping, tuple limits and legacy map behavior. |
 
-Expose the trait and derive through one Rust dependency. Keep macros and export tools out of the default core. The derive reads local attributes and emits references to the field types' trait implementations. Rust resolves aliases and enabled implementations. The macro cannot discover a dependency's codec from the spelling of a field type.
+### Rust author interfaces
+
+Use one Rust dependency with optional derives and export support. The following calls are proposals. None requires a native loader.
+
+| What the author needs | Input and resulting use | Dependency boundary |
+|---|---|---|
+| An ordered vocabulary | Derive `WireValues` on a finite enum. Iterate `Carrier::ALL` in Rust. Request `exports.values::<Carrier>()` for TS membership in Rust output. | The derive can coexist with the old `TS` derive. Values need no traversal of the old type graph. |
+| Existing type export | Derive or implement `TS`. Keep calls such as `Command::decl(&config)`, `Command::export_to_string(&config)?` and `Command::export_all(&config)?`. | Use the compatibility projection. A manual implementation need not describe an executable codec. |
+| Directional types | Request `exports.input::<Command>()` and `exports.output::<Frame>()` in the same export. Input means Rust reads. Output means Rust writes. | Only selected roots and dependencies enter the export. An operation requests those references directly even without standalone files. |
+
+The export owns configuration and a table of definitions. Root requests register references in it. Rendering resolves the reachable set in memory. Publication consumes that result. A single legacy export call owns only its selected roots. Independent calls cannot authorize removal of each other's files.
+
+**Keep the compatibility projection distinct.** A legacy declaration can require a nullable field that Rust omits. Keep its existing meaning for a compatibility import. The output projection must instead reflect omission. Share a printed type only when the shapes agree. If the names must differ, keep the old public name and give the directional type a private name inside the client. Two incompatible public declarations need explicit destinations.
+
+### Building definitions
+
+The derive reads local attributes and emits references to the field types' trait implementations. Rust resolves aliases and enabled implementations. The macro cannot discover a dependency's codec from the spelling of a field type.
+
+Keep existing manual implementations valid. The trait's optional structured description defaults to absent. Only then does the exporter request the legacy rendering and dependency visits for the selected form. Derived implementations supply a description directly and render legacy forms from it. Calling the renderer from the default would risk recursion.
 
 Keep optional implementations for third-party types with the trait. A consuming crate cannot implement that foreign trait directly on another crate's type. For a different wire representation, let the local owner supply a field override or a local wrapper. An override that supplies only TS text cannot authorize runtime conversion.
 
-**Keep one definition per type, direction and relevant specialization within an export configuration.** Reserve its index before following references from a required root. Reuse identical projections. Keep ordered fields on records, ordered elements on tuples and the tag rule and payloads on variants. A reference holds a definition index and its arguments. Project declarations, callable types and requested values from those same definitions.
+**Keep one definition per type, projection and relevant specialization within an export configuration.** Reserve its index before following references from a required root. Reuse identical projections. Keep ordered fields on records, ordered elements on tuples and the tag rule and payloads on variants. A reference holds a definition index and its arguments. Project declarations, callable types and requested values from those same definitions.
 
 Keep presence separate from the value. For each direction a field can be absent from the shape, required or omittable. A present field has its own type, which may include null. Keep accepted aliases with the input field. A default for an omitted field does not imply acceptance of null. A reader that rejects unknown fields still owns that check. TS structural typing cannot enforce it for every argument.
 
@@ -142,9 +169,13 @@ Keep one writer per output tree. A process-local list of written names cannot co
 
 Compare clean and shipped trees and compile independently required imports. Identical incomplete trees can both omit a public root.
 
-**Finite wire values.** Keep variants in declaration order. Each variant has its Rust identity, optional emitted spelling and accepted input names. Skipping one direction leaves the other intact. Derive Rust iteration and TS membership independently of declaration export. Rust selectors can observe order. TS membership needs only the matching spellings.
+### Finite wire values
+
+Only `WireValues` supplies the Rust iteration array. It covers fieldless variants in declaration order. The library's `TS` and `WireValues` derives share attribute parsing and projection rules. Keep Rust identity, optional emitted spelling and accepted names together per variant. TS membership includes only spellings for its direction. Skipping one direction leaves the other intact.
 
 For example, if Rust writes `"text"` and also reads `"txt"`, a TS validator of Rust output rejects `"txt"`. A client encoding Rust input may use it. Keep the membership values private or freeze an exported string tuple. TypeScript's `readonly` cannot stop JS from changing validation. Derive the union from those values when one writer owns both. Type-only export needs no runtime module.
+
+An application replacing a handwritten `ALL` imports the generated list in its selectors and the output membership check in its decoders. When a different writer owns the union, keep the value module outside its tree. The generated list must contain every member of that union and no others if they promise the same vocabulary. An input alias alone cannot expand output membership.
 
 Membership can merge equal spellings. Recovering a variant requires a unique answer. Resolve names after renames, skips and aliases in each direction. Where identity is promised, check each encoded variant against the actual reader. If two meanings remain possible, name both variants and the spelling and reject that projection before writing. Preserve valid aliases for one variant and independent output-only uses.
 
@@ -170,6 +201,16 @@ Check each supported runtime's FFI against its own interface. Use [ffi-rs 1.3.7]
 Build one ordered signature from a compiled export, foreign declaration or validated runtime descriptor. Preserve calling convention, target layout, direction and pointer ownership. Keep the Rust identifier, exported symbol and JS property distinct. Check collisions after mapping, emit own data properties and reject unsupported names before writing. [Source spelling can break generated syntax](measurements.md#construction-and-generated-bindings).
 
 ### Typed and dynamic calls
+
+**Keep the declaration beside the producer.** For a known entry the binding author selects a symbol and attaches only missing semantics. For example, an input pointer and byte count become one borrowed byte view when the producer declares that relation. The client calls the bound method with the view. With an independent count the client must supply it. Neither the pointer nor an adjacent integer decides the relationship.
+
+| Source | How it reaches a callable |
+|---|---|
+| Compiled Rust export | Resolve the target function type and check the exported symbol. Link its operation mapping directly. |
+| Header | Use the target C frontend with the producer's include paths, defines and ABI. Resolve typedefs, calling conventions and layouts there. For a macro or inline body without a symbol, compile a wrapper against that header where permitted. |
+| Runtime declaration | Bind the checked signature on the live instance. Target facts come from that instance or a trusted contract. Freeze the interpretation before entry. |
+
+The host adapter chooses a direct call, a compiled shim or runtime preparation per signature and permission. A pointer to a function needs its signature and a live code owner, even when obtained from another call. A one-shot call that returns a borrow must transfer the owner with it or refuse that form. Implicit close would invalidate the answer.
 
 The same signature must govern argument checks, native entry and the returned value. A one-shot call prepares it for one use. A group keeps it with the binding. Resolve a runtime declaration into owned facts once. Never reread a mutable descriptor to decide how to call an already prepared function.
 
