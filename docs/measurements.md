@@ -449,6 +449,8 @@ Time a warm Wasm binding from the first borrow through one scalar read and close
 
 Measure cancellation separately. Withdrawing all 2,048 before startup at 0482974 took 5.50, 3.62 and 7.41 ms respectively through delivery (upper medians of twelve alternating pairs after six warmups). Each request received its own error. Timing only the synchronous `abort` call in a separate run gave medians of 6.12, 3.38 and 10.42 ms. Do not subtract timings from different runs.
 
+**Measure before compilation finishes.** On Bun, cancel and await one open at a time on the same Wasm binding. After 12,288 withdrawals and forced GC, extra live promises fell from 24,578 to 3 for fresh opens and 24,579 to 4 for shared opens (1266751 → 63a12f4). Neither run started an instance until the next successful open. Measuring only after that open hides the growth.
+
 **Count discarded errors per scope.** Cancel 128 Wasm requests on one signal before startup. Match each error given a `causes` property to the actual recipient by identity. Across independent scopes 28e2f4d built 256 errors, against 129 in one scope. At a3e3388 both built 128 and delivered all 128 on each host. Fresh opens already did so.
 
 Time independent scopes separately, from the first borrow through cancellation and delivery. With 512 scopes the upper median fell from 1.940 to 1.294 ms on Bun, 1.478 to 1.003 on Node and 1.982 to 1.299 on Deno (ten alternating pairs after four warmups). One shared scope saves only one error. With 2,048 borrowers its synchronous abort still took 4.994, 2.725 and 9.751 ms respectively at a3e3388 (thirteen pairs after six warmups).
@@ -475,6 +477,8 @@ Isolating and validating cancellation at 024a53a added 300 bytes to the fresh op
 Sharing notifications and formatting failures in one pass at 0482974 added 679 bytes to the fresh opener, 657 to the shared opener, 17 to each cached reader and 658 to all binding exports versus 81abae1.
 
 Preserving withdrawal during a failed check and skipping discarded errors at a3e3388 added 18 bytes to the fresh opener, 113 to the shared opener, 25 to each cached reader and 118 to all binding exports versus 28e2f4d.
+
+Detaching cancelled waits at 63a12f4 added 143 bytes to each addon opener, 183 to the cached Wasm reader and 326 to all binding exports versus 1266751. Cached native readers were unchanged.
 
 **Do not substitute the whole host.** Comparing argument tuples and returns for 137 operations, including the two static factories, reproduced the [declaration differences](#binding-type-differences) on TypeScript 7.1.2. The two metadata readers and schema version compiled directly. On Bun and Node, replacing the matrix with an empty object before delivery made the adapter reject that call. The next read used the same host. Each request ran the reader and JSON conversion once.
 
