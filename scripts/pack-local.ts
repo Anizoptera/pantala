@@ -1,5 +1,5 @@
 import { $ } from "bun";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { copyFile, cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import manifest from "../package.json";
@@ -10,10 +10,6 @@ const { name, version, license, type, sideEffects, exports: entries } = manifest
 const directory = await mkdtemp(join(tmpdir(), "native-boundary-pack-"));
 try {
   const output = process.argv[2] ?? process.cwd();
-  await mkdir(join(directory, "dist"));
-  // The export map is sufficient only while each entry is self-contained.
-  // It omits private modules imported by the JS or its declarations.
-  const files = ["LICENSE", ...Object.values(entries).flatMap((entry) => Object.values(entry))];
   await Promise.all([
     Bun.write(
       join(directory, "package.json"),
@@ -23,7 +19,9 @@ try {
         2,
       ) + "\n",
     ),
-    ...files.map((file) => copyFile(file, join(directory, file))),
+    copyFile("LICENSE", join(directory, "LICENSE")),
+    // Shared JS chunks need not be public entries.
+    cp("dist", join(directory, "dist"), { recursive: true }),
   ]);
   await $`bun pm pack --destination ${output}`.cwd(directory);
 } finally {

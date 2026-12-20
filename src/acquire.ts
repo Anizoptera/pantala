@@ -1,0 +1,169 @@
+import type { Binding, BindingResult, Attempt, OpenFailure, incompatible } from "./binding";
+import { expose, releaseOnce } from "./ownership";
+
+type Acquisition = { exports: unknown; release?: () => void };
+type Route<T> = {
+  label: string;
+  acquire: () => Acquisition;
+  project: (exports: unknown) => T | typeof incompatible;
+  check?: () => string | undefined;
+  checkAsync?: () => Promise<string | undefined>;
+  authorize?: () => boolean;
+};
+
+// The public plan is opaque. No client can replace an adapter, obtain the raw
+// entry point or manufacture a clean refusal by returning a lookalike object.
+const routes = new WeakMap<object, readonly Route<object>[]>();
+function plan<T extends object>(offers: readonly Route<T>[]): Binding<T> {
+  const binding = Object.freeze({});
+  routes.set(binding, offers);
+  return binding as Binding<T>;
+}
+
+function resolve<T extends object>(binding: Binding<T>) {
+  const offers = routes.get(binding);
+  if (!offers) throw new TypeError("Use a binding created by this installation.");
+  return offers as readonly Route<T>[];
+}
+
+export function hostBinding<T extends object>(
+  label: string,
+  acquire: Route<T>["acquire"],
+  project: Route<T>["project"],
+  options: Pick<Route<T>, "check" | "checkAsync" | "authorize"> = {},
+): Binding<T> {
+  return plan([{ label, acquire, project, ...options }]);
+}
+
+export function alternatives<T extends object>(bindings: Binding<T>[]) {
+  // Flatten before opening. An outer choice must see a failed inner rollback,
+  // and a repeated branch must not give an acquisition another attempt.
+  const offers = new Set<Route<T>>();
+  for (const binding of bindings) for (const offer of resolve(binding)) offers.add(offer);
+  return plan([...offers]);
+}
+
+export function failure(kind: OpenFailure["kind"], steps: Attempt[], causes: unknown[]) {
+  const next =
+    kind === "failed"
+      ? "Do not retry. Check effects and ownership."
+      : kind === "cancelled"
+        ? "Opening cancelled."
+        : "Check prerequisites and compatibility.";
+  const detail = steps
+    .map((s) => s.route + " " + s.status + (s.status === "blocked" ? " (" + s.reason + ")" : ""))
+    .join(", ");
+  const error = Object.assign(new Error(detail ? detail + ". " + next : next), {
+    kind,
+    effect: steps.some((step) => step.status === "failed" || step.status === "cancelled")
+      ? ("uncertain" as const)
+      : ("none" as const),
+    causes: Object.freeze(causes),
+  });
+  return Object.freeze({ ok: false, error, steps: Object.freeze(steps) } as const);
+}
+
+export function acquire<T extends object>(
+  binding: Binding<T>,
+  mismatch: typeof incompatible,
+  lifetime: "cached",
+): BindingResult<T>;
+export function acquire<T extends object>(
+  binding: Binding<T>,
+  mismatch: typeof incompatible,
+  lifetime: "fresh",
+  signal?: AbortSignal,
+): BindingResult<T & { close(): void }> | Promise<BindingResult<T & { close(): void }>>;
+export function acquire<T extends object>(
+  binding: Binding<T>,
+  mismatch: typeof incompatible,
+  lifetime: "cached" | "fresh",
+  signal?: AbortSignal,
+): BindingResult<T> | Promise<BindingResult<T>> {
+  const steps: Attempt[] = [];
+  const causes: unknown[] = [];
+  const offers = resolve(binding);
+  let next = 0;
+  // Only an async prerequisite suspends selection. Advance the cursor before
+  // entering it so a resumed attempt cannot repeat the same acquisition.
+  function advance(): BindingResult<T> | Promise<BindingResult<T>> {
+    while (next < offers.length) {
+      const route = offers[next++];
+      if (!route) break;
+      if (signal?.aborted) return failure("cancelled", steps, causes);
+      try {
+        const denied = route.authorize && !route.authorize();
+        if (!denied && lifetime === "fresh" && route.checkAsync) {
+          return route.checkAsync().then(
+            (blocked) => attempt(route, blocked) ?? advance(),
+            (cause) => checkFailed(route, cause),
+          );
+        }
+        const result = attempt(route, denied ? "permission denied" : route.check?.());
+        if (result) return result;
+      } catch (cause) {
+        return checkFailed(route, cause);
+      }
+    }
+    return failure(signal?.aborted ? "cancelled" : "refused", steps, causes);
+  }
+
+  function checkFailed(route: Route<T>, cause: unknown) {
+    steps.push({ route: route.label, status: "check failed" });
+    causes.push(cause);
+    return failure("failed", steps, causes);
+  }
+
+  function attempt(route: Route<T>, blocked: string | undefined): BindingResult<T> | undefined {
+    let acquired: Acquisition | undefined;
+    let entered = false;
+    try {
+      if (blocked === undefined && lifetime === "fresh" && route.authorize && !route.authorize())
+        blocked = "permission denied";
+      if (blocked !== undefined) {
+        steps.push({ route: route.label, status: "blocked", reason: blocked });
+        causes.push(new Error(blocked));
+        return;
+      }
+      if (signal?.aborted) return failure("cancelled", steps, causes);
+      entered = true;
+      acquired = route.acquire();
+      const methods = signal?.aborted ? mismatch : route.project(acquired.exports);
+      if (methods !== mismatch && !signal?.aborted) {
+        const value = expose(methods, acquired.release, route.authorize, lifetime === "fresh");
+        if (route.authorize && !route.authorize())
+          throw new Error("Permission revoked during open.");
+        if (!signal?.aborted) {
+          steps.push({ route: route.label, status: "ready" });
+          return Object.freeze({
+            ok: true,
+            value,
+            route: route.label,
+            steps: Object.freeze(steps),
+          } as const);
+        }
+      }
+      causes.push(signal?.aborted ? signal.reason : new Error("Incompatible producer."));
+      const release = acquired.release;
+      acquired = undefined; // Ownership passes to release, even if it throws.
+      if (release) releaseOnce(release);
+      if (signal?.aborted) {
+        steps.push({ route: route.label, status: "cancelled" });
+        return failure("cancelled", steps, causes);
+      }
+      steps.push({ route: route.label, status: "refused" });
+    } catch (cause) {
+      causes.push(cause);
+      if (acquired?.release) {
+        try {
+          releaseOnce(acquired.release);
+        } catch (cleanup) {
+          causes.push(cleanup);
+        }
+      }
+      steps.push({ route: route.label, status: entered ? "failed" : "check failed" });
+      return failure("failed", steps, causes);
+    }
+  }
+  return advance();
+}

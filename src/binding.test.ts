@@ -1,0 +1,181 @@
+import { expect, test } from "bun:test";
+import { cachedBinding, incompatible, openService, prefer } from "./binding";
+import { hostBinding } from "./acquire";
+
+// Observe the owner and the consumer separately. A successful answer can hide
+// an extra open or a leaked handle. No platform error codes drive these cases.
+const methods = { read: () => 17 };
+function attempts(events: string[], release: () => void) {
+  const first = hostBinding<typeof methods>(
+    "first",
+    () => {
+      events.push("open");
+      return { exports: {}, release };
+    },
+    () => incompatible,
+  );
+  const second = hostBinding(
+    "second",
+    () => {
+      events.push("alternate");
+      return { exports: methods };
+    },
+    () => methods,
+  );
+  return prefer(first, second);
+}
+
+test("only complete rollback permits another acquisition", async () => {
+  for (const fail of [true, false]) {
+    const events: string[] = [];
+    const failure = new Error("release");
+    const plan = attempts(events, () => {
+      events.push("close");
+      if (fail) throw failure;
+    });
+    const read = cachedBinding(plan);
+    for (const result of [read(), read(), await openService(plan)]) {
+      if (fail) {
+        if (result.ok) throw Error("retried an uncertain close");
+        expect(result.error.kind).toBe("failed");
+        expect(result.error.causes.at(-1)).toBe(failure);
+      } else {
+        if (!result.ok) throw result.error;
+        expect(result.value.read()).toBe(17);
+        expect(result.route).toBe("second");
+      }
+    }
+    const once = fail ? ["open", "close"] : ["open", "close", "alternate"];
+    expect(events).toEqual([...once, ...once]);
+  }
+});
+
+test("construction cannot join itself and reporting sees the published outcome", () => {
+  const events: string[] = [];
+  let duringOpen: unknown;
+  let duringWarning: unknown;
+  const read = cachedBinding(
+    attempts(events, () => {
+      events.push("close");
+      duringOpen = read();
+    }),
+    () => {
+      events.push("warn");
+      duringWarning = read();
+      throw Error("reporter");
+    },
+  );
+  const result = read();
+  expect(duringOpen).toMatchObject({ ok: false, error: { kind: "failed" } });
+  expect(result.ok).toBe(true);
+  expect(duringWarning).toBe(result);
+  expect(read()).toBe(result);
+  expect(events).toEqual(["open", "close", "alternate", "warn"]);
+});
+
+test("a throw after entry stops even with nested alternatives and an opaque cause", () => {
+  const events: string[] = [];
+  const cause = new Proxy(
+    {},
+    {
+      get() {
+        throw Error("inspected cause");
+      },
+    },
+  );
+  const dirty = hostBinding(
+    "writes",
+    () => {
+      events.push("write");
+      throw cause;
+    },
+    () => methods,
+  );
+  const read = cachedBinding(
+    prefer(
+      dirty,
+      attempts(events, () => {}),
+    ),
+  );
+  const result = read();
+  if (result.ok) throw Error("repeated initialization");
+  expect(result.error.causes[0]).toBe(cause);
+  expect(read()).toBe(result);
+  expect(events).toEqual(["write"]);
+});
+
+test("close blocks new work immediately and keeps both failures in order", async () => {
+  const events: string[] = [];
+  let close: () => void;
+  const callFailure = new Error("read");
+  const releaseFailure = new Error("release");
+  const plan = hostBinding(
+    "reader",
+    () => ({
+      exports: {},
+      release() {
+        events.push("release");
+        throw releaseFailure;
+      },
+    }),
+    () => ({
+      read() {
+        close();
+        events.push("read");
+        throw callFailure;
+      },
+    }),
+  );
+  const result = await openService(plan);
+  if (!result.ok) throw result.error;
+  const { read, close: end } = result.value;
+  close = end;
+  expect(read).toThrow(expect.objectContaining({ errors: [callFailure, releaseFailure] }));
+  end();
+  expect(read).toThrow(/closed/);
+  expect(events).toEqual(["read", "release"]);
+});
+
+test("losing handoff closes the acquisition without assimilating the service", async () => {
+  const stop = new AbortController();
+  const events: string[] = [];
+  const plan = hostBinding(
+    "reader",
+    () => ({
+      exports: {},
+      release() {
+        events.push("release");
+      },
+    }),
+    () => {
+      stop.abort();
+      return methods;
+    },
+  );
+  const result = await openService(plan, stop.signal);
+  expect(result).toMatchObject({ ok: false, error: { kind: "cancelled" } });
+  expect(events).toEqual(["release"]);
+});
+
+test("wrapped handoff never assimilates the producer and revocation also covers saved methods", async () => {
+  let allowed = true;
+  const service = new Proxy(methods, {
+    get(target, key, receiver) {
+      if (key === "then") throw Error("then");
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  const plan = hostBinding(
+    "reader",
+    () => ({ exports: service }),
+    () => service,
+    { authorize: () => allowed },
+  );
+  const result = await openService(plan);
+  if (!result.ok) throw result.error;
+  const { read, close } = result.value;
+  expect(read()).toBe(17);
+  allowed = false;
+  expect(read).toThrow(/permission/);
+  close();
+});

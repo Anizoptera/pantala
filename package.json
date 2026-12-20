@@ -14,10 +14,14 @@
     "./open": {
       "types": "./dist/open.d.ts",
       "import": "./dist/open.js"
+    },
+    "./binding": {
+      "types": "./dist/binding.d.ts",
+      "import": "./dist/binding.js"
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "bun scripts/build.ts",
     "pack:local": "bun run build && bun scripts/pack-local.ts",
     "prepack": "bun run build",
     "prepare": "git config core.hooksPath .githooks",

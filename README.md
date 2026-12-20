@@ -1,8 +1,42 @@
 # native-boundary
 
-Use `native-boundary/open` to load a native binding on Bun or Node.js. This ESM package is private. The Rust crate has an offline [generator example](docs/boundary.md#generating-bindings) and no public API.
+Use `native-boundary/binding` for synchronous methods on a cached host or a fresh service on Bun, Node.js or Deno. This ESM package is private. The Rust crate has an offline [generator example](docs/boundary.md#generating-bindings) and no public API.
 
 Neither package replaces `ts-rs` or provides a general foreign function interface. See the [design](docs/boundary.md) and [compatibility targets](docs/compatibility.md) for the intended scope.
+
+## Bind a service
+
+Give the factory an absolute filename and a trusted producer adapter. Expose only the methods the client needs. For example, a reader backed by an addon with a checked string result can use this installation.
+
+```ts
+import { cachedBinding, nativeAddon } from "native-boundary/binding";
+
+function installReader(file: string) {
+  const binding = cachedBinding(nativeAddon(file, host => {
+    if (!host || typeof host !== "object" || !("read" in host)) throw Error("Missing reader");
+    const read = host.read;
+    if (typeof read !== "function") throw Error("Invalid reader");
+    return {
+      read(key: string) {
+        const answer: unknown = read.call(host, key);
+        if (typeof answer !== "string") throw Error("Invalid answer");
+        return answer;
+      },
+    };
+  }));
+  return (key: string) => {
+    const result = binding();
+    if (!result.ok) throw result.error;
+    return result.value.read(key);
+  };
+}
+```
+
+Use `nativeLibrary(file, symbols, project)` for direct FFI. Supply the actual host's declarations from the trusted producer. A wrong ABI can corrupt memory. Keep the acquired exports inside the projection. Return own synchronous methods. Reserve `close` and `then` for the boundary.
+
+Use `prefer(first, second)` only for equivalent permitted offers. Missing prerequisites can skip a route. Return `incompatible` only when initialization and your compatibility check leave no effect that would make another attempt unsafe. A throw or failed rollback stops selection. Inspect `steps` for actual entries. Keep causes private. Never retry a failed or cancelled open automatically.
+
+`cachedBinding` returns a lazy reader pinned to its installation. Reuse it for that owner's lifetime. Its optional recovery reporter runs after publication. For fresh ownership use `await openService(binding, signal)`. Close the successful value on every exit. Close is idempotent and stops new calls immediately. Keep both errors if work and close fail. File discovery can suspend, but native initialization and the methods themselves run on the calling thread. Run blocking work on a worker.
 
 ## Open a binding
 
