@@ -38,6 +38,8 @@ Reuse the [installed reader and bridge](docs/measurements.md#installed-binding-c
 
 ### Sync installation
 
+Install the [process host factories](README.md#bind-services-on-a-process-owned-host) first. One reader holds the opening state and settled value or failure. Sibling lookups may share the host, never a fresh owner. Keep the existing asynchronous service close path separate from process lifetime. Edits: packed open entry, host, general binding, borrowed and fresh services, catalog cache.
+
 - [ ] **Switch [shared recovery](docs/measurements.md#recovery-across-callers) together.** Replace local retries from the checked general binding through service lookup, catalog open and first submission. Exercise metadata, ancestry, jobs and catalog reads with and without the host shim. Run metadata first and catalog first. Preserve answers through reporting failure. Failed cleanup must stop outer retries even on cache hits. Keep independent direct calls usable. Edits: loader, caches, service types, constructors and catalog adapter.
   - [ ] **Keep the first metadata answer through reporting.** Reenter `backendMetadataSupport(id)` from the warning and throw. Require one selection and warning, the original answer and safe reuse. Repeat without interference. Edits: reader cache and reporting.
   - [ ] **Preserve constructor ownership.** Retain [fresh and borrowed lifetimes](#services-on-a-shared-host) through direct and selected constructors. Reject promises from synchronous constructors and cleanup even via JS.
