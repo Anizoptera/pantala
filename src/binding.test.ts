@@ -7,6 +7,26 @@ import { shareCheck } from "./withdrawal";
 // an extra open or a leaked handle. No platform error codes drive these cases.
 const methods = { read: () => 17 };
 
+test("a broken stack formatter cannot replace a cancellation", async () => {
+  const plan = hostBinding("reader", countedHost().acquire, () => methods);
+  const signal = AbortSignal.abort("withdraw");
+  const format = Error.prepareStackTrace;
+  let pending;
+  try {
+    Error.prepareStackTrace = () => {
+      throw Error("formatter");
+    };
+    pending = openService(plan, signal);
+  } finally {
+    Error.prepareStackTrace = format;
+  }
+  const result = await pending;
+  if (result.ok) throw Error("opened after cancellation");
+  expect(result.error.kind).toBe("cancelled");
+  expect(result.error.causes).toEqual(["withdraw"]);
+  expect(Object.isFrozen(result.error)).toBe(true);
+});
+
 test("withdrawal cannot cancel a sibling or publish a stale generation", async () => {
   const first = Promise.withResolvers<undefined>();
   const second = Promise.withResolvers<undefined>();

@@ -110,9 +110,17 @@ export function failure(
   const diagnostic = Object.defineProperty(error, "causes", {
     value: Object.freeze(causes),
   }) as OpenFailure;
+  try {
+    Object.freeze(diagnostic);
+  } catch {
+    // Bun calls the application's stack formatter during freeze. If it throws,
+    // Bun installs a fallback stack but leaves the error writable. Finish
+    // freezing that same error so reporting cannot strand a waiting caller.
+    Object.freeze(diagnostic);
+  }
   return Object.freeze({
     ok: false,
-    error: Object.freeze(diagnostic),
+    error: diagnostic,
     steps: history(steps),
   } as const);
 }
