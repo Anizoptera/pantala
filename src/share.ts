@@ -1,6 +1,7 @@
 import type { Attempt, Binding, BindingResult, incompatible } from "./binding";
 import type { Opening, ReleaseFailure } from "./acquire";
-import { acquireFresh, deniedHandoff, failure, openingSignal, Withdrawal } from "./acquire";
+import { acquireFresh, deniedHandoff, failure, openingSignal } from "./acquire";
+import { Withdrawal } from "./withdrawal";
 import { exposeShared } from "./ownership";
 
 type Service<T> = T & { close(): void };
