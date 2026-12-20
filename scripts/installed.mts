@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { openBinding, openBindingAsync } from "native-boundary/open";
+import { blocksBindingFallback, openBinding, openBindingAsync } from "native-boundary/open";
 import type { Binding } from "native-boundary/binding";
 import {
   cachedBinding,
@@ -79,6 +79,7 @@ const lost = cachedBinding(
 const beforeLoss = calls;
 for (const failure of [denied, lost(), lost()]) {
   if (failure.ok) throw Error("Expected failed open");
+  assert.equal(blocksBindingFallback(failure.error), failure !== denied);
   let retries = 0;
   const load = (route: string) => {
     if (route === "cached") throw failure.error;
@@ -114,7 +115,7 @@ assert.throws(
       if (route === "cached") throw error;
       return result.value.boundary_scale(input);
     });
-    return !outer.ok && outer.error === error;
+    return blocksBindingFallback(error) && !outer.ok && outer.error === error;
   },
 );
 assert.equal(calls, beforePending + 1);

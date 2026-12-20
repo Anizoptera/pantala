@@ -96,6 +96,10 @@ function terminal(cause: unknown) {
   return BindingCleanupError.is(cause) || retryStopped(cause);
 }
 
+// Caches and diagnostics can erase the veto before the next loader sees it.
+// Expose only the decision. A negative answer establishes no safety guarantee.
+export const blocksBindingFallback: (error: unknown) => boolean = terminal;
+
 function asError(cause: unknown): Error {
   if (isError?.(cause) || terminal(cause)) return cause;
   return new Error(typeof cause === "string" ? cause : "Binding open failed", { cause });
