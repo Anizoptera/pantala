@@ -75,7 +75,9 @@ Group exports by caller need. Use a TS subpath or Cargo feature where clients ne
 
 Keep the requirements fixed and disable one dependency. The shared call must still do everything the local call can. Compare the simplest local version, including configuration and error handling. If the caller still makes the same choice in a callback, the library has only moved the loop.
 
-**Does it need a new primitive?** Extend an existing operation for variants, even with one caller. [Required compatibility](compatibility.md) needs a working client even when no local project uses the feature. For discretionary exports, trace success, failure and cleanup in at least three live uses across two independent consumers. Apply that test to each decision. Three producers checking copy lengths do not establish three uses for a ticket protocol. Count a loader once across wrappers and transports. Stop when only forwarding or a platform guarantee remains.
+**What needs to be public?** Show the client call that fails or forces callers to duplicate policy without the export. Try the host facility, a narrower answer or an existing operation first. Check success, failure and cleanup. [Required compatibility](compatibility.md) needs a working client even without a local adopter.
+
+**What repeats?** Extract a shared implementation when the same decision recurs in three concrete uses. Count a loader once across wrappers and transports. Three producers checking copy lengths can share validation even though they need different [release rules](#validate-the-final-write). Repetition alone justifies no new export.
 
 **Did callers adopt it?** Trace each ordinary call to the [installed package](#package-adoption). Require the new capability or removal of the local decision. Disable the shared implementation where the caller consumes it. A generated client can keep working without its generator, so repeat generation from clean inputs. Check the answer, effects, cleanup and next call. A local fix alone cannot prove adoption.
 
@@ -83,15 +85,15 @@ Include every affected consumer's [handle lifetime](#who-cleans-up) in that comp
 
 ## Opening a binding
 
-**Only the acquiring adapter can certify a clean refusal.** A loader can throw [the same error](measurements.md#construction-and-generated-bindings) before acquisition or after a lasting write. The [existing helpers](../README.md#when-fallback-is-safe) receive no distinguishing fact. Preserve their compatible uses. Never implement generated recovery by nesting their two-route calls. The inner helper can retry before its parent sees the failure.
+**Only the acquiring adapter can certify a clean refusal.** A loader can throw [the same error](measurements.md#construction-and-generated-bindings) before acquisition or after a lasting write. The [existing helpers](../README.md#when-fallback-is-safe) receive no distinguishing fact. Preserve their compatible uses. Never nest their two-route calls inside recovery. The inner helper can retry before its parent sees the failure.
 
-**Proposed selector contract.** Generate each typed factory from the consumer's permitted constructors and their [prerequisites](#binding-and-execution). Reference the same acquisition from every branch that uses it. Two constructors on one host can acquire different resources. The [installed generator](#package-adoption) checks those links and emits direct calls for fixed choices or private selection code for alternatives. Callers import the factory. Keep live state with its actual owner across package copies.
+**Proposed factory contract.** The client opens a binding and uses its typed methods. The library owns selection through release. A fixed route calls its constructor directly. Alternatives reference the same acquisition wherever they share a [prerequisite](#binding-and-execution). Two constructors on one host can acquire different resources. Keep live state with its actual owner across package copies.
 
-**What the author supplies.** Link each constructor to its prerequisites, readiness check and ownership on success and failure. Reuse known host contracts. An opaque constructor must establish clean refusal itself or selection stops on failure. A wrapper cannot infer this from a throw. Apply the application's permissions and preferences to those links. Generate selection, shared checks, rollback and reporting so the author writes no retry loop.
+**What the author supplies.** Link each constructor to its prerequisites, readiness check and ownership on success and failure. Reuse known host contracts. An opaque constructor must establish clean refusal itself or selection stops on failure. A wrapper cannot infer this from a throw. Apply the application's permissions and preferences to those links. Keep retry, rollback and reporting inside the factory.
 
-**Inside a generated factory**, the adapter may certify refusal after read-only discovery confirms a missing file. Validate the result once into local values. A malformed verdict or throw during construction stops selection. If discovery can run caller code, recheck admission before opening even on a fixed route.
+The adapter may certify refusal after read-only discovery confirms a missing file. Validate the result once into local values. A malformed verdict or throw during construction stops selection. If discovery can run caller code, recheck admission before opening even on a fixed route.
 
-Keep the decision in generated control flow where possible. Across a private return boundary use a union. Only success carries the binding and its release obligation. Only a proven refusal leaves another route eligible. Failure carries the original cause and any cleanup errors. Check the producer's result before forming the union. An arbitrary returned object cannot certify rollback.
+Keep the decision local when possible. Across a private return boundary use a union. Only success carries the binding and its release obligation. Only a proven refusal leaves another route eligible. Failure carries the original cause and any cleanup errors. Check the producer's result before forming the union. An arbitrary returned object cannot certify rollback.
 
 Wrap the binding before **any** promise can resolve with it. An async constructor returning a bare binding may already have run [its `then` getter](measurements.md#construction-and-generated-bindings) before its caller can protect it.
 
@@ -508,7 +510,7 @@ Direct symbols can preserve fast typed calls. Opaque names still reveal arity, l
 
 ## Verification
 
-Trace each [caller requirement](../HLD.md) to an installed client that would expose its loss. Check independent uses and [promised combinations](compatibility.md#shared-types-in-installed-calls). Verify installed use and deletion separately. Generated tables, local patches, unused exports and hidden fallbacks cannot prove adoption.
+Trace each [caller requirement](../HLD.md) to an installed client that would expose its loss. Apply each check below where the client can encounter that failure. A declaration export needs a consuming compiler. Only a call can expose replay. Check independent uses and [promised combinations](compatibility.md#shared-types-in-installed-calls). Verify installed use and deletion separately.
 
 **Start from required calls, even when no output exists.** Take them from [independent inputs](compatibility.md#proof-of-coverage) and the caller's launch configuration. Match observations by installation, operation, direction, target, build and permitted mode where these change the promise. Keep absent results visible. A forced call cannot fill an automatic result. Omit a required host or client together with its tests and require the missing use to surface. Removing an optional input must preserve the promised alternatives.
 
@@ -532,7 +534,9 @@ Keep a failing test only if correct behavior can satisfy it alongside its contro
 
 **When the interface hides the deciding fact**, keep the counterexample in [measurements](measurements.md#construction-and-generated-bindings) and test the safe use of the current API. Require the missing distinction on the replacement. For example, pass the same error to `refused` in one run and throw it in another. Require recovery only after refusal. Count effects, deliveries and releases independently.
 
-**Selection.** Run the same policy alone and through the ordinary call. Trace the loaded artifact, opens, accepted submissions, delivery and releases per input. Force a route to refuse. Require failure. Under automatic selection disable the preferred route, then all routes. Check each cause, cleanup and next use. Count entries in order even on success. Credit only the route that delivered.
+### Selection and recovery checks
+
+Run the same policy alone and through the ordinary call. Trace the loaded artifact, opens, accepted submissions, delivery and releases per input. Force a route to refuse. Require failure. Under automatic selection disable the preferred route, then all routes. Check each cause, cleanup and next use. Count entries in order even on success. Credit only the route that delivered.
 
 Offer a cheaper reduced answer beside an exact one. Require exact, then remove it and check the permitted loss on the value with warnings disabled. Reject forbidden combined losses and unresolved trade-offs before consuming input. With equivalent peers withdraw and restore C in the [three-way example](#binding-and-execution). Require B, A, B.
 
@@ -558,7 +562,9 @@ Cancel the last waiter separately and finish acquisition late. Check who can sti
 
 **Delivery.** Exercise warnings after discovery and first-use recovery separately. Make a cause getter and the reporter throw independently. Reenter from the warning. Require one open of the shared binding, delivery to each caller and eventual release. Count each caller's submissions. A cached setup can survive while the [first request disappears](measurements.md#construction-and-generated-bindings). Cancel during input conversion and between attempts. A rejected promise can hide accepted work.
 
-**Shared state.** Interrupt delivery from a second open, a legacy entry point and [another transport sharing the state](measurements.md#complete-replies). Check both results and the next operation. Fail cleanup and require both causes. An [independent copy](measurements.md#binding-identity) must still work.
+### Ownership and delivery checks
+
+Interrupt delivery from a second open, a legacy entry point and [another transport sharing the state](measurements.md#complete-replies). Check both results and the next operation. Fail cleanup and require both causes. An [independent copy](measurements.md#binding-identity) must still work.
 
 **Handle use.** Close during argument preparation and at each yield. Count native entries. A failed operation can still touch freed memory. For returned handles, interrupt [transfer to the caller](#who-cleans-up) instead.
 
@@ -582,6 +588,8 @@ For native notifications, deliver a wake during registration, a duplicate and an
 
 Compare what each implementation received, including intermediate events. Observe the first settled result after each action. An extra read, repaint or normalization can erase evidence of failure. Change one result to test the comparison. Suppress the same effect on both sides to test the independent expectation. Keep replay settings separate from routine coverage.
 
+### Feedback limits
+
 | Local feedback | Target | Warn | Error |
 |---|---:|---:|---:|
 | Unit case | 0.3 s | 1 s | 5 s |
@@ -601,9 +609,9 @@ For [performance decisions](measurements.md), locate avoidable work across both 
 
 Before importing a consumer, read its build guide and use its launcher environment. Trace features, link inputs and runtime loads. A launcher may also build an independent component. The wrong library can mimic ABI drift. Keep provenance and freshness checks. If inputs change concurrently, run prepared cases as soon as the build succeeds. A stale build refusal says nothing about the transport.
 
-**Derive what a client must install from the requested result.** Follow the [selected definitions and calls](compatibility.md#proposed-operation-model) to what generates them, what compiles them and what runs after delivery. A tool needed to generate files need not ship with them. A generated call can still need live host support.
+**Derive dependencies from the [requested outputs](compatibility.md#proposed-operation-model).** Give an outside client only the support each stage needs. Compile declarations alone. Run [fixed and runtime signatures](compatibility.md#typed-and-dynamic-calls) independently. A library needed for one path must not become an unconditional import on another.
 
-Try generating the entire TS side from the crate. For each additional dependency, remove it where it would be required and name the caller behavior that fails. Check whether generated code or the host already supplies it. Keep a separate package only for work that still needs it. Compare shipped code, exposure, shared state and upgrade cost. Embedding the same helper in two clients can duplicate ownership even when neither imports a package.
+Choose between crate-generated TS and packaged support by what callers must install, ship, expose and maintain. Justify a separate dependency by the caller need it serves. Two embedded helpers can claim the same native state. Updating a package cannot repair already embedded code.
 
 Derive local and release packages from the same manifest and compiled output. Include reachable modules, declarations, licenses and required metadata. An export map lists entry points and can miss their imports. Exclude repository tooling, install hooks and private material. Check every exposed subpath and Cargo feature from outside the checkout. Build the Rust core without host or generator dependencies.
 
@@ -622,11 +630,9 @@ Derive local and release packages from the same manifest and compiled output. In
 
 **Keep dependency direction explicit.** For Rust, the public crate can re-export the optional derive. The macro emits references through the consumer's resolved crate name, including aliases. It cannot depend back on the crate that imports it. Install any separately packaged macro and support dependencies from their own archives first. Check a consumer with local paths and workspace overrides removed.
 
-Resolve build inputs and [runtime bindings](compatibility.md#typed-and-dynamic-calls) independently. Remove build-only tools after generation. Compile a declarations-only client. Run a direct call, then a call whose signature becomes known at runtime. Check that each can still reach exactly the support it needs.
+**Fixed factory.** Keep validation, ownership and cleanup. Resolve no selector imports, even types. An unconditional generator import breaks fixed generation even if bundling removes selection.
 
-**Fixed factory.** Generate validation, ownership and cleanup without resolving selector imports, even types. An unconditional generator import breaks fixed generation even if bundling removes selection.
-
-For alternatives, generate selection with the call. If several calls need the same support, emit it once per output tree with relative imports or use a shared dependency where ownership requires it. Ship matching code and types. Keep consumer constructors, paths and permitted routes out of the reusable archive. An upgrade replaces embedded policy only after regeneration and rebuild.
+For alternatives, check constructor links before publishing. Keep selection private. Emit repeated support once per output tree with relative imports or share a dependency when ownership requires it. Ship matching code and types. Keep consumer constructors, paths and permitted routes out of the reusable archive.
 
 **Publish one complete generation.** The writer resolves requested roots to one set of outputs indexed by destination. Reject colliding writers. Derive deletions from previously owned paths absent from the new set. Stage bytes and ownership evidence together. Check imports and support before switching. A sequence of file renames can leave a new caller with old support.
 
@@ -637,7 +643,7 @@ After generation the client needs neither a deep import into the generator packa
 
 Share the resulting archive among consumers. Separate builds where targets, features or release settings differ. Keep one writer per generated tree. Run independent clients in parallel with separate mutable state. Reuse build products, never a live binding across isolation checks.
 
-Use independent clients outside the checkout to establish what the archive delivers. For adoption install that exact candidate through an isolated local registry in each authorized consumer. Resolve the entry from the importer and check installed bytes and declarations. A [package self-reference](measurements.md#construction-and-generated-bindings), source alias or stale vendored copy can hide a broken archive. Run the ordinary operation and check its artifacts.
+For adoption install that exact candidate through an isolated local registry in each authorized consumer. Resolve the entry from the importer and check installed bytes and declarations. A [package self-reference](measurements.md#construction-and-generated-bindings), source alias or stale vendored copy can hide a broken archive. Run the ordinary operation and check its artifacts.
 
 Check type inference and require the compiler to reject invalid calls. Test plain JavaScript misuse, unused imports, shipped size and Rust builds with default features disabled.
 
@@ -645,7 +651,7 @@ Group a migration by what can safely coexist. An additive factory can replace on
 
 When an export breaks compatibility, migrate affected callers together per installation. Resolve aliases and derived types with the compiler. If a use cannot be resolved, name its location and leave the client untouched. Stage connected edits together. Running migration again must change nothing. Cross old and new clients with both package versions. Compatible pairs must give the usual result. Incompatible pairs must fail before any effect.
 
-**Check the code that ships.** Disable shared behavior where the client gets it. Detect its absence even when fallback preserves the answer. For external imports, change the runtime package. For generated clients, cross build inputs with generator versions and check the emitted support. A missing required generator must fail the build without replacing working output. A self-contained client must still run after removing its build tools.
+**Check the code that ships.** Disable shared behavior where the client gets it. Detect its absence even when fallback preserves the answer. Missing required runtime imports must stop loading before entry. For generated clients, cross build inputs with generator versions and check the emitted support. A missing required build input must stop generation before writes. Restore it and check recovery. A self-contained client must still run after removing its build tools.
 
 Rebuild embedded imports against the candidate. Keep the old bundle as a control. [It can still run the old loader](measurements.md#construction-and-generated-bindings) after the installed package changes. Count loader entries in each shipped client. A mixed bundle needs both build and runtime checks. Package checks grant no publishing authority.
 

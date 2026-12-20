@@ -644,7 +644,7 @@ Keep each timed cell in a fresh process. Cells sharing one process charge each o
 - `exit/`: the process-end probe (`src/lib.rs` arms every cleanup hook; `exit.mjs` ends one process one way, Bun or Node; `drive.ts` runs every runtime × ending in fresh processes);
 - `design/`: the API-shape probes (`src/lib.rs`: raw-pointer and broken slab handles, a chunked-doorbell batch with a cancel flag; `design.ts` runs every cell in a fresh process; also the dual `dlopen` + `process.dlopen` probe);
 - `objects/` compares JSON, napi, typed arrays and a generic tape with a JS reference in fresh processes. For live memory use [string retention](measurements.md#string-retention).
-- `exports/gen.ts`: writes `native-api-symbols.md` from a Bun executable and a Bun source checkout at the matching `bun-v<version>` tag (`bun exports/gen.ts "$(asdf which bun)" <checkout> > ../native-api-symbols.md`); it refuses a tag that does not match the binary;
+- `exports/gen.ts` classifies symbols from the Bun executable and the matching `bun-v<version>` source tag. Use the classifier at `344fc99` for Bun 1.4.5 and `6430041` for 1.5.0. The libuv files differ even when the export count agrees. Run `bun exports/gen.ts "$(asdf which bun)" <checkout>` and save the output only on success.
 - `run.ts`: the driver.
 
 On macOS, copy the archive from the repository root. Run only the commands for the selected probe. Build each library before its first use. These examples assume Cargo writes to each crate's `target/`.

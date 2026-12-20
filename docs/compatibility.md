@@ -131,7 +131,7 @@ Check actual serialization and deserialization independently. A [skipped field](
 
 Check each supported runtime's FFI against its own interface. Use [ffi-rs 1.3.7](https://registry.npmjs.org/ffi-rs/1.3.7), its [public signatures](https://github.com/zhangyuang/node-ffi-rs/blob/d93e174/scripts/types.d.ts) and [native examples](https://github.com/zhangyuang/node-ffi-rs/tree/d93e174/tests) as additional coverage cases (read 2026-12-19). Compare what callers can do. A reference library's packaging and choice of inputs do not define the product.
 
-| Caller | Required behavior |
+| Caller job | Coverage cases |
 |---|---|
 | Bind a library or the current process | Accept generated, header-derived and runtime signatures. Support one-shot calls and reusable symbol groups. Resolve platform binaries by target and ABI. Keep the library alive across workers, pending calls, callbacks and borrowed storage. |
 | Pass and return values | Check scalar widths, signedness, floats, booleans, void, exact large integers, narrow and wide text, buffers and slices. Cover fixed and dynamic arrays, nested structs, arrays of structs, inline storage, by-value and indirect layouts. Check offsets, padding and alignment against the target. |
@@ -201,7 +201,9 @@ For a batch with both implementations, generate both bindings from one operation
 
 Cross the foreign calls above with the host's public interfaces. Include [Bun](https://bun.com/docs/runtime/ffi) function pointers, linked symbols, view lengths and runtime C compilation, [Node](https://nodejs.org/api/ffi.html) callback liveness, memory access and executable-memory restrictions, and [Deno](https://docs.deno.com/runtime/fundamentals/ffi/) structs, callbacks and permissions (read 2026-12-19). Track runtime, execution target, OS, architecture, ABI and permitted dependencies separately.
 
-Take expected cases from the pinned interfaces, upstream clients and each supported host version. Include a consuming call, target, prerequisites and expected result. Derive the report from those cases. A missing result stays visible even when the implementation advertises nothing. Count direct or recovered results toward parity only when equivalent to the required result. Report [permitted losses](boundary.md#how-a-call-chooses-its-path) separately. A refusal proves a limit, even when required for safety.
+Derive the report from the pinned interfaces, upstream clients and each supported host version. Include a consuming call, target, prerequisites and expected result. For each additional reference case identify the caller need or host capability it checks. Keep unmatched cases visible as comparisons. A required result missing from both the implementation and its tests must still block parity.
+
+Count direct or recovered results only when equivalent to the required result. Report [permitted losses](boundary.md#how-a-call-chooses-its-path) separately. A refusal proves a limit, even when required for safety.
 
 Compile positive and negative clients from the installed artifacts. Reject wrong arity, argument types and [unusable inferred results](measurements.md#foreign-declaration-checks) such as accidental `never`. Repeat malformed calls from JavaScript and require zero native entries. Reject known owner mismatches before dispatch. Separately expire a valid key inside its issuing table without changing the wrapper. Only that owner can detect the expiry. Require rejection before using the resource and verify a live sibling still works.
 
