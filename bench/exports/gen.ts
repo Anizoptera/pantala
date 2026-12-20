@@ -20,43 +20,44 @@ const napiR = defs(await read("src/runtime/napi/napi_body.rs"), /fn\s+((?:napi|n
 const napi = exp.filter(s => /^(napi|node_api)_/.test(s)).sort();
 const napiWhere = (n: string) => napiC.has(n) ? "C++" : napiR.has(n) ? "Rust" : "UNLOCATED";
 
-// libuv: implemented (uv_posix.rs fns and watcher_entry_points! macro args, or a BUN_EXPORT C++ definition),
-// polyfilled (uv-posix-polyfills*.c), or a crash stub (uv-posix-stubs.c)
-const uvRs = await read("src/runtime/napi/uv_posix.rs");
+// libuv: implemented (uv.rs fns and watcher_entry_points! macro args, or a BUN_EXPORT C++ definition),
+// polyfilled (uv-polyfills*.c), or a crash stub (the `unsupported! { … }` list in uv_stubs.rs). Layout of Bun 1.5:
+// 1.4 kept these in uv_posix.rs, uv-posix-polyfills*.c and uv-posix-stubs.c; a missing file stops the run.
+const uvRs = await read("src/runtime/napi/uv.rs");
 const uvImpl = new Set([...defs(uvRs, /fn\s+(uv_\w+)\s*\(/g),
   ...[...uvRs.matchAll(/watcher_entry_points!\(\s*\w+,([^)]*)\)/g)].flatMap(m => m[1]!.split(",").map(s => s.trim()).filter(Boolean))]);
 const allCpp = (await $`git -C ${src} ls-files src/jsc/bindings`.text()).split("\n").filter(f => /\.cpp$/.test(f));
 for (const f of allCpp) { const t = await read(f).catch(() => ""); for (const n of defs(t, /BUN_EXPORT\s+[\w\s\*]+?\b(uv_\w+)\s*\(/g)) uvImpl.add(n); }
-const polyFiles = (await $`git -C ${src} ls-files src/jsc/bindings`.text()).split("\n").filter(f => /uv-posix-polyfills[\w-]*\.c$/.test(f));
+const polyFiles = (await $`git -C ${src} ls-files src/jsc/bindings`.text()).split("\n").filter(f => /uv-polyfills[\w-]*\.c$/.test(f));
+if (!polyFiles.length) { console.error("no uv-polyfills*.c under src/jsc/bindings"); process.exit(1); }
 const uvPoly = defs((await Promise.all(polyFiles.map(read))).join("\n"), /^[A-Za-z_][\w \*]*?\b(uv_\w+)\s*\([^;]*\)\s*\{/gm);
-const uvStub = defs(await read("src/jsc/bindings/uv-posix-stubs.c"), /^[A-Za-z_][\w \*]*?\b(uv_\w+)\s*\([^;]*\)\s*\{/gm);
+// Every line of the macro body must be one `uv_name,`: any other line stops the run, so a format change cannot
+// silently shrink the stub class.
+const stubBody = (await read("src/runtime/napi/uv_stubs.rs")).split(/\nunsupported!\s*\{/)[1]?.split("\n}")[0];
+if (!stubBody) { console.error("uv_stubs.rs: `unsupported! { … }` not found"); process.exit(1); }
+const uvStub = new Set<string>();
+for (const raw of stubBody.split("\n")) {
+  const line = raw.trim();
+  if (!line || line.startsWith("//")) continue;
+  const m = line.match(/^(uv_\w+),?$/);
+  if (!m) { console.error(`unexpected line in unsupported!: ${line}`); process.exit(1); }
+  uvStub.add(m[1]!);
+}
 const uv = exp.filter(s => s.startsWith("uv_")).sort();
 const uvClass = (n: string) => uvImpl.has(n) ? "implemented" : uvPoly.has(n) ? "polyfill" : uvStub.has(n) ? "stub" : "UNLOCATED";
 
-// Second instrument: Bun's own stub generator input (`generate_uv_posix_stubs_constants.ts`), whose `symbols` array
-// lists every name Bun stubs, with the implemented and polyfilled ones commented out. It is third-party code, so it is
-// read as data, never imported (importing would execute it): only `"uv_…",` lines count, comment lines name the
-// non-stubs, and any other line inside the array stops the run, so a format change cannot pass silently.
-// The two instruments fail differently (regex over C/C++/Rust definitions versus Bun's declared list); any
-// disagreement stops the run instead of publishing a wrong class.
-const constants = await read("src/jsc/bindings/libuv/generate_uv_posix_stubs_constants.ts");
-const body = constants.split("export const symbols = [")[1]?.split("\n];")[0];
-if (!body) { console.error("generate_uv_posix_stubs_constants.ts: `export const symbols = [ … ];` not found"); process.exit(1); }
-const declaredStub = new Set<string>(), declaredNot = new Set<string>();
-for (const raw of body.split("\n")) {
-  const line = raw.trim();
-  let m: RegExpMatchArray | null;
-  if (!line || (line.startsWith("//") && !/"uv_/.test(line))) continue;
-  if ((m = line.match(/^"(uv_\w+)",?$/))) declaredStub.add(m[1]!);
-  else if ((m = line.match(/^\/\/\s*"(uv_\w+)",?$/))) declaredNot.add(m[1]!);
-  else { console.error(`unexpected line in the symbols array: ${line}`); process.exit(1); }
-}
-const diff = (a: Set<string>, b: Set<string>) => [...a].filter(x => !b.has(x));
-const regexNot = new Set([...uvImpl, ...uvPoly].filter(n => uv.includes(n)));
-const mismatch = [...diff(declaredStub, uvStub).map(n => `declared stub, not found in uv-posix-stubs.c: ${n}`),
-  ...diff(uvStub, declaredStub).map(n => `stub in uv-posix-stubs.c, not declared: ${n}`),
-  ...diff(declaredNot, regexNot).map(n => `declared non-stub, not found implemented or polyfilled: ${n}`),
-  ...diff(regexNot, declaredNot).map(n => `implemented or polyfilled, not declared non-stub: ${n}`)];
+// Second instrument: Bun's declared export list `src/symbols.txt` (the linker input, one `_name` per line), read as
+// data. 1.5 removed the stub generator input 1.4 was checked against. It fails differently from the source regexes
+// above: they find definitions, it names what Bun promises to export. Checked together with the binary: declared and
+// exported libuv names must match, every exported name must fall in exactly one class, and none may stay unlocated;
+// any disagreement stops the run instead of publishing a wrong class.
+const declared = new Set((await read("src/symbols.txt")).split("\n").map(l => l.trim().replace(/^_/, "")).filter(s => s.startsWith("uv_")));
+const diff = (a: Iterable<string>, b: Set<string>) => [...a].filter(x => !b.has(x));
+const exported = new Set(uv);
+const mismatch = [...diff(declared, exported).map(n => `declared in symbols.txt, not exported by the binary: ${n}`),
+  ...diff(exported, declared).map(n => `exported by the binary, not declared in symbols.txt: ${n}`),
+  ...uv.filter(n => uvStub.has(n) && (uvImpl.has(n) || uvPoly.has(n))).map(n => `both a stub and implemented or polyfilled: ${n}`),
+  ...uv.filter(n => uvClass(n) === "UNLOCATED").map(n => `exported but in no class: ${n}`)];
 if (mismatch.length) { console.error(`libuv classification disagrees with Bun's own list:\n${mismatch.join("\n")}`); process.exit(1); }
 
 // V8 and node:: C++ API: demangled; a definition calling V8_UNIMPLEMENTED() is a crash stub
@@ -73,7 +74,7 @@ out.push(`\n${exp.length} exported symbols: napi ${napi.length}, libuv ${uv.leng
 out.push(`\n## Node-API (${napi.length})\n\nWhere each is defined (C++ \`src/jsc/bindings/napi*.cpp\`, Rust \`src/runtime/napi/napi_body.rs\`). UNLOCATED means this generator did not find it, not that it is missing.\n`);
 for (const where of ["C++", "Rust", "UNLOCATED"]) { const xs = napi.filter(n => napiWhere(n) === where); if (xs.length) out.push(`- ${where} (${xs.length}): ${list(xs)}`); }
 out.push(`\n## libuv (${uv.length})\n`);
-const label: Record<string, string> = { implemented: "Implemented on Bun's event loop (`src/runtime/napi/uv_posix.rs`, `uv_tty_reset_mode` in `wtf-bindings.cpp`)", polyfill: "Header-only polyfills that work (`uv-posix-polyfills*.c`)", stub: "Crash stubs: calling one aborts the process with an unsupported-function message (`uv-posix-stubs.c`)", UNLOCATED: "UNLOCATED by this generator" };
+const label: Record<string, string> = { implemented: "Implemented on Bun's event loop (`src/runtime/napi/uv.rs`, `uv_tty_reset_mode` in `wtf-bindings.cpp`)", polyfill: "Header-only polyfills that work (`uv-polyfills*.c`)", stub: "Crash stubs: calling one aborts the process with an unsupported-function message (`uv_stubs.rs`)", UNLOCATED: "UNLOCATED by this generator" };
 for (const k of ["implemented", "polyfill", "stub", "UNLOCATED"]) { const xs = uv.filter(n => uvClass(n) === k); if (xs.length) out.push(`- ${label[k]} (${xs.length}): ${list(xs)}`); }
 out.push(`\n## V8 and node:: C++ API (${cxx.length})\n\nItanium C++ ABI names, demangled. Crash stubs (\`V8_UNIMPLEMENTED()\` in \`src/jsc/bindings/v8\`): ${unimpl.length ? list(unimpl) : "none found"}.\n`);
 const byClass = new Map<string, string[]>();
