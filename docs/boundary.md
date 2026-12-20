@@ -651,6 +651,10 @@ For a stateful batch, repeat with identical binaries backed by separate tables. 
 
 **Recovery.** Fail setup at startup and on first use after discovery. Fail close after both successful and failed schema reads. Require both causes when setup and close fail. Count zero alternate opens and submissions after failed cleanup. Repeat setup failure with clean refusal and require delivery through an eligible alternate in the same call. Check both outcomes through the same cache. Force a single inner route with a working outer alternative. After a [startup write followed by a trap](measurements.md#wasm-ownership-and-initialization), check the changed byte, original cause and zero alternate opens.
 
+**Accepted work.** Hold a read pending. Count [stop requests at the recipient](measurements.md#cancellation-across-the-boundary) before releasing the read independently. Ordinary abort and abort behind a listener that stops propagation must each reach it once. A synthetic event or abort after settlement must reach it zero times. Where stops share a source, fail one recipient and check the rest.
+
+Fail the read or cancel it, then fail close. Require both causes at the caller. Repeat with successful close to distinguish the original failure from cleanup.
+
 **Shared open.** On a cold eligible route with satisfied prerequisites, force one loader and require one entry on success or failure. Reenter from that loader and require nested failure with zero nested entries. In automatic mode allow the working alternate only after clean refusal by the outer attempt. Repeat without reentry. Check the cached outcome. A blocked route or cache hit must add no loader entries.
 
 For a shared async open, cancel one waiter and use the binding from the other. Repeat with permission revoked instead of cancellation. Only the eligible waiter gets access. Repeat before clean refusal with only one waiter allowed to try the alternate. Remove that waiter and require no alternate probe absent other authority. Keep it and require recovery for it alone. Reverse arrival order to expose a decision inherited from the first waiter.

@@ -398,7 +398,7 @@ Beacon's direct and addon submission paths both copy mutable inputs before reser
 
 **Count stop requests at the recipient.** On Bun 1.5.0 (2026-12-20), hold a cursor read and a separate session pull pending through Beacon's JS adapters. Both forwarded ordinary abort once and neither forwarded it after settlement. Stopping propagation in an earlier listener suppressed the cursor stop, yet JS still reported cancellation after the read returned. A synthetic abort event triggered both adapters. Passing a private dependent signal to each restored both distinctions.
 
-These controls exercised the wrappers with controlled destinations. They establish neither worker termination nor lost production data. Injecting a throwing first stop listener skipped the second on a shared token. The ordinary pull creates a token per wait. Injecting a failed cursor close hid the preceding read failure or abort. The native close normally returns success.
+These controls exercised the wrappers with controlled destinations. They establish neither worker termination nor lost production data. Injecting a throwing first stop listener skipped the second on a shared token. The ordinary pull creates a token per wait. Injecting a failed cursor close hid the preceding read failure or abort. The native close task drops the reader and returns success, so this tests error handling only.
 
 ### When a poll advances
 
