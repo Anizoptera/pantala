@@ -423,6 +423,10 @@ On Bun and Node a controlled ABI refusal let the alternate run after successful 
 
 **Check fixed builds separately.** Bundle an outside entry exporting `cachedBinding` of one adapter, with external input variables, using Bun's minified Node target. Moving the cached choice loop into `prefer` and file scheduling into fresh opens removed the async filesystem import. Against 56d1b45, the Bun value reader went from 7,257 to 7,034 bytes and the addon reader from 5,768 to 5,653. The Wasm reader grew from 8,950 to 8,993 bytes with the separate fixed dispatch. These compare emitted code only.
 
+**Do not substitute the whole host.** Comparing argument tuples and returns for 137 operations, including the two static factories, reproduced the [declaration differences](#binding-type-differences) on TypeScript 7.1.2. The two metadata readers and schema version compiled directly. On Bun and Node, replacing the matrix with an empty object before delivery made the adapter reject that call. The next read used the same host. Each request ran the reader and JSON conversion once.
+
+**Use method syntax in a negative client.** A binding typed only by its service accepted narrower methods, dropped arguments and arbitrary replies to a void operation under strict NodeNext. Putting a mapped check inside the same generic interface still admitted those substitutions. The separate intersection in [the binding type](../src/binding.ts) rejected them while allowing a wider input. This covers single signatures. An overload's last signature cannot stand for its other calls.
+
 ### Loader type checks
 
 TypeScript 7.1.2, strict mode, declaration prototypes only (2026-12-19). In a loader callback experiment a plain symbol erased binding inference. A branded symbol preserved it but still needed a separate owner for the result. [Private adapters](boundary.md#acquisition-outcomes) can return the result directly.

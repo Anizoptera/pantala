@@ -33,7 +33,7 @@ Share the recovery decision wherever selection remains. Preserve [existing impor
   - [x] **Report what actually ran.** Separate blocked routes, failed checks and entered adapters. Keep opaque causes out of public messages. Preserve uncertainty and safe action.
   - [x] **Ship the same owner to JS and typed clients.** Check resolution, identity, inference and JS misuse in outside clients. Withhold JS and declarations separately.
 - [x] **Capture the general TS interface through metadata.** Generate [one lookup](docs/boundary.md#resolving-the-interface) from the configured client project. Reject missing bases, required keys, missing static factories and nonconstructible replacements. Preserve receivers and optional exports. Use another service from the same open. The lookup checks roles. [Producer conversions and reply validation](docs/boundary.md#matching-a-call) belong to the typed adapter.
-  - [ ] **Check the full producer contract before substituting the general binding.** Compile caller argument tuples and returns against the producer at every promised path. Apply existing conversions once. Change a reply behind a matching name and require rejection without retry. Edits: typed producer adapters and client contract.
+  - [x] **Check the full producer contract before substitution.** [Reject direct replacement](docs/measurements.md#installed-binding-clients) where call tuples or returns differ. Keep the checked reader subset. Reject a damaged reply without replay and apply conversion once per read.
   - [x] **Remove selection from the fixed native reader build.** Keep the choice loop in `prefer` and [async file discovery](docs/measurements.md#installed-binding-clients) in fresh opens. Preserve permission checks, rollback and error semantics.
 - [x] **Convert and evaluate batches synchronously after async open.** Use the [producer's byte adapter](docs/measurements.md#installed-binding-clients) to collect held replies without resubmitting.
   - [x] **Bind both methods together.** Require the batch ABI even for a first conversion. Force both paths separately and exercise ordinary selection under grant changes and after file repair.
@@ -158,7 +158,7 @@ Expand each host from its [installed bindings](docs/boundary.md#runtime-coverage
 
 In authorized installations [migrate connected retries together](docs/boundary.md#package-adoption). Rebuild embedded copies. [Prove each decision moved](docs/boundary.md#what-to-share), including when a fallback succeeds. Edits: migration tooling, manifests, builds and adopting clients.
 
-- [ ] **Replace the [partial development guards](docs/measurements.md#loader-and-generator-controls).** Apply the [general interface check](#typescript-factories) on both routes before caching, independently of switching retry policy. Keep freshness checks. Remove only the single-key reader and require rejection even with the matrix intact. Edits: development guard and binding contract.
+- [ ] **Replace the [partial development guards](docs/measurements.md#loader-and-generator-controls).** Apply the [general interface check](#typescript-factories) on both routes before caching, independently of switching retry policy. Preserve every [required conversion and reply check](docs/boundary.md#matching-a-call) on the wider interface. Keep freshness checks. Remove only the single-key reader and require rejection even with the matrix intact. Edits: development guard and binding contract.
 
 ### Independent async installation
 

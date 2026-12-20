@@ -154,6 +154,8 @@ At actual construction, enforce admission and keep the host alive through the ch
 
 **Finding every export still leaves its types unchecked.** Match each call and construction against the [producer and actual caller](measurements.md#binding-type-differences) at build time. Check [dynamic signatures](compatibility.md#typed-and-dynamic-calls) when binding them. Keep full paths in diagnostics and count distinct roots. A broken static method can also invalidate its parent.
 
+Before substituting an implementation, compile the whole call through the packed API. Keep the name fixed. Narrow a method argument, drop an optional position and return a promise to a void caller. [Strict TypeScript can accept all three](measurements.md#installed-binding-clients). Require rejection and keep a wider compatible input working.
+
 | Difference | Decision |
 |---|---|
 | Argument types | For each supported signature, pass the client's whole argument tuple to the producer, including optional and rest positions. Credit an existing conversion only on paths that use it. A public binding must still accept every promised input. |
