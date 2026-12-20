@@ -30,7 +30,7 @@ Reuse the [installed reader and bridge](docs/measurements.md#installed-binding-c
 
 ### Recovery across callers
 
-- [ ] **Carry the open decision through first submission.** After a clean bridge refusal recover through permitted direct FFI. Deny their shared FFI dependency and require neither path to enter it. Fail cleanup after a successful read and after a failed read. Require no outer retry or duplicate submission on cold or cached failure. A separate direct call must still work when independent. Edits: installed metadata and catalog clients, loader and submission recovery.
+- [ ] **Match the [installed loader controls](docs/measurements.md#recovery-across-callers) through first submission with the service factories.** Recover from clean bridge refusal through permitted direct FFI. Deny shared FFI and require no second attempt. Fail cleanup after successful and failed reads. Require no outer retry or duplicate submission on cold or cached failure. Keep independent direct calls usable. Edits: installed metadata and catalog clients, service acquisition and submission recovery.
 
 ## Services on a shared host
 

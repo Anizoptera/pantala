@@ -665,6 +665,10 @@ Close faults were throws after real release. Only clean refusal permits [recover
 
 **Repeat with the packed cleanup marker (Bun 1.5.0, 2026-12-20).** Fail the actual close wrapper after successful discovery or failed setup on first use. Two ordinary catalog calls surfaced the close cause with one close attempt. Metadata still worked. Reenter from a throwing metadata warning and both reads succeed with one open and one report. On the independent bridge a clean ABI refusal still delivered through the addon. A failed close stopped automatic selection too.
 
+**Count submissions after discovery (packed `open` from `76bf32a`, 2026-12-20).** On Bun 1.5.0, injecting the error from a synchronous loader returning a promise at dispatch setup exposed two fallback submissions for two reads. With both opens using the installed selector, the same injection produced zero submissions and returned the original error twice. Clean refusal allowed both reads. Throwing or returning a promise after real schema release stopped dispatch after either a successful or failed read. Independent metadata still worked.
+
+On Node 26.15.1 with addons disabled, a forced bridge failure followed by clean close allowed two direct submissions. Throwing after close stopped both. With FFI permission withheld, one denied open led to zero library opens and zero submissions. Metadata first and catalog first gave the same counts. These development calls exercise the installed loader. They do not establish service factory adoption or the frequency of pending work.
+
 **Change discovery only.** Renumber one operation or swap success and failure. Direct reopen and fallback to values both returned the original schema preparation result. Changing cursor width instead rejected setup. In reverse, a refusing value adapter with both code tables changed still recovered the original catalog through direct FFI on Bun and Node 26.15.1, including Node with addons disabled.
 
 ### Shared dependencies
