@@ -231,6 +231,8 @@ Failed cleanup stops the current call. While ownership remains uncertain, isolat
 
 ### Reporting and compatibility
 
+Keep the original failure through synchronous rollback. Run every independent release even if another fails. Check the actual return before discarding it. TypeScript accepts async functions in void slots, so a successful call to a closer alone cannot prove completion. A pending close blocks fallback.
+
 Report the selected route at the scope of its promise. A mixed binding has no single transport label. Give the trusted loader client the steps leading to selection or failure. Leave bindings and loader closures with their owners. Derive `recoveredFrom` from the recorded steps. For multiple failures, build a fresh aggregate in step order. [Two causes can belong to one open](measurements.md#construction-and-generated-bindings). Include each attempted route and safe reason in the top-level diagnostic for clients that print only that message. Apply [disclosure limits](#release-exposure) before reporting outside that client.
 
 **Publish before warning.** Store the complete outcome and mark any one-time warning as issued before formatting or reporting it. Run both outside acquisition and contain reporter exceptions there. A [warning can reenter the caller](measurements.md#construction-and-generated-bindings) or throw. Neither may lose the binding, restart selection or block delivery.
