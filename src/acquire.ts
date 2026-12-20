@@ -1,6 +1,7 @@
 import type { Binding, BindingResult, Attempt, OpenFailure, incompatible } from "./binding";
 import type { Owner } from "./ownership";
-import { exposeCached, isPromise, pendingWork, releaseOnce } from "./ownership";
+import { exposeCached } from "./ownership";
+import { isPromise, pendingWork, releaseOnce } from "./release";
 import { checkFiles } from "./native";
 import { stopRetry } from "./retry";
 import type { Discovery, DiscoveryState } from "./withdrawal";

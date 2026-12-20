@@ -1,7 +1,7 @@
 import type { DynamicLibrary } from "node:ffi";
 import { createRequire } from "node:module";
 import { addon, ffiAllowed, fileAccess, nodeFfi } from "./native";
-import { releaseOnce } from "./ownership";
+import { releaseOnce } from "./release";
 
 // Native finalizers can run after the last JS method disappears. A linked
 // name belongs to one producer for the lifetime of this JS environment.

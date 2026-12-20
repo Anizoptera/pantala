@@ -1,4 +1,4 @@
-import { isPromise } from "node:util/types";
+import { isPromise, releaseOnce } from "./release";
 import { retryStopped, stopRetry } from "./retry";
 
 // Never submit work inside a loader. Permit a second route only if every
@@ -17,6 +17,31 @@ export class BindingCleanupError extends AggregateError {
     return typeof error === "object" && error !== null && #cleanupFailed in error;
   }
 }
+
+export function rollbackBinding<const R extends [() => void, ...(() => void)[]]>(
+  failure: unknown,
+  ...releases: R & (ReturnType<R[number]> extends void ? R : never)
+): never {
+  // Only a completed rollback preserves the original permission to retry.
+  // Independent owners still need release when a sibling fails.
+  let errors: unknown[] | undefined;
+  if (!releases.length)
+    throw new BindingCleanupError([failure], "Pass a synchronous release. Do not retry.", {
+      cause: failure,
+    });
+  for (const release of releases) {
+    try {
+      releaseOnce(release);
+    } catch (cause) {
+      (errors ??= [failure]).push(cause);
+    }
+  }
+  if (!errors) throw failure;
+  throw new BindingCleanupError(errors, "Binding cleanup failed. Do not retry.", {
+    cause: failure,
+  });
+}
+
 type Failure = { readonly ok: false; readonly error: Error };
 type Opened<T> = { readonly ok: true; readonly value: T; readonly recoveredFrom?: Error } | Failure;
 

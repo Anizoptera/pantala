@@ -12,7 +12,8 @@ import { addon, library } from "./native";
 import { moduleBinding } from "./wasm";
 import { bunValues, nodeValues } from "./host-values";
 import { share } from "./share";
-import { exposeFresh, isPromise } from "./ownership";
+import { exposeFresh } from "./ownership";
+import { isPromise } from "./release";
 
 // An installed producer supplies a projection, never an open or cleanup loop.
 // Only a read-only check on an abandonable acquisition may return this value.

@@ -1,5 +1,22 @@
 import { expect, test } from "bun:test";
-import { BindingCleanupError, openBinding, openBindingAsync } from "./open";
+import { BindingCleanupError, openBinding, openBindingAsync, rollbackBinding } from "./open";
+
+test("pending rollback blocks recovery without skipping an independent release", () => {
+  const failure = Error("setup");
+  const close = Error("close");
+  const pending = Promise.reject(close);
+  const release: () => void = () => pending;
+  const result = openBinding(["first", "other"], (route) => {
+    if (route === "other") return route;
+    return rollbackBinding(failure, release, () => {
+      throw close;
+    });
+  });
+  if (result.ok || !BindingCleanupError.is(result.error)) throw Error("unsafe recovery");
+  expect(result.error.errors[0]).toBe(failure);
+  expect(result.error.errors[1].cause).toBe(pending);
+  expect(result.error.errors[2]).toBe(close);
+});
 
 test("failed rollback stops outer recovery even on a cached alternate failure", async () => {
   const cleanup = new BindingCleanupError([Error("close")], "Rollback failed");

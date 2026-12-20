@@ -1,7 +1,7 @@
 import type { WasmImports, WasmSignature } from "./binding";
 import { isUint8Array } from "node:util/types";
 import { hostBinding } from "./acquire";
-import { synchronous } from "./ownership";
+import { synchronous } from "./release";
 import type { Discovery } from "./withdrawal";
 import { shareCheck } from "./withdrawal";
 import { scalarTypes, verifySignatures } from "./wasm-signatures";
