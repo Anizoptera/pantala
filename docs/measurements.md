@@ -298,7 +298,7 @@ Check what the executor controls. At `fcffa932` the [local Rust executor](https:
 
 ### Loader type checks
 
-TypeScript 7.1.2, strict mode, declaration prototypes only (2026-12-19). With the [proposed call](boundary.md#opening-a-binding), returning plain `symbol` inferred `Result<unknown>` and allowed an unrelated symbol. Returning `Outcome<Binding>` from generic `ready` and `Outcome<never>` on failure preserved both binding methods in sync and async declarations. Bare bindings and unrelated symbols failed compilation.
+TypeScript 7.1.2, strict mode, declaration prototypes only (2026-12-19). With the [proposed handwritten callback](boundary.md#handwritten-loader-callbacks), returning plain `symbol` inferred `Result<unknown>` and allowed an unrelated symbol. Returning `Outcome<Binding>` from generic `ready` and `Outcome<never>` on failure preserved both binding methods in sync and async declarations. Bare bindings and unrelated symbols failed compilation.
 
 A release parameter typed `() => void` accepted an async function. Requiring `() => undefined` rejected a valid `close(): void` wrapper too. Inferring the callback first and checking its return type rejected visible promises on the sync path and accepted that wrapper. Widening the async function to `() => void` before the call bypassed the check.
 

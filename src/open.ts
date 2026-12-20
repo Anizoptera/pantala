@@ -94,7 +94,8 @@ export function openBinding<R extends NonNullable<unknown>, T>(
   open: (route: R) => T & (T extends PromiseLike<unknown> ? never : T),
   failedDependency?: (route: R) => Error | undefined,
 ): Opened<T> {
-  // Only a throw permits fallback. A returned error counts as a binding.
+  // A throw triggers fallback but says nothing about rollback. Pass one route
+  // unless every first-loader failure is safe to retry. Returned errors are bindings.
   const plan = permitted(routes);
   if (!plan.ok) return plan;
   const { preferred, alternate } = plan;

@@ -17,19 +17,19 @@ Read [HLD](HLD.md) first. Only the maintainer rules on caller impact, risks, com
 
 ## Choose work by adoption
 
-**Before choosing or reporting priorities**, read the root work order. Check [caller needs](HLD.md), entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Future or paused uses inform design only. They grant no permission or adoption credit.
+**Before choosing or reporting priorities**, check the current order against [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
 
-**Read each delivery alone, then with prerequisites and acceptance criteria.** Lead with an [installed operation](docs/boundary.md#package-adoption), never a framework. Omit each caller or host with its tests. The gap must show. Remove optional inputs separately. Put prerequisites before use. Check promises at first risk. Trace effects and fix failures before extraction. Migrate incompatible callers together per installation. Judge installations separately.
+**Read each checkbox alone. Could the old client or a local patch pass?** Attach that check to the [installed operation](docs/boundary.md#package-adoption) it protects. Name adopters and decisions deleted or calls gained. Disable the shared path where each client consumes it, including generation for embedded copies. Detect its absence even on successful fallback.
 
-**Reproduce the delivery's last caller failure before polishing tools or adding features.** Name the trigger and effect. [Injected faults](docs/boundary.md#verification) prove handling, never ordinary reachability. Fix shared and local causes. Check loss, replay and invalid handles through the next call. A failed design alone cannot disprove the need.
+**Start with the last caller failure.** Reproduce trigger and effect before tooling or features. [Injection](docs/boundary.md#verification) proves handling only. Fix shared causes at their origin and local bypasses in the same delivery. Keep repaired cases as controls. Check loss, replay and handle lifetime through next use. A failed design leaves the need open.
 
 [Decide what to share](docs/boundary.md#what-to-share) separately for selection, retry and cleanup. Generalize even one caller's variant. Replace every qualifying copy. Reconsider when a use, failure or premise changes.
 
-**Before ranking or assigning work**, find the deciding call. Trace installed direct and fallback paths from input through release and warnings. Factories on one host can [own different results](docs/boundary.md#opening-a-binding). Hold the result fixed and vary the deciding fact. If hidden, fix the contract first.
+**Same result, different safe actions?** Trace direct and fallback calls through release and warnings. Vary only the deciding fact. Fix the first handoff that loses it. Define its writer, representation and expiry there. [Sharing a host](docs/boundary.md#opening-a-binding) does not imply shared ownership.
 
 **Before blocking work on a proposal, remove it from the caller's path.** Trace [build inputs through installation and failure](docs/boundary.md#package-adoption), including generated and embedded copies. Use existing permissions and no unapproved exports. Schedule surviving work independently.
 
-**Before queuing work**, define each fact, its writer, representation and expiry in design. Fix losses at origin. Pair each [promise and failure](docs/boundary.md#verification) with edits, decisions removed and checks through delivery, cleanup and next use. Verify links, combinations, adoption and deletion separately. Keep evidence in measurements.
+**Check the order against dependencies.** Put prerequisites before use. Migrate incompatible callers together per installation. Pair each [promise and failure](docs/boundary.md#verification) with edits and evidence at first risk. Omit a caller or host with its tests. The gap must show. Remove optional inputs separately. Check links, combinations, adoption and deletion independently. Keep evidence in measurements.
 
 **Write the ordinary call first.** Name the answer, effects and owner. For each [public choice](docs/boundary.md#what-to-share), name what callers lose without it. Try deletion, reuse and a narrower result. Restructure separately only to remove a specific obstacle. State what would support or overturn the choice first. Keep constraints, alternatives and reasons beside the deciding code.
 

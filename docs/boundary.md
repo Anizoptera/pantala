@@ -2,126 +2,6 @@
 
 Start with the [caller contract](../HLD.md). The [system design](#who-decides-what) below is proposed. The [package guide](../README.md) describes shipped APIs.
 
-## What to share
-
-**Who owns the rule?** Change one permission, preference or lifetime in a real call. If the same rule still works, the library owns it and its failure cases, even with one caller. Ask the application only for constraints the library cannot infer.
-
-Keep the requirements fixed and disable one dependency. The shared call must still do everything the local call can. Compare the simplest local version, including configuration and error handling. If the caller still makes the same choice in a callback, the library has only moved the loop.
-
-**Does it need a new primitive?** Extend an existing operation for variants, even with one caller. [Required compatibility](compatibility.md) needs a working client even when no local project uses the feature. For discretionary exports, trace success, failure and cleanup in at least three live uses across two independent consumers. Apply that test to each decision. Three producers checking copy lengths do not establish three uses for a ticket protocol. Count a loader once across wrappers and transports. Stop when only forwarding or a platform guarantee remains.
-
-**Did callers adopt it?** Remove the duplicate decision from each independent caller. Run the [installed package](#package-adoption) without the preferred path. Check the answer, effects, cleanup and next call. A local fix alone cannot prove adoption.
-
-Include every affected consumer's [handle lifetime](#who-cleans-up) in that comparison, even where disposal stays local. A shared selector can choose a compatible library for a new call and still invalidate a live handle by moving it to another instance. Preserve access through different transports when they demonstrably share the same state and lifetime.
-
-## Opening a binding
-
-**Why the callback matters.** A loader can throw [the same error](measurements.md#construction-and-generated-bindings) before acquisition or after a lasting write. The first case can permit fallback. The second must stop. The [current helpers](../README.md#when-fallback-is-safe) receive no distinguishing fact. A new error class or a longer list of known failures cannot supply it.
-
-**Proposed selector contract.** Generate each typed factory from the consumer's permitted constructors and their [prerequisites](#binding-and-execution). Reference the same acquisition from every branch that uses it. Two constructors on one host can acquire different resources. The [installed generator](#package-adoption) checks those links and emits direct calls for fixed choices or private selection code for alternatives. Callers import the factory. Keep live state with its actual owner across package copies.
-
-**Inside a generated factory**, the adapter may certify refusal after read-only discovery confirms a missing file. Validate the result once into local values. A malformed verdict or throw during construction stops selection. If discovery can run caller code, recheck admission before opening even on a fixed route.
-
-```ts
-// The constructor owns rollback on failure. Discovery consumes no input.
-const opened = select(routes, (route, attempt) => {
-  const file = validateDiscovery(route.resolveFile());
-  if (file.kind === "missing") return attempt.refused(file.error);
-  if (file.kind !== "found") return attempt.failed(file.error, []);
-  attempt.requireAdmission();
-  const binding = route.openChecked(file.path);
-  return attempt.ready(binding, () => binding.close());
-});
-```
-
-**Optional public access (proposal).** Distinct `acquireBinding` and `acquireBindingAsync` exports on `native-boundary/open` would let handwritten loaders use this contract. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). A static named import makes a missing export fail before loader entry.
-
-Each route has a stable label and references its shared prerequisites. Use [the dependency owner's outcome](#binding-and-execution) directly. An empty entry means untested. A current refusal blocks only dependent routes. A failed or malformed check stops selection. An optional error callback [loses the distinction](measurements.md#construction-and-generated-bindings) between a skipped route and a failed open.
-
-**Keep permission separate from availability.** Omit a forbidden probe. A missing runtime facility can rule out a route before construction. An available module can still [deny the operation](measurements.md#runtime-permissions). After entry, even an access error needs the adapter's account of effects and cleanup. Never classify it by message. Revoking one route leaves independent permitted routes eligible only while the call itself remains active.
-
-Only a clean refusal from the acquiring adapter permits another open. Never submit work inside a loader.
-
-**Own each resource as soon as acquisition succeeds.** Before the next fallible step, keep the resource and its release action together. A local variable suffices for one handle. Transfer responsibility at registration or handoff. A failed factory must leave a registered host with the runtime.
-
-**Sharing a host does not make its results shareable.** A factory can lend a cached service or create an independent owner on each call. End a borrow without closing the service. Keep a fresh acquisition with its attempt until handoff. Never cache it as the host's result or unload a shared host to undo one failed factory.
-
-Construction itself can [change shared state](measurements.md#shared-dependencies) before a wrapper exists. A native constructor can replace a process reference and then fail to return a usable object. Dropping the new object need not restore the old reference. Without proof of safe rollback, stop even when another route could construct the same type.
-
-On failure, release dependents before their owners. If a callback might still run, keep its library alive. Finish independent releases even if one fails. Return every cleanup failure with the original cause. A failed close after a successful schema read also stops selection.
-
-Count effects from initialization itself. A [Wasm module can write imported memory before its start function traps](measurements.md#wasm-ownership-and-initialization), even without a host callback. Check for lasting changes as well as leaked resources. Closing a binding cannot undo a published write.
-
-Before opening anything, capture the ordered route identities once from own data properties. Reject missing, unreadable or accessor slots without calling getters. [Reading the first getter can replace the second route](measurements.md#construction-and-generated-bindings). Ignore iterators, inherited values and subsequent changes. Proxies can intercept descriptor reads. If the route list is untrusted, check its identities against the application's permissions before any probe.
-
-**A fixed factory owns its one attempt directly.** Keep the acquisition and release action together until transfer. If validation or handoff fails, release once when safe and preserve both causes. Return the same ready, refused or failed decision to the parent. A fixed route removes local choice but an outer caller can still retry.
-
-**For alternatives the selector owns one ordered history per open.** Assign a slot per distinct acquisition within the request. Branches reaching the same acquisition reference that slot. Mark it pending before calling out and fill it once. Record labelled steps in order, referring to reused outcomes. Keep causes by reference, even if identical or nested. Only **Entered** counts as a loader invocation.
-
-- **Blocked.** Record the failed prerequisite. Skip only routes that require it.
-- **Check failed.** Record the check and cause. Stop.
-- **Reused.** Refer to the existing outcome. A cache hit runs no loader.
-- **Entered.** Record the route before calling the adapter. Attach its outcome and any rollback failures to that entry.
-
-| Adapter outcome | Selector action |
-|---|---|
-| Ready with a binding | Hand it to the caller once. Release it if the call closed before handoff. |
-| Clean refusal with a cause, no release still owed by the attempt, no uncertain effect and no change that makes retry unsafe | Try the next eligible route while active. Keep the refusal for diagnostics. |
-| Failed with a cause and any rollback errors | Stop. Keep every cause, including when the alternate would work. |
-
-Stop on an unclassified throw, rejection or invalid outcome. Only the acquiring adapter can certify clean refusal. If it cannot account for initialization effects or release, it must report failure.
-
-**Return a decision with the failure**, including for a [forced inner route](measurements.md#wasm-ownership-and-initialization). Report refusal only when every permitted route either lacks a known prerequisite or has a clean refusal, including reused results. Propagate failure immediately.
-
-The parent uses that result directly, including on [first submission](measurements.md#construction-and-generated-bindings). After refusal, check the parent's own effects, cleanup, cancellation and budget before trying an independent alternative. Never infer permission from an exception, absent value or history length.
-
-Keep [remaining alternatives](compatibility.md#proposed-operation-model) with the outer call across nested opens. Two branches can reach the same factory. Mark the attempt before entering it so the second branch cannot restart it after refusal. Distinguish factories by the acquisition they perform, even on a shared host. A fresh call gets its own choices, subject to still-valid cached outcomes.
-
-Failed cleanup stops the current call. While ownership remains uncertain, isolate the affected resource. A cache hit must not turn that failure into permission to retry. An independent owner stays usable. Expire a clean refusal when its prerequisite changes.
-
-**Check the result of each attempt.** The selector owns one pending outcome per loader entry. Exactly one of `ready(binding, release)`, `refused(cause)` or `failed(cause, cleanupErrors)` fills it and returns a fresh symbol. The loader returns that symbol. Matching it by identity rejects a promise from a sync loader without reading `then` or any tag.
-
-Accept only the matching result while the attempt is live. A missing, duplicate or foreign result before handoff cancels transfer. After handoff, a late callback cannot change the result or release the delivered binding. The adapter must release any separate late acquisition.
-
-Resolve an async loader with the symbol. Wrap the binding inside any async factory that creates it. Waiting until after `await` is too late. Promise resolution can already have run [the binding's `then` getter](measurements.md#construction-and-generated-bindings).
-
-**Preserve the binding type.** Use a private `unique symbol` key in the declaration only. Let `ready` infer the binding. Both failure paths return `Outcome<never>` so they add no possible binding type. A [plain symbol loses inference](measurements.md#loader-type-checks).
-
-```ts
-declare const bindingType: unique symbol;
-type Outcome<Binding> = symbol & { readonly [bindingType]: Binding };
-```
-
-**Check readiness in the adapter.** Reject a known `Promise` argument to `ready` at compile time. In JS even `ready(pendingPromise, release)` produces a valid symbol. Check exports and ABI, factory result or [bound schema](compatibility.md#foreign-calls) before calling `ready`. Never read `then` to test a binding.
-
-The adapter owns each acquisition until the selector records it through `ready`. The selector must then hand it off or run its release action once, including on close or invalid return. Repeating `ready` for the same acquisition creates no second release. A borrowed host can outlive the call. Preserve release errors alongside the failure.
-
-**Check the release callback passed to `ready`.** Infer the function before checking `ReturnType`. Allow `void` for sync opens and `void | Promise<void>` for async opens. A [callback typed `() => void` can still return a promise](measurements.md#loader-type-checks).
-
-The adapter must check native release status and throw on failure. Require `undefined` on sync return or after awaiting async release. Otherwise stop and report uncertain cleanup. If a sync callback returns a promise, capture any later rejection too. Never repeat release to check whether it finished.
-
-Return the selected route or failed step with its history to the trusted loader client. Leave bindings and loader closures with their owners. Derive `recoveredFrom` from the recorded steps. For multiple failures, build a fresh aggregate in step order. [Two causes can belong to one open](measurements.md#construction-and-generated-bindings). Include each attempted route and safe reason in the top-level diagnostic for clients that print only that message. Apply [disclosure limits](#release-exposure) before reporting outside that client.
-
-**Publish before warning.** Store the complete outcome and mark any one-time warning as issued before calling the reporter. A [warning can reenter the caller](measurements.md#construction-and-generated-bindings) or throw. Neither may lose the binding, restart selection or block delivery.
-
-Format warnings from trusted route labels, failure codes and remedies. Keep original causes for inspection. Never read their properties, traverse prototypes or coerce them.
-
-**Proposed migration by installation.** A new callback contract needs a distinct entry point because a legacy loader can accept a refusal as success. Keep direct factory signatures independent of the selector. Reject bare binding returns in typed clients and unrecognized results at runtime. Preserve existing exports for compatible callers. Migrating one installation cannot establish that other installations have stopped importing an export. Removal requires a separate maintainer ruling and automated migration for all affected callers.
-
-Use TypeScript symbol references to migrate imports, aliases and derived callback types together. Report unresolved uses by location and leave the installation unchanged if any remain. Rewrite a proven clean refusal. Flag uncertain cleanup. Turning every throw into a refusal permits retry after failed cleanup. Reapplying a successful migration must produce no edits.
-
-The caller owns the selected binding. A session must stop admitting work when close starts, including close during argument preparation. Keep the reference alive through admitted calls and release it once after shutdown. Waiting for all reads before requesting shutdown can deadlock a read that needs shutdown to wake it.
-
-**Limit each refusal to the [failed dependency](measurements.md#shared-dependencies).** The loader records what failed and how long the observation holds. Skip only routes that still need that dependency. Transport names alone cannot tell which routes share it. A second copy of this information can skip a usable route or reopen a failed one.
-
-| Caller | What decides the next open |
-|---|---|
-| Independent files, asynchronous open | After clean refusal try the other permitted file. Start fresh on the next open because access can return. |
-| Process binding, synchronous open | Resolve the common file once. Share the value bridge outcome across its factories. A clean factory refusal leaves other factories eligible. |
-| Schema reader over that binding | Keep direct FFI after a clean bridge refusal. Skip it after a shared runtime refusal. Keep submission outside this choice. |
-
-For the schema reader, vary only the failed dependency and check whether the library tries direct FFI. A successful read does not tell which path will [accept work](#state-and-lifetime).
-
 ## Who decides what
 
 The application names the answer, permitted effects, losses and limits. The producer supplies the implementation and meaning of each outcome. The library turns these facts into a typed call. Split decisions where they change independently. A row need not be a module or runtime object.
@@ -182,6 +62,124 @@ Keep pointers and transport choices out of domain calls. A loader can constrain 
 
 Group exports by caller need. Use a TS subpath or Cargo feature where clients need independent inclusion. Unused features must ship no code and initialize nothing. Keep private helpers with their users. Never create an empty counterpart. Keep Rust layout and span checks usable under `no_std` without allocation or a host.
 
+## What to share
+
+**Who owns the rule?** Change one permission, preference or lifetime in a real call. If the same rule still works, the library owns it and its failure cases, even with one caller. Ask the application only for constraints the library cannot infer.
+
+Keep the requirements fixed and disable one dependency. The shared call must still do everything the local call can. Compare the simplest local version, including configuration and error handling. If the caller still makes the same choice in a callback, the library has only moved the loop.
+
+**Does it need a new primitive?** Extend an existing operation for variants, even with one caller. [Required compatibility](compatibility.md) needs a working client even when no local project uses the feature. For discretionary exports, trace success, failure and cleanup in at least three live uses across two independent consumers. Apply that test to each decision. Three producers checking copy lengths do not establish three uses for a ticket protocol. Count a loader once across wrappers and transports. Stop when only forwarding or a platform guarantee remains.
+
+**Did callers adopt it?** Trace each ordinary call to the [installed package](#package-adoption). Require the new capability or removal of the local decision. Disable the shared implementation where the caller consumes it. A generated client can keep working without its generator, so repeat generation from clean inputs. Check the answer, effects, cleanup and next call. A local fix alone cannot prove adoption.
+
+Include every affected consumer's [handle lifetime](#who-cleans-up) in that comparison, even where disposal stays local. A shared selector can choose a compatible library for a new call and still invalidate a live handle by moving it to another instance. Preserve access through different transports when they demonstrably share the same state and lifetime.
+
+## Opening a binding
+
+**Why the factory must know what took effect.** A loader can throw [the same error](measurements.md#construction-and-generated-bindings) before acquisition or after a lasting write. The first case can permit fallback. The second must stop. The [current helpers](../README.md#when-fallback-is-safe) receive no distinguishing fact. A new error class or a longer list of known failures cannot supply it.
+
+**Proposed selector contract.** Generate each typed factory from the consumer's permitted constructors and their [prerequisites](#binding-and-execution). Reference the same acquisition from every branch that uses it. Two constructors on one host can acquire different resources. The [installed generator](#package-adoption) checks those links and emits direct calls for fixed choices or private selection code for alternatives. Callers import the factory. Keep live state with its actual owner across package copies.
+
+**Inside a generated factory**, the adapter may certify refusal after read-only discovery confirms a missing file. Validate the result once into local values. A malformed verdict or throw during construction stops selection. If discovery can run caller code, recheck admission before opening even on a fixed route.
+
+Keep the decision in generated control flow where possible. Across a private return boundary use a union. Only success carries the binding and its release obligation. Only a proven refusal leaves another route eligible. Failure carries the original cause and any cleanup errors. Check the producer's result before forming the union. An arbitrary returned object cannot certify rollback.
+
+Wrap the binding before **any** promise can resolve with it. An async constructor returning a bare binding may already have run [its `then` getter](measurements.md#construction-and-generated-bindings) before its caller can protect it.
+
+Each route has a stable label and references its shared prerequisites. Use [the dependency owner's outcome](#binding-and-execution) directly. An empty entry means untested. A current refusal blocks only dependent routes. A failed or malformed check stops selection. An optional error callback [loses the distinction](measurements.md#construction-and-generated-bindings) between a skipped route and a failed open.
+
+**Keep permission separate from availability.** Omit a forbidden probe. A missing runtime facility can rule out a route before construction. An available module can still [deny the operation](measurements.md#runtime-permissions). After entry, even an access error needs the adapter's account of effects and cleanup. Never classify it by message. Revoking one route leaves independent permitted routes eligible only while the call itself remains active.
+
+Only a clean refusal from the acquiring adapter permits another open. Never submit work inside a loader.
+
+**Own each resource as soon as acquisition succeeds.** Before the next fallible step, keep the resource and its release action together. A local variable suffices for one handle. Transfer responsibility at registration or handoff. A failed factory must leave a registered host with the runtime.
+
+**Sharing a host does not make its results shareable.** A factory can lend a cached service or create an independent owner on each call. End a borrow without closing the service. Keep a fresh acquisition with its attempt until handoff. Never cache it as the host's result or unload a shared host to undo one failed factory.
+
+Construction itself can [change shared state](measurements.md#shared-dependencies) before a wrapper exists. A native constructor can replace a process reference and then fail to return a usable object. Dropping the new object need not restore the old reference. Without proof of safe rollback, stop even when another route could construct the same type.
+
+On failure, release dependents before their owners. If a callback might still run, keep its library alive. Finish independent releases even if one fails. Return every cleanup failure with the original cause. A failed close after a successful schema read also stops selection.
+
+Count effects from initialization itself. A [Wasm module can write imported memory before its start function traps](measurements.md#wasm-ownership-and-initialization), even without a host callback. Check for lasting changes as well as leaked resources. Closing a binding cannot undo a published write.
+
+For a caller-supplied route list, capture the ordered identities once from own data properties before opening anything. Reject missing, unreadable or accessor slots without calling getters. [Reading the first getter can replace the second route](measurements.md#construction-and-generated-bindings). Ignore iterators, inherited values and subsequent changes. Proxies can intercept descriptor reads. If the list is untrusted, check its identities against the application's permissions before any probe.
+
+**A fixed factory owns its one attempt directly.** Keep the acquisition and release action together until transfer. If validation or handoff fails, release once when safe and preserve both causes. Return the same ready, refused or failed decision to the parent. A fixed route removes local choice but an outer caller can still retry.
+
+**For alternatives the selector owns the remaining choices per request.** Give each distinct acquisition a local index. Two branches referencing the same acquisition consume one choice. Equal arguments to one constructor need not identify the same acquisition, especially for fresh owners. Mark the choice visited before calling out, even when joining a [shared open](#execution-and-lifetime). A shared refusal consumes that choice for each participant. It cannot consume another waiter's alternatives or grant permission to try them.
+
+Keep ordered steps for diagnostics. Refer to reused observations and preserve causes by reference, even if identical or nested. Never reconstruct retry rights from this history or hold a live binding just to explain a choice. Only **Entered** counts as a loader invocation.
+
+- **Blocked.** Record the failed prerequisite. Skip only routes that require it.
+- **Check failed.** Record the check and cause. Stop.
+- **Reused.** Refer to the existing outcome. A cache hit runs no loader.
+- **Entered.** Record the route before calling the adapter. Attach its outcome and any rollback failures to that entry.
+
+| Adapter outcome | Selector action |
+|---|---|
+| Ready with a binding | Hand it to the caller once. Release it if the call closed before handoff. |
+| Clean refusal with a cause, no release still owed by the attempt, no uncertain effect and no change that makes retry unsafe | Try the next eligible route while active. Keep the refusal for diagnostics. |
+| Failed with a cause and any rollback errors | Stop. Keep every cause, including when the alternate would work. |
+
+Stop on an unclassified throw, rejection or invalid outcome. Only the acquiring adapter can certify clean refusal. If it cannot account for initialization effects or release, it must report failure.
+
+**Return a decision with the failure**, including for a [forced inner route](measurements.md#wasm-ownership-and-initialization). Report refusal only when every permitted route either lacks a known prerequisite or has a clean refusal, including reused results. Propagate failure immediately.
+
+The parent uses that result directly, including on [first submission](measurements.md#construction-and-generated-bindings). After refusal, check the parent's own effects, cleanup, cancellation and budget before trying an independent alternative. Never infer permission from an exception, absent value or history length.
+
+Pass the outer call's [remaining budget and choices](compatibility.md#proposed-operation-model) through nested opens. A fresh call gets its own choices, subject to still-valid cached outcomes.
+
+Failed cleanup stops the current call. While ownership remains uncertain, isolate the affected resource. A cache hit must not turn that failure into permission to retry. An independent owner stays usable. Expire a clean refusal when its prerequisite changes.
+
+### Handwritten loader callbacks
+
+**Optional public access (proposal).** Distinct `acquireBinding` and `acquireBindingAsync` exports on `native-boundary/open` would let handwritten loaders use the factory contract. Never alias incompatible callbacks. An [old helper accepts a returned refusal as a binding](measurements.md#construction-and-generated-bindings). A static named import makes a missing export fail before loader entry.
+
+**Only a callback returning control to the selector needs to identify its result.** The selector owns one pending outcome per entry. Exactly one of `ready(binding, release)`, `refused(cause)` or `failed(cause, cleanupErrors)` fills it and returns a fresh symbol. The loader returns that symbol. Matching it by identity rejects a promise from a sync loader without reading `then` or any tag. This proves which outcome was returned, never the truth of a loader's claim about effects.
+
+Accept only the matching result while the attempt is live. A missing, duplicate or foreign result before handoff cancels transfer. After handoff, a late callback cannot change the result or release the delivered binding. The adapter must release any separate late acquisition.
+
+Resolve an async loader with the symbol. Keep the binding out of promise resolution.
+
+**Preserve the binding type.** Use a private `unique symbol` key in the declaration only. Let `ready` infer the binding. Both failure paths return `Outcome<never>` so they add no possible binding type. A [plain symbol loses inference](measurements.md#loader-type-checks).
+
+```ts
+declare const bindingType: unique symbol;
+type Outcome<Binding> = symbol & { readonly [bindingType]: Binding };
+```
+
+**Check readiness in the adapter.** Reject a known `Promise` argument to `ready` at compile time. In JS even `ready(pendingPromise, release)` produces a valid symbol. Check exports and ABI, factory result or [bound schema](compatibility.md#foreign-calls) before calling `ready`. Never read `then` to test a binding.
+
+The adapter owns each acquisition until the selector records it through `ready`. The selector must then hand it off or run its release action once, including on close or invalid return. Repeating `ready` for the same acquisition creates no second release. A borrowed host can outlive the call. Preserve release errors alongside the failure.
+
+**Check the release callback passed to `ready`.** Infer the function before checking `ReturnType`. Allow `void` for sync opens and `void | Promise<void>` for async opens. A [callback typed `() => void` can still return a promise](measurements.md#loader-type-checks).
+
+The adapter must check native release status and throw on failure. Require `undefined` on sync return or after awaiting async release. Otherwise stop and report uncertain cleanup. If a sync callback returns a promise, capture any later rejection too. Never repeat release to check whether it finished.
+
+### Reporting and compatibility
+
+Return the selected route or failed step with its history to the trusted loader client. Leave bindings and loader closures with their owners. Derive `recoveredFrom` from the recorded steps. For multiple failures, build a fresh aggregate in step order. [Two causes can belong to one open](measurements.md#construction-and-generated-bindings). Include each attempted route and safe reason in the top-level diagnostic for clients that print only that message. Apply [disclosure limits](#release-exposure) before reporting outside that client.
+
+**Publish before warning.** Store the complete outcome and mark any one-time warning as issued before calling the reporter. A [warning can reenter the caller](measurements.md#construction-and-generated-bindings) or throw. Neither may lose the binding, restart selection or block delivery.
+
+Format warnings from trusted route labels, failure codes and remedies. Keep original causes for inspection. Never read their properties, traverse prototypes or coerce them.
+
+**Proposed migration by installation.** A new callback contract needs a distinct entry point because a legacy loader can accept a refusal as success. Keep direct factory signatures independent of the selector. Reject bare binding returns in typed clients and unrecognized results at runtime. Preserve existing exports for compatible callers. Migrating one installation cannot establish that other installations have stopped importing an export. Removal requires a separate maintainer ruling and automated migration for all affected callers.
+
+Use TypeScript symbol references to migrate imports, aliases and derived callback types together. Report unresolved uses by location and leave the installation unchanged if any remain. Rewrite a proven clean refusal. Flag uncertain cleanup. Turning every throw into a refusal permits retry after failed cleanup. Reapplying a successful migration must produce no edits.
+
+The caller owns the selected binding. A session must stop admitting work when close starts, including close during argument preparation. Keep the reference alive through admitted calls and release it once after shutdown. Waiting for all reads before requesting shutdown can deadlock a read that needs shutdown to wake it.
+
+**Limit each refusal to the [failed dependency](measurements.md#shared-dependencies).** The loader records what failed and how long the observation holds. Skip only routes that still need that dependency. Transport names alone cannot tell which routes share it. A second copy of this information can skip a usable route or reopen a failed one.
+
+| Caller | What decides the next open |
+|---|---|
+| Independent files, asynchronous open | After clean refusal try the other permitted file. Start fresh on the next open because access can return. |
+| Process binding, synchronous open | Resolve the common file once. Share the value bridge outcome across its factories. A clean factory refusal leaves other factories eligible. |
+| Schema reader over that binding | Keep direct FFI after a clean bridge refusal. Skip it after a shared runtime refusal. Keep submission outside this choice. |
+
+For the schema reader, vary only the failed dependency and check whether the library tries direct FFI. A successful read does not tell which path will [accept work](#state-and-lifetime).
+
 ## How a call chooses its path
 
 Use a local answer only while its owner can establish permission, the requested snapshot and every required effect. Equal bytes cannot replace a fresh read or an acknowledgement. Otherwise compute just the requested result where the data lives. A count need not move a tree. Batching saves crossings but may delay the first useful answer. Compare complete calls, including work displaced to later reads.
@@ -235,7 +233,7 @@ Classify each selected signature once. Keep the Rust spelling and scope, ordered
 
 ### Execution and lifetime
 
-**One owner per shared open.** Mark the shared open pending before checking dependencies or entering a loader. Keep it pending across attempts. On [synchronous reentry](measurements.md#construction-and-generated-bindings), fail the nested call without fallback. A pending open has no outcome yet and cannot certify clean refusal. Only the current open can publish or clear its slot. A late completion releases its own acquisition. Reentrant close starts shutdown and returns the pending close without blocking the loader.
+**One owner per shared open.** The cache slot identifies the pending open or the published owner. Reserve it before checking dependencies and keep it pending across attempts. On [synchronous reentry](measurements.md#construction-and-generated-bindings), fail the nested call without fallback. A pending open cannot certify clean refusal. Only the matching open may publish or clear its slot. A displaced completion releases its own acquisition. Reentrant close starts shutdown and returns the pending close without blocking the loader.
 
 Share only acquisitions with compatible results and lifetimes. After a shared refusal, resume each [waiter](#state-and-lifetime) at its own next choice. The first arrival cannot choose for the rest. Before each probe or open require a live owner authorized for that step. Recheck eligibility before handoff and after a yield before dispatch.
 
@@ -468,6 +466,8 @@ Direct symbols can preserve fast typed calls. Opaque names still reveal arity, l
 
 Trace each [caller requirement](../HLD.md) to an installed client that would expose its loss. Check independent uses and promised combinations. A declaration and binding can disagree about the same field. Verify installed use and deletion separately. Generated tables, local patches, unused exports and hidden fallbacks cannot prove adoption.
 
+**Start from required calls, even when no output exists.** Take them from [independent inputs](compatibility.md#proof-of-coverage) and the caller's launch configuration. Match observations by installation, operation, direction, target, build and permitted mode where these change the promise. Keep absent results visible. A forced call cannot fill an automatic result. Omit a required host or client together with its tests and require the missing use to surface. Removing an optional input must preserve the promised alternatives.
+
 **Check effects per call and owner.** A combined count can hide two attempts by one caller and none by another. Require the intended transfer and forbid duplicates. Change only the authority to advance. On acknowledged streams, require replay before acknowledgement and the next distinct result afterwards. A consuming copy instead ends the claim even if decoding fails.
 
 Distinguish what triggers a fault from what happens afterwards. An [injected close failure](measurements.md#construction-and-generated-bindings) can expose a forbidden retry. To claim an ordinary call leaks or repeats a write, reproduce the trigger without substitution and observe ownership or the write at the producer. Keep the recovery check even when only injection reaches the fault.
@@ -574,10 +574,10 @@ When an export breaks compatibility, migrate its callers together wherever they 
 
 Rebuild embedded imports against the candidate. Keep the old bundle as a control. [It can still run the old loader](measurements.md#construction-and-generated-bindings) after the installed package changes. Count loader entries in each shipped client. A mixed bundle needs both build and runtime checks. Package checks grant no publishing authority.
 
-**Loader clients.** Derive required hosts, builds, permissions and modes from each caller and its launcher before generation. Compare the installed operation before and after migration. Omit a caller or host and its tests together. The missing result must still show up. An unavailable host leaves that claim open. A version alone cannot identify [the installed code](measurements.md#construction-and-generated-bindings).
+**Loader clients.** Compare [required calls](#verification) before and after migration. An unavailable host leaves that claim open. A version alone cannot identify [the installed code](measurements.md#construction-and-generated-bindings).
 
 Exercise ordinary selection separately from forced transports. A launcher can force every route and never exercise the default. Trace conversion, batch, metadata, service construction, schema reads and the first catalog request through outer retries and the next call. Keep direct factories and synchronous calls after async open. Distinguish [known and unknown keys](measurements.md#runtime-permissions) from unavailable metadata. Force refusal, exhaust eligible routes, restore access and check recovery after expiry. Count forbidden opens even when the answer is correct.
 
 Where a host supports independent owners, close one and use another and the borrowed service. Contrast refusal before construction with failure after publication. Check which owner the next lookup reaches and count constructors. A failed wrapper alone cannot show whether construction ran twice.
 
-**Handoff.** Check inferred binding methods in sync and async clients. Reject bare returns and visible async cleanup in sync loaders. Repeat in JS and with widened types. Close during open. Require one release per unclaimed acquisition, no read of the binding's `then` property and continued use of delivered bindings.
+**Handoff.** Check inferred binding methods in sync and async clients. Reject visible async cleanup on the sync path. Repeat in JS and with widened types. Close during open. Require one release per unclaimed acquisition, no read of the binding's `then` property and continued use of delivered bindings. Reject bare returns where a [callback result](#handwritten-loader-callbacks) is required. The [existing helpers](../README.md#open-a-binding) accept bindings directly.
