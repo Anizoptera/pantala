@@ -88,9 +88,12 @@ export function failure(
       ? "Opening cancelled. Check effects before retrying."
       : "Check prerequisites and compatibility.",
 ) {
-  const detail = steps
-    .map((s) => s.route + " " + s.status + (s.status === "blocked" ? " (" + s.reason + ")" : ""))
-    .join(", ");
+  let detail = "";
+  for (const step of steps) {
+    if (detail) detail += ", ";
+    detail += step.route + " " + step.status;
+    if (step.status === "blocked") detail += " (" + step.reason + ")";
+  }
   // An entered route only permits another attempt after a clean refusal.
   // A failure or a ready service lost in handoff is therefore always last.
   const last = steps.at(-1)?.status;
@@ -217,13 +220,14 @@ export class Withdrawal {
     this.source?.removeEventListener("abort", this);
   }
 
-  // Use the observer itself as the stable listener across waits.
-  handleEvent() {
-    this.abort();
-  }
-
   abort() {
     this.stopped = true;
+    this.handleEvent();
+  }
+
+  // Dispatch directly from the host listener. Each waiter can capture
+  // an error stack here, so another frame costs once per withdrawal.
+  handleEvent() {
     const waits = this.waits;
     this.waits = undefined;
     if (typeof waits === "function") waits();

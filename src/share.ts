@@ -102,7 +102,10 @@ export function share<T extends object>(binding: Binding<T>, mismatch: typeof in
           current = undefined;
           group.stop?.abort();
         } else if (group.waiting.delete(deliver)) {
+          // Before the first attempt only the caller's reason exists.
+          // Once entered, even an empty history can still gain a failure.
           if (group.entered) (group.withdrawn ??= []).push(withdraw);
+          else if (!group.steps.length) resolve(failure("cancelled", [], [signal?.reason]));
           else withdraw();
         }
       }
