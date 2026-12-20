@@ -652,6 +652,8 @@ For a shared async open, cancel one waiter and use the binding from the other. R
 
 Cancel the last waiter during read-only discovery. Require cancellation to settle while discovery is still pending. Replace the open, finish the old check last and verify no stale entry or publication.
 
+Separate cancellation from event delivery. Stop propagation in an earlier listener and abort during discovery. Require zero startup effects after the last withdrawal. Dispatch an `abort` event without cancelling and require the real prerequisite to decide entry. Repeat with independent and shared opens, including callers reusing one signal.
+
 Withdraw inside startup, between a write and delivery, and during rollback. Check the [actual write and cancellation reason](measurements.md#installed-binding-clients) with and without a surviving sibling. Repeat with startup and rollback both throwing. Every waiter present at entry must see those failures and only its own cancellation reason. Settle after rollback, before waiting for any alternate's discovery.
 
 Repeat with successful startup but no recipient. Withdraw or deny access between startup and delivery. Fail the unclaimed service’s close and reverse departure order. Require one release and its failure for every affected waiter. Keep one borrower eligible and require a working service until its own close.
