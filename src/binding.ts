@@ -1,4 +1,4 @@
-import { acquire, alternatives, failure, hostBinding } from "./acquire";
+import { acquire, alternatives, failure, hostBinding, reuse } from "./acquire";
 import { addon, library } from "./native";
 import { moduleBinding } from "./wasm";
 
@@ -116,10 +116,13 @@ export function cachedBinding<T extends object>(
   let settled: BindingResult<T> | undefined;
   let opening = false;
   return () => {
-    if (settled) return settled;
     if (opening) return failure("failed", [], [new Error("Reentrant binding open.")]);
     opening = true;
     try {
+      if (settled) {
+        const current = reuse(binding, settled);
+        if (current) return current;
+      }
       settled = acquire(binding, incompatible, "cached");
     } finally {
       opening = false;
@@ -130,6 +133,7 @@ export function cachedBinding<T extends object>(
       } catch {
         /* Reporting cannot undo publication. */
       }
+      return reuse(binding, settled) ?? settled;
     }
     return settled;
   };

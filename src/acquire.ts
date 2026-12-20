@@ -1,5 +1,5 @@
 import type { Binding, BindingResult, Attempt, OpenFailure, incompatible } from "./binding";
-import { expose, releaseOnce } from "./ownership";
+import { expose, isPromise, pendingWork, releaseOnce } from "./ownership";
 
 type Acquisition = { exports: unknown; release?: () => void };
 type Route<T> = {
@@ -43,6 +43,11 @@ export function alternatives<T extends object>(bindings: Binding<T>[]) {
   return plan([...offers]);
 }
 
+function history(steps: Attempt[]) {
+  for (const step of steps) Object.freeze(step);
+  return Object.freeze(steps);
+}
+
 export function failure(kind: OpenFailure["kind"], steps: Attempt[], causes: unknown[]) {
   const next =
     kind === "failed"
@@ -60,7 +65,35 @@ export function failure(kind: OpenFailure["kind"], steps: Attempt[], causes: unk
       : ("none" as const),
     causes: Object.freeze(causes),
   });
-  return Object.freeze({ ok: false, error, steps: Object.freeze(steps) } as const);
+  return Object.freeze({ ok: false, error: Object.freeze(error), steps: history(steps) } as const);
+}
+
+const deniedReason = "permission denied";
+export function reuse<T extends object>(binding: Binding<T>, settled: BindingResult<T>) {
+  // Only a live grant can invalidate a pinned installation. Keep the registered
+  // host even across revocation. A denial before acquisition owns nothing.
+  if (!settled.ok) {
+    if (
+      settled.error.kind === "refused" &&
+      settled.steps.some((s) => s.status === "blocked" && s.reason === deniedReason)
+    )
+      return undefined;
+    return settled;
+  }
+  const route = resolve(binding)[settled.steps.length - 1];
+  if (route?.authorize) {
+    try {
+      if (!route.authorize())
+        return failure(
+          "refused",
+          [{ route: route.label, status: "blocked", reason: deniedReason }],
+          [],
+        );
+    } catch (cause) {
+      return failure("failed", [{ route: route.label, status: "check failed" }], [cause]);
+    }
+  }
+  return settled;
 }
 
 export function acquire<T extends object>(
@@ -99,7 +132,7 @@ export function acquire<T extends object>(
             (cause) => checkFailed(route, cause),
           );
         }
-        const result = attempt(route, denied ? "permission denied" : route.check?.());
+        const result = attempt(route, denied ? deniedReason : route.check?.());
         if (result) return result;
       } catch (cause) {
         return checkFailed(route, cause);
@@ -119,7 +152,7 @@ export function acquire<T extends object>(
     let entered = false;
     try {
       if (blocked === undefined && lifetime === "fresh" && route.authorize && !route.authorize())
-        blocked = "permission denied";
+        blocked = deniedReason;
       if (blocked !== undefined) {
         steps.push({ route: route.label, status: "blocked", reason: blocked });
         causes.push(new Error(blocked));
@@ -129,6 +162,11 @@ export function acquire<T extends object>(
       entered = true;
       acquired = route.acquire();
       const methods = signal?.aborted ? mismatch : route.project(acquired.exports);
+      if (isPromise(methods)) {
+        const release = acquired.release;
+        acquired = undefined;
+        pendingWork(methods, release && (() => releaseOnce(release)));
+      }
       if (methods !== mismatch && !signal?.aborted) {
         const value = expose(methods, acquired.release, route.authorize, lifetime === "fresh");
         if (route.authorize && !route.authorize())
@@ -139,7 +177,7 @@ export function acquire<T extends object>(
             ok: true,
             value,
             route: route.label,
-            steps: Object.freeze(steps),
+            steps: history(steps),
           } as const);
         }
       }

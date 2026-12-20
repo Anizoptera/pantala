@@ -1,20 +1,37 @@
 import { isPromise } from "node:util/types";
 
-export function synchronous(value: unknown): void {
-  if (!isPromise(value)) return;
-  // Do not inspect a foreign thenable or forward a late fulfillment.
-  try {
-    Promise.prototype.then.call(
-      value,
-      () => {},
-      () => {},
-    );
-  } catch {
-    // Even observing the promise can fail if its species was replaced.
-  }
-  throw new TypeError("Expected synchronous completion. Do not retry pending work.", {
+export { isPromise };
+
+// A contract violation cannot prove last access. Hand the reservation to
+// the promise before throwing, including when a callback already closed us.
+export function pendingWork(value: Promise<unknown>, finish?: () => void): never {
+  const error = new TypeError("Expected synchronous completion. Do not retry pending work.", {
     cause: value,
   });
+  let releaseFailure: unknown;
+  Object.defineProperty(error, "cleanup", { get: () => releaseFailure });
+  function settled() {
+    try {
+      finish?.();
+    } catch (cleanup) {
+      releaseFailure = cleanup;
+    }
+  }
+  try {
+    Promise.prototype.then.call(value, settled, settled);
+  } catch (observation) {
+    // A broken species leaves the borrow outstanding. Never guess a safe time.
+    throw new AggregateError(
+      [error, observation],
+      "Cannot observe completion. Keep the library loaded.",
+      { cause: observation },
+    );
+  }
+  throw error;
+}
+
+export function synchronous(value: unknown): void {
+  if (isPromise(value)) pendingWork(value);
 }
 
 export function releaseOnce(release: () => void): void {
@@ -32,7 +49,6 @@ export function expose<T extends object>(
   authorize: (() => boolean) | undefined,
   owned: boolean,
 ): T {
-  synchronous(methods);
   if (methods === null || typeof methods !== "object")
     throw new TypeError("Return a method object.");
   let closed = false;
@@ -43,6 +59,9 @@ export function expose<T extends object>(
     if (!active && release) releaseOnce(release);
   }
 
+  function finish() {
+    if (!--active && closed && release) releaseOnce(release);
+  }
   function guard(method: Function) {
     return function (...args: unknown[]) {
       if (closed) throw new Error("Binding closed. Open a new service.");
@@ -53,22 +72,18 @@ export function expose<T extends object>(
       let result: unknown;
       try {
         result = Reflect.apply(method, methods, args);
-        synchronous(result);
       } catch (failure) {
-        if (!--active && closed && release) {
-          try {
-            releaseOnce(release);
-          } catch (cleanup) {
-            throw new AggregateError(
-              [failure, cleanup],
-              "Call and release failed. Do not replay.",
-              { cause: cleanup },
-            );
-          }
+        try {
+          finish();
+        } catch (cleanup) {
+          throw new AggregateError([failure, cleanup], "Call and release failed. Do not replay.", {
+            cause: cleanup,
+          });
         }
         throw failure;
       }
-      if (!--active && closed && release) releaseOnce(release);
+      if (isPromise(result)) pendingWork(result, finish);
+      finish();
       return result;
     };
   }

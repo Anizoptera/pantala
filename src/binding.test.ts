@@ -5,6 +5,59 @@ import { hostBinding } from "./acquire";
 // Observe the owner and the consumer separately. A successful answer can hide
 // an extra open or a leaked handle. No platform error codes drive these cases.
 const methods = { read: () => 17 };
+
+test("a promise in a synchronous slot keeps the library mapped through last access", async () => {
+  for (const project of [false, true]) {
+    const pending = Promise.withResolvers<void>();
+    let releases = 0;
+    const plan = hostBinding(
+      "reader",
+      () => ({
+        exports: {},
+        release() {
+          releases++;
+        },
+      }),
+      () => (project ? pending.promise : { read: () => pending.promise }),
+    );
+    const result = await openService(plan);
+    if (result.ok) {
+      if (!("read" in result.value)) throw Error("published a pending projection");
+      expect(result.value.read).toThrow(TypeError);
+      result.value.close();
+    } else expect(project).toBe(true);
+    expect(releases).toBe(0);
+    pending.resolve();
+    await pending.promise;
+    expect(releases).toBe(1);
+  }
+});
+
+test("grant changes govern cached handoff without repeating registration", () => {
+  let allowed = false;
+  let opened = 0;
+  const get = cachedBinding(
+    hostBinding(
+      "reader",
+      () => {
+        opened++;
+        return { exports: methods };
+      },
+      () => methods,
+      { authorize: () => allowed },
+    ),
+  );
+  expect(get().ok).toBe(false);
+  allowed = true;
+  const first = get();
+  if (!first.ok) throw first.error;
+  allowed = false;
+  expect(get().ok).toBe(false);
+  expect(first.value.read).toThrow(/permission/);
+  allowed = true;
+  expect(get()).toBe(first);
+  expect(opened).toBe(1);
+});
 function attempts(events: string[], release: () => void) {
   const first = hostBinding<typeof methods>(
     "first",
