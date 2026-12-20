@@ -184,6 +184,8 @@ This deliberate switch tests ownership. The ordinary loader selects at open. Wit
 
 Both route orders gave these results with separate tables. With one shared table every step reached the same state. Refusing only the first stream read sent the next read to A with a stream key from A and an entry key from B. The probe checks [JS routing](boundary.md#handle-arguments). It does not show that a deployed session uses separate tables.
 
+**Table identity (Bun 1.5.0, 2026-12-20).** Two simultaneous opens of the same file reported one table identity. A byte copy reported another. Override just the value adapter's identity during open, measurement and shutdown. It received three submissions before the owner check and none afterwards. Direct FFI delivered all three. With matching identity the value adapter still received all three. Identity distinguishes loaded tables, not malicious code in the process.
+
 ### Native initialization
 
 **A failed bind can run code (macOS arm64, 2026-12-20).** A C library wrote one marker from its initializer and a second from an integer function returning 17. In fresh processes Bun 1.5.0, Node 26.15.1 and Deno 2.9.9 delivered both markers and 17. Requesting a missing symbol in that library produced the first marker before throwing on all three. A missing file produced neither marker. Node gave `ERR_FFI_CALL_FAILED` for both failures. Two runs agreed. No claim about unloading or other libraries follows.
@@ -394,7 +396,7 @@ To find moved code, open the pinned revision and search the current tree for the
 
 **Keep the input until capacity is yours.** In Asupersync (read 2026-12-20), dropping a pending [send](https://github.com/Dicklesworthstone/asupersync/blob/fcffa932/src/channel/mpsc.rs#L751-L780) can drop the value. Reserving first leaves the value with the caller. [Commit can still fail](https://github.com/Dicklesworthstone/asupersync/blob/fcffa932/src/channel/mpsc.rs#L1671-L1714) if the receiver disappears. Dropping an [unused permit](https://github.com/Dicklesworthstone/asupersync/blob/fcffa932/src/channel/mpsc.rs#L1768-L1777) returns capacity. Check the input and the slot independently.
 
-Beacon's direct and addon submission paths both copy mutable inputs before reserving a receipt. The receipt allocator checks identifier exhaustion. It receives no byte counts. A receipt therefore cannot prove [bounded admission](boundary.md#closing-with-work-in-flight). This is a source comparison, not a measured overload.
+Beacon's direct and addon paths previously copied inputs before receipt reservation. Both now reserve buffer storage, receipt slots and notification before copying. Overwriting both JS buffers immediately after submission preserved the original catalog on both paths (Bun 1.5.0, 2026-12-20). Allocator success establishes neither a shared [byte and item budget](boundary.md#closing-with-work-in-flight) nor behavior under overload.
 
 **Count stop requests at the recipient.** On Bun 1.5.0 (2026-12-20), hold a cursor read and a separate session pull pending through Beacon's JS adapters. Both forwarded ordinary abort once and neither forwarded it after settlement. Stopping propagation in an earlier listener suppressed the cursor stop, yet JS still reported cancellation after the read returned. A synthetic abort event triggered both adapters. Passing a private dependent signal to each restored both distinctions.
 
@@ -654,6 +656,10 @@ A getter returned 9 on its first read and 3 thereafter. Serializing the command 
 - With the shim absent, reentering from the metadata warning repeated selection and reporting. Throwing there lost the first answer. A second read succeeded. Without interference two reads shared one selection.
 
 Close faults were throws after real release. Only clean refusal permits [recovery](boundary.md#package-adoption). These runs show a retry after reported failure. They establish neither a native leak nor behavior in a production build.
+
+**Repeat with the packed cleanup marker (Bun 1.5.0, 2026-12-20).** Fail the actual close wrapper after successful discovery or failed setup on first use. Two ordinary catalog calls surfaced the close cause with one close attempt. Metadata still worked. Reenter from a throwing metadata warning and both reads succeed with one open and one report. On the independent bridge a clean ABI refusal still delivered through the addon. A failed close stopped automatic selection too.
+
+**Change discovery only.** Renumber one operation or swap success and failure. Direct reopen and fallback to values both returned the original schema preparation result. Changing cursor width instead rejected setup. In reverse, a refusing value adapter with both code tables changed still recovered the original catalog through direct FFI on Bun and Node 26.15.1, including Node with addons disabled.
 
 ### Shared dependencies
 

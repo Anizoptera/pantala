@@ -90,7 +90,7 @@ For offsets or handles, pass a fourth argument to `wasmBinding`, a projection fr
 
 ## Open a binding
 
-**Pass one route unless every failure of the first loader is safe to retry.** With two routes, either helper can open the alternate after a write or failed cleanup. The caller must establish [retry safety](#when-fallback-is-safe). TypeScript cannot check native effects.
+**Pass one route unless every unmarked failure is safe to retry.** Both helpers stop on [`BindingCleanupError`](#when-fallback-is-safe). An ordinary throw permits the alternate even if the loader wrote data or failed to clean up. TypeScript cannot check native effects.
 
 Throw or reject on failure. Both helpers treat a returned failure object as a binding.
 
@@ -115,7 +115,7 @@ Close the binding after its last use if `load` transfers ownership. Leave a borr
 
 For existing `native-boundary/open` loaders, throw `new BindingCleanupError([failure, cleanup], "Binding cleanup failed", { cause: failure })` when rollback fails. Include just the cleanup error if acquisition succeeded. Both helpers stop on this error, including when a nested alternate failed to close. Preserve it through caches and rethrows. Use `BindingCleanupError.is(error)` before translating a failure into unavailability. Keep the loader and selector on the same installed copy. An ordinary throw still permits retry under the legacy contract.
 
-**@deprecated** Automatic retry after incomplete cleanup or an uncertain effect. Use one route if initialization or async handoff can leave either behind. Check outer loaders and later calls too. Supply a distinct permitted alternate only when every first-loader failure leaves cleanup complete and retry safe. Keep the preferred route first.
+**@deprecated** Automatic retry after incomplete cleanup or an uncertain effect. Use one route if initialization or async handoff can leave uncertain effects or cannot reliably mark failed cleanup. Check outer loaders and later calls too.
 
 The helpers keep no cache. If callers share a binding, mark the open pending before entering the loader. Stop synchronous reentry before calling either helper. Throwing inside a two-route loader can start the alternate. Store the outcome before issuing a warning. Otherwise a loader or warning handler can [open the same resource twice](docs/measurements.md#construction-and-generated-bindings).
 
