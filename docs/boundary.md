@@ -652,6 +652,8 @@ For a shared async open, cancel one waiter and use the binding from the other. R
 
 Cancel the last waiter during read-only discovery. Require cancellation to settle while discovery is still pending. Replace the open, finish the old check last and verify no stale entry or publication.
 
+Repeat one open and withdrawal at a time against the same pending check. Measure live promises before it finishes. Growth with past requests exposes retained callbacks even when every caller has received its cancellation. Then let a surviving caller receive the answer or failure.
+
 Reverse the order for a fresh open and a sole borrower. Let discovery fail, then cancel before delivery. Require both the failure and the caller's reason without entering another route.
 
 Separate cancellation from event delivery. Stop propagation in an earlier listener and abort during discovery. Require zero startup effects after the last withdrawal. Dispatch an `abort` event without cancelling and require the real prerequisite to decide entry. Repeat with independent and shared opens, including callers reusing one signal.
