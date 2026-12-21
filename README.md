@@ -94,7 +94,9 @@ Import `commandHost(file, schemaSymbol)` from `native-boundary/bun` or `native-b
 
 Use `native-boundary/commands` inside the producer adapter for a command table with two byte inputs, two integer arguments and a u64 receipt. For an FFI-only build, import `bindDirectCommands<keyof Operations>(host)` so the bundler can drop selection. Supply the schema symbol, library opener and wakeup mechanism. For runtime choice use `bindCommands` with a value binding factory alone or alongside `"ffi"` in preference order. Adapt string receipts with `decimalCommands`. Supply trusted synchronous factories that can safely retry after a clean refusal. Keep this low-level interface private to the adapter.
 
-Call `commands.call(0n, operation, bytes)` for a read without a handle. Only a canonical zero refuses submission. A throw or invalid receipt stops the call. Each accepting instance owns its wakeups, status codes, cancellation and release. Use `receive` for synchronous handle construction after reply release. A failed handoff releases the reference. Keep the returned owner in a `CommandLease` until shutdown and outstanding calls finish.
+Call `commands.call(0n, operation, bytes)` for a read without a handle. Only a canonical zero refuses submission. A throw or invalid receipt leaves acceptance unknown. Never retry. The binding must retain affected leases because no receipt can prove when the worker stops using them. Close reports the failure instead of releasing those references.
+
+Each accepting instance owns its wakeups, status codes, cancellation and release. Use `receive` for synchronous handle construction after reply release. A failed handoff releases the reference. Keep the returned owner in a `CommandLease` until shutdown and outstanding calls finish. A failure after acceptance blocks fallback even when cleanup succeeds.
 
 ## Bind services on a process-owned host
 
