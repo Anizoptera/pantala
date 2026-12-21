@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { bindCommands } from "native-boundary/commands";
+import { bindCommands, CommandCancellation } from "native-boundary/commands";
 import { blocksBindingFallback, openBinding, openBindingAsync } from "native-boundary/open";
 import type { Binding } from "native-boundary/binding";
 import {
@@ -167,7 +167,7 @@ function forbidden(): never {
   throw Error("Touched a receipt or alternate after uncertain submission");
 }
 // Export the inferred wrapper so declaration emit must name its ownership types.
-export function commands(submit: () => bigint) {
+export function commands(submit: () => bigint, beforeSubmit?: () => void) {
   return bindCommands(
     { schemaSymbol: "schema", wakeup: "threadsafe", open: forbidden },
     () => ({
@@ -180,7 +180,10 @@ export function commands(submit: () => bigint) {
           return forbidden();
         },
       },
-      submit,
+      get submit() {
+        beforeSubmit?.();
+        return submit;
+      },
       result: forbidden,
       cancel: forbidden,
       release: forbidden,
@@ -192,6 +195,13 @@ export function commands(submit: () => bigint) {
 }
 // A signed return can fit TypeScript's bigint while violating the u64 ABI.
 const beforeInvalid = calls;
-await assert.rejects(commands(() => result.value.boundary_scale(-1n)).call(0n, "scale"));
+const scale = () => result.value.boundary_scale(-1n);
+const token = new CommandCancellation();
+const interrupted = commands(scale, () => token.cancel());
+await assert.rejects(interrupted.call(0n, "scale", undefined, undefined, 0n, 0n, token), {
+  name: "AbortError",
+});
+assert.equal(calls, beforeInvalid);
+await assert.rejects(commands(scale).call(0n, "scale"), blocksBindingFallback);
 assert.equal(unexpectedAccess, 0);
 assert.equal(calls, beforeInvalid + 1);

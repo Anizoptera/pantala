@@ -2,6 +2,8 @@ import { Buffer } from "node:buffer";
 import { isPromise, pendingWork, synchronous } from "./release";
 import { openBinding, blocksBindingFallback, pinService, rollbackBinding } from "./open";
 import { commandFfi, checkedSchema, checkedReceipt, completedStatus } from "./command-ffi";
+import { acceptedFailure, attempt, canRelease, checkOwner } from "./command-attempt";
+import { stopRetry } from "./retry";
 
 type NativeFfiArgument = number | bigint | Uint8Array | null;
 export type NativeFfiFunction = (...args: NativeFfiArgument[]) => unknown;
@@ -156,7 +158,8 @@ export class CommandCancellation {
   }
   check(): void {
     // Preparation and carrier setup can run JS before a receipt exists to cancel.
-    if (this.#cancelled) throw new DOMException("Command operation cancelled", "AbortError");
+    if (this.#cancelled)
+      throw stopRetry(new DOMException("Command operation cancelled", "AbortError"));
   }
   listen(listener: () => void): () => void {
     if (this.#cancelled) listener();
@@ -200,6 +203,7 @@ export class CommandLease {
 
   check(): void {
     if (this.#closing) throw new Error("Command is closing or closed");
+    checkOwner(this.owner);
   }
 
   [reserve](): this {
@@ -220,6 +224,7 @@ export class CommandLease {
     this.#closing = closed.promise;
     if (this.#active) this.#drain = Promise.withResolvers<void>();
     const drain = this.#drain?.promise;
+    const { owner } = this;
     closed.resolve(finish());
     return closed.promise;
 
@@ -228,16 +233,21 @@ export class CommandLease {
         await shutdown();
       } catch (error) {
         if (drain) await drain;
-        return rollbackBinding(error, releaseOwner);
+        return rollbackBinding(error, () => {
+          checkOwner(owner);
+          return releaseOwner();
+        });
       }
       if (drain) await drain;
+      checkOwner(owner);
       return releaseOwner();
     }
   }
 }
 
-function release({ receipt, [accepting]: carrier }: CommandReference) {
-  synchronous(carrier.releaseReference(receipt));
+function release(owner: CommandReference) {
+  // Also runs from a finalizer, where throwing cannot notify the caller.
+  if (canRelease(owner)) synchronous(owner[accepting].releaseReference(owner.receipt));
 }
 
 // Wrappers emitting declarations need a public name without exposing the
@@ -272,7 +282,7 @@ export function bindCommands<Operation extends string>(
   // Keep the codes with the instance that accepts and settles a receipt.
   const selection: Selection<Operation> = {
     alternate() {
-      const second = routes[1];
+      const second = routes.length === 2 ? routes[1] : undefined;
       return !selection.refusal && second !== undefined ? carrierFor(second) : undefined;
     },
   };
@@ -379,30 +389,28 @@ function commandCalls<Operation extends string>(
   const attempts = selection ? [primary, selection.alternate] : [primary];
   function submit(
     token: CommandCancellation | undefined,
-    resource: 0n | CommandLease | CommandKey,
+    key: CommandKey | undefined,
+    resource: CommandLease | undefined,
     operation: Operation,
     first: Buffer,
     second: Buffer,
-    arg0: bigint,
+    arg0: bigint | CommandLease,
     arg1: bigint,
   ): CommandReference {
     // Retry only after clean setup refusal or an explicit zero. A setup error alone
     // cannot prove cleanup. A thrown invocation may already have transferred ownership.
     // Shutdown keeps the key and table without acquiring a closing lease.
-    const key = resource === 0n ? undefined : "owner" in resource ? resource.owner : resource;
-    const reference = key?.receipt ?? 0n;
     if (key && !key.tableId) throw new Error("Pass the native reference with its owning table");
     for (const open of attempts) {
       token?.check();
       const carrier = open(token);
       if (!carrier) break;
       token?.check();
-      if (resource !== 0n && "owner" in resource) resource.check();
       const { tableId, operations } = carrier.schema;
       if (key && key.tableId !== tableId) continue;
       const code = operations[operation];
       if (typeof code !== "number") continue;
-      const receipt = checkedReceipt(carrier.submit(reference, code, arg0, arg1, first, second));
+      const receipt = attempt(carrier, token, key, resource, code, arg0, arg1, first, second);
       if (receipt !== 0n) return { receipt, tableId, [accepting]: carrier };
     }
 
@@ -425,22 +433,18 @@ function commandCalls<Operation extends string>(
     const token = cancellation === undefined ? undefined : cancellations.get(cancellation);
     if (cancellation !== undefined && token === undefined)
       throw new Error("use the command binding cancellation handle");
-    const resource =
-      typeof reference !== "bigint" && "owner" in reference ? reference[reserve]() : undefined;
+    let resource: CommandLease | undefined;
     let previous: CommandLease | undefined;
     try {
+      let key: CommandKey | undefined;
+      if (reference !== 0n && "owner" in reference) {
+        resource = reference[reserve]();
+        key = resource.owner;
+      } else if (reference !== 0n) key = reference;
       if (typeof arg0 !== "bigint") previous = arg0[reserve]();
       if (previous && previous.owner.tableId !== resource?.owner.tableId)
         throw new Error("Use a reference from the same native table");
-      const owner = submit(
-        token,
-        reference,
-        operation,
-        first,
-        second,
-        typeof arg0 === "bigint" ? arg0 : arg0.owner.receipt,
-        arg1,
-      );
+      const owner = submit(token, key, resource, operation, first, second, arg0, arg1);
       const { receipt, [accepting]: carrier } = owner;
       let dispose: (() => void) | undefined;
       let result: Reply;
@@ -456,16 +460,18 @@ function commandCalls<Operation extends string>(
           throw new Error(result.bytes.toString("utf8"));
         }
       } catch (error) {
-        return rollbackBinding(error, releaseReply, () => release(owner));
+        return rollbackBinding(acceptedFailure(error), releaseReply, () => release(owner));
       }
       // Drop temporary bytes before publishing a handle. If that fails there
       // must still be exactly one owner able to abandon the native resource.
       try {
         releaseReply();
         token?.check();
-        return deliver(owner, result);
+        // A rejected promise must still reach rollback before the leases drain.
+        const delivered = deliver(owner, result);
+        return isPromise(delivered) ? await delivered : delivered;
       } catch (error) {
-        return rollbackBinding(error, () => release(owner));
+        return rollbackBinding(acceptedFailure(error), () => release(owner));
       }
 
       function releaseReply() {
