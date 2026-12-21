@@ -12,6 +12,8 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 ## Protect recovery through the first call
 
+Protect installed commands through settlement. Interrupt lookup with cancellation and close of either input. Lose a receipt and check retry and release separately. Reject handoff after reply cleanup. Use [the same controls](docs/boundary.md#who-decides-what) on the packed client. Edits: command dispatch, lease ownership and installed caller.
+
 Keep the cached metadata and catalog clients on the [installed factories](#typescript-factories). Use the [caller controls](docs/measurements.md#recovery-across-callers) when changing their bindings. Passing by translating errors or choosing retries in either client fails the delivery.
 
 Use existing bindings for these calls. [Rust types](#rust-values-and-declarations), [Bun FFI](#first-bun-call) and [exact writes](#rust-exact-writes) are independent. Switch the [independently owned bridge](#independent-async-installation) as soon as authorized. It need not wait for shared recovery.
