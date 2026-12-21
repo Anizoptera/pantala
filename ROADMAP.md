@@ -12,7 +12,7 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 ## Protect recovery through the first call
 
-Protect installed commands through settlement. Interrupt lookup with cancellation and close of either input. Lose a receipt and check retry and release separately. Reject handoff after reply cleanup. Use [the same controls](docs/boundary.md#who-decides-what) on the packed client. Edits: command dispatch, lease ownership and installed caller.
+- [x] **Protect [installed commands](docs/measurements.md#recovery-across-callers) through settlement.** Cancellation or close during lookup prevents submission. Lost receipts block replay and unsafe release. Rejected delivery releases the reply and reference separately.
 
 Keep the cached metadata and catalog clients on the [installed factories](#typescript-factories). Use the [caller controls](docs/measurements.md#recovery-across-callers) when changing their bindings. Passing by translating errors or choosing retries in either client fails the delivery.
 
