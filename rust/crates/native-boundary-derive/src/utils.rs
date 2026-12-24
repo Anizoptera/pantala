@@ -107,7 +107,7 @@ pub fn to_ts_ident(ident: &Ident) -> String {
 ///
 /// If the name contains special characters or if its first character
 /// is a number it will be wrapped in quotes.
-pub fn raw_name_to_ts_field(value: String) -> String {
+pub fn raw_name_to_ts_field(crate_rename: &Path, value: &str) -> TokenStream {
     let valid_chars = value
         .chars()
         .all(|c| c.is_alphanumeric() || c == '_' || c == '$');
@@ -120,9 +120,9 @@ pub fn raw_name_to_ts_field(value: String) -> String {
     let valid = valid_chars && valid_start;
 
     if valid {
-        value
+        quote!(#value)
     } else {
-        format!(r#""{value}""#)
+        quote!(format!("\"{}\"", #crate_rename::escape(#value)))
     }
 }
 

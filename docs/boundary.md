@@ -496,7 +496,7 @@ Group destinations by original object and field. If two paths alias, their promi
 
 Validate the destination and final byte count where their meaning is known. Keep storage, count and encoding failures distinct. The call owner adds effect status and the safe next action. Preserve each existing caller's error convention.
 
-**Proposed exact copy.** The producer passes one fixed array of writes for the whole reply. Each write pairs an immutable byte slice with a destination and its byte count. The crate checks the entire array before the first write. Each count must equal the corresponding slice length. Reject short and oversized counts, including zero for a nonempty source. Reject null destinations for nonempty writes. Skip empty writes only after validation.
+**Exact copy.** The producer passes one fixed array of parts for the whole reply to [`copy_reply`](../README.md#copy-a-reply-from-rust). Each part pairs an immutable byte slice with a destination and its byte count. The crate checks the entire array before the first write. Each count must equal the corresponding slice length. Reject short and oversized counts, including zero for a nonempty source. Reject null destinations for nonempty writes. Skip empty writes only after validation.
 
 Two independent calls could write the payload before rejecting the cursor. Return one result for the whole reply. On failure identify the invalid destination and reason. The producer translates that result to its existing wire format.
 

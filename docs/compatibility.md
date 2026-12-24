@@ -146,13 +146,13 @@ Use the published [trait and configuration](https://docs.rs/ts-rs/12.0.1/ts_rs/)
 
 ### Rust author interfaces
 
-Use one Rust dependency with optional derives and export support. The following calls are proposals. None requires a native loader.
+Use one Rust dependency with optional derives and export support. None of these requires a native loader. Directional types are a proposal. The [README](../README.md#generate-typescript-from-rust) describes the other two as shipped.
 
 | What the author needs | Input and resulting use | Dependency boundary |
 |---|---|---|
-| An ordered vocabulary | Derive `WireValues` on a finite enum. Iterate `Carrier::ALL` in Rust. Request `exports.values::<Carrier>()` for TS membership in Rust output. | The derive can coexist with the old `TS` derive. Values need no traversal of the old type graph. |
+| An ordered vocabulary | Derive `WireValues` on a finite enum. Iterate `Carrier::ALL` in Rust. Call `Carrier::export_values(&config)?` for TS membership in Rust output. | The derive can coexist with the old `TS` derive. Values need no traversal of the old type graph. |
 | Existing type export | Derive or implement `TS`. Keep calls such as `Command::decl(&config)`, `Command::export_to_string(&config)?` and `Command::export_all(&config)?`. | Use the compatibility projection. A manual implementation need not describe an executable codec. |
-| Directional types | Request `exports.input::<Command>()` and `exports.output::<Frame>()` in the same export. Input means Rust reads. Output means Rust writes. | Only selected roots and dependencies enter the export. An operation requests those references directly even without standalone files. |
+| Directional types | Proposed: request `exports.input::<Command>()` and `exports.output::<Frame>()` in the same export. Input means Rust reads. Output means Rust writes. | Only selected roots and dependencies enter the export. An operation requests those references directly even without standalone files. |
 
 The export owns configuration and a table of definitions. Root requests register references in it. Rendering resolves the reachable set in memory. Publication consumes that result. A single legacy export call owns only its selected roots. Independent calls cannot authorize removal of each other's files.
 
@@ -218,7 +218,7 @@ In clean staging, finish each dependent generator's declarations and producer-ow
 
 ### Finite wire values
 
-Only `WireValues` supplies `ALL: [Self; N]` in declaration order for a fieldless enum. Keep by-value Rust iteration. Serialize a [slice](measurements.md#rust-wire-values) when checking the list so adding a variant cannot exceed the serializer's fixed-array support.
+Only `WireValues` supplies `ALL: [Self; N]` in declaration order for a fieldless enum. Keep by-value Rust iteration. Take each spelling by running the type's own `Serialize` on every variant. Reading the attributes a second time would miss a custom writer.
 
 The library's `TS` and `WireValues` derives share attribute parsing and projection rules. Keep Rust identity, optional emitted spelling and accepted names together per variant. TS membership includes only spellings for its direction. Skipping one direction leaves the other intact.
 

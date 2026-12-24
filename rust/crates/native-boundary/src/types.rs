@@ -29,9 +29,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub use native_boundary_derive::TS;
+pub use native_boundary_derive::{TS, WireValues};
 
-pub use crate::types::export::ExportError;
+pub use crate::types::{export::ExportError, values::WireValues};
 
 #[cfg(feature = "astrolabe-impl")]
 mod astrolabe;
@@ -48,6 +48,7 @@ mod nonempty;
 mod serde_json;
 #[cfg(feature = "tokio-impl")]
 mod tokio;
+mod values;
 
 /// A type which can be represented in TypeScript.
 /// Most of the time, you'd want to derive this trait instead of implementing it manually.
@@ -380,12 +381,7 @@ pub trait TS {
     where
         Self: 'static,
     {
-        let relative_path = Self::output_path()
-            .ok_or_else(std::any::type_name::<Self>)
-            .map_err(ExportError::CannotBeExported)?;
-        let path = cfg.export_dir.join(relative_path);
-
-        export::export_to::<Self, _>(cfg, path)
+        export::export::<Self>(cfg)
     }
 
     /// Manually export this type to the filesystem, together with all of its dependencies.
@@ -402,7 +398,7 @@ pub trait TS {
     where
         Self: 'static,
     {
-        export::export_all_into::<Self>(cfg)
+        export::export_all::<Self>(cfg)
     }
 
     /// Manually generate bindings for this type, returning a [`String`].
@@ -485,6 +481,7 @@ impl Dependency {
 }
 
 /// Configuration that affects the generation of TypeScript bindings and how they are exported.  
+#[derive(Clone)]
 pub struct Config {
     // TS_RS_LARGE_INT
     large_int_type: String,
@@ -495,6 +492,9 @@ pub struct Config {
     // TS_RS_IMPORT_EXTENSION
     import_extension: Option<String>,
     array_tuple_limit: usize,
+    /// What the file being written calls an imported type, by the file and name it is exported
+    /// under. Holds only types whose own name was already taken in that file.
+    aliases: HashMap<(PathBuf, String), String>,
 }
 
 impl Default for Config {
@@ -505,6 +505,7 @@ impl Default for Config {
             export_dir: "./bindings".into(),
             import_extension: None,
             array_tuple_limit: 64,
+            aliases: HashMap::new(),
         }
     }
 }
@@ -612,6 +613,35 @@ impl Config {
     pub fn array_tuple_limit(&self) -> usize {
         self.array_tuple_limit
     }
+
+    /// The name a derived type goes by in the file being written.
+    #[doc(hidden)]
+    pub fn local_name(&self, name: String, exported_to: fn() -> Option<PathBuf>) -> String {
+        // Almost no file needs an alias, so skip building the path.
+        if self.aliases.is_empty() {
+            return name;
+        }
+        let Some(path) = exported_to() else { return name };
+        let key = (path, name);
+        self.aliases.get(&key).cloned().unwrap_or(key.1)
+    }
+}
+
+/// Text that stands between double quotes in the output.
+#[doc(hidden)]
+pub fn escape(text: impl AsRef<str>) -> String {
+    let mut out = String::new();
+    for c in text.as_ref().chars() {
+        match c {
+            '"' | '\\' => out.extend(['\\', c]),
+            // JavaScript also ends a line at the last two.
+            c if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') => {
+                out.push_str(&format!("\\u{:04x}", u32::from(c)));
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 #[doc(hidden)]

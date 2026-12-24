@@ -777,6 +777,7 @@ dependencies = [
  "ordered-float",
  "semver",
  "serde",
+ "serde_core",
  "serde_json",
  "smol_str",
  "syn 3.0.10",

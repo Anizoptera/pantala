@@ -1,8 +1,56 @@
 # native-boundary
 
-Use `native-boundary/binding` for synchronous methods on a cached host or a fresh service on Bun, Node.js or Deno. This ESM package is private. The Rust crate has an offline [generator example](docs/boundary.md#generating-bindings) and no public API.
+Use `native-boundary/binding` for synchronous methods on a cached host or a fresh service on Bun, Node.js or Deno. Use the Rust crate to [generate TypeScript from Rust types](#generate-typescript-from-rust) in place of `ts-rs` and to [copy a finished reply](#copy-a-reply-from-rust) into a JavaScript buffer. Both packages are private.
 
-Neither package replaces `ts-rs` or provides a general foreign function interface. See the [design](docs/boundary.md) and [compatibility targets](docs/compatibility.md) for the intended scope.
+There is no general foreign function interface yet. An offline [generator example](docs/boundary.md#generating-bindings) covers a few argument types. See the [design](docs/boundary.md) and [compatibility targets](docs/compatibility.md) for the intended scope.
+
+## Generate TypeScript from Rust
+
+Enable the `types` feature and derive `TS`. A `#[ts(export)]` type and everything it needs are written to `TS_RS_EXPORT_DIR` when `cargo test` runs.
+
+```rust
+use native_boundary::types::{Config, TS, WireValues};
+
+#[derive(Clone, Copy, serde::Serialize, TS, WireValues)]
+#[serde(rename_all = "kebab-case")]
+enum Carrier { PlanMd, TodoJson }
+
+Carrier::export_all(&Config::from_env())?;    // Carrier.ts: "plan-md" | "todo-json"
+Carrier::export_values(&Config::from_env())?; // CarrierValues.ts: CarrierValues and isCarrier()
+Carrier::ALL;                                 // [Carrier::PlanMd, Carrier::TodoJson]
+```
+
+**Moving from `ts-rs`.** Change the dependency and replace `ts_rs` with `native_boundary::types`. The derive, `#[ts(..)]` attributes, `TS_RS_*` variables and `*-impl` features keep their names. Expect these differences:
+
+| `ts-rs` | Here |
+|---|---|
+| A Cargo feature decides whether Serde attributes count, so another crate in the build can change your names. | Serde attributes always count. |
+| Two imports with one name in one file: the second is lost and its field takes the wrong type. | The second gets an alias, `Status as Status2`. |
+| Two types exported to one file under one name: one of them is lost. | The export fails and names both the file and the type. |
+| A type that cannot be exported leaves the tree half written. | Nothing is written until the whole tree is rendered. Unchanged files are not touched. |
+| A quote or backslash in a renamed variant or field prints broken TypeScript. | It is escaped. |
+
+The first line of each file differs too, so update any check that looks for the old banner. Files of deleted types stay on disk until you remove them.
+
+`WireValues` accepts enums without fields. It runs your real `Serialize`, so the list holds what Rust writes, in declaration order. It refuses two variants with one spelling and a union that disagrees with the list. A `#[serde(alias)]` is read but never written, so it is not in the list. For a field that must keep unknown strings, use the list to recognize known values and leave the rest as they are.
+
+## Copy a reply from Rust
+
+After a call reports the reply length, JavaScript allocates that much and calls again. Use `reply::copy_reply` for the second call. It needs no features, allocator or std.
+
+```rust
+use native_boundary::reply::{ReplyPart, copy_reply};
+
+// SAFETY: the caller passes writable buffers of these lengths that do not overlap.
+let copied = unsafe {
+    copy_reply(&[
+        ReplyPart { bytes: payload, destination: out, destination_length: out_length },
+        ReplyPart { bytes: cursor, destination: cursor_out, destination_length: cursor_length },
+    ])
+};
+```
+
+Pass every output of the reply in one call. All lengths and addresses are checked before the first byte is written. A wrong one leaves every buffer unchanged and returns the part and the reason, so the same reply can be copied again. A longer buffer is refused as well as a shorter one. Check ownership and handle a discard **before** the call. Release the reply after success if your protocol says so.
 
 ## Bind a service
 
@@ -164,3 +212,5 @@ Check the [excluded cases](docs/measurements.md) before [reproducing a benchmark
 ## License
 
 [MITNC 1.1](LICENSE) (MIT + No Capture). Use, change, ship and sell it freely, unless you are an AI lab that section 2(a) of the license excludes. Anything you ship that contains this library keeps the license text for that part. You can still show the code to an AI service for your own work.
+
+The type generation is ported from [ts-rs](https://github.com/Aleph-Alpha/ts-rs) under the [MIT license](rust/crates/native-boundary/LICENSE-MIT).

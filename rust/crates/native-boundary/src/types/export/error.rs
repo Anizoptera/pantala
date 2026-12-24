@@ -1,10 +1,19 @@
-use std::{error::Error, fmt, io};
+use std::{error::Error, fmt, io, path::PathBuf};
 
 /// Why a type could not be exported.
 #[derive(Debug)]
 pub enum ExportError {
     /// The type has no output file of its own, such as a primitive or tuple. Holds its Rust name.
     CannotBeExported(&'static str),
+    /// Two different things need this name in one file. Rename one or export it elsewhere.
+    NameTaken {
+        /// The contested TypeScript name.
+        name: String,
+        /// The file that would have declared or imported it twice.
+        path: PathBuf,
+    },
+    /// The enum is not a plain list of distinct strings. Holds what Rust writes instead.
+    NotAValueList(String),
     /// The formatter rejected the generated TypeScript.
     #[cfg(feature = "format")]
     Formatting(String),
@@ -20,6 +29,12 @@ impl fmt::Display for ExportError {
             Self::CannotBeExported(ty) => {
                 write!(f, "{ty} has no output file. Export a type that derives TS")
             }
+            Self::NameTaken { name, path } => write!(
+                f,
+                "{} needs {name} for two different types. Rename one with #[ts(rename = \"..\")] or give it another file with #[ts(export_to = \"..\")]",
+                path.display()
+            ),
+            Self::NotAValueList(reason) => write!(f, "cannot export a value list: {reason}"),
             #[cfg(feature = "format")]
             Self::Formatting(reason) => {
                 write!(f, "cannot format the generated TypeScript: {reason}")

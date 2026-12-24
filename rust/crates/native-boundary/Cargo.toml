@@ -11,7 +11,7 @@ license-file = "../../../LICENSE"
 [features]
 default = []
 # TypeScript declarations and wire value lists from Rust types. Needs std.
-types = ["dep:native-boundary-derive"]
+types = ["dep:native-boundary-derive", "dep:serde_core"]
 # Cargo merges features across a build, so neither of these may change a declaration's meaning.
 format = ["types", "dep:dprint-plugin-typescript"]
 no-serde-warnings = ["native-boundary-derive?/no-serde-warnings"]
@@ -53,6 +53,7 @@ nonempty = { version = "0.12", optional = true }
 ordered-float = { version = "5", optional = true }
 semver = { version = "1", optional = true }
 serde_json = { version = "1", optional = true }
+serde_core = { version = "1", optional = true }
 smol_str = { version = "0.3", optional = true }
 tokio = { version = "1", features = ["sync"], optional = true }
 url = { version = "2", optional = true }
@@ -77,4 +78,9 @@ test = true
 [[test]]
 name = "types"
 path = "tests/types/main.rs"
+required-features = ["types"]
+
+[[test]]
+name = "export"
+path = "tests/export.rs"
 required-features = ["types"]

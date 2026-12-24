@@ -19,7 +19,7 @@ pub(crate) fn named(attr: &StructAttr, ts_name: Expr, fields: &FieldsNamed) -> R
 
     if let Some(tag) = &attr.tag {
         formatted_fields.push(quote! {
-            format!("\"{}\": \"{}\",", #tag, #ts_name)
+            format!("\"{}\": \"{}\",", #crate_rename::escape(#tag), #ts_name)
         });
     }
 
@@ -145,7 +145,7 @@ fn format_field(
         (None, Some(rn)) => rn.apply(&field_name),
         (None, None) => field_name,
     };
-    let valid_name = raw_name_to_ts_field(name);
+    let valid_name = raw_name_to_ts_field(crate_rename, &name);
 
     // Start every doc string with a newline, because when other characters are in front, it is not "understood" by VSCode
     let docs = match &*field_attr.docs {

@@ -22,6 +22,7 @@ mod attr;
 mod deps;
 mod optional;
 mod types;
+mod values;
 
 struct DerivedTS {
     crate_rename: Path,
@@ -140,10 +141,14 @@ impl DerivedTS {
 
         if generics_ts_names.peek().is_some() {
             quote! {
-                format!("{}<{}>", #name, vec![#(#generics_ts_names),*].join(", "))
+                format!(
+                    "{}<{}>",
+                    cfg.local_name((#name).to_string(), <Self as #crate_rename::TS>::output_path),
+                    vec![#(#generics_ts_names),*].join(", "),
+                )
             }
         } else {
-            quote!((#name).to_string())
+            quote!(cfg.local_name((#name).to_string(), <Self as #crate_rename::TS>::output_path))
         }
     }
 
@@ -517,6 +522,15 @@ pub fn typescript(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
         Ok(result) => result,
     }
     .into()
+}
+
+/// Derives `WireValues` for a fieldless enum and adds `ALL`, every variant in declaration order.
+#[proc_macro_derive(WireValues, attributes(ts))]
+pub fn wire_values(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    syn::parse::<syn::ItemEnum>(input)
+        .and_then(|item| values::wire_values(&item))
+        .unwrap_or_else(|error| error.to_compile_error())
+        .into()
 }
 
 fn entry(input: proc_macro::TokenStream) -> Result<TokenStream> {

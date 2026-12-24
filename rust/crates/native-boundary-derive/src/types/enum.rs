@@ -1,6 +1,6 @@
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Expr, Fields, ItemEnum, Variant, ext::IdentExt};
+use syn::{Expr, Fields, ItemEnum, Variant, ext::IdentExt, parse_quote};
 
 use crate::{
     DerivedTS,
@@ -100,6 +100,9 @@ fn format_variant(
         ),
     };
 
+    // From here on the name only appears between quotes.
+    let ts_name: Expr = parse_quote!(#crate_rename::escape(format!("{}", #ts_name)));
+
     if let Some(ref repr) = enum_attr.repr {
         let formatted = match (repr, &variant.discriminant) {
             (Repr::Int, Some((_, value))) => {
@@ -156,57 +159,64 @@ fn format_variant(
             }
             _ => quote!(format!("{{ \"{}\": {} }}", #ts_name, #parsed_ty)),
         },
-        (false, Tagged::Adjacently { tag, content }) => match &variant.fields {
-            Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
-                let field = &unnamed.unnamed[0];
-                let field_attr = FieldAttr::from_attrs(&unnamed.unnamed[0].attrs)?;
+        (false, Tagged::Adjacently { tag, content }) => {
+            let tag = quote!(#crate_rename::escape(#tag));
+            let content = quote!(#crate_rename::escape(#content));
+            match &variant.fields {
+                Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
+                    let field = &unnamed.unnamed[0];
+                    let field_attr = FieldAttr::from_attrs(&unnamed.unnamed[0].attrs)?;
 
-                field_attr.assert_validity(field)?;
+                    field_attr.assert_validity(field)?;
 
-                if field_attr.skip {
-                    quote!(format!("{{ \"{}\": \"{}\" }}", #tag, #ts_name))
-                } else {
-                    let ty = match field_attr.type_override {
-                        Some(type_override) => quote!(#type_override),
-                        None => {
-                            let ty = field_attr.type_as(&field.ty);
-                            quote!(<#ty as #crate_rename::TS>::name(cfg))
-                        }
-                    };
-                    quote!(
-                        format!("{{ \"{}\": \"{}\", \"{}\": {} }}", #tag, #ts_name, #content, #ty)
-                    )
+                    if field_attr.skip {
+                        quote!(format!("{{ \"{}\": \"{}\" }}", #tag, #ts_name))
+                    } else {
+                        let ty = match field_attr.type_override {
+                            Some(type_override) => quote!(#type_override),
+                            None => {
+                                let ty = field_attr.type_as(&field.ty);
+                                quote!(<#ty as #crate_rename::TS>::name(cfg))
+                            }
+                        };
+                        quote!(
+                            format!("{{ \"{}\": \"{}\", \"{}\": {} }}", #tag, #ts_name, #content, #ty)
+                        )
+                    }
                 }
+                Fields::Unit => quote!(format!("{{ \"{}\": \"{}\" }}", #tag, #ts_name)),
+                _ => quote!(
+                    format!("{{ \"{}\": \"{}\", \"{}\": {} }}", #tag, #ts_name, #content, #parsed_ty)
+                ),
             }
-            Fields::Unit => quote!(format!("{{ \"{}\": \"{}\" }}", #tag, #ts_name)),
-            _ => quote!(
-                format!("{{ \"{}\": \"{}\", \"{}\": {} }}", #tag, #ts_name, #content, #parsed_ty)
-            ),
-        },
-        (false, Tagged::Internally { tag }) => match &variant.fields {
-            Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
-                let field = &unnamed.unnamed[0];
-                let field_attr = FieldAttr::from_attrs(&unnamed.unnamed[0].attrs)?;
+        }
+        (false, Tagged::Internally { tag }) => {
+            let tag = quote!(#crate_rename::escape(#tag));
+            match &variant.fields {
+                Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
+                    let field = &unnamed.unnamed[0];
+                    let field_attr = FieldAttr::from_attrs(&unnamed.unnamed[0].attrs)?;
 
-                field_attr.assert_validity(field)?;
+                    field_attr.assert_validity(field)?;
 
-                if field_attr.skip {
-                    quote!(format!("{{ \"{}\": \"{}\" }}", #tag, #ts_name))
-                } else {
-                    let ty = match field_attr.type_override {
-                        Some(type_override) => quote! { #type_override },
-                        None => {
-                            let ty = field_attr.type_as(&field.ty);
-                            quote!(<#ty as #crate_rename::TS>::name(cfg))
-                        }
-                    };
+                    if field_attr.skip {
+                        quote!(format!("{{ \"{}\": \"{}\" }}", #tag, #ts_name))
+                    } else {
+                        let ty = match field_attr.type_override {
+                            Some(type_override) => quote! { #type_override },
+                            None => {
+                                let ty = field_attr.type_as(&field.ty);
+                                quote!(<#ty as #crate_rename::TS>::name(cfg))
+                            }
+                        };
 
-                    quote!(format!("{{ \"{}\": \"{}\" }} & {}", #tag, #ts_name, #ty))
+                        quote!(format!("{{ \"{}\": \"{}\" }} & {}", #tag, #ts_name, #ty))
+                    }
                 }
+                Fields::Unit => quote!(format!("{{ \"{}\": \"{}\" }}", #tag, #ts_name)),
+                _ => parsed_ty,
             }
-            Fields::Unit => quote!(format!("{{ \"{}\": \"{}\" }}", #tag, #ts_name)),
-            _ => parsed_ty,
-        },
+        }
     };
 
     formatted_variants.push(formatted);
