@@ -59,6 +59,37 @@ function check(service: TextSearch, route: string) {
   for (const [run, length] of [1, 16_384, 16_385, 200_000, 5].entries())
     assert.equal(service.countRuns(length), String(run + 1).padStart(length, "0"));
 
+  // Without memory for a large answer the caller must still learn that the function ran.
+  if (route !== "Wasm") {
+    const Bytes = globalThis.Uint8Array;
+    const cause = new RangeError("no memory");
+    service.resetRuns();
+    globalThis.Uint8Array = new Proxy(Bytes, {
+      construct() {
+        throw cause;
+      },
+    });
+    try {
+      assert.throws(() => service.countRuns(200_000), { effect: "uncertain", cause });
+    } finally {
+      globalThis.Uint8Array = Bytes;
+    }
+    assert.equal(service.countRuns(0), "2");
+    // A call in between replaces the answer Rust kept. Empty bytes must not pass for it.
+    globalThis.Uint8Array = new Proxy(Bytes, {
+      construct(target, args) {
+        globalThis.Uint8Array = Bytes;
+        service.countRuns(0);
+        return Reflect.construct(target, args);
+      },
+    });
+    try {
+      assert.throws(() => service.countRuns(200_000), { effect: "uncertain" });
+    } finally {
+      globalThis.Uint8Array = Bytes;
+    }
+  }
+
   assert.equal(service.lastWord([]), null);
   assert.equal(service.lastWord([], "f"), "f");
   assert.equal(service.lastWord(["a", "b"] as const), "b");

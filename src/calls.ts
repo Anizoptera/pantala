@@ -45,6 +45,17 @@ const encoder = new TextEncoder();
 // Rust strings can start with a byte order mark. The default decoder drops it.
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
+/** Fetch what Rust kept. Any later call on this thread replaces it. */
+function collectInto(
+  entry: Entry,
+  request: Uint8Array | number,
+  to: Uint8Array | number,
+  length: number,
+) {
+  if (entry(COLLECT, request, 0, to, length) !== length)
+    throw new Error("Another call replaced the answer before it was fetched.");
+}
+
 export type Entry = (
   call: number,
   request: Uint8Array | number,
@@ -65,7 +76,7 @@ function nativeLane(entry: Entry): Lane {
   function collect(length: number) {
     // An empty array can have no address, so always lend a real one.
     const whole = new Uint8Array(length || 1);
-    entry(COLLECT, request, 0, whole, length);
+    collectInto(entry, request, whole, length);
     return whole.subarray(0, length);
   }
   return {
@@ -103,7 +114,7 @@ function wasmLanes(entry: Entry, memory: { readonly buffer: ArrayBuffer }) {
     }
     function collect(length: number) {
       const start = reserve(2 * depth + 1, length || 1);
-      entry(COLLECT, request | 0, 0, start | 0, length);
+      collectInto(entry, request | 0, start | 0, length);
       const whole = view(start, length).slice();
       reply = reserve(2 * depth + 1, ROOM);
       return whole;
@@ -333,7 +344,15 @@ function openService<T extends object>(
         const packed = send(current, ((port << CALL_BITS) | number) >>> 0, form, args, object);
         rethrow(form.name);
         const outcome = packed % 4;
-        return use(outcome, current.reply((packed - outcome) / 4));
+        try {
+          return use(outcome, current.reply((packed - outcome) / 4));
+        } catch (cause) {
+          if (isNativeError(cause) && "effect" in cause) throw cause;
+          // Rust is done. Only fetching its answer failed, for example for lack of memory.
+          if (outcome === REFUSED)
+            throw callFailure(form.name + " did not run.", "none", { cause });
+          throw callFailure(form.name + " ran, but its answer is lost.", "uncertain", { cause });
+        }
       } finally {
         depth--;
         thrown = outer;

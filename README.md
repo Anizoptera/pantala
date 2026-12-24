@@ -43,7 +43,7 @@ Build the same crate for `wasm32-unknown-unknown` and use `wasmCalls(bytes, text
 
 - **What crosses how.** A lone string, a `&[u8]` or a returned `String` or `Vec<u8>` crosses unencoded. Everything else is JSON. Put a byte argument last.
 - **Large answers.** Rust keeps an answer that does not fit and JavaScript collects it. The function never runs twice.
-- **Errors.** `Result` becomes `{ ok }`. A thrown error has an `effect`. `"none"` means the function never ran, for example because an argument did not fit its type. `"uncertain"` means it ran and its answer is lost, because it panicked or returned an integer JavaScript would round. Return integers above 2^53 as a `String`.
+- **Errors.** `Result` becomes `{ ok }`. A thrown error has an `effect`. `"none"` means the function never ran, for example because an argument did not fit its type. `"uncertain"` means it ran and its answer is lost, because it panicked, returned an integer JavaScript would round, or gave an answer there was no memory to fetch. Return integers above 2^53 as a `String`.
 - **Stale builds.** The symbol name contains a fingerprint of the signatures. A library built from other signatures fails to open. A changed field inside a type is not part of it, so build the library and the TypeScript together.
 - **After a panic.** A native library keeps working and its message is in the error. WebAssembly cannot recover, so that instance refuses further calls. Open a new one.
 - **Blocking.** An ordinary function runs on the calling thread. Make long work an `async fn`.
