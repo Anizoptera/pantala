@@ -33,7 +33,7 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 **Before splitting work, withhold the later task.** Check the [promised interface](docs/boundary.md#resolving-the-interface) at handoff, including inherited, optional, nested and constructible members. Accept a missing unrelated export. Reject a missing requirement or incompatible owners. A shared cache must satisfy every borrower. Report [roots, callable paths and instance members](docs/boundary.md#matching-a-call) separately. Split selection only where [ordering](docs/boundary.md#ordered-operations) and all other promises allow it.
 
-**Before queuing implementation**, settle what callers, sources or probes can decide. Keep investigations and proposals needing approval out of delivery. Link to design, measurements and [shared checks](docs/boundary.md#verification) at their owners. A failed design leaves the need open.
+**Before queuing implementation**, settle what callers, sources or probes can decide. **Before writing that a task waits**, name who set that condition and which single step it stops. Do every other step now, on a private branch if the result cannot ship yet. Keep investigations and proposals needing approval out of delivery. Link to design, measurements and [shared checks](docs/boundary.md#verification) at their owners. A failed design leaves the need open.
 
 Withhold each dependency before ordering work. Batch shared edits. Deliver each capability or repair with its first installed caller. Require joint upgrades only when mixed versions break a promise. Give each task a result, inputs, edit targets and a failure only the changed artifact can rule out.
 
