@@ -67,4 +67,5 @@ test("the hooks publish only the formatted candidate and keep private material o
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
-});
+  // Each commit starts the real hooks. The limit only ends a hang, never a slow machine.
+}, 60_000);

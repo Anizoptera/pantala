@@ -12,7 +12,8 @@ use std::{
 };
 
 pub use error::ExportError;
-use path::{absolute, diff_paths};
+pub(super) use path::absolute;
+use path::diff_paths;
 
 use crate::types::{Config, Dependency, Direction, TS, TypeVisitor};
 
@@ -25,18 +26,35 @@ pub(super) const NOTE: &str =
 /// The parts of one output file. Several types can share a file, so keep the parts and print them
 /// whole. Merging printed text would have to parse TypeScript, doc comments included.
 #[derive(Clone, Default)]
-struct Module {
+pub(super) struct Module {
     /// Import path to the names it supplies, each as `Name` or `Name as Alias`.
     imports: BTreeMap<String, BTreeSet<String>>,
     /// Exported name to its docs and declaration.
     declarations: BTreeMap<String, String>,
 }
 
-/// What one declaration refers to, and why it cannot be printed.
-struct Needs<'a> {
+/// What one file refers to, and why it cannot be printed.
+pub(super) struct Needs<'a> {
     cfg: &'a Config,
-    dependencies: Vec<Dependency>,
-    unknown: BTreeSet<String>,
+    pub(super) dependencies: Vec<Dependency>,
+    pub(super) unknown: BTreeSet<String>,
+}
+
+impl<'a> Needs<'a> {
+    pub(super) fn new(cfg: &'a Config) -> Self {
+        Self {
+            cfg,
+            dependencies: Vec::new(),
+            unknown: BTreeSet::new(),
+        }
+    }
+}
+
+/// Visit what a mention of `T` names: the type and its generic arguments, never its fields.
+#[cfg(feature = "calls")]
+pub(super) fn visit_reference<T: TS + 'static>(visitor: &mut impl TypeVisitor) {
+    visitor.visit::<T>();
+    T::visit_generics(visitor);
 }
 
 impl TypeVisitor for Needs<'_> {
@@ -58,11 +76,7 @@ impl Module {
         let own_path = T::output_path().ok_or(ExportError::CannotBeExported(type_name::<T>()))?;
         // Generic arguments are placeholders in a declaration, so take the imports from the
         // generic form. The arguments themselves are never named in this file.
-        let mut needs = Needs {
-            cfg,
-            dependencies: Vec::new(),
-            unknown: BTreeSet::new(),
-        };
+        let mut needs = Needs::new(cfg);
         T::WithoutGenerics::visit_dependencies(&mut needs);
         if !needs.unknown.is_empty() {
             return Err(ExportError::UnknownShape {
@@ -72,8 +86,6 @@ impl Module {
         }
         let mut dependencies = needs.dependencies;
         dependencies.retain(|dependency| dependency.type_id != TypeId::of::<T>());
-        dependencies.sort();
-        dependencies.dedup_by(|a, b| a.ts_name == b.ts_name && a.output_path == b.output_path);
 
         let own_name = T::ident(cfg);
         let from = absolute(cfg.export_dir.join(&own_path))?;
@@ -82,42 +94,16 @@ impl Module {
         taken.extend(dependencies.iter().map(|d| d.ts_name.clone()));
         // Names declared in this file cannot be aliased, so they claim theirs before any import.
         let mut claimed = HashSet::from([own_name.clone()]);
-        let mut elsewhere = Vec::with_capacity(dependencies.len());
-        for dependency in dependencies {
-            let file = absolute(cfg.export_dir.join(&dependency.output_path))?;
-            if file == from {
-                claimed.insert(dependency.ts_name);
-            } else {
-                elsewhere.push((import_path(cfg, &from, &file)?, dependency));
-            }
-        }
-        let mut named = cfg.clone();
-        named.aliases.clear();
-        let mut imports = BTreeMap::<String, BTreeSet<String>>::new();
-        for (
-            source,
-            Dependency {
-                ts_name,
-                output_path,
-                ..
-            },
-        ) in elsewhere
-        {
-            // Two files can export the same name. Without an alias one import would win and the
-            // other field would silently take its type.
-            let import = if claimed.insert(ts_name.clone()) {
-                ts_name
-            } else {
-                let alias = (2..)
-                    .map(|n| format!("{ts_name}{n}"))
-                    .find(|alias| taken.insert(alias.clone()))
-                    .unwrap_or_default();
-                let import = format!("{ts_name} as {alias}");
-                named.aliases.insert((output_path, ts_name), alias);
-                import
-            };
-            imports.entry(source).or_default().insert(import);
-        }
+        let mut imports = BTreeMap::new();
+        let named = bind_imports(
+            cfg,
+            &from,
+            dependencies,
+            &mut claimed,
+            &mut taken,
+            &mut imports,
+            "",
+        )?;
 
         let mut declaration = T::docs().unwrap_or_default();
         write!(declaration, "export {}", T::decl(&named))?;
@@ -174,14 +160,7 @@ impl Module {
 
     fn print(&self) -> String {
         let mut out = String::from(NOTE);
-        for (source, names) in &self.imports {
-            let names = names
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>()
-                .join(", ");
-            out.push_str(&format!("import type {{ {names} }} from \"{source}\";\n"));
-        }
+        out.push_str(&print_imports(&self.imports));
         for declaration in self.declarations.values() {
             out.push('\n');
             out.push_str(declaration);
@@ -189,6 +168,72 @@ impl Module {
         }
         out
     }
+}
+
+pub(super) fn print_imports(imports: &BTreeMap<String, BTreeSet<String>>) -> String {
+    let mut out = String::new();
+    for (source, names) in imports {
+        let names = names
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(", ");
+        out.push_str(&format!("import type {{ {names} }} from \"{source}\";\n"));
+    }
+    out
+}
+
+/// Choose a name for every type `from` imports. Two files can export the same name, and without an
+/// alias one import would win and the other field would silently take its type.
+/// Returns the settings that print those names. `suffix` says what sets the aliased types apart.
+pub(super) fn bind_imports(
+    cfg: &Config,
+    from: &Path,
+    mut dependencies: Vec<Dependency>,
+    claimed: &mut HashSet<String>,
+    taken: &mut HashSet<String>,
+    imports: &mut BTreeMap<String, BTreeSet<String>>,
+    suffix: &str,
+) -> Result<Config, ExportError> {
+    dependencies.sort();
+    dependencies.dedup_by(|a, b| a.ts_name == b.ts_name && a.output_path == b.output_path);
+    let mut elsewhere = Vec::with_capacity(dependencies.len());
+    for dependency in dependencies {
+        let file = absolute(cfg.export_dir.join(&dependency.output_path))?;
+        if file == from {
+            claimed.insert(dependency.ts_name);
+        } else {
+            elsewhere.push((import_path(cfg, from, &file)?, dependency));
+        }
+    }
+    let mut named = cfg.clone();
+    named.aliases.clear();
+    for (
+        source,
+        Dependency {
+            ts_name,
+            output_path,
+            ..
+        },
+    ) in elsewhere
+    {
+        let import = if claimed.insert(ts_name.clone()) {
+            ts_name
+        } else {
+            let plain = (!suffix.is_empty()).then(|| format!("{ts_name}{suffix}"));
+            let numbered = (2..).map(|n| format!("{ts_name}{suffix}{n}"));
+            let alias = plain
+                .into_iter()
+                .chain(numbered)
+                .find(|alias| taken.insert(alias.clone()))
+                .unwrap_or_default();
+            let import = format!("{ts_name} as {alias}");
+            named.aliases.insert((output_path, ts_name), alias);
+            import
+        };
+        imports.entry(source).or_default().insert(import);
+    }
+    Ok(named)
 }
 
 /// The name an import binds in its own file.
@@ -204,7 +249,11 @@ fn written() -> &'static Mutex<HashMap<PathBuf, Module>> {
 }
 
 /// Render everything first, then write. A type that cannot be rendered leaves the files alone.
-fn publish(rendered: Vec<(PathBuf, Module)>) -> Result<(), ExportError> {
+/// `more` holds finished files that belong to the same tree.
+pub(super) fn publish(
+    rendered: Vec<(PathBuf, Module)>,
+    more: Vec<(PathBuf, String)>,
+) -> Result<(), ExportError> {
     // Each file is replaced whole, so a panic elsewhere cannot leave this map half updated.
     let mut written = written().lock().unwrap_or_else(PoisonError::into_inner);
     let mut changed = BTreeMap::<PathBuf, Module>::new();
@@ -223,6 +272,7 @@ fn publish(rendered: Vec<(PathBuf, Module)>) -> Result<(), ExportError> {
     for (path, module) in &changed {
         files.push((path.clone(), format_source(path, module.print())?));
     }
+    files.extend(more);
     write_files(&files)?;
     written.extend(changed);
     Ok(())
@@ -325,51 +375,62 @@ pub(super) fn format_source(path: &Path, text: String) -> Result<String, ExportE
 
 /// Export `T` and every type it needs.
 pub(super) fn export_all<T: TS + ?Sized + 'static>(cfg: &Config) -> Result<(), ExportError> {
-    struct Reachable<'a> {
-        cfg: &'a Config,
-        seen: HashSet<TypeId>,
-        rendered: Vec<(PathBuf, Module)>,
-        error: Option<ExportError>,
-    }
-
-    impl Reachable<'_> {
-        fn add<T: TS + ?Sized + 'static>(&mut self) -> Result<(), ExportError> {
-            self.rendered
-                .push((destination::<T>(self.cfg)?, Module::of::<T>(self.cfg)?));
-            T::visit_dependencies(self);
-            self.error.take().map_or(Ok(()), Err)
-        }
-    }
-
-    impl TypeVisitor for Reachable<'_> {
-        fn direction(&self) -> Option<Direction> {
-            self.cfg.direction()
-        }
-
-        fn visit<T: TS + ?Sized + 'static>(&mut self) {
-            // Primitives have no file. After a failure nothing more can be published.
-            if self.error.is_none()
-                && T::output_path().is_some()
-                && self.seen.insert(TypeId::of::<T>())
-            {
-                self.error = self.add::<T>().err();
-            }
-        }
-    }
-
-    let mut reachable = Reachable {
-        cfg,
-        seen: HashSet::from([TypeId::of::<T>()]),
-        rendered: Vec::new(),
-        error: None,
-    };
+    let mut reachable = Reachable::new(cfg);
+    reachable.seen.insert(TypeId::of::<T>());
     reachable.add::<T>()?;
-    publish(reachable.rendered)
+    publish(reachable.finish()?, Vec::new())
+}
+
+/// Renders every visited type and the types it needs, each once.
+pub(super) struct Reachable<'a> {
+    cfg: &'a Config,
+    seen: HashSet<TypeId>,
+    rendered: Vec<(PathBuf, Module)>,
+    error: Option<ExportError>,
+}
+
+impl<'a> Reachable<'a> {
+    pub(super) fn new(cfg: &'a Config) -> Self {
+        Self {
+            cfg,
+            seen: HashSet::new(),
+            rendered: Vec::new(),
+            error: None,
+        }
+    }
+
+    pub(super) fn finish(self) -> Result<Vec<(PathBuf, Module)>, ExportError> {
+        self.error.map_or(Ok(self.rendered), Err)
+    }
+
+    fn add<T: TS + ?Sized + 'static>(&mut self) -> Result<(), ExportError> {
+        self.rendered
+            .push((destination::<T>(self.cfg)?, Module::of::<T>(self.cfg)?));
+        T::visit_dependencies(self);
+        self.error.take().map_or(Ok(()), Err)
+    }
+}
+
+impl TypeVisitor for Reachable<'_> {
+    fn direction(&self) -> Option<Direction> {
+        self.cfg.direction()
+    }
+
+    fn visit<T: TS + ?Sized + 'static>(&mut self) {
+        // Primitives have no file. After a failure nothing more can be published.
+        if self.error.is_none() && T::output_path().is_some() && self.seen.insert(TypeId::of::<T>())
+        {
+            self.error = self.add::<T>().err();
+        }
+    }
 }
 
 /// Export `T` alone.
 pub(super) fn export<T: TS + ?Sized + 'static>(cfg: &Config) -> Result<(), ExportError> {
-    publish(vec![(destination::<T>(cfg)?, Module::of::<T>(cfg)?)])
+    publish(
+        vec![(destination::<T>(cfg)?, Module::of::<T>(cfg)?)],
+        Vec::new(),
+    )
 }
 
 /// The text of the file `T` would get on its own.

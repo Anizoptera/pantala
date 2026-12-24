@@ -12,6 +12,8 @@ license-file = "../../../LICENSE"
 default = []
 # TypeScript declarations and wire value lists from Rust types. Needs std.
 types = ["dep:native-boundary-derive", "dep:serde_core"]
+# Functions JavaScript can call, with their TypeScript. Needs std.
+calls = ["types", "dep:serde_json"]
 # Cargo merges features across a build, so neither of these may change a declaration's meaning.
 format = ["types", "dep:dprint-plugin-typescript"]
 no-serde-warnings = ["native-boundary-derive?/no-serde-warnings"]
@@ -74,6 +76,13 @@ workspace = true
 [[example]]
 name = "ffi"
 test = true
+
+# The library that check-exports.ts opens from every host.
+[[example]]
+name = "service"
+crate-type = ["cdylib"]
+test = true
+required-features = ["calls"]
 
 [[test]]
 name = "types"

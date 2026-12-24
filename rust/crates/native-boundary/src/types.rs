@@ -46,6 +46,8 @@ mod jiff;
 mod nonempty;
 #[cfg(feature = "serde-json-impl")]
 mod serde_json;
+#[cfg(feature = "calls")]
+pub(crate) mod service;
 #[cfg(feature = "tokio-impl")]
 mod tokio;
 mod values;
@@ -670,6 +672,14 @@ impl Config {
         self.direction
     }
 
+    /// Rust only reads what it is given, so a caller can pass a list it must not change itself.
+    fn readonly(&self, modifier: &'static str) -> &'static str {
+        match self.direction {
+            Some(Direction::IntoRust) => modifier,
+            _ => "",
+        }
+    }
+
     /// The name a derived type goes by in the file being written.
     #[doc(hidden)]
     pub fn local_name(&self, name: String, exported_to: fn() -> Option<PathBuf>) -> String {
@@ -753,7 +763,7 @@ macro_rules! impl_tuples {
             type WithoutGenerics = (Dummy, );
             type OptionInnerType = Self;
             fn name(cfg: &$crate::types::Config) -> String {
-                format!("[{}]", [$(<$i as $crate::types::TS>::name(cfg)),*].join(", "))
+                format!("{}[{}]", cfg.readonly("readonly "), [$(<$i as $crate::types::TS>::name(cfg)),*].join(", "))
             }
             fn inline(_: &$crate::types::Config) -> String {
                 panic!("tuple cannot be inlined!");
@@ -910,11 +920,11 @@ impl<T: TS> TS for Vec<T> {
     }
 
     fn name(cfg: &Config) -> String {
-        format!("Array<{}>", T::name(cfg))
+        format!("{}Array<{}>", cfg.readonly("Readonly"), T::name(cfg))
     }
 
     fn inline(cfg: &Config) -> String {
-        format!("Array<{}>", T::inline(cfg))
+        format!("{}Array<{}>", cfg.readonly("Readonly"), T::inline(cfg))
     }
 
     fn visit_dependencies(v: &mut impl TypeVisitor)
@@ -943,7 +953,8 @@ impl<T: TS, const N: usize> TS for [T; N] {
         }
 
         format!(
-            "[{}]",
+            "{}[{}]",
+            cfg.readonly("readonly "),
             (0..N)
                 .map(|_| T::name(cfg))
                 .collect::<Box<[_]>>()
@@ -957,7 +968,8 @@ impl<T: TS, const N: usize> TS for [T; N] {
         }
 
         format!(
-            "[{}]",
+            "{}[{}]",
+            cfg.readonly("readonly "),
             (0..N)
                 .map(|_| T::inline(cfg))
                 .collect::<Box<[_]>>()

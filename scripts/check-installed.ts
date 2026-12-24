@@ -21,6 +21,9 @@ try {
   const library = join(dir, "native-scale." + suffix);
   const wasm = join(dir, "scale.wasm");
   const client = join(dir, "client.mts");
+  const service = join(dir, "service." + suffix);
+  const serviceWasm = join(dir, "service.wasm");
+  const serviceClient = join(dir, "service-client.mts");
   const installed = join(dir, "node_modules", name);
   const archive = join(dir, name + "-" + version + ".tgz");
   const compile = [
@@ -37,6 +40,38 @@ try {
     $`${compile} --target wasm32-unknown-unknown -o ${wasm}`,
     mkdir(installed, { recursive: true }),
     copyFile("scripts/installed.mts", client),
+    copyFile("scripts/service-client.mts", serviceClient),
+    // One Cargo call at a time, or each waits for the other's build lock.
+    (async () => {
+      const example = [
+        "--locked",
+        "-p",
+        "native-boundary",
+        "--features",
+        "calls",
+        "--example",
+        "service",
+      ];
+      await $`cd rust && cargo test ${example}`.quiet().env({
+        ...process.env,
+        TS_RS_EXPORT_DIR: dir,
+        TS_RS_IMPORT_EXTENSION: "js",
+      });
+      const build = async (target: string[]) => {
+        const lines = await $`cd rust && cargo build ${example} ${target} --message-format=json`
+          .quiet()
+          .text();
+        const file = lines
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line) as { target?: { name: string }; filenames?: string[] })
+          .findLast((message) => message.target?.name === "service")?.filenames?.[0];
+        if (!file) throw new Error("Cargo built no service library.");
+        return file;
+      };
+      await copyFile(await build([]), service);
+      await copyFile(await build(["--target", "wasm32-unknown-unknown"]), serviceWasm);
+    })(),
     Bun.write(
       join(dir, "package.json"),
       JSON.stringify({ type: "module", dependencies: { [name]: version } }),
@@ -44,7 +79,10 @@ try {
   ]);
   await $`tar -xzf ${archive} -C ${installed} --strip-components 1`;
   await together([
-    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types ${client}`,
+    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${client} ${serviceClient}`,
+    $`bun ${serviceClient} ${service} ${serviceWasm}`,
+    $`node ${serviceClient} ${service} ${serviceWasm}`,
+    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${serviceWasm} --allow-ffi=${service} ${serviceClient} ${service} ${serviceWasm}`,
     $`bun ${client} ${library} ${wasm}`,
     $`node ${client} ${library} ${wasm}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${wasm} --allow-ffi=${library} ${client} ${library} ${wasm}`,

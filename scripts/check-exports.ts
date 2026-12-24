@@ -25,7 +25,11 @@ try {
         noEmit: true,
         strict: true,
         target: "esnext",
-        types: [],
+        // Generated services import the public types. Read them from source, which needs no build.
+        paths: { "native-boundary/*": [join(process.cwd(), "src/*.ts")] },
+        typeRoots: [join(process.cwd(), "node_modules/@types")],
+        lib: ["esnext"],
+        types: ["bun"],
       },
       include: ["**/*.ts", "client.mts"],
     }),

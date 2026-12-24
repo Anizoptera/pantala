@@ -24,6 +24,7 @@ use crate::{
 mod utils;
 mod attr;
 mod deps;
+mod export;
 mod optional;
 mod types;
 mod values;
@@ -588,6 +589,18 @@ pub fn typescript(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 pub fn wire_values(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     syn::parse::<syn::ItemEnum>(input)
         .and_then(|item| values::wire_values(&item))
+        .unwrap_or_else(|error| error.to_compile_error())
+        .into()
+}
+
+/// Lets JavaScript call every `pub fn` of a module. See `native_boundary::calls`.
+#[proc_macro_attribute]
+pub fn export(
+    _: proc_macro::TokenStream,
+    input: proc_macro::TokenStream,
+) -> proc_macro::TokenStream {
+    syn::parse::<syn::ItemMod>(input)
+        .and_then(export::export)
         .unwrap_or_else(|error| error.to_compile_error())
         .into()
 }

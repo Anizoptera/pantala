@@ -1,8 +1,52 @@
 # native-boundary
 
-Use `native-boundary/binding` for synchronous methods on a cached host or a fresh service on Bun, Node.js or Deno. Use the Rust crate to [generate TypeScript from Rust types](#generate-typescript-from-rust) in place of `ts-rs` and to [copy a finished reply](#copy-a-reply-from-rust) into a JavaScript buffer. Both packages are private.
+[Call Rust functions](#call-rust-from-javascript) from Bun, Node.js, Deno or WebAssembly with one attribute. Use `native-boundary/binding` for synchronous methods on a cached host or a fresh service on Bun, Node.js or Deno. Use the Rust crate to [generate TypeScript from Rust types](#generate-typescript-from-rust) in place of `ts-rs` and to [copy a finished reply](#copy-a-reply-from-rust) into a JavaScript buffer. Both packages are private.
 
-There is no general foreign function interface yet. An offline [generator example](docs/boundary.md#generating-bindings) covers a few argument types. See the [design](docs/boundary.md) and [compatibility targets](docs/compatibility.md) for the intended scope.
+There is no general interface to foreign C libraries yet. See the [design](docs/boundary.md) and [compatibility targets](docs/compatibility.md) for the intended scope.
+
+## Call Rust from JavaScript
+
+Enable the `calls` feature and put the functions in a module. Every `pub fn` becomes a TypeScript method.
+
+```rust
+use native_boundary::{calls, types::TS};
+
+#[derive(serde::Deserialize, TS)]
+pub struct Query { text: String, limit: Option<u32> }
+
+#[derive(serde::Serialize, TS)]
+pub enum SearchError { EmptyQuery }
+
+#[calls::export]
+pub mod text_search {
+    use super::*;
+
+    pub fn find_lines(query: Query, document: &str) -> Result<Vec<String>, SearchError> { .. }
+    pub fn mask(key: u8, bytes: &[u8]) -> Vec<u8> { .. }
+}
+```
+
+`cargo test` writes `textSearch.ts` to `TS_RS_EXPORT_DIR`, with the types it takes in `into/` and the ones it returns in `from/`. Build the crate as a `cdylib` and open it:
+
+```ts
+import { cachedBinding, nativeCalls } from "native-boundary/binding";
+import { textSearch } from "./generated/textSearch";
+
+const search = cachedBinding(nativeCalls("/abs/libsearch.dylib", textSearch));
+const opened = search();
+if (!opened.ok) throw opened.error;
+const found = opened.value.findLines({ text: "a" }, "ab\ncd");
+// { ok: true, value: string[] } | { ok: false, error: SearchError }
+```
+
+Build the same crate for `wasm32-unknown-unknown` and use `wasmCalls(bytes, textSearch)`. Combine both with [`prefer`](#bind-a-service).
+
+- **What crosses how.** A lone string, a `&[u8]` or a returned `String` or `Vec<u8>` crosses unencoded. Everything else is JSON. Put a byte argument last.
+- **Large answers.** Rust keeps an answer that does not fit and JavaScript collects it. The function never runs twice.
+- **Errors.** `Result` becomes `{ ok }`. A thrown error has an `effect`. `"none"` means the function never ran, for example because an argument did not fit its type. `"uncertain"` means it ran and its answer is lost, because it panicked or returned an integer JavaScript would round. Return integers above 2^53 as a `String`.
+- **Stale builds.** The symbol name contains a fingerprint of the signatures. A library built from other signatures fails to open. A changed field inside a type is not part of it, so build the library and the TypeScript together.
+- **After a panic.** A native library keeps working and its message is in the error. WebAssembly cannot recover, so that instance refuses further calls. Open a new one.
+- **Blocking.** A call runs on the calling thread. Run long work on a worker.
 
 ## Generate TypeScript from Rust
 
@@ -51,7 +95,7 @@ struct Command {
 }
 
 let cfg = Config::from_env();
-// What JavaScript may send: { limit?: number | null, tags?: Array<string> }
+// What JavaScript may send: { limit?: number | null, tags?: ReadonlyArray<string> }
 Command::export_all(&cfg.clone().with_out_dir("bindings/into").with_direction(Direction::IntoRust))?;
 // What JavaScript receives: { limit: number | null, tags?: Array<string> }
 Command::export_all(&cfg.with_out_dir("bindings/from").with_direction(Direction::FromRust))?;
