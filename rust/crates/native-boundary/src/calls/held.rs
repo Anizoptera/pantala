@@ -110,7 +110,7 @@ impl<T: Object> TS for Held<T> {
 
     fn output_path() -> Option<std::path::PathBuf> {
         // Types lie in a folder for their direction, beside the services.
-        Some(format!("../{}.ts", T::SERVICE).into())
+        Some(format!("./../{}.ts", T::SERVICE).into())
     }
 }
 

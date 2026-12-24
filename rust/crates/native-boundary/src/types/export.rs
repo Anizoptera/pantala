@@ -127,7 +127,7 @@ impl Module {
         dependencies.retain(|dependency| dependency.type_id != TypeId::of::<T>());
 
         let own_name = T::ident(cfg);
-        let from = absolute(cfg.export_dir.join(&own_path))?;
+        let from = absolute(cfg.file_for(&own_path))?;
         // Every original name stays reserved, so an alias can never collide with a later import.
         let mut taken = HashSet::from([own_name.clone()]);
         taken.extend(dependencies.iter().map(|d| d.ts_name.clone()));
@@ -238,7 +238,7 @@ pub(super) fn bind_imports(
     dependencies.dedup_by(|a, b| a.ts_name == b.ts_name && a.output_path == b.output_path);
     let mut elsewhere = Vec::with_capacity(dependencies.len());
     for dependency in dependencies {
-        let file = absolute(cfg.export_dir.join(&dependency.output_path))?;
+        let file = absolute(cfg.file_for(&dependency.output_path))?;
         if file == from {
             claimed.insert(dependency.ts_name);
         } else {
@@ -493,7 +493,7 @@ pub(super) fn export_to_string<T: TS + ?Sized + 'static>(
 
 pub(super) fn destination<T: TS + ?Sized>(cfg: &Config) -> Result<PathBuf, ExportError> {
     let path = T::output_path().ok_or(ExportError::CannotBeExported(type_name::<T>()))?;
-    absolute(cfg.export_dir.join(path))
+    absolute(cfg.file_for(&path))
 }
 
 /// How the file `from` must spell an import of the file `import`.

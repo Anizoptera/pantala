@@ -26,7 +26,7 @@ pub mod text_search {
 }
 ```
 
-`cargo test` writes `textSearch.ts` to `TS_RS_EXPORT_DIR`, with the types it takes in `into/` and the ones it returns in `from/`. Build the crate as a `cdylib` and open it:
+`cargo test` writes `textSearch.ts` to `TS_RS_EXPORT_DIR`, with the types it takes in `into/` and the ones it returns in `from/`. A type whose `#[ts(export_to = "../..")]` leaves that folder goes there too, because both directions cannot share one file. Build the crate as a `cdylib` and open it:
 
 ```ts
 import { cachedBinding, nativeCalls } from "native-boundary/binding";

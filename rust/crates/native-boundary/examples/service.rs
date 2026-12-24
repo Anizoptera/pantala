@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 /// What to look for.
 #[derive(Serialize, Deserialize, TS)]
+// The service still puts it into its own two folders: it reads and writes different fields.
+#[ts(export_to = "../../elsewhere/")]
 pub struct Query {
     #[serde(rename(deserialize = "searchFor"))]
     text: String,

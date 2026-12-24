@@ -26,7 +26,7 @@ use std::{
         NonZeroU16, NonZeroU32, NonZeroU64, NonZeroU128, NonZeroUsize,
     },
     ops::{Range, RangeInclusive},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
 
 pub use native_boundary_derive::{TS, WireValues};
@@ -532,6 +532,8 @@ pub struct Config {
     import_extension: Option<String>,
     array_tuple_limit: usize,
     direction: Option<Direction>,
+    /// Whether every type stays in the output folder, even one that names a place outside it.
+    self_contained: bool,
     /// What the file being written calls an imported type, by the file and name it is exported
     /// under. Holds only types whose own name was already taken in that file.
     aliases: HashMap<(PathBuf, String), String>,
@@ -546,6 +548,7 @@ impl Default for Config {
             import_extension: None,
             array_tuple_limit: 64,
             direction: None,
+            self_contained: false,
             aliases: HashMap::new(),
         }
     }
@@ -685,6 +688,20 @@ impl Config {
     /// Which way the declared values cross.
     pub fn direction(&self) -> Option<Direction> {
         self.direction
+    }
+
+    /// Where a type goes. A service declares one type once per direction, so a type with a fixed
+    /// place such as `#[ts(export_to = "../client/")]` would put both declarations into one file.
+    fn file_for(&self, output_path: &Path) -> PathBuf {
+        // A class starts with `./` because it does belong beside the folders, in the file of its service.
+        let outside = !matches!(
+            output_path.components().next(),
+            Some(Component::Normal(_) | Component::CurDir)
+        );
+        match output_path.file_name() {
+            Some(name) if self.self_contained && outside => self.export_dir.join(name),
+            _ => self.export_dir.join(output_path),
+        }
     }
 
     /// Rust only reads what it is given, so a caller can pass a list it must not change itself.

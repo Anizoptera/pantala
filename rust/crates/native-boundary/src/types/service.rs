@@ -252,11 +252,14 @@ impl Service {
     /// Fails before writing when a type cannot be declared in the direction it crosses.
     pub fn export(&self, cfg: &Config) -> Result<(), ExportError> {
         let side = |folder, direction| {
-            cfg.clone()
+            let mut side = cfg
+                .clone()
                 .with_out_dir(cfg.out_dir().join(folder))
                 .with_direction(direction)
                 // JSON carries them as numbers. The reply writer refuses one that would be rounded.
-                .with_large_int("number")
+                .with_large_int("number");
+            side.self_contained = true;
+            side
         };
         let into = side("into", Direction::IntoRust);
         let from = side("from", Direction::FromRust);
