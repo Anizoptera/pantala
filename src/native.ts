@@ -22,8 +22,8 @@ interface FfiHost {
       };
 }
 
-export function fileAccess(file: string) {
-  if (typeof file !== "string" || !isAbsolute(file) || file.includes("\0")) {
+export function fileAccess(file: string, system = false) {
+  if (typeof file !== "string" || !file || (!system && !isAbsolute(file)) || file.includes("\0")) {
     throw new TypeError("Pass an absolute native library filename.");
   }
   const deno = (
@@ -46,7 +46,8 @@ export function fileAccess(file: string) {
     // A missing file before entry is distinguishable from a failed symbol
     // lookup. Both can produce the same exception after dlopen.
     check(deferred?: string[]) {
-      if (!canInspect()) return;
+      // Only the loader knows where the system keeps its libraries. Some are in no file at all.
+      if (system || !canInspect()) return;
       if (deferred) {
         deferred.push(file);
         return;
@@ -108,13 +109,19 @@ export function nodeFfi() {
   return process.getBuiltinModule?.("node:ffi");
 }
 
-export function library(file: string, symbols: NativeSymbols) {
-  const access = fileAccess(file);
+export function library(file: string, symbols: NativeSymbols, system = false) {
+  const access = fileAccess(file, system);
   const bun = typeof Bun !== "undefined";
   const deno = "Deno" in globalThis;
   const descriptor: NativeSymbols = structuredClone(symbols);
   for (const signature of Object.values(descriptor)) {
-    if (!(bun ? "returns" in signature : deno ? "result" in signature : "return" in signature)) {
+    if (
+      !(bun
+        ? "returns" in signature
+        : deno
+          ? "result" in signature || "type" in signature
+          : "return" in signature)
+    ) {
       throw new TypeError("Use the target host's FFI declaration, including its return type.");
     }
   }
@@ -128,7 +135,7 @@ export function library(file: string, symbols: NativeSymbols) {
     acquire() {
       const host: FfiHost = deno
         ? Reflect.get(globalThis, "Deno")
-        : createRequire(file)(bun ? "bun:ffi" : "node:ffi");
+        : createRequire(import.meta.url)(bun ? "bun:ffi" : "node:ffi");
       const opened = host.dlopen(file, descriptor);
       if ("lib" in opened)
         return { exports: opened.functions, release: () => opened.lib.close(), node: opened.lib };

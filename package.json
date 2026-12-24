@@ -31,6 +31,10 @@
       "types": "./dist/binding.d.ts",
       "import": "./dist/binding.js"
     },
+    "./c": {
+      "types": "./dist/c.d.ts",
+      "import": "./dist/c.js"
+    },
     "./generate": {
       "types": "./dist/generate.d.ts",
       "import": "./dist/generate.js"

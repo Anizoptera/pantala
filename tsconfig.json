@@ -4,7 +4,10 @@
     "exactOptionalPropertyTypes": true,
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "paths": { "native-boundary/commands": ["./src/commands.ts"] },
+    "paths": {
+      "native-boundary/binding": ["./src/binding.ts"],
+      "native-boundary/commands": ["./src/commands.ts"]
+    },
     "noUncheckedIndexedAccess": true,
     "outDir": "dist",
     "skipLibCheck": true,

@@ -15,6 +15,9 @@ import { textSearch } from "./textSearch.ts";
 // @ts-ignore The import exists only there.
 import type { TextSearch } from "./textSearch.ts";
 
+// A host can end quietly while something is still awaited. Only the last line clears this.
+process.exitCode = 1;
+
 const [file, moduleFile] = process.argv.slice(2);
 assert(file && moduleFile);
 const native = nativeCalls(file, textSearch);
@@ -224,3 +227,5 @@ for (const binding of [
     assert.equal(await tools.longestWord("a bbb cc"), "bbb");
   }
 }
+
+process.exitCode = 0;

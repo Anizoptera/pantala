@@ -24,6 +24,8 @@ try {
   const service = join(dir, "service." + suffix);
   const serviceWasm = join(dir, "service.wasm");
   const serviceClient = join(dir, "service-client.mts");
+  const shapes = join(dir, "shapes." + suffix);
+  const cClient = join(dir, "c-client.mts");
   const installed = join(dir, "node_modules", name);
   const archive = join(dir, name + "-" + version + ".tgz");
   const compile = [
@@ -41,6 +43,8 @@ try {
     mkdir(installed, { recursive: true }),
     copyFile("scripts/installed.mts", client),
     copyFile("scripts/service-client.mts", serviceClient),
+    copyFile("scripts/c-client.mts", cClient),
+    $`cc -shared -fPIC -O1 -Wall -Werror scripts/shapes.c -o ${shapes}`,
     // One Cargo call at a time, or each waits for the other's build lock.
     (async () => {
       const example = [
@@ -79,7 +83,11 @@ try {
   ]);
   await $`tar -xzf ${archive} -C ${installed} --strip-components 1`;
   await together([
-    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${client} ${serviceClient}`,
+    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${client} ${serviceClient} ${cClient}`,
+    $`bun ${cClient} ${shapes}`,
+    $`node ${cClient} ${shapes}`,
+    // C needs a pointer to call JavaScript, which Deno grants only for every library.
+    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi ${cClient} ${shapes}`,
     $`bun ${serviceClient} ${service} ${serviceWasm}`,
     $`node ${serviceClient} ${service} ${serviceWasm}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${serviceWasm} --allow-ffi=${service} ${serviceClient} ${service} ${serviceWasm}`,

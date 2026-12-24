@@ -105,6 +105,48 @@ await files.import(["a", "b"], async (done) => show(done), stop.signal);
 - **Deno.** `--allow-ffi=<file>` is enough, except for `call(..)`. Deno lets native code call a function directly only with `--allow-ffi` for every file. Without it that one call fails with `effect: "none"`.
 - **WebAssembly.** There is one thread, so an `async fn` runs between JavaScript's own steps and blocks while it computes. A signal can stop it only where it awaits.
 
+## Call a C library
+
+For your own Rust code use a [service](#call-rust-from-javascript). It cannot misread memory. For any other library with a C interface, declare what it exports:
+
+```ts
+import { openService } from "native-boundary/binding";
+import { cLibrary, struct } from "native-boundary/c";
+
+const Point = struct({ x: "f64", y: "i32" });
+const shapes = cLibrary("/abs/libshapes.dylib", {
+  checksum: { args: ["bytes+usize"], returns: "u64" },
+  area: { args: ["pointer", "u32"], returns: "f64" },
+  walk: { args: [{ callback: ["i32"], returns: "i32", failure: -1 }], returns: "i32" },
+  render: { args: ["bytes+usize"], returns: "i32", later: true },
+  version: { data: "i32" },
+});
+
+const opened = await openService(shapes);
+if (!opened.ok) throw opened.error;
+opened.value.checksum(new Uint8Array([1, 2])); // bigint
+opened.value.version(); // reads the variable now
+await opened.value.render(pixels); // runs on another thread
+```
+
+The methods are typed from the declarations. **The declarations must match the library.** Nothing can check them, and a wrong one can corrupt memory. A bare name such as `libc.so.6` lets the system find the file. The result is an ordinary binding, so [`prefer` and the other openers](#bind-a-service) work with it.
+
+- **Numbers.** 64-bit integers and `usize` arrive as `bigint`. A value that does not fit is refused before C runs.
+- **Buffers.** `bytes+usize` and `bytes+u32` turn one `Uint8Array` into the address and the length. `bytes` passes only the address. C writes straight into it.
+- **Text.** `cstring` adds the closing zero byte. A returned one is copied and never freed.
+- **Structs.** `Point.write(value)` and `Point.read(bytes)` convert, with C's padding. Pass the bytes for a pointer, or name `Point` itself as the type to pass it by value.
+- **Variables.** `{ data: type }` reads the value on every call. `{ data: "address" }` gives its place.
+- **Callbacks.** A function works during the call. With `keep: true` it works until the library closes. If it throws, C gets `failure`, finishes, and then the call throws. With `anyThread: true` C may call it from its own threads, and it then runs later and returns nothing.
+- **Later.** Do not touch the buffers until the promise settles. Bun and Node run these calls one after the other on one worker. Deno can overlap them. They cannot be cancelled.
+- **Memory.** `copyMemory` and `viewMemory` read what an address points to, `addressOf` gives the address of a buffer and `cFunctionAt` calls a function pointer. You have to know that the memory is still valid.
+
+| | Bun | Node.js | Deno |
+|---|---|---|---|
+| Struct by value | through its built-in C compiler | refused | yes |
+| `cFunctionAt` | yes | refused | yes |
+| `anyThread` | yes | refused | yes |
+| Permission | none | `--allow-ffi` under the permission model | `--allow-ffi=<file>`, or `--allow-ffi` for callbacks, variables, returned text and memory |
+
 ## Generate TypeScript from Rust
 
 Enable the `types` feature and derive `TS`. A `#[ts(export)]` type and everything it needs are written to `TS_RS_EXPORT_DIR` when `cargo test` runs.

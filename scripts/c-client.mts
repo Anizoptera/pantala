@@ -1,0 +1,217 @@
+// Runs on each host against scripts/shapes.c and the system's own C library.
+import assert from "node:assert/strict";
+import { openService } from "native-boundary/binding";
+import {
+  addressOf,
+  cFunctionAt,
+  cLibrary,
+  copyMemory,
+  struct,
+  viewMemory,
+} from "native-boundary/c";
+
+// A host can end quietly while something is still awaited. Only the last line clears this.
+process.exitCode = 1;
+
+const [file] = process.argv.slice(2);
+assert(file);
+const host =
+  "Deno" in globalThis ? "deno" : typeof process.versions.bun === "string" ? "bun" : "node";
+async function open<T extends object>(binding: Parameters<typeof openService<T>>[0]) {
+  const opened = await openService(binding);
+  if (!opened.ok) throw new AggregateError(opened.error.causes, opened.error.message);
+  return opened.value;
+}
+
+const Point = struct({ x: "f64", y: "i32" });
+const Nested = struct({ tag: "u8", at: Point, tail: ["u16", 3], next: "pointer" });
+assert.deepEqual({ ...Nested.offsets }, { tag: 0, at: 8, tail: 24, next: 32 });
+
+const declarations = {
+  counter: { data: "i32" },
+  slot: { data: "pointer" },
+  nothing: { data: "pointer" },
+  origin: { data: Point },
+  other: { data: "address" },
+  bump: { args: [], returns: "void" },
+  echo_i8: { args: ["i8"], returns: "i8" },
+  echo_u32: { args: ["u32"], returns: "u32" },
+  echo_i64: { args: ["i64"], returns: "i64" },
+  echo_u64: { args: ["u64"], returns: "u64" },
+  echo_f32: { args: ["f32"], returns: "f32" },
+  invert: { args: ["bool"], returns: "bool" },
+  echo_pointer: { args: ["pointer"], returns: "pointer" },
+  mixed: { args: ["i8", "f64", "u16", "f32"], returns: "f64" },
+  sum: { args: ["bytes+usize"], returns: "u64" },
+  fill: { args: ["bytes+u32", "u8"], returns: "void" },
+  text_length: { args: ["cstring"], returns: "usize" },
+  greeting: { args: ["bool"], returns: "cstring" },
+  nested_size: { args: [], returns: "usize" },
+  each: {
+    args: [{ callback: ["i32", "cstring"], returns: "i32", failure: -1 }, "i32"],
+    returns: "i32",
+  },
+  get_negate: { args: [], returns: "pointer" },
+  listen: { args: [{ callback: ["u32"], returns: "void", keep: true }], returns: "void" },
+  notify: { args: ["u32"], returns: "void" },
+  slow_fill: { args: ["bytes+usize", "u8"], returns: "i32", later: true },
+} as const;
+const c = await open(cLibrary(file, declarations));
+
+// Exact values, and a refusal before C sees one that does not fit.
+assert.equal(c.echo_i8(-128), -128);
+assert.equal(c.echo_u32(2 ** 32 - 1), 2 ** 32 - 1);
+assert.equal(c.echo_i64(-(2n ** 63n)), -(2n ** 63n));
+assert.equal(c.echo_u64(2n ** 64n - 1n), 2n ** 64n - 1n);
+assert.equal(c.echo_u64(5), 5n);
+assert.equal(c.echo_f32(0.5), 0.5);
+assert.deepEqual([c.invert(true), c.invert(false)], [false, true]);
+assert.deepEqual([c.echo_pointer(null), c.echo_pointer(16n)], [null, 16n]);
+assert.equal(c.mixed(-1, 0.25, 65_535, 0.5), 65_534.75);
+for (const wrong of [128, 1.5, NaN]) assert.throws(() => c.echo_i8(wrong), TypeError);
+assert.throws(() => c.echo_u64(-1), TypeError);
+// @ts-expect-error a string is no number
+assert.throws(() => c.echo_u32("1"), TypeError);
+// @ts-expect-error there is one argument
+assert.throws(() => c.echo_u32(1, 2), TypeError);
+// @ts-expect-error the C library declared no such function
+assert.equal(c.missing, undefined);
+
+// One view gives C both the address and the length.
+const bytes = new Uint8Array(10).subarray(2, 6);
+c.fill(bytes, 3);
+assert.deepEqual([...new Uint8Array(bytes.buffer)], [0, 0, 3, 3, 3, 3, 0, 0, 0, 0]);
+assert.equal(c.sum(bytes), 12n);
+assert.deepEqual([c.sum(new Uint8Array()), c.sum(null)], [0n, 0n]);
+assert.deepEqual([c.text_length("é"), c.text_length(""), c.text_length(null)], [2n, 0n, 99n]);
+assert.throws(() => c.text_length("a\0b"), TypeError);
+assert.deepEqual([c.greeting(true), c.greeting(false)], ["héllo", null]);
+
+// Exported data is read when asked, never remembered from opening.
+const slot = c.slot();
+assert(slot && c.counter() === 7 && c.nothing() === null);
+assert.deepEqual(c.origin(), { x: 1.5, y: 2 });
+c.bump();
+assert.equal(c.counter(), 8);
+assert.equal(c.slot(), c.other());
+const live = viewMemory(slot, 4);
+const copy = copyMemory(slot, 4);
+c.bump();
+assert.deepEqual([live[0], copy[0]], [9, 8]);
+live[0] = 40;
+assert.equal(c.counter(), 40);
+
+// A struct through a pointer.
+assert.equal(c.nested_size(), BigInt(Nested.size));
+const keepAlive = new Uint8Array([1]);
+const nested = { tag: 1, at: { x: 1, y: -2 }, tail: [1, 2, 3], next: addressOf(keepAlive) };
+assert.deepEqual(Nested.read(Nested.write(nested)), nested);
+// @ts-expect-error a field is missing
+assert.throws(() => Point.write({ x: 1 }), TypeError);
+
+// A function runs inside the call. What it throws comes back and C sees the declared failure.
+const seen: unknown[] = [];
+assert.equal(
+  c.each((i, text) => {
+    seen.push(text);
+    return i === 1 ? c.echo_i8(5) : i;
+  }, 3),
+  7,
+);
+assert.deepEqual(seen, ["item", "item", "item"]);
+let calls = 0;
+assert.throws(
+  () =>
+    c.each(() => {
+      calls++;
+      throw new RangeError("mine");
+    }, 3),
+  (error: Error) => error.cause instanceof RangeError,
+);
+assert.equal(calls, 1);
+// @ts-expect-error C waits for a number
+assert.throws(() => c.each(async () => 1, 1), /threw/);
+
+const heard: number[] = [];
+c.listen((value) => heard.push(value));
+c.notify(1);
+c.notify(2);
+assert.deepEqual(heard, [1, 2]);
+
+// Away from the event loop, into the caller's own buffer.
+let turns = 0;
+const timer = setInterval(() => turns++, 1);
+const [first, second] = [new Uint8Array(3), new Uint8Array(100_000)];
+assert.deepEqual(await Promise.all([c.slow_fill(first, 1), c.slow_fill(second, 2)]), [3, 100_000]);
+clearInterval(timer);
+assert(turns > 2 && first.every((b) => b === 1) && second.every((b) => b === 2));
+
+const address = c.get_negate();
+assert(address);
+if (host === "node") {
+  assert.throws(() => cFunctionAt(address, ["i32"], "i32"), /Node cannot/);
+  const byValue = await openService(cLibrary(file, { counter: { data: "i32" } }));
+  assert(byValue.ok);
+  assert.throws(() => cLibrary(file, { twice: { args: [Point], returns: Point } }), /by value/);
+} else {
+  assert.equal(cFunctionAt(address, ["i32"], "i32")(5), -5);
+  const s = await open(
+    cLibrary(file, {
+      twice: { args: [Point], returns: Point },
+      step: { args: [Nested, "u16"], returns: Nested },
+    }),
+  );
+  assert.deepEqual(s.twice({ x: 1.5, y: 21 }), { x: 3, y: 42 });
+  assert.deepEqual(s.step(nested, 7), {
+    ...nested,
+    tag: 2,
+    at: { x: 2, y: -4 },
+    tail: [1, 2, 10],
+  });
+  s.close();
+  const threads = await open(
+    cLibrary(file, {
+      listen: {
+        args: [{ callback: ["u32"], returns: "void", keep: true, anyThread: true }],
+        returns: "void",
+      },
+      notify_from_thread: { args: ["u32"], returns: "void" },
+    }),
+  );
+  const told = await new Promise<number>((resolve) => {
+    const wait = setInterval(() => {}, 1000);
+    threads.listen((value) => (clearInterval(wait), resolve(value)));
+    threads.notify_from_thread(77);
+  });
+  assert.equal(told, 77);
+}
+
+// The system finds its own library by name.
+const libc = await open(
+  cLibrary(process.platform === "darwin" ? "libSystem.B.dylib" : "libc.so.6", {
+    strlen: { args: ["cstring"], returns: "usize" },
+    qsort: {
+      args: [
+        "bytes",
+        "usize",
+        "usize",
+        { callback: ["pointer", "pointer"], returns: "i32", failure: 0 },
+      ],
+      returns: "void",
+    },
+  }),
+);
+assert.equal(libc.strlen("four"), 4n);
+const order = new Uint8Array([3, 1, 2]);
+libc.qsort(order, 3, 1, (a, b) => (copyMemory(a!, 1)[0] ?? 0) - (copyMemory(b!, 1)[0] ?? 0));
+assert.deepEqual([...order], [1, 2, 3]);
+
+// A missing symbol fails while opening, and a closed library answers nothing.
+const missing = await openService(cLibrary(file, { absent: { args: [], returns: "void" } }));
+assert(!missing.ok);
+const absent = await openService(cLibrary(file, { absent: { data: "i32" } }));
+assert(!absent.ok);
+c.close();
+assert.throws(() => c.counter());
+
+process.exitCode = 0;

@@ -1,0 +1,368 @@
+import type { DynamicLibrary } from "node:ffi";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Worker } from "node:worker_threads";
+import type { NativeSymbols } from "./binding";
+import type { Field, Scalar, Struct } from "./c";
+import { nodeFfi } from "./native";
+
+/**
+ * What crosses, in names every host shares. A pointer is passed as `u64` and a bool as `u8`, which
+ * are the same registers on 64-bit targets. `view` is the address of a buffer we keep alive.
+ */
+export type RawType = Exclude<Scalar, "bool" | "pointer" | "usize" | "isize"> | "view" | "void";
+export type RawValue = number | bigint | Uint8Array | null | undefined;
+export type RawSignature = {
+  readonly args: readonly (RawType | Struct<object>)[];
+  readonly returns: RawType | Struct<object>;
+};
+export type RawFunction = (...args: RawValue[]) => unknown;
+export type RawCallback = {
+  readonly args: readonly RawType[];
+  readonly returns: RawType;
+  readonly anyThread: boolean;
+};
+
+/** One opened library. */
+type Opened = { exports: unknown; node?: DynamicLibrary };
+
+type Host = {
+  signature(signature: RawSignature, later: boolean): NativeSymbols[string];
+  /** Declares exported data, where the host resolves it while opening. */
+  readonly data?: NativeSymbols[string];
+  /** The address of exported data. */
+  dataAddress(opened: Opened, name: string): bigint;
+  /** Call a function by address. */
+  at(address: bigint, signature: RawSignature): RawFunction;
+  callback(
+    opened: Opened,
+    signature: RawCallback,
+    run: (...args: never[]) => unknown,
+  ): { address: bigint; close(): void };
+  addressOf(view: Uint8Array): bigint;
+  /** Memory C owns, without a copy. */
+  view(address: bigint, length: number): ArrayBuffer;
+  text(address: bigint): string;
+};
+
+const isStruct = (type: RawType | Struct<object>): type is Struct<object> =>
+  typeof type !== "string";
+
+let known: Host | undefined;
+export function cHost(): Host {
+  return (known ??=
+    typeof Bun !== "undefined" ? bunHost() : "Deno" in globalThis ? denoHost() : nodeHost());
+}
+
+/** Bun's types leave out that the names are all it needs. A struct goes to our own function as an address. */
+const bunType = (type: RawType | Struct<object>) =>
+  (isStruct(type) || type === "view" ? "ptr" : type) as "ptr";
+
+const bunSignature = ({ args, returns }: { args: RawSignature["args"]; returns: RawType }) => ({
+  args: args.map(bunType),
+  returns: bunType(returns),
+});
+
+function bunHost(): Host {
+  const ffi = createRequire(import.meta.url)("bun:ffi") as typeof import("bun:ffi");
+  return {
+    signature: ({ args, returns }) =>
+      isStruct(returns) || args.some(isStruct)
+        ? // Only the address matters. A compiled function makes the call.
+          { args: [], returns: "void" }
+        : bunSignature({ args, returns }),
+    data: { args: [], returns: "void" },
+    dataAddress(opened, symbol) {
+      const { ptr } = (opened.exports as Record<string, { ptr: number }>)[symbol] ?? {};
+      if (!ptr) throw new Error("Missing " + symbol);
+      return BigInt(ptr);
+    },
+    at(address, wanted) {
+      if (isStruct(wanted.returns) || wanted.args.some(isStruct))
+        return byValue(ffi, address, wanted);
+      return ffi.CFunction({
+        ...bunSignature({ args: wanted.args, returns: wanted.returns }),
+        ptr: address,
+      }) as unknown as RawFunction;
+    },
+    callback(_, { args, returns, anyThread }, run) {
+      const callback = new ffi.JSCallback(run, {
+        ...bunSignature({ args, returns }),
+        threadsafe: anyThread,
+      });
+      if (!callback.ptr) throw new Error("Bun created no callback.");
+      return { address: BigInt(callback.ptr), close: () => callback.close() };
+    },
+    addressOf(view) {
+      // A small array can move until something asks for its buffer.
+      void view.buffer;
+      return BigInt(ffi.ptr(view));
+    },
+    view: (address, length) => ffi.toArrayBuffer(address, 0, length),
+    text: (address) => new ffi.CString(Number(address) as never).toString(),
+  };
+}
+
+/** Bun passes no struct by value, but its C compiler does. */
+function byValue(
+  { cc }: typeof import("bun:ffi"),
+  address: bigint,
+  { args, returns }: RawSignature,
+): RawFunction {
+  const names = new Map<Struct<object>, string>();
+  let source = "#include <stdint.h>\n#include <string.h>\n";
+  const scalars: Record<Exclude<RawType, "view" | "void">, string> = {
+    i8: "int8_t",
+    u8: "uint8_t",
+    i16: "int16_t",
+    u16: "uint16_t",
+    i32: "int32_t",
+    u32: "uint32_t",
+    i64: "int64_t",
+    u64: "uint64_t",
+    f32: "float",
+    f64: "double",
+  };
+  function declare(type: Struct<object>): string {
+    let own = names.get(type);
+    if (!own) {
+      const fields = Object.values(type.fields).map((field, i) => member(field, "f" + i));
+      names.set(type, (own = "S" + names.size));
+      source += "typedef struct { " + fields.join(" ") + " } " + own + ";\n";
+    }
+    return own;
+  }
+  function member(field: Field, called: string): string {
+    if (Array.isArray(field)) return member(field[0], called + "[" + field[1] + "]");
+    return cName(field as Scalar | Struct<object>) + " " + called + ";";
+  }
+  function cName(type: Scalar | RawType | Struct<object>): string {
+    if (typeof type !== "string") return declare(type);
+    if (type === "view") return "void *";
+    if (type === "void") return "void";
+    if (type === "bool") return "_Bool";
+    if (type === "pointer" || type === "usize") return "uint64_t";
+    return scalars[type === "isize" ? "i64" : type];
+  }
+  const types = args.map(cName);
+  const result = cName(returns);
+  const taken = types.map(
+    (type, i) => (isStruct(args[i] ?? "void") ? type + " *" : type + " ") + "a" + i,
+  );
+  const passed = types.map((_, i) => (isStruct(args[i] ?? "void") ? "*a" : "a") + i);
+  const call =
+    "((" +
+    result +
+    " (*)(" +
+    (types.join(", ") || "void") +
+    "))" +
+    address +
+    "ull)(" +
+    passed.join(", ") +
+    ")";
+  const answers = isStruct(returns);
+  if (answers) taken.push("void *out");
+  source += (answers ? "void" : result) + " call(" + (taken.join(", ") || "void") + ") { ";
+  source += answers
+    ? result + " r = " + call + "; memcpy(out, &r, sizeof r);"
+    : (returns === "void" ? "" : "return ") + call + ";";
+  source += " }\n";
+  const dir = mkdtempSync(join(tmpdir(), "native-boundary-c-"));
+  try {
+    const file = join(dir, "call.c");
+    writeFileSync(file, source);
+    const { symbols } = cc({
+      source: file,
+      symbols: {
+        call: {
+          args: [...args.map(bunType), ...(answers ? (["ptr"] as const) : [])],
+          returns: answers ? "void" : bunType(returns),
+        },
+      },
+    });
+    const enter = symbols.call as unknown as RawFunction;
+    if (!answers) return enter;
+    return (...values) => {
+      const out = new Uint8Array(returns.size);
+      enter(...values, out);
+      return out;
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function nodeType(type: RawType | Struct<object>) {
+  if (isStruct(type)) throw new TypeError("Node cannot pass a struct by value. Pass a pointer.");
+  return (type === "view" ? "buffer" : type) as "buffer";
+}
+
+const nodeSignature = ({ args, returns }: RawSignature) => ({
+  arguments: args.map(nodeType),
+  return: nodeType(returns),
+});
+
+function nodeHost(): Host {
+  const ffi = nodeFfi();
+  if (!ffi) throw new Error("Start Node with FFI enabled.");
+  return {
+    signature: nodeSignature,
+    dataAddress: ({ node }, symbol) => (node as DynamicLibrary).getSymbol(symbol),
+    at() {
+      throw new Error("Node cannot call a function by its address. Call an exported function.");
+    },
+    callback({ node }, { args, returns, anyThread }, run) {
+      if (anyThread)
+        throw new Error(
+          "Node runs a callback only on the thread that made it. Use a Rust service.",
+        );
+      const library = node as DynamicLibrary;
+      const address = library.registerCallback(nodeSignature({ args, returns }), run as never);
+      return { address, close: () => library.unregisterCallback(address) };
+    },
+    addressOf: (view) => ffi.getRawPointer(view),
+    view: (address, length) => ffi.toArrayBuffer(address, length, false),
+    text: (address) => ffi.toString(address) ?? "",
+  };
+}
+
+type DenoPointer = { readonly __pointer: never } | null;
+interface DenoFfi {
+  UnsafePointer: {
+    of(view: Uint8Array): DenoPointer;
+    value(pointer: DenoPointer): bigint;
+    create(address: bigint): DenoPointer;
+  };
+  UnsafePointerView: {
+    getArrayBuffer(pointer: DenoPointer, length: number): ArrayBuffer;
+    getCString(pointer: DenoPointer): string;
+  };
+  UnsafeFnPointer: new (pointer: DenoPointer, type: object) => { call: RawFunction };
+  UnsafeCallback: {
+    new (type: object, run: (...args: never[]) => unknown): DenoCallback;
+    threadSafe(type: object, run: (...args: never[]) => unknown): DenoCallback;
+  };
+}
+interface DenoCallback {
+  readonly pointer: DenoPointer;
+  unref(): number;
+  close(): void;
+}
+
+function denoHost(): Host {
+  const deno = Reflect.get(globalThis, "Deno") as DenoFfi;
+  const flat = (field: Field): unknown[] => {
+    if (Array.isArray(field)) {
+      const [element, count] = field as readonly [Field, number];
+      return Array.from({ length: count }, () => flat(element)).flat();
+    }
+    return typeof field === "string" ? [field] : [name(field as Struct<object>)];
+  };
+  const name = (type: RawType | Struct<object>): unknown => {
+    if (isStruct(type)) return { struct: Object.values(type.fields).flatMap(flat) };
+    return type === "view" ? "buffer" : type;
+  };
+  const signature = ({ args, returns }: RawSignature) => ({
+    parameters: args.map(name) as string[],
+    result: name(returns) as string,
+  });
+  const pointer = (address: bigint) => deno.UnsafePointer.create(address);
+  return {
+    signature: (wanted, later) => ({ ...signature(wanted), ...(later && { nonblocking: true }) }),
+    // Deno resolves data while opening and gives its address, never a value read once.
+    data: { type: "pointer" } as unknown as NativeSymbols[string],
+    dataAddress: (opened, symbol) =>
+      deno.UnsafePointer.value((opened.exports as Record<string, DenoPointer>)[symbol] ?? null),
+    at(address, wanted) {
+      const target = new deno.UnsafeFnPointer(pointer(address), signature(wanted));
+      return (...args) => target.call(...args);
+    },
+    callback(_, { args, returns, anyThread }, run) {
+      const { UnsafeCallback } = deno;
+      const type = signature({ args, returns });
+      const callback = anyThread
+        ? UnsafeCallback.threadSafe(type, run)
+        : new UnsafeCallback(type, run);
+      if (anyThread) callback.unref();
+      return { address: deno.UnsafePointer.value(callback.pointer), close: () => callback.close() };
+    },
+    addressOf: (view) => deno.UnsafePointer.value(deno.UnsafePointer.of(view)),
+    view: (address, length) => deno.UnsafePointerView.getArrayBuffer(pointer(address), length),
+    text: (address) => deno.UnsafePointerView.getCString(pointer(address)),
+  };
+}
+
+// The worker opens the library again. Both opens share its code and its data.
+const waiting = `
+const { parentPort, workerData } = require("node:worker_threads");
+const { file, symbols, bun } = workerData;
+const functions = bun
+  ? require("bun:ffi").dlopen(file, symbols).symbols
+  : process.getBuiltinModule("node:ffi").dlopen(file, symbols).functions;
+parentPort.on("message", ({ id, name, args }) => {
+  try {
+    parentPort.postMessage({ id, value: functions[name](...args) });
+  } catch (error) {
+    parentPort.postMessage({ id, error });
+  }
+});
+`;
+
+/**
+ * Run calls on another thread, one after the other. Bun and Node have no such call of their own.
+ * Buffers cross as addresses, so C writes into the caller's memory.
+ */
+export function awayFromLoop(file: string, signatures: Record<string, RawSignature>) {
+  const host = cHost();
+  const symbols: Record<string, NativeSymbols[string]> = {};
+  for (const [name, { args, returns }] of Object.entries(signatures)) {
+    if (isStruct(returns) || args.some(isStruct))
+      throw new TypeError("Pass a pointer to the struct. " + name + " runs on another thread.");
+    symbols[name] = host.signature(
+      { args: args.map((type) => (type === "view" ? "u64" : type)), returns },
+      true,
+    );
+  }
+  type Waiting = { resolve(value: unknown): void; reject(error: unknown): void; kept: RawValue[] };
+  const calls = new Map<number, Waiting>();
+  let last = 0;
+  let worker: Worker | undefined;
+  function fail(error: unknown) {
+    worker = undefined;
+    for (const call of calls.values()) call.reject(error);
+    calls.clear();
+  }
+  function start() {
+    const started = new Worker(waiting, {
+      eval: true,
+      workerData: { file, symbols, bun: typeof Bun !== "undefined" },
+    });
+    started.on("message", (reply: { id: number; value?: unknown; error?: unknown }) => {
+      const call = calls.get(reply.id);
+      calls.delete(reply.id);
+      if (!calls.size) started.unref();
+      if ("error" in reply) call?.reject(reply.error);
+      else call?.resolve(reply.value);
+    });
+    started.on("error", fail);
+    return (worker = started);
+  }
+  return {
+    call(name: string, args: RawValue[]) {
+      const target = worker ?? start();
+      target.ref();
+      const id = ++last;
+      return new Promise((resolve, reject) => {
+        // Keep the buffers reachable until C is done with them.
+        calls.set(id, { resolve, reject, kept: args });
+        const passed = args.map((value) =>
+          value === null ? 0n : value instanceof Uint8Array ? host.addressOf(value) : value,
+        );
+        target.postMessage({ id, name, args: passed }, []);
+      });
+    },
+    close: () => void worker?.terminate(),
+  };
+}
