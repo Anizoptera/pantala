@@ -40,6 +40,15 @@ pub mod tokio_tools {
     pub async fn wait_forever() {
         std::future::pending::<()>().await;
     }
+
+    pub async fn finish_first(
+        text: String,
+        cancellation: native_boundary::calls::Cancellation,
+    ) -> String {
+        cancellation.requested().await;
+        tokio::task::yield_now().await;
+        text + " finished"
+    }
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -93,7 +102,7 @@ pub mod text_search {
         sync::atomic::{AtomicU32, Ordering},
     };
 
-    use native_boundary::calls::Callback;
+    use native_boundary::calls::{Callback, Cancellation};
 
     use super::{Page, Query, SearchError};
 
@@ -207,6 +216,22 @@ pub mod text_search {
                 .map_err(|error| error.to_string())?;
         }
         Ok(sum)
+    }
+
+    /// Cleans up when it is cancelled and hands over what it has.
+    pub async fn read_until_stopped(
+        text: String,
+        cancellation: Cancellation,
+        started: Callback<(u32,), ()>,
+    ) -> Result<Document, String> {
+        let document = open_document(&text).map_err(|_| "empty")?;
+        started
+            .request((1,))
+            .await
+            .map_err(|error| error.to_string())?;
+        cancellation.requested().await;
+        assert!(cancellation.is_requested());
+        Ok(document)
     }
 
     pub async fn stop_after_start() -> u32 {

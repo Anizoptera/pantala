@@ -12,7 +12,7 @@ use std::{
     thread::{self, ThreadId},
 };
 
-use super::{Failure, Outcome, Reply, pool, refused};
+use super::{Cancellation, Failure, Outcome, Reply, pool, refused};
 
 /// Tells JavaScript to drain the port. It carries nothing, so a host can merge several.
 type Signal = extern "C" fn();
@@ -234,6 +234,7 @@ impl Port {
     pub fn start(
         self: &Arc<Self>,
         spawn: Option<pool::Spawn>,
+        cancellation: Option<Cancellation>,
         work: impl Future<Output = (Result<Outcome, Failure>, Reply<'static>)> + Send + 'static,
     ) -> u32 {
         let port = Arc::downgrade(self);
@@ -249,6 +250,7 @@ impl Port {
                 }
             }),
             spawn,
+            cancellation,
         );
         state.tasks.insert(id, task.clone());
         drop(state);
@@ -256,16 +258,23 @@ impl Port {
         id
     }
 
-    /// Stop a call. Returns whether it had started.
+    /// Stop a call. Returns whether it had started. One that ends itself still answers then.
     pub(super) fn cancel(&self, id: u32) -> bool {
         let mut state = unpoisoned(&self.state);
-        let task = state.tasks.remove(&id);
+        let task = match state.tasks.get(&id) {
+            Some(task) if task.ends_itself() => Some(task.clone()),
+            _ => state.tasks.remove(&id),
+        };
         // This may have been the last answer the waiting thread was there for.
         state.rung = true;
         self.ready.notify_one();
         drop(state);
         // A finished call has an event on its way, so it certainly started.
-        task.is_none_or(|task| task.cancel())
+        let started = task.is_none_or(|task| task.cancel());
+        if !started {
+            unpoisoned(&self.state).tasks.remove(&id);
+        }
+        started
     }
 
     /// Give an object to JavaScript.

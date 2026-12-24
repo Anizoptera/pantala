@@ -146,6 +146,14 @@ async function checkLater(service: TextSearch, route: string) {
   );
   assert.deepEqual([(await late).name, (await late).effect], ["AbortError", "uncertain"]);
 
+  // A function that has to clean up is told to stop. Its own answer arrives, and nothing leaks.
+  const stop = new AbortController();
+  const kept = await service.readUntilStopped("x\ny", () => stop.abort(), stop.signal);
+  assert(kept.ok && service.lineCount(kept.value) === 2);
+  kept.value.close();
+  const never = settled(service.readUntilStopped("x", () => {}, AbortSignal.abort()));
+  assert.equal((await never).effect, "none");
+
   document.close();
   document.close();
   assert.throws(() => document.append(new Uint8Array()), { effect: "none" });
@@ -185,6 +193,8 @@ for (const [binding, route] of [
   assert.deepEqual(await answers, [2, 4, 6]);
   const waiting = settled(opened.value.waitForever(AbortSignal.timeout(20)));
   assert.equal((await waiting).effect, "uncertain");
+  const stopping = opened.value.finishFirst("work", AbortSignal.timeout(20));
+  assert.equal(await stopping, "work finished");
   opened.value.close();
 }
 

@@ -229,6 +229,8 @@ fn one_call(
         syn_err_spanned!(generic; "JavaScript cannot choose a type or lifetime parameter. Export a function with concrete types");
     }
     let mut arguments = Vec::new();
+    // Where the function wants to hear that it was cancelled. JavaScript does not see this argument.
+    let mut cancellation = None;
     for input in &sig.inputs {
         let input = match (input, function.on) {
             (FnArg::Typed(input), _) => input,
@@ -252,6 +254,13 @@ fn one_call(
             syn_err_spanned!(&input.pat; "Give this argument a plain name. TypeScript callers see it");
         };
         let (mut owned, borrowed) = owned(&input.ty);
+        if is_named(&owned, "Cancellation") {
+            if borrowed || sig.asyncness.is_none() || cancellation.is_some() {
+                syn_err_spanned!(&input.ty; "Take one `Cancellation` by value, in an `async fn`. An ordinary function has returned before anyone could cancel it");
+            }
+            cancellation = Some(arguments.len());
+            continue;
+        }
         let inner = optional_value(&owned);
         let optional_object = match &inner {
             Some(Type::Reference(reference)) if is_object(&reference.elem) => {
@@ -269,7 +278,7 @@ fn one_call(
             wire: match wire(&owned) {
                 _ if optional_object || is_object(&owned) => Wire::Object,
                 _ if is_named(&owned, "Callback") => Wire::Function,
-                Wire::Text if sig.inputs.len() > 1 => Wire::Json,
+                Wire::Text if others(sig) => Wire::Json,
                 Wire::Nothing => Wire::Json,
                 wire => wire,
             },
@@ -295,18 +304,28 @@ fn one_call(
     }
 
     let (decode, takes, then_bytes) = decode(krate, &arguments, function.on.is_some());
-    let passed = arguments.iter().map(|argument| {
-        let name = &argument.name;
-        match (argument.borrowed, &argument.wire, arguments.len()) {
-            // These already borrow from the request.
-            (true, Wire::Bytes, _) | (true, Wire::Text, 1) => quote!(#name),
-            (true, ..) => quote!(&#name),
-            (false, Wire::Object, _) => quote!(#name.as_deref()),
-            (false, Wire::Bytes, _) => quote!(#name.to_vec()),
-            (false, Wire::Text, 1) => quote!(#name.to_owned()),
-            (false, ..) => quote!(#name),
-        }
-    });
+    let mut passed: Vec<_> = arguments
+        .iter()
+        .map(|argument| {
+            let name = &argument.name;
+            match (argument.borrowed, &argument.wire, arguments.len()) {
+                // These already borrow from the request.
+                (true, Wire::Bytes, _) | (true, Wire::Text, 1) => quote!(#name),
+                (true, ..) => quote!(&#name),
+                (false, Wire::Object, _) => quote!(#name.as_deref()),
+                (false, Wire::Bytes, _) => quote!(#name.to_vec()),
+                (false, Wire::Text, 1) => quote!(#name.to_owned()),
+                (false, ..) => quote!(#name),
+            }
+        })
+        .collect();
+    let mut told = quote!(::core::option::Option::None);
+    if let Some(position) = cancellation {
+        passed.insert(position, quote!(cancellation));
+        told = quote!(::core::option::Option::Some(cancellation.clone()));
+    }
+    let create =
+        cancellation.map(|_| quote!(let cancellation = #krate::calls::Cancellation::default();));
     let ident = &sig.ident;
     let path = function.on.map(|on| quote!(#on::));
     let wait = sig.asyncness.map(|_| quote!(.await));
@@ -347,7 +366,8 @@ fn one_call(
             let owner = #krate::calls::port(port)?;
             let port = owner.clone();
             let request = request.to_vec();
-            let id = owner.start(#spawn, async move {
+            #create
+            let id = owner.start(#spawn, #told, async move {
                 let mut answer = #krate::calls::Reply::detached();
                 let result = async {
                     let (port, request, reply) = (::core::option::Option::Some(&port), &*request, &mut answer);
@@ -387,6 +407,9 @@ fn one_call(
     }
     if sig.asyncness.is_some() {
         form.push_str(", later: true");
+    }
+    if cancellation.is_some() {
+        form.push_str(", endsItself: true");
     }
     let name = method_name(ident);
     let docs = docs(krate, function.attrs);
@@ -562,6 +585,12 @@ fn owned(ty: &Type) -> (Type, bool) {
         elem => elem.clone(),
     };
     (owned, true)
+}
+
+/// Whether JavaScript passes more than one value.
+fn others(sig: &Signature) -> bool {
+    let hidden = |input: &&FnArg| !matches!(input, FnArg::Typed(input) if is_named(&input.ty, "Cancellation"));
+    sig.inputs.iter().filter(hidden).count() > 1
 }
 
 fn optional_value(ty: &Type) -> Option<Type> {

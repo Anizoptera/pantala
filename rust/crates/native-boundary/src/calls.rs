@@ -14,6 +14,9 @@
 //! future there: `#[export(spawn = crate::on_runtime)]`. It is called from any thread. WebAssembly
 //! ignores it.
 //!
+//! Cancelling drops a `pub async fn` at its next `.await`. One that has to clean up first takes a
+//! [`Cancellation`] and runs to its own end.
+//!
 //! Every exported module also gets `serve_call`, for a host that loads the library as a Node-API addon
 //! instead of through FFI. Forward one addon function to it and name that function to `addonCalls`.
 //!
@@ -40,10 +43,12 @@ pub use native_boundary_derive::export;
 #[doc(hidden)]
 pub use crate::types::service::{Method, Service, Shape};
 pub use callback::{Callback, CallbackFailed};
+pub use cancellation::Cancellation;
 #[doc(hidden)]
 pub use port::Port;
 
 mod callback;
+mod cancellation;
 mod loaded;
 mod pool;
 mod port;

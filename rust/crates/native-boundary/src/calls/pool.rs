@@ -13,7 +13,7 @@ use std::{
     task::{Context, Poll, Wake, Waker},
 };
 
-use super::{Failure, Outcome, Reply, lost, settle};
+use super::{Cancellation, Failure, Outcome, Reply, lost, settle};
 
 type Work = Pin<Box<dyn Future<Output = (Result<Outcome, Failure>, Reply<'static>)> + Send>>;
 type Deliver = Box<dyn FnOnce((Outcome, Vec<u8>)) + Send>;
@@ -29,24 +29,44 @@ pub(super) struct Task {
     stage: AtomicU8,
     /// Where it runs instead of on our own threads.
     spawn: Option<Spawn>,
+    /// Set for work that is told to stop and never dropped once it started.
+    cancellation: Option<Cancellation>,
 }
 
 const STARTED: u8 = 1;
 const CANCELLED: u8 = 2;
 
 impl Task {
-    pub(super) fn new(work: Work, deliver: Deliver, spawn: Option<Spawn>) -> Arc<Self> {
+    pub(super) fn new(
+        work: Work,
+        deliver: Deliver,
+        spawn: Option<Spawn>,
+        cancellation: Option<Cancellation>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             work: Mutex::new(Some((work, deliver))),
             queued: AtomicBool::new(false),
             stage: AtomicU8::new(0),
             spawn,
+            cancellation,
         })
     }
 
-    /// Drop the work where it next awaits, or before it starts. Returns whether it had started.
+    /// Whether it still answers after it was cancelled.
+    pub(super) fn ends_itself(&self) -> bool {
+        self.cancellation.is_some()
+    }
+
+    /// Drop the work where it next awaits, or before it starts. Work that ends itself is only told.
+    /// Returns whether it had started.
     pub(super) fn cancel(self: &Arc<Self>) -> bool {
         let before = self.stage.fetch_or(CANCELLED, Ordering::AcqRel);
+        if let Some(cancellation) = &self.cancellation
+            && before & STARTED != 0
+        {
+            cancellation.request();
+            return true;
+        }
         // The pool drops it, so code that runs on drop cannot block JavaScript.
         submit(self.clone());
         before & STARTED != 0
@@ -56,7 +76,8 @@ impl Task {
         // Cleared first: a wake during the poll must queue another one.
         self.queued.store(false, Ordering::Release);
         let mut work = self.work.lock().unwrap_or_else(PoisonError::into_inner);
-        if self.stage.fetch_or(STARTED, Ordering::AcqRel) & CANCELLED != 0 {
+        let before = self.stage.fetch_or(STARTED, Ordering::AcqRel);
+        if before & CANCELLED != 0 && !(self.ends_itself() && before & STARTED != 0) {
             // A panic while dropping has nobody left to report to.
             let _ = catch_unwind(AssertUnwindSafe(|| drop(work.take())));
             return;

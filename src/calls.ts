@@ -384,6 +384,10 @@ function openService<T extends object>(
           const started = request(CANCEL, numbered(id));
           // Read the reply before anything else enters.
           const didStart = decoder.decode(started) === "true";
+          if (didStart && form.endsItself) {
+            host?.poke?.();
+            return;
+          }
           pending.get(id)?.finish();
           reject(cancelled(form, didStart, signal?.reason));
         };
