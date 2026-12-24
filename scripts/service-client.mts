@@ -79,6 +79,30 @@ function check(service: TextSearch, route: string) {
   // @ts-expect-error a list of numbers is no byte array
   assert.throws(() => service.checksum([1, 2]), TypeError);
 
+  // Records cross as columns when they are flat. The caller must see what JSON would have given.
+  const json = (count: number, change?: "noNote" | "nested" | "notFinite") =>
+    JSON.parse(service.listRowsJson(count, change));
+  for (const count of [0, 1, 7, 8, 9, 5000])
+    for (const change of [undefined, "noNote", "nested", "notFinite"] as const) {
+      const rows = service.listRows(count, change);
+      const wanted = json(count, change);
+      assert.deepStrictEqual(rows, wanted);
+      // The order of the fields too.
+      assert.equal(JSON.stringify(rows), JSON.stringify(wanted));
+    }
+  const kept = service.listRows(9);
+  service.reverse("z".repeat(9000));
+  assert.deepStrictEqual(kept, json(9));
+  assert.throws(() => service.listRows(9, "tooLarge"), {
+    effect: "uncertain",
+    message: /18446744073709551615 is too large/,
+  });
+  for (const count of [0, 3, 63, 64, 5000]) {
+    const words = service.listWords(count);
+    const wanted = Array.from({ length: count }, (_, at) => (at % 3 ? "wörd😀" + at : null));
+    assert.deepStrictEqual(words, { ok: true, value: wanted });
+  }
+
   // An answer larger than any buffer is collected, never computed again.
   service.resetRuns();
   for (const [run, length] of [1, 16_384, 16_385, 200_000, 5].entries())
@@ -184,6 +208,8 @@ async function checkLater(service: TextSearch, route: string) {
     assert(total instanceof Float32Array && total.length === length);
     if (length) assert.equal(total[length - 1], length / 2);
   }
+
+  assert.deepStrictEqual(await service.listRowsLater(5000), service.listRows(5000));
 
   // Many at once, answered in any order.
   const sums = await Promise.all(

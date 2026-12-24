@@ -51,6 +51,7 @@ pub use port::Port;
 
 mod callback;
 mod cancellation;
+mod columns;
 mod loaded;
 mod numbers;
 mod pool;
@@ -169,6 +170,15 @@ impl Reply<'_> {
                 outcome: Outcome::Lost,
                 reason: error.to_string(),
             })
+    }
+
+    /// Write a list as columns when its rows are flat, or as JSON.
+    pub fn list(&mut self, list: &impl Serialize) -> Result<(), Failure> {
+        match columns::write(list) {
+            Ok(columns) => self.bytes(&columns),
+            Err(columns::NotFlat) => self.json(list)?,
+        }
+        Ok(())
     }
 
     fn restart(&mut self) {

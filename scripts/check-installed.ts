@@ -101,6 +101,8 @@ try {
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi ${bloodClient} ${blood} ${shapes}`,
     $`bun ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     $`node ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
+    // Records must arrive where making code from text is forbidden.
+    $`node --disallow-code-generation-from-strings ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${serviceWasm} --allow-ffi=${service} ${serviceClient} ${service} ${serviceWasm}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read --allow-ffi ${serviceClient} ${service} ${serviceWasm}`,
     $`bun ${client} ${library} ${wasm}`,

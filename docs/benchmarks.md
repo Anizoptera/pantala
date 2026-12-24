@@ -157,6 +157,18 @@ A new string built by concatenation (a rope, never flattened) cost more again: 6
 
 Fill a struct array from JS with `DataView` setters at `i * size + offset` (24 bytes per record here: two `f64`, one `u8`, padding).
 
+### Generated services (Bun 1.5.0, Node 26.15.1, macOS arm64, release build, 2026-12-24)
+
+One installed-style call that returns `Vec<Record>`, from held Rust rows to finished JS objects. Medians in µs, JSON → columns, each pair timed back to back on a busy machine.
+
+| Rows | 3 numbers, Bun | 3 numbers, Node | 6 mixed fields, Bun | 6 mixed fields, Node |
+|---|---|---|---|---|
+| 16 | 3.2 → 1.5 | 5.4 → 1.9 | 5.7 → 4.3 | 8.6 → 5.0 |
+| 1,000 | 194 → 30 | 302 → 30 | 429 → 153 | 557 → 148 |
+| 10,000 | 3,232 → 416 | 3,212 → 293 | 6,133 → 2,140 | 5,895 → 2,228 |
+
+If only the last row turns out not to be flat, the list is written twice and took 0.7 to 1.4 times the speed of JSON.
+
 ## Records out as JS objects (`objects/objects.ts`; Bun 1.4.5, macOS arm64)
 
 > [!CAUTION]

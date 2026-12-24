@@ -4,6 +4,7 @@ import { hostBinding } from "./acquire";
 import { addon, library } from "./native";
 import { addonPort, nativePort, wasmPort } from "./calls-port";
 import type { PortHost, PortHooks } from "./calls-port";
+import { readRows } from "./calls-rows";
 import { stopRetry } from "./retry";
 import { moduleBinding } from "./wasm";
 
@@ -343,6 +344,8 @@ function openService<T extends object>(
         return decoder.decode(bytes);
       case "json":
         return JSON.parse(decoder.decode(bytes));
+      case "list":
+        return readRows(bytes) ?? JSON.parse(decoder.decode(bytes));
       case "object": {
         const id = JSON.parse(decoder.decode(bytes)) as number | null;
         return id === null ? null : wrap(form.object, id);

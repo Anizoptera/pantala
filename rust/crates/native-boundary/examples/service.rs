@@ -27,6 +27,71 @@ pub enum SearchError {
     TooMany { limit: u32 },
 }
 
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct Row {
+    id: u64,
+    name: String,
+    score: f64,
+    is_new: bool,
+    level: Level,
+    parent: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
+    /// Null in every row.
+    nothing: Option<u8>,
+    more: Option<Vec<u8>>,
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum Level {
+    Low,
+    VeryHigh,
+}
+
+/// What makes the last row different.
+#[derive(Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum RowChange {
+    /// A field that is left out.
+    NoNote,
+    /// A list inside the record.
+    Nested,
+    NotFinite,
+    /// More than a JavaScript number holds.
+    TooLarge,
+}
+
+impl Row {
+    fn numbered(id: u32) -> Self {
+        Self {
+            id: id.into(),
+            name: format!("\u{feff}näme \"{id}\" 😀"),
+            score: f64::from(id) / 3.0 - 1.0,
+            is_new: id.is_multiple_of(2),
+            level: if id.is_multiple_of(5) {
+                Level::VeryHigh
+            } else {
+                Level::Low
+            },
+            parent: id.checked_sub(3).map(|id| -(id as i32)),
+            note: Some(format!("nöte {id}")),
+            nothing: None,
+            more: None,
+        }
+    }
+
+    fn change(&mut self, change: RowChange) {
+        match change {
+            RowChange::NoNote => self.note = None,
+            RowChange::Nested => self.more = Some(vec![1, 2]),
+            RowChange::NotFinite => self.score = f64::NAN,
+            RowChange::TooLarge => self.id = u64::MAX,
+        }
+    }
+}
+
 /// Runs on an executor the crate already has.
 #[cfg(not(target_family = "wasm"))]
 #[calls::export(spawn = super::on_tokio)]
@@ -104,7 +169,7 @@ pub mod text_search {
 
     use native_boundary::calls::{Callback, Cancellation};
 
-    use super::{Page, Query, SearchError};
+    use super::{Page, Query, Row, RowChange, SearchError};
 
     thread_local!(static RUNS: Cell<u32> = const { Cell::new(0) });
 
@@ -233,6 +298,29 @@ pub mod text_search {
         pub fn append(&self, bytes: &[u8]) -> usize {
             bytes.len() + self.lines.len()
         }
+    }
+
+    /// Flat records with every kind of field.
+    pub fn list_rows(count: u32, change: Option<RowChange>) -> Vec<Row> {
+        let mut rows: Vec<_> = (0..count).map(Row::numbered).collect();
+        if let (Some(change), Some(last)) = (change, rows.last_mut()) {
+            last.change(change);
+        }
+        rows
+    }
+
+    /// The same rows as JSON text.
+    pub fn list_rows_json(count: u32, change: Option<RowChange>) -> String {
+        serde_json::to_string(&list_rows(count, change)).expect("rows are JSON")
+    }
+
+    pub async fn list_rows_later(count: u32) -> Vec<Row> {
+        list_rows(count, None)
+    }
+
+    pub fn list_words(count: u32) -> Result<Vec<Option<String>>, String> {
+        let word = |index| (index % 3 != 0).then(|| format!("wörd😀{index}"));
+        Ok((0..count).map(word).collect())
     }
 
     /// Asks JavaScript about each number and adds up the answers.

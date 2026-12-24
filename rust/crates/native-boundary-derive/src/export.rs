@@ -12,7 +12,7 @@ use crate::{attr::Inflection, utils::extract_docs};
 
 /// Raise this when the meaning of the bytes changes. It is part of every fingerprint, so old
 /// JavaScript refuses a new library instead of misreading it.
-const PROTOCOL: &str = "2";
+const PROTOCOL: &str = "3";
 
 fn method_name(function: &Ident) -> String {
     Inflection::Camel.apply(&function.unraw().to_string())
@@ -25,6 +25,8 @@ enum Wire {
     Text,
     /// Numbers of this type, as the memory of a typed array.
     Array(Ident),
+    /// Other values in a list. Flat records cross as columns when Rust answers.
+    List,
     Json,
     /// An object of this module. Its number crosses.
     Object,
@@ -390,6 +392,7 @@ fn one_call(
         Wire::Nothing => "nothing".to_owned(),
         Wire::Text => "text".to_owned(),
         Wire::Array(element) => element.to_string(),
+        Wire::List => "list".to_owned(),
         Wire::Function | Wire::Json => "json".to_owned(),
     };
     let takes: Vec<_> = arguments
@@ -533,6 +536,7 @@ fn write(krate: &TokenStream, wire: &Wire, always: bool) -> TokenStream {
         Wire::Nothing => quote!(let () = value;),
         Wire::Text => quote!(reply.bytes(value.as_bytes());),
         Wire::Array(_) => quote!(reply.bytes(#krate::calls::memory(&value));),
+        Wire::List => quote!(reply.list(&value)?;),
         Wire::Json => quote!(reply.json(&value)?;),
     }
 }
@@ -576,7 +580,7 @@ fn shape(krate: &TokenStream, ty: &Type, wire: &Wire) -> TokenStream {
                 value: &#answer,
             })
         }
-        Wire::Text | Wire::Json => quote!(#krate::calls::Shape::of::<#ty>()),
+        Wire::Text | Wire::List | Wire::Json => quote!(#krate::calls::Shape::of::<#ty>()),
     }
 }
 
@@ -635,7 +639,7 @@ fn array_of(element: &Type) -> Wire {
     const NUMBERS: [&str; 8] = ["u8", "i8", "u16", "i16", "u32", "i32", "f32", "f64"];
     match NUMBERS.iter().find(|name| is_named(element, name)) {
         Some(name) => Wire::Array(format_ident!("{name}")),
-        None => Wire::Json,
+        None => Wire::List,
     }
 }
 
