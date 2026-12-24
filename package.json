@@ -31,6 +31,10 @@
       "types": "./dist/c.d.ts",
       "import": "./dist/c.js"
     },
+    "./blood": {
+      "types": "./dist/blood.d.ts",
+      "import": "./dist/blood.js"
+    },
     "./generate": {
       "types": "./dist/generate.d.ts",
       "import": "./dist/generate.js"

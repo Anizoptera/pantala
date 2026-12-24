@@ -27,6 +27,8 @@ try {
   const serviceClient = join(dir, "service-client.mts");
   const shapes = join(dir, "shapes." + suffix);
   const cClient = join(dir, "c-client.mts");
+  const blood = join(dir, "blood." + suffix);
+  const bloodClient = join(dir, "blood-client.mts");
   const installed = join(dir, "node_modules", name);
   const archive = join(dir, name + "-" + version + ".tgz");
   const compile = [
@@ -45,6 +47,8 @@ try {
     copyFile("scripts/installed.mts", client),
     copyFile("scripts/service-client.mts", serviceClient),
     copyFile("scripts/c-client.mts", cClient),
+    copyFile("scripts/blood-client.mts", bloodClient),
+    $`cc -shared -fPIC -O1 -Wall -Werror scripts/blood.c -o ${blood}`,
     $`cc -shared -fPIC -O1 -Wall -Werror scripts/shapes.c -o ${shapes}`,
     // One Cargo call at a time, or each waits for the other's build lock.
     (async () => {
@@ -86,11 +90,15 @@ try {
   ]);
   await $`tar -xzf ${archive} -C ${installed} --strip-components 1`;
   await together([
-    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${client} ${serviceClient} ${cClient}`,
+    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${client} ${serviceClient} ${cClient} ${bloodClient}`,
     $`bun ${cClient} ${shapes}`,
     $`node ${cClient} ${shapes}`,
     // C needs a pointer to call JavaScript, which Deno grants only for every library.
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi ${cClient} ${shapes}`,
+    $`bun ${bloodClient} ${blood} ${shapes}`,
+    $`node ${bloodClient} ${blood} ${shapes}`,
+    // It reads the crash message through a pointer, which Deno grants only for every library.
+    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi ${bloodClient} ${blood} ${shapes}`,
     $`bun ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     $`node ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${serviceWasm} --allow-ffi=${service} ${serviceClient} ${service} ${serviceWasm}`,

@@ -1,0 +1,37 @@
+// Checks the real compiler. Put this file beside a package.blood that names the package "crash" and
+// lists `ffi: Ffi { symbols: ["crash_*"] }`. Then run
+//   blood build crash --emit cdylib -o libcrash.dylib
+// and pass the library to scripts/blood-client.mts, installed outside this repository.
+namespace crash
+
+@export("crash_divide")
+pub fn divide(a: i32, b: i32) -> i32 {
+    a / b
+}
+
+@export("crash_half")
+pub fn half(value: f64) -> f64 {
+    value / 2.0
+}
+
+@export("crash_fill")
+pub fn fill(mut out: [u8], value: u8, crash_at: u64) {
+    let i: u64 = 0
+    while i < out.len() {
+        assert i != crash_at
+        out[i] = value
+        i = i + 1
+    }
+}
+
+@export("crash_heap")
+pub fn heap(count: u64) -> u64 {
+    let values: Vec<u64> = Vec.new()
+    let i: u64 = 0
+    while i < count {
+        values.push(i)
+        i = i + 1
+    }
+    assert values.len() != 13
+    values.len()
+}

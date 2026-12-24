@@ -8,7 +8,7 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 **Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name, a deployment, new public loader callbacks, a universal Wasm port and a browser commitment still need a ruling. Only the maintainer can change caller guarantees, costs, risks or permissions.
 
-**Work order.** [Blood](#blood-libraries) is ready. The rest waits:
+**Work order.** Every open task waits for an outside event:
 
 | Waits for | Unblocks |
 |---|---|
@@ -60,10 +60,10 @@ Reuse the [installed calls in both directions](docs/measurements.md#installed-bi
 
 ## Blood libraries
 
-- [ ] **Call a [Blood](https://github.com/anomalyco/blood/tree/f88be25) library from JavaScript as an [experimental arm](HLD.md).** Blood is a pre-alpha compiled language (MIT, read 2026-12-23). It builds C dynamic and static libraries with a generated header, and WebAssembly. Its [boundary guide](https://github.com/anomalyco/blood/blob/f88be25/docs/guide/ffi.md) names no Node-API or Bun binding.
-  - **Mechanism to handle.** An exported function cannot declare a typed failure. A trap inside a native library returns zero, and the caller must read `blood_last_trap_code()` "immediately on the same thread". A lost check turns a crash into the answer 0, the case [callbacks](docs/boundary.md#native-calls-to-js) already exclude because a fabricated zero can be a valid answer. Its [SQLite library](https://github.com/anomalyco/blood/blob/f88be25/pkg/bsqlite/README.md) shows a producer-side fix: success returns 1, errors are negative, zero always means a trap, and the caller must "never retry an uncertain write". On WebAssembly the same guide says to discard the instance after a trap.
-  - **Other rules a binding would carry.** Each native thread enters and leaves through `blood_thread_enter()` and `blood_thread_leave()`. A null pointer with a nonzero length traps. Mutable buffers must not overlap. No slice can be returned, so results go into a caller's buffer. The library must stay loaded until its handles and threads finish.
-  - **A shipped wrapper to compare with.** Blood's [Swift generator](https://github.com/anomalyco/blood/blob/f78482c/tools/blood-swift/README.md) reads the trap flag on the same thread after every call, "before any zero sentinel is decoded". A throwing function reports the trap. A function with no error channel stops the process "instead of returning the sentinel". It compares each declared symbol, field, enum value and size check with the header the compiler wrote, and refuses an unknown export. A JavaScript wrapper can always throw, so the stop is needed only where a caller was promised that a call cannot fail.
-  - **Variants.** Accept any C header and treat the trap check as a producer fact, which serves every C producer. Add a Blood adapter that reads the code on the calling thread before the result is delivered. Stay with Rust and take only the convention that zero is never a success for exports returning a status.
-  - **Objection.** The language breaks its own source before 1.0 and its security policy says its ownership checker "still accepts some unsafe programs". No current caller needs it, so keep it out of every other path.
-  - **Proves it.** A trap planted after entry must reach the caller as an outcome-unknown error on Bun, Node and Deno, never as a value, with the next call on that thread unaffected.
+[Native calls work](README.md#call-a-blood-library-experimental) as an experimental arm. Keep it out of every other path. The language's own security policy says its ownership checker "still accepts some unsafe programs" (read 2026-12-23), and no caller needs it yet.
+
+**Proposals, not queued.** Promote one when a client ships a Blood library that needs it.
+
+- **Declarations from the header.** Blood writes a C header, and callers copy its signatures by hand. A wrong copy can corrupt memory.
+- **WebAssembly.** A crash stops the instance with `unreachable` instead of returning zero, so the instance must be discarded. Linking needs `wasm-ld`.
+- **Calls on another thread and callbacks.** The worker that runs the call would have to read the crash record itself. On Deno none of our code runs on that thread.

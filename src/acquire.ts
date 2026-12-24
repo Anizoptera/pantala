@@ -61,6 +61,26 @@ export function hostBinding<T extends object>(
   return plan({ routes: [route], cached: (attempt) => attempt(route) });
 }
 
+/** The same routes, with `adapt` run on each opened instance. It then owns the release. */
+export function adapted<T extends object>(
+  binding: Binding<T>,
+  adapt: (exports: unknown, release: () => void) => Required<Acquisition>,
+) {
+  return alternatives(
+    offersFor(binding).routes.map((route) =>
+      hostBinding(
+        route.label,
+        () => {
+          const opened = route.acquire();
+          return opened && adapt(opened.exports, opened.release ?? (() => {}));
+        },
+        route.project,
+        route,
+      ),
+    ),
+  );
+}
+
 export function alternatives<T extends object>(bindings: Binding<T>[]) {
   // Flatten before opening. An outer choice must see a failed inner rollback,
   // and a repeated branch must not give an acquisition another attempt.

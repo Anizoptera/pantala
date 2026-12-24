@@ -149,6 +149,32 @@ The methods are typed from the declarations. **The declarations must match the l
 | `anyThread` | yes | refused | yes |
 | Permission | none | `--allow-ffi` under the permission model | `--allow-ffi=<file>`, or `--allow-ffi` for callbacks, variables, returned text and memory |
 
+## Call a Blood library (experimental)
+
+[Blood](https://github.com/anomalyco/blood) is a pre-alpha language that builds C libraries. When a Blood function crashes, it returns zero and leaves a note on its thread. Bound as an ordinary C library, that crash looks like the answer 0. `bloodLibrary` reads the note after every call and throws instead:
+
+```ts
+import { openService } from "native-boundary/binding";
+import { bloodLibrary } from "native-boundary/blood";
+
+// blood build crash --emit cdylib --emit-header crash.h -o libcrash.dylib
+const opened = await openService(
+  bloodLibrary("/abs/libcrash.dylib", {
+    crash_divide: { args: ["i32", "i32"], returns: "i32" },
+  }),
+);
+if (!opened.ok) throw opened.error;
+opened.value.crash_divide(0, 3); // 0
+opened.value.crash_divide(1, 0); // throws, effect: "uncertain", code: 2
+```
+
+Copy the declarations from the header Blood writes. They follow the same rules as [a C library](#call-a-c-library), and a slice `[u8]` is `bytes+usize`. After a crash, whatever the function already changed stays changed, and the next call works.
+
+- **No `later` and no callbacks.** The note stays on the thread that ran the call, and a nested call can erase it. For long work open the library in a `Worker`.
+- **Keep the default runtime names.** A library built with `--rt-prefix` does not open.
+- **Some crashes still end the process,** for example a second crash while Blood cleans up after the first.
+- **Checked with Blood 0.0.22** on macOS arm64, on Bun, Node.js and Deno. Blood changes its own source before 1.0.
+
 ## Generate TypeScript from Rust
 
 Enable the `types` feature and derive `TS`. A `#[ts(export)]` type and everything it needs are written to `TS_RS_EXPORT_DIR` when `cargo test` runs.
