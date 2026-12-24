@@ -134,6 +134,35 @@ pub mod text_search {
         bytes.iter().map(|byte| byte ^ key).collect()
     }
 
+    pub fn scale(values: &[f64], by: f64) -> Vec<f64> {
+        values.iter().map(|value| value * by).collect()
+    }
+
+    pub fn dot(left: &[f64], right: Vec<f64>) -> f64 {
+        left.iter().zip(right).map(|(a, b)| a * b).sum()
+    }
+
+    /// One plain argument between two arrays of different numbers.
+    pub fn shift(low: Vec<i16>, by: i32, high: &[u32]) -> Vec<i32> {
+        let high = high.iter().map(|value| i32::try_from(*value).unwrap_or(-1));
+        low.into_iter()
+            .map(i32::from)
+            .chain(high)
+            .map(|v| v + by)
+            .collect()
+    }
+
+    pub async fn running_total(values: Vec<f32>) -> Vec<f32> {
+        let mut total = 0.0;
+        values
+            .into_iter()
+            .map(|value| {
+                total += value;
+                total
+            })
+            .collect()
+    }
+
     /// Counts how often it ran on this thread, and pads the answer to `length` bytes.
     pub fn count_runs(length: usize) -> String {
         RUNS.set(RUNS.get() + 1);

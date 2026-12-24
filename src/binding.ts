@@ -178,13 +178,14 @@ export function nativeLibrary<T extends object>(
 }
 
 /** How one generated method encodes its arguments and reads its answer. */
+/** The Rust number whose typed array carries the values. */
+export type ArrayForm = "u8" | "i8" | "u16" | "i16" | "u32" | "i32" | "f32" | "f64";
+
 export type CallForm = {
   readonly name: string;
-  /** The number of JSON arguments, or one bare string. */
-  readonly takes: number | "text";
-  /** Whether a Uint8Array follows them. */
-  readonly bytes: boolean;
-  readonly returns: "nothing" | "text" | "bytes" | "json" | "object";
+  /** How each argument crosses. A lone string is bare text. */
+  readonly takes: readonly ("text" | "json" | ArrayForm)[];
+  readonly returns: "nothing" | "text" | "json" | "object" | ArrayForm;
   /** Whether the answer is a result object. */
   readonly fails: boolean;
   /** The class that has this method. */

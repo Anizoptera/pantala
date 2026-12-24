@@ -26,6 +26,8 @@ pub struct RustType {
 pub enum Shape {
     /// A Rust type, with everything the exporter asks of it.
     Type(RustType),
+    /// Numbers that cross as this typed array.
+    Array(&'static str),
     /// An object of this service.
     Object {
         /// Its class.
@@ -52,13 +54,6 @@ impl Shape {
         })
     }
 
-    /// Bytes cross as they are, without a type of their own.
-    pub const BYTES: Self = Self::Type(RustType {
-        name: |_| "Uint8Array".to_owned(),
-        needs: |_| {},
-        reach: |_| {},
-    });
-
     /// No answer.
     pub const VOID: Self = Self::Type(RustType {
         name: |_| "void".to_owned(),
@@ -79,7 +74,7 @@ impl Shape {
                 (ty.needs)(needs);
                 (ty.reach)(reachable);
             }
-            Self::Type(_) | Self::Object { .. } => {}
+            Self::Type(_) | Self::Array(_) | Self::Object { .. } => {}
             Self::Function { arguments, value } => {
                 let back = match direction {
                     Direction::IntoRust => Direction::FromRust,
@@ -97,6 +92,13 @@ impl Shape {
     fn print(self, here: &Config, back: &Config, later: bool) -> String {
         match self {
             Self::Type(ty) => (ty.name)(here),
+            // A plain list of numbers is welcome too. One in place of bytes is nearly always a mistake.
+            Self::Array(name)
+                if name != "Uint8Array" && here.direction() == Some(Direction::IntoRust) =>
+            {
+                format!("{name} | ReadonlyArray<number>")
+            }
+            Self::Array(name) => name.to_owned(),
             Self::Object { name, nullable } => {
                 format!("{name}{}", if nullable { " | null" } else { "" })
             }

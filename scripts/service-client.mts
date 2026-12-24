@@ -27,6 +27,9 @@ assert(file && moduleFile);
 const native = nativeCalls(file, textSearch);
 const wasm = wasmCalls(readFileSync(moduleFile), textSearch);
 
+const same = (numbers: ArrayLike<number>, wanted: ArrayLike<number>) =>
+  assert.deepEqual(Array.from(numbers), Array.from(wanted));
+
 function check(service: TextSearch, route: string) {
   // A renamed input reaches Rust and comes back under the name Rust writes.
   const found = service.findLines({ searchFor: "a" }, "ab\ncd\nea");
@@ -53,6 +56,28 @@ function check(service: TextSearch, route: string) {
     assert(masked.every((byte: number) => byte === 248));
     assert.equal(service.checksum(bytes), 7 * bytes.length);
   }
+
+  // Numbers cross as memory. A plain list works too, and nothing is rounded without a word.
+  const odd = [Number.NaN, -0, Infinity, 1.5, 5e-324];
+  for (const values of [odd, Float64Array.from(odd), new Float64Array(3000).fill(0.1), []]) {
+    const scaled = service.scale(values, 1);
+    assert(scaled instanceof Float64Array);
+    same(scaled, values);
+    service.reverse("zzzzzzzzzzzzzzzz");
+    same(scaled, values);
+  }
+  // An array can start in the middle of its buffer and be another kind of number.
+  const middle = new Float64Array([9, 1, 2, 3]).subarray(1);
+  const other: ArrayLike<number> = new Uint8Array([1, 10, 100]);
+  assert.equal(service.dot(middle, other as Float64Array), 321);
+  // Rust adds up nothing to -0, and the sign survives.
+  assert.equal(service.dot([], []), -0);
+  same(service.shift([-1, 2], 5, new Uint32Array([7, 2 ** 32 - 1])), [4, 7, 12, 4]);
+  same(service.shift(new Int16Array(9000), 1, []), new Int32Array(9000).fill(1));
+  for (const wrong of [[1.5], [40_000], [Number.NaN], ["1"], Array(2), [1n], "12", null, undefined])
+    assert.throws(() => service.shift(wrong as number[], 0, []), TypeError);
+  // @ts-expect-error a list of numbers is no byte array
+  assert.throws(() => service.checksum([1, 2]), TypeError);
 
   // An answer larger than any buffer is collected, never computed again.
   service.resetRuns();
@@ -151,6 +176,13 @@ async function checkLater(service: TextSearch, route: string) {
     );
     // @ts-expect-error Rust cannot wait for a promise here
     assert.throws(() => document.keepLines(async () => true), TypeError);
+  }
+
+  // The answer of an async function lies in the middle of an event, whatever its size.
+  for (const length of [0, 1, 4093, 20_000]) {
+    const total = await service.runningTotal(new Float32Array(length).fill(0.5));
+    assert(total instanceof Float32Array && total.length === length);
+    if (length) assert.equal(total[length - 1], length / 2);
   }
 
   // Many at once, answered in any order.

@@ -1,5 +1,5 @@
-import type { Binding, CallForm, CallTable, NativeSymbols } from "./binding";
-import { isNativeError, isPromise, isUint8Array } from "node:util/types";
+import type { ArrayForm, Binding, CallForm, CallTable, NativeSymbols } from "./binding";
+import { isNativeError, isPromise } from "node:util/types";
 import { hostBinding } from "./acquire";
 import { addon, library } from "./native";
 import { addonPort, nativePort, wasmPort } from "./calls-port";
@@ -149,37 +149,93 @@ function numbered(number: number, ...parts: Uint8Array[]) {
 
 const address = (value: bigint) => new Uint8Array(new BigUint64Array([value]).buffer);
 
+const ARRAYS = {
+  u8: Uint8Array,
+  i8: Int8Array,
+  u16: Uint16Array,
+  i16: Int16Array,
+  u32: Uint32Array,
+  i32: Int32Array,
+  f32: Float32Array,
+  f64: Float64Array,
+};
+
+/** The memory of an array of these numbers. A list of another kind is copied and checked. */
+function arrayBytes(name: string, form: ArrayForm, value: unknown): Uint8Array {
+  const Numbers = ARRAYS[form];
+  const typed = ArrayBuffer.isView(value);
+  if (typed && (value as Uint8Array)[Symbol.toStringTag] === Numbers.name)
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  // Text or a list in place of bytes is nearly always a mistake.
+  if (form === "u8" || !(typed || Array.isArray(value)))
+    throw new TypeError("Pass a " + Numbers.name + " to " + name + ".");
+  const list = value as ArrayLike<unknown>;
+  const copy = new Numbers(list.length);
+  for (let index = 0; index < copy.length; index++) {
+    // Read once, because reading can run the caller's code.
+    const number = list[index];
+    if (typeof number === "number") {
+      copy[index] = number;
+      // A typed array would turn 1.5 or 300 into another integer without a word.
+      if (form === "f64" || form === "f32" || copy[index] === number) continue;
+    }
+    const found = typeof number === "number" ? number : typeof number;
+    throw new TypeError(
+      name + " did not run: element " + index + " is " + found + ", which is no " + form + ".",
+    );
+  }
+  return new Uint8Array(copy.buffer);
+}
+
+// Bit operators would lose the size of an array above 2 GB.
+const aligned = (length: number) => Math.ceil(length / 8) * 8;
+
 function send(lane: Lane, call: number, form: CallForm, args: unknown[], object?: number) {
-  const { takes, bytes } = form;
-  const expected = (takes === "text" ? 1 : takes) + Number(bytes);
-  if (args.length > expected)
-    throw new TypeError(form.name + " takes " + expected + " arguments, not " + args.length + ".");
+  const { takes } = form;
+  if (args.length > takes.length)
+    throw new TypeError(
+      form.name + " takes " + takes.length + " arguments, not " + args.length + ".",
+    );
   let text = "";
-  if (takes === "text") {
+  const arrays: Uint8Array[] = [];
+  if (takes[0] === "text") {
     const [only] = args;
     // The encoder would replace half of a surrogate pair without a word.
     if (typeof only !== "string" || /\p{Surrogate}/u.test(only))
       throw new TypeError("Pass a well-formed string to " + form.name + ".");
     text = only;
-  } else if (takes || object !== undefined) {
-    const json = args.slice(0, takes);
-    // A missing argument becomes null, which Rust reads as None or refuses.
-    json.length = takes;
-    if (object !== undefined) json.unshift(object);
-    text = JSON.stringify(json);
+  } else {
+    const json: unknown[] = object === undefined ? [] : [object];
+    for (const [index, crosses] of takes.entries()) {
+      // A missing argument becomes null, which Rust reads as None or refuses.
+      if (crosses === "json") json.push(args[index]);
+      else if (crosses !== "text") arrays.push(arrayBytes(form.name, crosses, args[index]));
+    }
+    if (json.length) text = JSON.stringify(json);
   }
-  if (!bytes) {
+  const [array] = arrays;
+  if (!array) {
     if (text.length * 3 <= ROOM)
       return lane.enter(call, encoder.encodeInto(text, lane.request()).written);
     const encoded = encoder.encode(text);
     return lane.enter(call, encoded.length, encoded);
   }
-  const raw = args[expected - 1];
-  if (!isUint8Array(raw)) throw new TypeError("Pass a Uint8Array to " + form.name + " last.");
-  if (!text) return lane.enter(call, raw.length, raw);
-  const json = encoder.encode(text);
-  const joined = numbered(json.length, json, raw);
-  return lane.enter(call, joined.length, joined);
+  // Rust can read a lone array where it is.
+  if (!text && arrays.length === 1) return lane.enter(call, array.length, array);
+  // The lengths of the arrays, the arrays and the JSON. Each starts at a multiple of eight, so Rust
+  // can read numbers in place.
+  let at = aligned(4 * arrays.length);
+  let room = at + 3 * text.length;
+  for (const part of arrays) room += aligned(part.length);
+  const own = room > ROOM ? new Uint8Array(room) : undefined;
+  const target = own ?? lane.request();
+  for (const [index, part] of arrays.entries()) {
+    for (let byte = 0; byte < 4; byte++) target[4 * index + byte] = part.length >>> (8 * byte);
+    target.set(part, at);
+    at += aligned(part.length);
+  }
+  if (text) at += encoder.encodeInto(text, target.subarray(at)).written;
+  return lane.enter(call, at, own?.subarray(0, at));
 }
 
 // Nothing in this instance can run again. A new one can.
@@ -285,13 +341,18 @@ function openService<T extends object>(
         return undefined;
       case "text":
         return decoder.decode(bytes);
-      case "bytes":
-        return bytes.length > ROOM ? bytes : bytes.slice();
       case "json":
         return JSON.parse(decoder.decode(bytes));
       case "object": {
         const id = JSON.parse(decoder.decode(bytes)) as number | null;
         return id === null ? null : wrap(form.object, id);
+      }
+      default: {
+        const Numbers = ARRAYS[form.returns];
+        const size = Numbers.BYTES_PER_ELEMENT;
+        // A large answer has its own memory. A small one sits in a buffer the next call overwrites.
+        const own = bytes.length > ROOM && bytes.byteOffset % size === 0 ? bytes : bytes.slice();
+        return new Numbers(own.buffer as ArrayBuffer, own.byteOffset, own.length / size);
       }
     }
   }
@@ -379,7 +440,7 @@ function openService<T extends object>(
           finish();
         }
       };
-    const position = (form.takes === "text" ? 1 : form.takes) + Number(form.bytes);
+    const position = form.takes.length;
     // Reject instead of throwing, so a caller handles every failure in one place.
     return async (...args: unknown[]) => {
       const [signal] = args.splice(position, 1) as [AbortSignal | undefined];

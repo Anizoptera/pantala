@@ -45,11 +45,14 @@ pub use crate::types::service::{Method, Service, Shape};
 pub use callback::{Callback, CallbackFailed};
 pub use cancellation::Cancellation;
 #[doc(hidden)]
+pub use numbers::{memory, numbers};
+#[doc(hidden)]
 pub use port::Port;
 
 mod callback;
 mod cancellation;
 mod loaded;
+mod numbers;
 mod pool;
 mod port;
 
@@ -292,13 +295,24 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
     Ok(Outcome::Value)
 }
 
-/// Separate JSON arguments from the raw bytes behind them. Four bytes in front hold the JSON length.
+/// Separate the arrays from the JSON arguments behind them. In front are the lengths of the arrays,
+/// four bytes each. The next part starts at a multiple of eight, so numbers can be read in place.
 #[doc(hidden)]
-pub fn split_bytes(request: &[u8]) -> Result<(&[u8], &[u8]), Failure> {
-    request
-        .split_first_chunk::<4>()
-        .and_then(|(length, rest)| rest.split_at_checked(u32::from_le_bytes(*length) as usize))
-        .ok_or_else(|| refused("the request is shorter than it says"))
+pub fn split_arrays<'request, const ARRAYS: usize>(
+    request: &'request [u8],
+) -> Result<(&'request [u8], [&'request [u8]; ARRAYS]), Failure> {
+    let short = || refused("the request is shorter than it says");
+    let part = |rest: &'request [u8], length: usize| {
+        let (part, _) = rest.split_at_checked(length)?;
+        Some((part, rest.get(length.next_multiple_of(8)..)?))
+    };
+    let (lengths, mut rest) = part(request, 4 * ARRAYS).ok_or_else(short)?;
+    let mut arrays = [&[][..]; ARRAYS];
+    for (array, length) in arrays.iter_mut().zip(lengths.as_chunks::<4>().0) {
+        let length = u32::from_le_bytes(*length) as usize;
+        (*array, rest) = part(rest, length).ok_or_else(short)?;
+    }
+    Ok((rest, arrays))
 }
 
 #[doc(hidden)]

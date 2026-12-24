@@ -41,7 +41,8 @@ const found = opened.value.findLines({ text: "a" }, "ab\ncd");
 
 Build the same crate for `wasm32-unknown-unknown` and use `wasmCalls(bytes, textSearch)`. Combine both with [`prefer`](#bind-a-service).
 
-- **What crosses how.** A lone string, a `&[u8]` or a returned `String` or `Vec<u8>` crosses unencoded. Everything else is JSON. Put a byte argument last.
+- **What crosses how.** A lone string and a returned `String` cross unencoded. Everything else is JSON, except lists of numbers.
+- **Lists of numbers.** `&[f64]`, `Vec<f64>` and the lists of `f32` and of integers up to 32 bits cross as memory. JavaScript passes the matching typed array or a plain list, and gets a typed array back. `NaN`, `-0` and infinities survive. A number that does not fit, such as 1.5 for an `i32`, throws before the function runs. Bytes must be a `Uint8Array`. This holds for a whole argument or answer. A list inside a struct or an `Option` stays JSON, and so does one of 64-bit integers.
 - **Large answers.** Rust keeps an answer that does not fit and JavaScript collects it. The function never runs twice.
 - **Errors.** `Result` becomes `{ ok }`. A thrown error has an `effect`. `"none"` means the function never ran, for example because an argument did not fit its type. `"uncertain"` means it ran and its answer is lost, because it panicked, returned an integer JavaScript would round, or gave an answer there was no memory to fetch. Return integers above 2^53 as a `String`.
 - **Stale builds.** The symbol name contains a fingerprint of the signatures. A library built from other signatures fails to open. A changed field inside a type is not part of it, so build the library and the TypeScript together.
