@@ -20,13 +20,23 @@ const FEWEST_RECORDS: usize = 8;
 /// The same for bare values. JSON has no names to repeat there, so it stays ahead for longer.
 const FEWEST_VALUES: usize = 64;
 
-/// This list has to cross as JSON.
+/// Columns inside columns. JavaScript reads each level with a nested call, and its stack is small.
+const DEEPEST: u8 = 64;
+
+/// This answer has to cross as JSON.
 #[derive(Debug)]
-pub struct NoColumns;
+pub enum NoColumns {
+    ForValue,
+    /// A longer list from the same function can still have them.
+    ForShortList,
+}
 
 impl fmt::Display for NoColumns {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("a value without a column")
+        f.write_str(match self {
+            Self::ForValue => "a value without a column",
+            Self::ForShortList => "a list too short for columns",
+        })
     }
 }
 
@@ -34,16 +44,16 @@ impl std::error::Error for NoColumns {}
 
 impl ser::Error for NoColumns {
     fn custom<T: fmt::Display>(_: T) -> Self {
-        Self
+        Self::ForValue
     }
 }
 
 /// Write the value as columns. JSON has to run the same `Serialize` again after an error.
-pub fn write(value: &impl Serialize) -> Result<Vec<u8>, NoColumns> {
+pub fn write(value: &(impl Serialize + ?Sized)) -> Result<Vec<u8>, NoColumns> {
     let mut whole = Column::default();
     value.serialize(Cell {
         column: &mut whole,
-        whole: true,
+        depth: 0,
     })?;
     let mut out = Vec::new();
     words(&mut out, [COLUMNS, 0])?;
@@ -104,7 +114,9 @@ impl Column {
         // One text for all names, because each one JavaScript decodes takes time. It also finds the
         // code that builds these objects.
         let keys = match &self.values {
-            Values::Records(keys, _) => serde_json::to_string(keys).map_err(|_| NoColumns)?,
+            Values::Records(keys, _) => {
+                serde_json::to_string(keys).map_err(|_| NoColumns::ForValue)?
+            }
             _ => String::new(),
         };
         let (kind, size) = match &self.values {
@@ -141,7 +153,7 @@ impl Column {
 }
 
 fn small(length: usize) -> Result<u32, NoColumns> {
-    u32::try_from(length).map_err(|_| NoColumns)
+    u32::try_from(length).map_err(|_| NoColumns::ForValue)
 }
 
 fn words<const N: usize>(out: &mut Vec<u8>, words: [usize; N]) -> Result<(), NoColumns> {
@@ -160,16 +172,23 @@ fn part(out: &mut Vec<u8>, bytes: &[u8]) {
 /// Where the next value of a column goes.
 struct Cell<'a> {
     column: &'a mut Column,
-    /// Whether the value is the whole answer, which can be too short for columns.
-    whole: bool,
+    /// How many lists and records are around the value. None around the whole answer.
+    depth: u8,
 }
 
 impl Cell<'_> {
+    fn inside(&self) -> Result<u8, NoColumns> {
+        if self.depth == DEEPEST {
+            return Err(NoColumns::ForValue);
+        }
+        Ok(self.depth + 1)
+    }
+
     fn number(self, number: f64) -> Result<(), NoColumns> {
         match self.column.fill() {
             Values::Numbers(list) => list.push(number),
             values @ Values::Unknown => *values = Values::Numbers(vec![number]),
-            _ => return Err(NoColumns),
+            _ => return Err(NoColumns::ForValue),
         }
         Ok(())
     }
@@ -187,7 +206,7 @@ impl Cell<'_> {
                 all.push_str(text);
             }
             values @ Values::Unknown => *values = Values::Texts(vec![units], text.to_owned()),
-            _ => return Err(NoColumns),
+            _ => return Err(NoColumns::ForValue),
         }
         Ok(())
     }
@@ -202,22 +221,20 @@ impl Cell<'_> {
 struct Elements<'a> {
     length: &'a mut u32,
     column: &'a mut Column,
-    /// The fewest bare values worth a column.
-    fewest: usize,
-    expected: usize,
+    /// The list is the whole answer and too short for bare values.
+    short: bool,
+    depth: u8,
 }
 
 impl Elements<'_> {
     fn push<T: Serialize + ?Sized>(&mut self, element: &T) -> Result<(), NoColumns> {
         element.serialize(Cell {
             column: self.column,
-            whole: false,
+            depth: self.depth,
         })?;
-        *self.length = self.length.checked_add(1).ok_or(NoColumns)?;
-        if self.expected < self.fewest
-            && !matches!(self.column.values, Values::Records(..) | Values::Lists(..))
-        {
-            return Err(NoColumns);
+        *self.length = self.length.checked_add(1).ok_or(NoColumns::ForValue)?;
+        if self.short && !matches!(self.column.values, Values::Records(..) | Values::Lists(..)) {
+            return Err(NoColumns::ForShortList);
         }
         Ok(())
     }
@@ -256,6 +273,7 @@ struct Fields<'a> {
     columns: &'a mut Vec<Column>,
     first: bool,
     next: usize,
+    depth: u8,
 }
 
 impl Fields<'_> {
@@ -263,15 +281,15 @@ impl Fields<'_> {
         if self.first {
             // Assigning this name in JavaScript would replace the prototype.
             if key == "__proto__" || self.keys.contains(&key) {
-                return Err(NoColumns);
+                return Err(NoColumns::ForValue);
             }
             self.keys.push(key);
             self.columns.push(Column::default());
         }
-        let known = self.keys.get(self.next).ok_or(NoColumns)?;
+        let known = self.keys.get(self.next).ok_or(NoColumns::ForValue)?;
         // Nearly always the same constant, which is quicker to see than equal text.
         if !std::ptr::eq(*known, key) && *known != key {
-            return Err(NoColumns);
+            return Err(NoColumns::ForValue);
         }
         self.next += 1;
         Ok(&mut self.columns[self.next - 1])
@@ -287,9 +305,10 @@ impl SerializeStruct for Fields<'_> {
         key: &'static str,
         value: &T,
     ) -> Result<(), NoColumns> {
+        let depth = self.depth;
         value.serialize(Cell {
             column: self.field(key)?,
-            whole: false,
+            depth,
         })
     }
 
@@ -302,7 +321,7 @@ impl SerializeStruct for Fields<'_> {
         if self.next == self.keys.len() {
             Ok(())
         } else {
-            Err(NoColumns)
+            Err(NoColumns::ForValue)
         }
     }
 }
@@ -318,7 +337,7 @@ macro_rules! numbers {
 /// Only JSON can carry these.
 macro_rules! no_columns {
     ($($method:ident($($argument:ty),*) -> $ok:ty;)*) => {
-        $(fn $method(self, $(_: $argument),*) -> Result<$ok, NoColumns> { Err(NoColumns) })*
+        $(fn $method(self, $(_: $argument),*) -> Result<$ok, NoColumns> { Err(NoColumns::ForValue) })*
     };
 }
 
@@ -355,12 +374,12 @@ impl<'a> Serializer for Cell<'a> {
 
     // JSON reports an integer that JavaScript would round.
     fn serialize_i64(self, value: i64) -> Result<(), NoColumns> {
-        super::exact(value.unsigned_abs().into()).map_err(|_| NoColumns)?;
+        super::exact(value.unsigned_abs().into()).map_err(|_| NoColumns::ForValue)?;
         self.number(value as f64)
     }
 
     fn serialize_u64(self, value: u64) -> Result<(), NoColumns> {
-        super::exact(value.into()).map_err(|_| NoColumns)?;
+        super::exact(value.into()).map_err(|_| NoColumns::ForValue)?;
         self.number(value as f64)
     }
 
@@ -377,7 +396,7 @@ impl<'a> Serializer for Cell<'a> {
         match self.column.fill() {
             Values::Truths(list) => list.push(value.into()),
             values @ Values::Unknown => *values = Values::Truths(vec![value.into()]),
-            _ => return Err(NoColumns),
+            _ => return Err(NoColumns::ForValue),
         }
         Ok(())
     }
@@ -426,27 +445,29 @@ impl<'a> Serializer for Cell<'a> {
         _: &'static str,
         _: &T,
     ) -> Result<(), NoColumns> {
-        Err(NoColumns)
+        Err(NoColumns::ForValue)
     }
 
     fn serialize_seq(self, length: Option<usize>) -> Result<Elements<'a>, NoColumns> {
+        let depth = self.inside()?;
+        let whole = self.depth == 0;
         let expected = length.unwrap_or(usize::MAX);
-        if self.whole && expected < FEWEST_RECORDS {
-            return Err(NoColumns);
+        if whole && expected < FEWEST_RECORDS {
+            return Err(NoColumns::ForShortList);
         }
         let values = self.column.fill();
         if let Values::Unknown = values {
             *values = Values::Lists(Vec::new(), Box::default());
         }
         let Values::Lists(lengths, column) = values else {
-            return Err(NoColumns);
+            return Err(NoColumns::ForValue);
         };
         lengths.push(0);
         Ok(Elements {
-            length: lengths.last_mut().ok_or(NoColumns)?,
+            length: lengths.last_mut().ok_or(NoColumns::ForValue)?,
             column,
-            fewest: if self.whole { FEWEST_VALUES } else { 0 },
-            expected,
+            short: whole && expected < FEWEST_VALUES,
+            depth,
         })
     }
 
@@ -457,21 +478,23 @@ impl<'a> Serializer for Cell<'a> {
     fn serialize_struct(self, name: &'static str, _: usize) -> Result<Fields<'a>, NoColumns> {
         // serde_json passes raw JSON and exact numbers as records that only its own writer unpacks.
         if name.starts_with("$serde_json::") {
-            return Err(NoColumns);
+            return Err(NoColumns::ForValue);
         }
+        let depth = self.inside()?;
         let values = self.column.fill();
         let first = matches!(values, Values::Unknown);
         if first {
             *values = Values::Records(Vec::new(), Vec::new());
         }
         let Values::Records(keys, columns) = values else {
-            return Err(NoColumns);
+            return Err(NoColumns::ForValue);
         };
         Ok(Fields {
             keys,
             columns,
             first,
             next: 0,
+            depth,
         })
     }
 }

@@ -98,6 +98,22 @@ function check(service: TextSearch, route: string) {
     assert.deepStrictEqual(groups, wanted);
     assert.equal(JSON.stringify(groups), JSON.stringify(wanted));
   }
+  for (let seed = 0; seed < 400; seed++) {
+    const anything = service.listAnything(seed, seed % 90);
+    const wanted = JSON.parse(service.listAnythingJson(seed, seed % 90));
+    assert.deepStrictEqual(anything, wanted, "seed " + seed);
+    assert.equal(JSON.stringify(anything), JSON.stringify(wanted), "seed " + seed);
+    // A short answer makes the next one try columns again.
+    service.listAnything(seed, 0);
+  }
+  // Deeper than columns can go. The second answer would be the first to try them.
+  for (const _ of [1, 2, 3]) {
+    // Rust itself goes one call deeper for each link, and WebAssembly has less room for that.
+    const length = route === "Wasm" ? 200 : 4000;
+    let links = 0;
+    for (let link = service.chain(length); link; link = link.next) links++;
+    assert.equal(links, length);
+  }
   // The encoding follows earlier answers, so ask in an order that goes through all of them.
   for (const count of [1, 300, 300, 0, 300, 300, 2, 1, 300])
     assert.deepStrictEqual(
@@ -291,15 +307,31 @@ async function checkLater(service: TextSearch, route: string) {
   same(all, Array.from(Array(500).keys()));
   for await (const number of count(500)) if (number === 3) break;
   assert(service.counted()[0]! <= 64);
+  // What Rust made before it failed still arrives.
   const failing = count(2000);
+  all.length = 0;
   const stopped = (async () => {
     for await (const number of failing) all.push(number);
   })();
   // A panic ends a WebAssembly module, so only native code goes on from here.
   if (route !== "Wasm") {
-    assert.equal((await settled(stopped)).effect, "uncertain");
+    const { effect, message } = await settled(stopped);
+    assert.equal(effect, "uncertain");
+    assert.match(message, /stopped on purpose/);
     assert.deepEqual(await failing.next(), { done: true, value: undefined });
+    same(all, Array.from(Array(1000).keys()));
   } else await failing.return!();
+  const powers: number[] = [];
+  const tooLarge = settled(
+    (async () => {
+      for await (const power of service.powersOfTwo()) powers.push(power);
+    })(),
+  );
+  assert.match((await tooLarge).message, /9007199254740992 is too large/);
+  same(
+    powers,
+    Array.from({ length: 53 }, (_, exponent) => 2 ** exponent),
+  );
   // Two reads at once get two values in order, and a read can be given up.
   const pair = count(2);
   assert.deepEqual(await Promise.all([pair.next(), pair.next(), pair.next()]), [

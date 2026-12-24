@@ -56,6 +56,7 @@ struct Argument {
 pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStream> {
     let none = quote!(::core::option::Option::None);
     let (mut stateless, mut withhold, mut spawn, mut limit) = (false, false, none.clone(), none);
+    let mut limited = None;
     for option in Punctuated::<Meta, Token![,]>::parse_terminated.parse2(options)? {
         match &option {
             Meta::Path(path) if path.is_ident("stateless") => stateless = true,
@@ -64,6 +65,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                 spawn = quote!(::core::option::Option::Some(#value));
             }
             Meta::NameValue(MetaNameValue { path, value, .. }) if path.is_ident("limit") => {
+                limited = Some(path.clone());
                 limit = quote!(::core::option::Option::Some({
                     const LIMIT: ::core::primitive::u32 = #value;
                     ::core::assert!(LIMIT > 0, "With a limit of 0 no call could ever start");
@@ -134,6 +136,14 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
     }
     if functions.iter().all(|function| function.on.is_some()) {
         syn_err_spanned!(&first.sig.ident; "JavaScript cannot get this object. Add a `pub fn` outside the `impl` that returns one");
+    }
+
+    if let Some(limited) = limited
+        && functions
+            .iter()
+            .all(|function| function.sig.asyncness.is_none())
+    {
+        syn_err_spanned!(limited; "Remove `limit`. It counts running `pub async fn`s, and this module has none");
     }
 
     // Both go to every call that runs later.
@@ -253,8 +263,7 @@ fn streamed(output: &ReturnType) -> Option<Type> {
     type_arguments(&value, "Stream").pop()
 }
 
-/// The match arm that reads the next values of a stream, and its form for TypeScript. The end is
-/// the `Err` side, so an empty array stays a value.
+/// The match arm that reads the next values of a stream, and its form for TypeScript.
 fn read_stream(
     krate: &TokenStream,
     number: u32,
@@ -274,7 +283,7 @@ fn read_stream(
             "json".to_owned(),
             quote!({
                 static HABIT: #krate::calls::Habit = #krate::calls::Habit::of_lists();
-                reply.value(&values, &HABIT)
+                reply.value(values, &HABIT)
             }),
         ),
     };
@@ -284,10 +293,7 @@ fn read_stream(
         let stream = owner.object::<#krate::calls::Stream<#item>>(stream)?;
         let id = owner.start(#spawn, ::core::option::Option::None, async move {
             let mut reply = #krate::calls::Reply::detached();
-            let result = match stream.batch(#most).await {
-                ::core::option::Option::Some(values) => (#write).map(|()| #krate::calls::Outcome::Value),
-                ::core::option::Option::None => reply.json(&()).map(|()| #krate::calls::Outcome::Error),
-            };
+            let result = stream.read(#most, &mut reply, |reply, values| #write).await;
             (result, reply)
         });
         reply.json(&id)?;

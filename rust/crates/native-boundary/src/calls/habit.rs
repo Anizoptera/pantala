@@ -2,6 +2,8 @@
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
+use super::columns::NoColumns;
+
 /// Picks the encoding of the next answer from the last ones. The size of a value is unknown before
 /// it was written, and writing it twice to compare would cost more than it saves. Both encodings
 /// give the same values, so a wrong guess only costs time.
@@ -49,13 +51,13 @@ impl Habit {
         }
     }
 
-    /// `tried` tells whether columns were impossible.
-    pub(super) fn sent_json(&self, bytes: usize, tried: bool) {
-        let next = match (self.now.load(Ordering::Relaxed), tried) {
+    /// `no` tells why columns were impossible, if they were tried.
+    pub(super) fn sent_json(&self, bytes: usize, no: Option<NoColumns>) {
+        let next = match (self.now.load(Ordering::Relaxed), no) {
             _ if bytes < LARGE => self.rest,
-            (_, true) => PAUSE,
-            (UNTIL_LARGE, _) => COLUMNS,
-            (left, _) => left.saturating_sub(1),
+            (_, Some(NoColumns::ForValue)) => PAUSE,
+            (_, Some(NoColumns::ForShortList)) | (UNTIL_LARGE, None) => COLUMNS,
+            (left, None) => left.saturating_sub(1),
         };
         self.expect(next);
     }

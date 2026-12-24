@@ -149,6 +149,142 @@ impl Row {
     }
 }
 
+/// A chain of records, each inside the one before.
+#[derive(Serialize, TS)]
+pub struct Link {
+    next: Option<Box<Self>>,
+}
+
+/// Any value that serde can describe.
+#[derive(TS)]
+#[ts(type = "unknown")]
+pub enum Anything {
+    Null,
+    /// Left out of its record.
+    Absent,
+    Number(f64),
+    Integer(i64),
+    Truth(bool),
+    Text(String),
+    List(Vec<Self>),
+    Record(Vec<(&'static str, Self)>),
+}
+
+impl Serialize for Anything {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+
+        match self {
+            Self::Null | Self::Absent => serializer.serialize_none(),
+            Self::Number(number) => number.serialize(serializer),
+            Self::Integer(integer) => integer.serialize(serializer),
+            Self::Truth(truth) => truth.serialize(serializer),
+            Self::Text(text) => text.serialize(serializer),
+            Self::List(list) => list.serialize(serializer),
+            Self::Record(fields) => {
+                let mut record = serializer.serialize_struct("Record", fields.len())?;
+                for (name, value) in fields {
+                    match value {
+                        Self::Absent => record.skip_field(name)?,
+                        value => record.serialize_field(name, value)?,
+                    }
+                }
+                record.end()
+            }
+        }
+    }
+}
+
+/// What the values of one list have in common, so that most lists have columns.
+enum Kind {
+    Number,
+    Integer,
+    Truth,
+    Text,
+    List(Box<Self>),
+    Record(Vec<(&'static str, Self)>),
+}
+
+/// The same throws for the same seed.
+struct Dice(u64);
+
+impl Dice {
+    fn below(&mut self, end: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 32) as usize % end
+    }
+
+    fn kind(&mut self, depth: usize) -> Kind {
+        // Names that mean something to JavaScript, or change the order of the fields.
+        const NAMES: [&str; 9] = [
+            "id",
+            "10",
+            "2",
+            "näme \"x\"",
+            "constructor",
+            "",
+            "toJSON",
+            "length",
+            "__proto__",
+        ];
+        match self.below(if depth == 0 { 4 } else { 8 }) {
+            0 => Kind::Number,
+            1 => Kind::Integer,
+            2 => Kind::Truth,
+            3 => Kind::Text,
+            4 => Kind::List(Box::new(self.kind(depth - 1))),
+            _ => {
+                let (first, count) = (self.below(5), self.below(5));
+                let names = NAMES.iter().skip(first).take(count);
+                Kind::Record(names.map(|name| (*name, self.kind(depth - 1))).collect())
+            }
+        }
+    }
+
+    fn value(&mut self, kind: &Kind) -> Anything {
+        const TEXTS: [&str; 8] = ["", "a", "\u{feff}", "😀", "\0", "\"\\", "é", "\u{2028}\r\n"];
+        match (self.below(400), kind) {
+            // One that fits no column.
+            (0, _) => {
+                let other = self.kind(1);
+                self.value(&other)
+            }
+            (1..40, _) => Anything::Null,
+            (_, Kind::Number) => Anything::Number(match self.below(6) {
+                0 => -0.0,
+                1 => f64::NAN,
+                2 => 5e-324,
+                // Nearly any number there is.
+                _ => f64::from_bits(self.0),
+            }),
+            (_, Kind::Integer) => {
+                let most = (1_i64 << 53) - 1;
+                Anything::Integer(most - self.below(3) as i64 * most)
+            }
+            (_, Kind::Truth) => Anything::Truth(self.below(2) == 0),
+            (_, Kind::Text) => {
+                let parts = self.below(4);
+                Anything::Text((0..parts).map(|_| TEXTS[self.below(8)]).collect())
+            }
+            (_, Kind::List(kind)) => {
+                let length = self.below(4);
+                Anything::List((0..length).map(|_| self.value(kind)).collect())
+            }
+            (_, Kind::Record(fields)) => Anything::Record(
+                fields
+                    .iter()
+                    .map(|(name, kind)| match self.below(50) {
+                        0 => (*name, Anything::Absent),
+                        _ => (*name, self.value(kind)),
+                    })
+                    .collect(),
+            ),
+        }
+    }
+}
+
 /// Runs on an executor the crate already has.
 #[cfg(not(target_family = "wasm"))]
 #[calls::export(spawn = super::on_tokio)]
@@ -243,7 +379,9 @@ pub mod text_search {
 
     use native_boundary::calls::{Callback, Cancellation, Stream};
 
-    use super::{Group, Page, Query, Row, RowChange, SearchError, Sheet, StoredSpot};
+    use super::{
+        Anything, Dice, Group, Link, Page, Query, Row, RowChange, SearchError, Sheet, StoredSpot,
+    };
 
     thread_local!(static RUNS: Cell<u32> = const { Cell::new(0) });
 
@@ -397,6 +535,25 @@ pub mod text_search {
         serde_json::to_string(&list_groups(count)).expect("groups are JSON")
     }
 
+    /// Values nobody picked by hand, the same for the same seed.
+    pub fn list_anything(seed: u32, count: usize) -> Vec<Anything> {
+        let mut dice = Dice(u64::from(seed) + 0x9e37_79b9_7f4a_7c15);
+        let kind = dice.kind(3);
+        (0..count).map(|_| dice.value(&kind)).collect()
+    }
+
+    pub fn list_anything_json(seed: u32, count: usize) -> String {
+        serde_json::to_string(&list_anything(seed, count)).expect("anything is JSON")
+    }
+
+    pub fn chain(length: usize) -> Option<Link> {
+        (0..length).fold(None, |next, _| {
+            Some(Link {
+                next: next.map(Box::new),
+            })
+        })
+    }
+
     /// One record with a list, large or small, or nothing.
     pub fn read_page(count: u32) -> Option<Sheet> {
         (count > 0).then(|| Sheet {
@@ -447,6 +604,11 @@ pub mod text_search {
             MADE.fetch_add(1, Ordering::SeqCst);
             assert!(*number != 1000, "stopped on purpose");
         })))
+    }
+
+    /// The powers of two. JavaScript cannot hold the last ones.
+    pub fn powers_of_two() -> Stream<u64> {
+        Stream::from_iterator((0..64).map(|exponent| 1 << exponent))
     }
 
     /// How many numbers the last `count_up` made, and how many streams are open.

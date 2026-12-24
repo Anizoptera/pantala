@@ -2,10 +2,15 @@
 
 use std::{
     future::poll_fn,
+    mem,
+    panic::{AssertUnwindSafe, catch_unwind},
     pin::Pin,
-    sync::{Mutex, PoisonError},
+    slice,
+    sync::{Mutex, MutexGuard, PoisonError},
     task::{Context, Poll},
 };
+
+use super::{Failure, Outcome, Reply, lost};
 
 type Source<T> = Pin<Box<dyn futures_core::Stream<Item = T> + Send>>;
 
@@ -13,11 +18,17 @@ type Source<T> = Pin<Box<dyn futures_core::Stream<Item = T> + Send>>;
 ///
 /// Rust works only while JavaScript waits for a value, so a slow reader slows Rust down. Values that
 /// are ready together cross together, so Rust can be up to 64 values ahead of the reader.
-/// Leaving the loop drops the stream at its next `.await`.
-pub struct Stream<T>(
-    /// Empty after the last value, and after a panic left it half changed.
-    Mutex<Option<Source<T>>>,
-);
+/// Leaving the loop drops the stream at its next `.await`. After a panic, or a value JavaScript
+/// cannot hold, the values before it still arrive. The loop then throws.
+pub struct Stream<T>(Mutex<Rest<T>>);
+
+/// What JavaScript has not read yet.
+enum Rest<T> {
+    Values(Source<T>),
+    /// Everything before it has been read.
+    Failure(Failure),
+    Nothing,
+}
 
 /// A crossing costs more than most values.
 const MOST: usize = 64;
@@ -25,7 +36,7 @@ const MOST: usize = 64;
 impl<T> Stream<T> {
     /// Any stream, such as one from the `futures` or `tokio-stream` crate.
     pub fn new(source: impl futures_core::Stream<Item = T> + Send + 'static) -> Self {
-        Self(Mutex::new(Some(Box::pin(source))))
+        Self(Mutex::new(Rest::Values(Box::pin(source))))
     }
 
     /// An iterator. It runs away from the JavaScript thread, so it can read files or compute.
@@ -33,39 +44,84 @@ impl<T> Stream<T> {
         Self::new(Values(values))
     }
 
-    /// The values that are ready, up to `most`. Waits for the first one. None after the last.
+    /// Write the next values, up to `most`. The end is the `Err` side, so an empty array stays a
+    /// value. JavaScript never reads twice at once.
     #[doc(hidden)]
-    pub async fn batch(&self, most: usize) -> Option<Vec<T>> {
-        let clock = Clock::start();
+    pub async fn read(
+        &self,
+        most: usize,
+        reply: &mut Reply<'static>,
+        write: impl Fn(&mut Reply<'static>, &[T]) -> Result<(), Failure>,
+    ) -> Result<Outcome, Failure> {
+        let values = self.batch(most).await?;
+        if values.is_empty() {
+            reply.json(&())?;
+            return Ok(Outcome::Error);
+        }
+        let mut write = |values: &[T]| {
+            reply.restart();
+            contained(|| write(reply, values))
+        };
+        if let Err(failure) = write(&values) {
+            let fits = |value| write(slice::from_ref(value)).is_ok();
+            let good = values.iter().map(fits).take_while(|fits| *fits).count();
+            if good == 0 {
+                *self.rest() = Rest::Nothing;
+                return Err(failure);
+            }
+            write(&values[..good])?;
+            *self.rest() = Rest::Failure(failure);
+        }
+        Ok(Outcome::Value)
+    }
+
+    fn rest(&self) -> MutexGuard<'_, Rest<T>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The values that are ready. Waits for the first one. Empty after the last.
+    async fn batch(&self, most: usize) -> Result<Vec<T>, Failure> {
         poll_fn(|context| {
-            let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-            // Not put back if it panics.
-            let Some(mut source) = kept.take() else {
-                return Poll::Ready(None);
+            // A burst after a long wait gets its full time.
+            let clock = Clock::start();
+            let mut rest = self.rest();
+            // Not put back at the end or after a panic, which can leave the source half changed.
+            let mut source = match mem::replace(&mut *rest, Rest::Nothing) {
+                Rest::Values(source) => source,
+                Rest::Failure(failure) => return Poll::Ready(Err(failure)),
+                Rest::Nothing => return Poll::Ready(Ok(Vec::new())),
             };
             let mut values = Vec::new();
             while values.len() < most.min(MOST) {
-                match source.as_mut().poll_next(context) {
-                    Poll::Ready(Some(value)) => values.push(value),
-                    // The next batch finds the stream gone.
-                    Poll::Ready(None) if values.is_empty() => return Poll::Ready(None),
-                    Poll::Ready(None) => return Poll::Ready(Some(values)),
-                    Poll::Pending if values.is_empty() => {
-                        *kept = Some(source);
+                match contained(|| Ok(source.as_mut().poll_next(context))) {
+                    Ok(Poll::Ready(Some(value))) => values.push(value),
+                    Ok(Poll::Ready(None)) => return Poll::Ready(Ok(values)),
+                    Ok(Poll::Pending) if values.is_empty() => {
+                        *rest = Rest::Values(source);
                         return Poll::Pending;
                     }
-                    Poll::Pending => break,
+                    Ok(Poll::Pending) => break,
+                    Err(failure) if values.is_empty() => return Poll::Ready(Err(failure)),
+                    Err(failure) => {
+                        *rest = Rest::Failure(failure);
+                        return Poll::Ready(Ok(values));
+                    }
                 }
                 // A slow source must not hold back what it already gave.
                 if clock.is_over() {
                     break;
                 }
             }
-            *kept = Some(source);
-            Poll::Ready(Some(values))
+            *rest = Rest::Values(source);
+            Poll::Ready(Ok(values))
         })
         .await
     }
+}
+
+/// Run the producer's code. What it leaves half changed after a panic is not used again.
+fn contained<T>(run: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
+    catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|panic| Err(lost(&*panic)))
 }
 
 struct Values<I>(I);

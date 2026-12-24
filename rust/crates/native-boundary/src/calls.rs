@@ -189,7 +189,7 @@ impl Reply<'_> {
         self.length = end;
     }
 
-    pub fn json(&mut self, value: &impl Serialize) -> Result<(), Failure> {
+    pub fn json(&mut self, value: &(impl Serialize + ?Sized)) -> Result<(), Failure> {
         value
             .serialize(&mut serde_json::Serializer::with_formatter(
                 self,
@@ -202,15 +202,27 @@ impl Reply<'_> {
     }
 
     /// Write a value as columns or as JSON, whichever suits what this function usually answers.
-    pub fn value(&mut self, value: &impl Serialize, habit: &Habit) -> Result<(), Failure> {
-        let tried = habit.tries_columns();
-        if tried && let Ok(columns) = columns::write(value) {
-            habit.sent_columns(columns.len());
-            self.bytes(&columns);
-            return Ok(());
-        }
+    pub fn value(
+        &mut self,
+        value: &(impl Serialize + ?Sized),
+        habit: &Habit,
+    ) -> Result<(), Failure> {
+        let no = match habit.tries_columns().then(|| columns::write(value)) {
+            Some(Ok(columns)) => {
+                habit.sent_columns(columns.len());
+                if self.length == 0 && columns.len() > self.buffer.len() {
+                    self.length = columns.len();
+                    self.spilled = columns;
+                } else {
+                    self.bytes(&columns);
+                }
+                return Ok(());
+            }
+            Some(Err(no)) => Some(no),
+            None => None,
+        };
         self.json(value)?;
-        habit.sent_json(self.length, tried);
+        habit.sent_json(self.length, no);
         Ok(())
     }
 
