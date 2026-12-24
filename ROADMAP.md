@@ -8,12 +8,7 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 **Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name, a deployment, new public loader callbacks, a universal Wasm port and a browser commitment still need a ruling. Only the maintainer can change caller guarantees, costs, risks or permissions.
 
-**Work order.** Two adoption tasks wait for an outside event:
-
-| Waits for | Unblocks |
-|---|---|
-| The first release of this library. The maintainer wants nothing of it public earlier | [UUID bridge](#uuid-bridge) |
-| Unfinished edits by others in the terminal UI checkout are committed | [Terminal UI](#terminal-ui) |
+**Work order.** Both open adoption tasks are finished and tested, and wait for the first release of this library: the [UUID bridge](#uuid-bridge) and the [terminal UI](#terminal-ui). Both repositories count as public, and the maintainer wants nothing of this library public earlier.
 
 **Derived design.** The delivery order, interfaces and checks below are proposals. [Injecting a failure after real release](docs/measurements.md#recovery-across-callers) exposed retries in a cached loader and an independent fresh open. Even fixing an inner loader leaves outer callers free to repeat the mistake.
 
@@ -45,7 +40,7 @@ On the Rust side switch each authorized consumer per installed feature. For each
 
 ### Terminal UI
 
-- [ ] **Replace text, logic, frame, selection and update ticket handling** once the edits others have open there are committed. The maintainer allowed local commits, no pushes. Take each independently where ownership allows. Reject stale tickets and wrong lengths without disturbing the other slot. Preserve snapshots, aliases and later writes. Edits: producers, adapters and writeback.
+- [ ] **Apply the finished replacement** of the text, logic, frame, selection and ticket handling after the first release. It is one saved patch, because it names a local copy of this library and carries its JavaScript. Replace both with the released packages, regenerate, and run that project's full lab check on both runtimes. Keep the writeback of changed state in the consumer: only it knows its records. The maintainer allowed local commits, no pushes. Edits: producer module, generated binding, drivers and lockfile.
 
 ### Proposals, not queued
 
