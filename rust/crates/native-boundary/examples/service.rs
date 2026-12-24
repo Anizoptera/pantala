@@ -813,12 +813,14 @@ pub mod text_search {
         started: Callback<(u32,), ()>,
     ) -> Result<Document, String> {
         let document = open_document(&text).map_err(|_| "empty")?;
+        let stop = cancellation.flag();
         started
             .request((1,))
             .await
             .map_err(|error| error.to_string())?;
         cancellation.requested().await;
         assert!(cancellation.is_requested());
+        assert!(stop.load(std::sync::atomic::Ordering::Acquire));
         Ok(document)
     }
 

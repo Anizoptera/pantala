@@ -491,10 +491,13 @@ for (const binding of [
   await checkJoined(opened.value);
   // Each module keeps its own limit.
   const { search, documents } = opened.value;
-  const gate = Promise.withResolvers<number>();
-  const held = Array.from({ length: 9 }, () => search.sumAnswers([1], () => gate.promise));
+  const held: Promise<unknown>[] = [];
+  const answer = new Promise<number>((resolve) => setTimeout(resolve, 200, 1));
+  let answered = false;
+  void answer.then(() => (answered = true));
+  for (let call = 0; call < 9; call++) held.push(search.sumAnswers([1], () => answer));
   assert.equal((await documents.trade({ name: "", data: new Uint8Array() }, (f) => f)).ok, true);
-  gate.resolve(1);
+  assert.equal(answered, false);
   await Promise.all(held);
   opened.value.close();
 }
