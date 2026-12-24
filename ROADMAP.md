@@ -12,7 +12,7 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 | Order | Mechanism | Sections |
 |---|---|---|
-| 1 | One Rust declaration generates the native export, the types in each direction and the TypeScript method | [Rust types](#rust-declaration-compatibility), [bindings](#independent-bindings), [byte replies](#generate-calls-that-return-bytes), [catalog](#catalog-submission), [commands](#send-a-command-from-js), [batches](#batch-calls--adapt-within-the-release-limits) |
+| 1 | One Rust declaration generates the native export, the types in each direction and the TypeScript method | [byte replies](#generate-calls-that-return-bytes), [catalog](#catalog-submission), [commands](#send-a-command-from-js), [batches](#batch-calls--adapt-within-the-release-limits) |
 | 2 | Typed foreign calls, memory and callbacks | [Bun first](#first-bun-call), [foreign calls](#foreign-calls-and-callbacks), [callbacks from Rust](#call-js-from-rust), then [Node.js and Deno](#host-parity) |
 | 3 | Calls that outlive one answer | [Services](#services-on-a-shared-host), [sessions](#session-collection-after-sync-submission), [streams](#stream-delivery). Needs 1 and the callbacks from 2 |
 | 4 | Adoption of each part as it lands | [TypeScript](#typescript-adoption), [Rust](#rust-adoption) |
@@ -24,7 +24,7 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 Keep the cached metadata and catalog clients on the [installed factories](#typescript-factories). Use the [caller controls](docs/measurements.md#recovery-across-callers) when changing their bindings. Passing by translating errors or choosing retries in either client fails the delivery.
 
-Use existing bindings for these calls. [Rust types](#rust-values-and-declarations) and [Bun FFI](#first-bun-call) are independent.
+Use existing bindings for these calls. [Rust types](README.md#generate-typescript-from-rust) and [Bun FFI](#first-bun-call) are independent.
 
 Each result includes its first [outside client](docs/boundary.md#package-adoption) and the [failure checks](docs/boundary.md#verification) through cleanup and next use. Compare [exposure](docs/boundary.md#release-exposure) and [whole-call cost](docs/measurements.md#avoidable-work) against the incumbent and smaller equivalent answers. Keep installed use, [adoption](#typescript-adoption) and [host parity](#host-parity) separate.
 
@@ -38,19 +38,7 @@ Share the recovery decision wherever selection remains. Preserve [existing impor
 
 Reuse the [installed reader and bridge](docs/measurements.md#installed-binding-clients). Preserve both metadata readers, [generated member lookup](docs/boundary.md#resolving-the-interface) and the separate [producer checks](docs/boundary.md#matching-a-call). The fixed reader needs no selector. An independent async open binds conversion and batch together and collects held replies without resubmitting.
 
-## Rust declaration compatibility
-
-Extend [standalone declarations](#rust-values-and-declarations) independently of callable bindings.
-
-- [ ] **Publish a tree in one step.** Each file is already replaced whole, but an interruption between two files leaves old and new types side by side. Stage the tree, run the [downstream generator](docs/compatibility.md#when-declarations-feed-another-generator) on it, then publish. A failed decoder or an interruption must leave the previous tree usable. Publish an [authorized sibling](docs/measurements.md#rust-wire-values) and refuse a write outside it. Edits: exporter and [publication](docs/boundary.md#package-adoption).
-
 ## Independent bindings
-
-### Rust values and declarations
-
-Share [attribute and direction rules](docs/compatibility.md#rust-author-interfaces) without coupling the outputs. Edits: `rust/crates/native-boundary`, optional derive crate, exports and feature wiring.
-
-- [ ] **Exchange commands and frames.** Give a standalone TS client [the actual input and output shapes](docs/compatibility.md#which-codec-decides-the-shape). Distinguish two uses of one type where only one reader accepts null. Preserve legacy declarations across writer omissions and sibling Serde features. Handle a reversed range rejection and the next valid completion.
 
 ### First Bun call
 
@@ -78,7 +66,7 @@ Use the [shared file check](#typescript-factories) independently of service cons
 
 ## Send a command from JS
 
-Use the [command and frame definitions](#rust-values-and-declarations) on an existing session. Link arguments, reply cases and effects at the [operation](docs/compatibility.md#proposed-operation-model) with or without standalone declarations. Edits: mappings, generator, admission and dispatch.
+Use the [command and frame definitions](README.md#declare-each-direction) on an existing session. Link arguments, reply cases and effects at the [operation](docs/compatibility.md#proposed-operation-model) with or without standalone declarations. Edits: mappings, generator, admission and dispatch.
 
 - [ ] **Generate [`await session.send(command)`](docs/compatibility.md#shared-types-in-installed-calls) in [session order](docs/boundary.md#ordered-operations).** A renamed input must reach Rust. Deliver [one unchanged command](docs/measurements.md#command-conversion) even after a pre-dispatch refusal. Return domain rejection. Never replay a command on a damaged reply. Interleave commands and cancellation through the terminal reply. Conversion failure must unblock the next turn. Delayed reads and terminal frames must preserve order while another session progresses.
 - [ ] **Preserve progress across a lost [advancing poll](docs/measurements.md#when-a-poll-advances).** Drop delivery after Rust advances. Recover the exact event from retained history or report the gap without polling again. On uninterrupted delivery require each event in order. Separate stop request, acknowledgement and terminal outcome. Edits: session reader and frame delivery.
@@ -109,7 +97,7 @@ Use the [producer's delivery contract](docs/boundary.md#native-calls-to-js) inde
 
 ## Call JS from Rust
 
-- [ ] **Generate a typed callback** from [Rust definitions](#rust-values-and-declarations) and only the [delivery mode](#callbacks) the producer uses. Export declarations independently. A Rust input rename must change the callback reply alone in the [reverse direction](docs/compatibility.md#shared-types-in-installed-calls). Edits: generator, signatures and adapters.
+- [ ] **Generate a typed callback** from [Rust definitions](README.md#declare-each-direction) and only the [delivery mode](#callbacks) the producer uses. Export declarations independently. A Rust input rename must change the callback reply alone in the [reverse direction](docs/compatibility.md#shared-types-in-installed-calls). Edits: generator, signatures and adapters.
 - [ ] **Serve concurrent requests with deferred replies.** Report acceptance without waiting for JS. Preserve a reply that races acceptance. Saturate bytes and items independently. Cancellation and owner death must free capacity safely. A stale completion must spare a reused slot. Edits: request ownership and dispatch.
 
 ## Services on a shared host

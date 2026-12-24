@@ -3,8 +3,9 @@
 
 use std::{fs, path::PathBuf};
 
-use native_boundary::types::{Config, ExportError, TS, WireValues};
-use serde::Serialize;
+use native_boundary::types::{Config, Direction, ExportError, TS, WireValues};
+use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
+use serde_json::{Value, json};
 
 /// A fresh output folder per test, because the exporter remembers files by path.
 fn output(test: &str) -> (Config, PathBuf) {
@@ -95,6 +96,24 @@ fn a_tree_that_cannot_be_exported_writes_nothing() {
     );
 }
 
+#[test]
+fn a_file_that_cannot_be_replaced_leaves_every_file_as_it_was() {
+    let (cfg, dir) = output("unwritable");
+    // The last file of the tree cannot be staged.
+    fs::create_dir_all(dir.join("right.ts")).unwrap();
+    fs::write(dir.join("both.ts"), "old").unwrap();
+    assert!(Both::export_all(&cfg).is_err());
+    assert_eq!(fs::read_to_string(dir.join("both.ts")).unwrap(), "old");
+    let mut left: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["both.ts", "right.ts"]);
+    // The check that compiles this folder expects only files.
+    fs::remove_dir_all(dir).unwrap();
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, TS, WireValues)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export_to = "carrier.ts")]
@@ -176,4 +195,253 @@ fn a_list_that_would_be_wrong_is_refused() {
         "{disagrees}"
     );
     assert!(!dir.exists());
+}
+
+fn null_as_zero<'de, D: Deserializer<'de>>(reader: D) -> Result<u32, D::Error> {
+    Ok(Option::deserialize(reader)?.unwrap_or_default())
+}
+
+#[derive(Clone, Serialize, Deserialize, TS)]
+#[ts(export_to = "command.ts")]
+struct Range {
+    start: u32,
+    end: Option<u32>,
+}
+
+/// Each field crosses differently in at least one direction.
+#[derive(Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all(serialize = "snake_case", deserialize = "camelCase"))]
+#[ts(export_to = "command.ts")]
+struct Command {
+    #[serde(rename(serialize = "id", deserialize = "commandId"))]
+    command: u32,
+    max_rows: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    ranges: Vec<Range>,
+    #[serde(default)]
+    dry_run: bool,
+    plain: u32,
+    #[serde(deserialize_with = "null_as_zero")]
+    #[ts(type(serialize = "number", deserialize = "number | null"))]
+    lenient: u32,
+    #[serde(default, skip_serializing)]
+    secret: u32,
+    #[serde(skip_deserializing)]
+    elapsed: u32,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize, TS)]
+#[serde(default)]
+#[ts(export_to = "settings.ts")]
+struct Settings {
+    width: u32,
+    height: u32,
+}
+
+#[derive(Clone, Serialize, Deserialize, TS)]
+#[serde(transparent)]
+#[ts(export_to = "settings.ts")]
+struct Wrapped {
+    inner: Settings,
+}
+
+#[derive(Clone, Serialize, Deserialize, TS)]
+#[serde(
+    tag = "kind",
+    rename_all(serialize = "lowercase", deserialize = "UPPERCASE")
+)]
+#[ts(export_to = "event.ts", rename = "SessionEvent")]
+enum Event {
+    Moved {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        from: Option<u32>,
+        to: u32,
+    },
+    #[serde(skip_deserializing)]
+    Closed,
+    #[serde(skip_serializing)]
+    Reopen(Settings),
+}
+
+#[derive(Clone, Serialize, Deserialize, TS)]
+#[serde(tag = "kind")]
+#[ts(export_to = "event.ts", rename = "TaggedForTypeScript")]
+struct Tagged {
+    at: (u32, Option<u32>),
+}
+
+/// Export `T` both ways, then let the TypeScript compiler compare the declarations with what serde
+/// did to real values. `check-exports.ts` compiles every file written here.
+fn compare_with_serde<T: TS + Clone + Serialize + DeserializeOwned + 'static>(
+    dir: &std::path::Path,
+    written: &[T],
+    offered: &[Value],
+) {
+    let name = T::ident(&Config::new());
+    let file = T::output_path().unwrap();
+    let file = file.file_stem().unwrap().to_str().unwrap();
+    for (folder, direction) in [("into", Direction::IntoRust), ("from", Direction::FromRust)] {
+        T::export_all(
+            &Config::new()
+                .with_out_dir(dir.join(folder))
+                .with_direction(direction),
+        )
+        .unwrap();
+    }
+    let mut from = format!(
+        "import type {{ {name} }} from \"./from/{file}\";\nexport const written: {name}[] = [];\n"
+    );
+    for value in written {
+        from += &format!("written.push({});\n", serde_json::to_string(value).unwrap());
+    }
+    let mut into = format!(
+        "import type {{ {name} }} from \"./into/{file}\";\nexport const read: {name}[] = [];\n"
+    );
+    let mut accepted = 0;
+    for value in offered {
+        if serde_json::from_value::<T>(value.clone()).is_ok() {
+            accepted += 1;
+        } else {
+            into += "// @ts-expect-error Rust rejects this value.\n";
+        }
+        into += &format!("read.push({value});\n");
+    }
+    // Both outcomes must occur, or one side of the comparison is empty.
+    assert!(
+        accepted > 0 && accepted < offered.len(),
+        "{name}: {accepted}"
+    );
+    fs::write(dir.join(format!("{name}.from.ts")), from).unwrap();
+    fs::write(dir.join(format!("{name}.into.ts")), into).unwrap();
+}
+
+#[test]
+fn each_direction_declares_what_serde_does() {
+    let (_, dir) = output("directions");
+    let command = Command {
+        command: 1,
+        max_rows: None,
+        note_text: None,
+        ranges: vec![],
+        dry_run: false,
+        plain: 2,
+        lenient: 3,
+        secret: 4,
+        elapsed: 5,
+    };
+    let full = Command {
+        max_rows: Some(6),
+        note_text: Some("n".into()),
+        ranges: vec![Range {
+            start: 1,
+            end: None,
+        }],
+        ..command.clone()
+    };
+    let least = json!({ "commandId": 1, "plain": 2, "lenient": null });
+    let with = |key: &str, value: Value| {
+        let mut object = least.clone();
+        object[key] = value;
+        object
+    };
+    let without = |key: &str| {
+        let mut object = least.clone();
+        object.as_object_mut().unwrap().remove(key);
+        object
+    };
+    compare_with_serde(
+        &dir,
+        &[command, full],
+        &[
+            least.clone(),
+            without("commandId"),
+            without("plain"),
+            without("lenient"),
+            with("plain", Value::Null),
+            with("lenient", json!(1)),
+            with("maxRows", Value::Null),
+            with("maxRows", json!(1)),
+            with("maxRows", json!("1")),
+            with("noteText", Value::Null),
+            with("ranges", json!([{ "start": 1 }])),
+            with("ranges", json!([{ "end": 1 }])),
+            with("ranges", Value::Null),
+            with("dryRun", json!(true)),
+            with("dryRun", Value::Null),
+            with("secret", json!(1)),
+        ],
+    );
+    let settings = Settings {
+        width: 1,
+        height: 2,
+    };
+    let offered = [json!({}), json!({ "width": 1 }), json!({ "width": null })];
+    compare_with_serde(&dir, std::slice::from_ref(&settings), &offered);
+    compare_with_serde(
+        &dir,
+        &[Wrapped { inner: settings }],
+        &[json!({ "height": 1 }), json!({ "height": null })],
+    );
+    compare_with_serde(
+        &dir,
+        &[
+            Event::Moved { from: None, to: 1 },
+            Event::Moved {
+                from: Some(1),
+                to: 1,
+            },
+            Event::Closed,
+        ],
+        &[
+            json!({ "kind": "MOVED", "to": 1 }),
+            json!({ "kind": "MOVED", "to": 1, "from": null }),
+            json!({ "kind": "moved", "to": 1 }),
+            json!({ "kind": "MOVED" }),
+            json!({ "kind": "CLOSED" }),
+            json!({ "kind": "REOPEN", "width": 1 }),
+        ],
+    );
+    compare_with_serde(
+        &dir,
+        &[Tagged { at: (1, None) }],
+        &[
+            json!({ "kind": "Tagged", "at": [1, null] }),
+            json!({ "kind": "Tagged", "at": [1] }),
+        ],
+    );
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[ts(export_to = "hidden.ts")]
+struct Hidden {
+    #[serde(rename = "row-limit", deserialize_with = "null_as_zero")]
+    row_limit: u32,
+}
+
+#[derive(TS)]
+#[ts(export_to = "outer.ts")]
+struct HoldsHidden {
+    hidden: Vec<Hidden>,
+}
+
+#[test]
+fn a_shape_the_derive_cannot_see_is_refused_only_where_it_is_hidden() {
+    let (cfg, dir) = output("hidden");
+    let refused = HoldsHidden::export_all(&cfg.clone().with_direction(Direction::IntoRust))
+        .unwrap_err()
+        .to_string();
+    for part in [
+        "Hidden",
+        "`row_limit`",
+        "deserialize_with",
+        "type(deserialize",
+    ] {
+        assert!(refused.contains(part), "{part} missing: {refused}");
+    }
+    assert!(!dir.exists());
+    HoldsHidden::export_all(&cfg.with_direction(Direction::FromRust)).unwrap();
+    // An attribute the legacy declaration cannot use must not hide the rename beside it.
+    assert_eq!(Hidden::inline(&Config::new()), "{ \"row-limit\": number, }");
 }

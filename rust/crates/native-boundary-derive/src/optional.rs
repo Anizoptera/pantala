@@ -1,10 +1,10 @@
 use proc_macro2::Span;
 use syn::{
-    Error, Expr, Ident, Path, Token, Type, ext::IdentExt, parse::ParseStream, parse_quote,
-    parse_quote_spanned,
+    Error, Expr, GenericArgument, Ident, Path, PathArguments, Token, Type, ext::IdentExt,
+    parse::ParseStream, parse_quote, parse_quote_spanned,
 };
 
-use crate::attr::FieldAttr;
+use crate::attr::{Direction, FieldAttr};
 
 /// Indicates whether the field is marked with `#[ts(optional)]`.
 /// `#[ts(optional)]` turns an `t: Option<T>` into `t?: T`, while
@@ -105,9 +105,61 @@ pub fn apply(
         _ => {
             // field may be omitted during serialization and has a default value, so the field can be
             // treated as `#[ts(optional = nullable)]`.
-            let is_optional = attr.maybe_omitted && attr.has_default;
+            let is_optional = attr.maybe_omitted() && attr.has_default;
             (parse_quote!(#is_optional), field_ty.clone())
         }
+    }
+}
+
+/// Whether a field can be missing in one direction, and its type while present. Serde decides both.
+/// `#[ts(optional)]` is a claim about the legacy declaration and is not consulted.
+pub fn in_direction(
+    direction: Direction,
+    /* The type serde sees, before `#[ts(as)]`. */ rust_ty: &Type,
+    ty: Type,
+    attr: &FieldAttr,
+    container_default: bool,
+) -> (bool, Type) {
+    match direction {
+        Direction::FromRust => match &attr.omitted_when {
+            // The predicate removes every null, so the reader never sees one.
+            Some(predicate) if predicate.ends_with("Option::is_none") => {
+                (true, option_inner(&ty).cloned().unwrap_or(ty))
+            }
+            omitted => (omitted.is_some(), ty),
+        },
+        Direction::IntoRust => {
+            // Serde reads a missing Option as None, but only through its own reader. A tuple has no
+            // names to miss, so only a default shortens it.
+            let none_when_missing =
+                attr.named && !attr.has_custom_reader() && option_inner(rust_ty).is_some();
+            (
+                attr.has_default || container_default || none_when_missing,
+                ty,
+            )
+        }
+    }
+}
+
+/// `T` when the type is spelled `Option<T>`. An alias is not seen through, so its field stays
+/// required, which Rust also accepts.
+fn option_inner(ty: &Type) -> Option<&Type> {
+    let path = match ty {
+        Type::Group(group) => return option_inner(&group.elem),
+        Type::Paren(paren) => return option_inner(&paren.elem),
+        Type::Path(path) => &path.path,
+        _ => return None,
+    };
+    let last = path
+        .segments
+        .last()
+        .filter(|segment| segment.ident == "Option")?;
+    match &last.arguments {
+        PathArguments::AngleBracketed(arguments) => match arguments.args.first()? {
+            GenericArgument::Type(inner) => Some(inner),
+            _ => None,
+        },
+        _ => None,
     }
 }
 

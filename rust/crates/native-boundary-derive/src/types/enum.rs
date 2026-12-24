@@ -4,14 +4,14 @@ use syn::{Expr, Fields, ItemEnum, Variant, ext::IdentExt, parse_quote};
 
 use crate::{
     DerivedTS,
-    attr::{Attr, EnumAttr, FieldAttr, Repr, StructAttr, Tagged, VariantAttr},
+    attr::{Attr, Direction, EnumAttr, FieldAttr, Repr, StructAttr, Tagged, VariantAttr},
     deps::Dependencies,
     types::{self, type_as, type_override},
     utils::make_string_literal,
 };
 
-pub(crate) fn r#enum_def(s: &ItemEnum) -> syn::Result<DerivedTS> {
-    let enum_attr: EnumAttr = EnumAttr::from_attrs(&s.attrs)?;
+pub(crate) fn r#enum_def(s: &ItemEnum, direction: Option<Direction>) -> syn::Result<DerivedTS> {
+    let enum_attr = EnumAttr::from_attrs(&s.attrs, direction)?;
 
     enum_attr.assert_validity(s)?;
 
@@ -30,6 +30,12 @@ pub(crate) fn r#enum_def(s: &ItemEnum) -> syn::Result<DerivedTS> {
         return type_as::type_as_enum(&enum_attr, name, attr_type_as);
     }
 
+    if let Some(reason) = enum_attr.unknown_shape() {
+        let mut derived = empty_enum(name, enum_attr);
+        (derived.inline, derived.dependencies) = types::unknown_type(&crate_rename, &reason);
+        return Ok(derived);
+    }
+
     if s.variants.is_empty() {
         return Ok(empty_enum(name, enum_attr));
     }
@@ -44,6 +50,11 @@ pub(crate) fn r#enum_def(s: &ItemEnum) -> syn::Result<DerivedTS> {
             &enum_attr,
             variant,
         )?;
+    }
+
+    // Every variant can be skipped in one direction.
+    if formatted_variants.is_empty() {
+        return Ok(empty_enum(name, enum_attr));
     }
 
     let separator = match enum_attr.repr {
@@ -80,11 +91,18 @@ fn format_variant(
     // If `variant.fields` is not a `Fields::Named(_)` the `rename_all_fields`
     // attribute must be ignored to prevent a `rename_all` from getting to
     // the newtype, tuple or unit formatting, which would cause an error
-    let variant_attr = VariantAttr::from_attrs(&variant.attrs)?;
+    let variant_attr = VariantAttr::from_attrs(&variant.attrs, enum_attr.direction)?;
 
     variant_attr.assert_validity(variant)?;
 
     if variant_attr.skip {
+        return Ok(());
+    }
+
+    let place = variant.ident.unraw().to_string();
+    if let Some(reason) = variant_attr.unknown_shape(&format!("`{place}`")) {
+        dependencies.unknown_shape(&reason);
+        formatted_variants.push(quote!(#crate_rename::unknown_shape(#reason)));
         return Ok(());
     }
 
@@ -117,7 +135,7 @@ fn format_variant(
         return Ok(());
     }
 
-    let struct_attr = StructAttr::from_variant(enum_attr, &variant_attr, &variant.fields);
+    let struct_attr = StructAttr::from_variant(enum_attr, &variant_attr, &variant.fields, place);
     let variant_type = types::type_def(
         &struct_attr,
         // In internally tagged enums, we can tag the struct
@@ -147,7 +165,7 @@ fn format_variant(
             Fields::Unit => quote!(format!("\"{}\"", #ts_name)),
             Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
                 let field = &unnamed.unnamed[0];
-                let field_attr = FieldAttr::from_attrs(&field.attrs)?;
+                let field_attr = FieldAttr::from_field(field, enum_attr.direction)?;
 
                 field_attr.assert_validity(field)?;
 
@@ -165,7 +183,7 @@ fn format_variant(
             match &variant.fields {
                 Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
                     let field = &unnamed.unnamed[0];
-                    let field_attr = FieldAttr::from_attrs(&unnamed.unnamed[0].attrs)?;
+                    let field_attr = FieldAttr::from_field(field, enum_attr.direction)?;
 
                     field_attr.assert_validity(field)?;
 
@@ -195,7 +213,7 @@ fn format_variant(
             match &variant.fields {
                 Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
                     let field = &unnamed.unnamed[0];
-                    let field_attr = FieldAttr::from_attrs(&unnamed.unnamed[0].attrs)?;
+                    let field_attr = FieldAttr::from_field(field, enum_attr.direction)?;
 
                     field_attr.assert_validity(field)?;
 

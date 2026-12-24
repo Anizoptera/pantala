@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::quote;
@@ -149,7 +149,11 @@ where
     attrs
         .iter()
         .filter(|a| a.path().is_ident("serde"))
-        .flat_map(|attr| Serde::<A>::try_from(attr).ok())
+        .filter_map(|attr| {
+            Serde::<A>::try_from(attr)
+                .inspect_err(|error| warn_unsupported_serde(error))
+                .ok()
+        })
         .fold(Serde::<A>::default(), |acc, cur| acc.merge(cur))
 }
 
@@ -167,7 +171,12 @@ pub fn extract_docs(attrs: &[Attribute]) -> Vec<Expr> {
 // A derive cannot raise a compiler warning on stable Rust. Losing an attribute
 // silently would publish a type that contradicts the wire, so print it.
 pub(crate) fn warn_unsupported_serde(attribute: impl std::fmt::Display) {
-    if cfg!(not(feature = "no-serde-warnings")) {
+    // Each type is read once per direction. Say it once.
+    thread_local!(static SAID: std::cell::RefCell<HashSet<String>> = std::cell::RefCell::default());
+    let attribute = attribute.to_string();
+    if cfg!(not(feature = "no-serde-warnings"))
+        && SAID.with_borrow_mut(|said| said.insert(attribute.clone()))
+    {
         eprintln!(
             "warning: native-boundary ignores the serde attribute `{attribute}`.\n  = note: check the exported type against the JSON and add `#[ts(as = \"..\")]` or `#[ts(type = \"..\")]` where they differ"
         );

@@ -1,11 +1,8 @@
 use syn::{Attribute, Expr, Fields, Ident, Result, Type, Variant};
 
-use super::{Attr, Serde, parse_assign_expr};
+use super::{Attr, Direction, Serde, parse_assign_expr, parse_sides, skip_value, unknown_shape};
 use crate::{
-    attr::{
-        Inflection, parse_assign_from_str, parse_assign_inflection, parse_assign_str,
-        parse_optional_assign_str,
-    },
+    attr::{Inflection, parse_assign_from_str, parse_assign_inflection, parse_assign_str},
     optional::{Optional, parse_optional},
     utils::parse_attrs,
 };
@@ -20,16 +17,56 @@ pub struct VariantAttr {
     pub skip: bool,
     pub untagged: bool,
     pub optional_fields: Optional,
+    direction: Option<Direction>,
+
+    // What Rust reads where that differs from what it writes.
+    read_type_as: Option<Type>,
+    read_type_override: Option<String>,
+    read_rename: Option<Expr>,
+    read_rename_all: Option<Inflection>,
+
+    custom_writer: Option<&'static str>,
+    custom_reader: Option<&'static str>,
+    skip_serializing: bool,
+    skip_deserializing: bool,
 }
 
 impl VariantAttr {
-    pub fn from_attrs(attrs: &[Attribute]) -> Result<Self> {
+    pub fn from_attrs(attrs: &[Attribute], direction: Option<Direction>) -> Result<Self> {
         let mut result = parse_attrs::<Self>(attrs)?;
         if !result.skip {
-            let serde_attr = crate::utils::parse_serde_attrs::<VariantAttr>(attrs);
-            result = result.merge(serde_attr.0);
+            let serde_attr = crate::utils::parse_serde_attrs::<VariantAttr>(attrs).0;
+            result = match direction {
+                None => result.merge(serde_attr),
+                Some(_) => serde_attr.merge(result),
+            };
         }
+        match direction {
+            None => {}
+            Some(Direction::FromRust) => result.skip |= result.skip_serializing,
+            Some(Direction::IntoRust) => {
+                result.skip |= result.skip_deserializing;
+                result.type_as = result.read_type_as.take();
+                result.type_override = result.read_type_override.take();
+                result.rename = result.read_rename.take();
+                result.rename_all = result.read_rename_all.take();
+            }
+        }
+        result.direction = direction;
         Ok(result)
+    }
+
+    /// The reason this variant cannot be declared in its direction.
+    pub fn unknown_shape(&self, place: &str) -> Option<String> {
+        if self.type_as.is_some() || self.type_override.is_some() {
+            return None;
+        }
+        let direction = self.direction?;
+        let attribute = match direction {
+            Direction::IntoRust => self.custom_reader,
+            Direction::FromRust => self.custom_writer,
+        }?;
+        Some(unknown_shape(place, attribute, direction))
     }
 }
 
@@ -46,6 +83,15 @@ impl Attr for VariantAttr {
             skip: self.skip || other.skip,
             untagged: self.untagged || other.untagged,
             optional_fields: self.optional_fields.or(other.optional_fields),
+            direction: self.direction.or(other.direction),
+            read_type_as: self.read_type_as.or(other.read_type_as),
+            read_type_override: self.read_type_override.or(other.read_type_override),
+            read_rename: self.read_rename.or(other.read_rename),
+            read_rename_all: self.read_rename_all.or(other.read_rename_all),
+            custom_writer: self.custom_writer.or(other.custom_writer),
+            custom_reader: self.custom_reader.or(other.custom_reader),
+            skip_serializing: self.skip_serializing || other.skip_serializing,
+            skip_deserializing: self.skip_deserializing || other.skip_deserializing,
         }
     }
 
@@ -95,10 +141,10 @@ impl Attr for VariantAttr {
 
 impl_parse! {
     VariantAttr(input, out) {
-        "as" => out.type_as = Some(parse_assign_from_str(input)?),
-        "type" => out.type_override = Some(parse_assign_str(input)?),
-        "rename" => out.rename = Some(parse_assign_expr(input)?),
-        "rename_all" => out.rename_all = Some(parse_assign_inflection(input)?),
+        "as" => (out.type_as, out.read_type_as) = parse_sides(input, parse_assign_from_str)?,
+        "type" => (out.type_override, out.read_type_override) = parse_sides(input, parse_assign_str)?,
+        "rename" => (out.rename, out.read_rename) = parse_sides(input, parse_assign_expr)?,
+        "rename_all" => (out.rename_all, out.read_rename_all) = parse_sides(input, parse_assign_inflection)?,
         "inline" => out.inline = true,
         "skip" => out.skip = true,
         "untagged" => out.untagged = true,
@@ -108,13 +154,26 @@ impl_parse! {
 
 impl_parse! {
     Serde<VariantAttr>(input, out) {
-        "rename" => out.0.rename = Some(parse_assign_expr(input)?),
-        "rename_all" => out.0.rename_all = Some(parse_assign_inflection(input)?),
+        "rename" => (out.0.rename, out.0.read_rename) = parse_sides(input, parse_assign_expr)?,
+        "rename_all" => (out.0.rename_all, out.0.read_rename_all) = parse_sides(input, parse_assign_inflection)?,
         "skip" => out.0.skip = true,
-        "untagged" => out.0.untagged = true,
-        // parse #[serde(borrow)] or `#[serde(borrow = "..")]` to not emit a warning
-        "borrow" => {
-            parse_optional_assign_str(input)?;
+        "skip_serializing" => out.0.skip_serializing = true,
+        "skip_deserializing" => out.0.skip_deserializing = true,
+        "with" => {
+            skip_value(input)?;
+            out.0.custom_writer = Some("with");
+            out.0.custom_reader = Some("with");
         },
+        "serialize_with" => {
+            skip_value(input)?;
+            out.0.custom_writer = Some("serialize_with");
+        },
+        "deserialize_with" => {
+            skip_value(input)?;
+            out.0.custom_reader = Some("deserialize_with");
+        },
+        "untagged" => out.0.untagged = true,
+        // `other` accepts every unknown tag. Callers get the names this enum declares.
+        "borrow" | "alias" | "bound" | "other" => skip_value(input)?,
     }
 }

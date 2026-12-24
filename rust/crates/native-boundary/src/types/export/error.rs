@@ -12,6 +12,14 @@ pub enum ExportError {
         /// The file that would have declared or imported it twice.
         path: PathBuf,
     },
+    /// Serde reads or writes part of this type through custom code, so the derive cannot see the JSON
+    /// that crosses in the chosen direction.
+    UnknownShape {
+        /// The Rust type.
+        ty: &'static str,
+        /// Each hidden part and the attribute that would state it.
+        reasons: Vec<String>,
+    },
     /// The enum is not a plain list of distinct strings. Holds what Rust writes instead.
     NotAValueList(String),
     /// The formatter rejected the generated TypeScript.
@@ -34,6 +42,9 @@ impl fmt::Display for ExportError {
                 "{} needs {name} for two different types. Rename one with #[ts(rename = \"..\")] or give it another file with #[ts(export_to = \"..\")]",
                 path.display()
             ),
+            Self::UnknownShape { ty, reasons } => {
+                write!(f, "cannot declare {ty}: {}", reasons.join("; "))
+            }
             Self::NotAValueList(reason) => write!(f, "cannot export a value list: {reason}"),
             #[cfg(feature = "format")]
             Self::Formatting(reason) => {

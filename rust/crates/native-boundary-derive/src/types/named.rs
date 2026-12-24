@@ -1,12 +1,11 @@
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Expr, Field, FieldsNamed, Path, Result, spanned::Spanned};
+use syn::{Expr, Field, FieldsNamed, Path, Result, Type, parse_quote, spanned::Spanned};
 
 use crate::{
     DerivedTS,
-    attr::{Attr, ContainerAttr, FieldAttr, Inflection, StructAttr},
+    attr::{Attr, ContainerAttr, FieldAttr, StructAttr},
     deps::Dependencies,
-    optional::Optional,
     utils::{raw_name_to_ts_field, to_ts_ident},
 };
 
@@ -30,8 +29,7 @@ pub(crate) fn named(attr: &StructAttr, ts_name: Expr, fields: &FieldsNamed) -> R
             &mut flattened_fields,
             &mut dependencies,
             field,
-            &attr.rename_all,
-            attr.optional_fields,
+            attr,
         )?;
     }
 
@@ -93,10 +91,9 @@ fn format_field(
     flattened_fields: &mut Vec<TokenStream>,
     dependencies: &mut Dependencies,
     field: &Field,
-    rename_all: &Option<Inflection>,
-    struct_optional: Optional,
+    attr: &StructAttr,
 ) -> Result<()> {
-    let field_attr = FieldAttr::from_attrs(&field.attrs)?;
+    let field_attr = FieldAttr::from_field(field, attr.direction)?;
 
     field_attr.assert_validity(field)?;
 
@@ -104,15 +101,32 @@ fn format_field(
         return Ok(());
     }
 
+    let field_name = to_ts_ident(field.ident.as_ref().unwrap());
+    let unknown = field_attr.unknown_shape(&attr.place(&field_name));
+    if let Some(reason) = &unknown {
+        dependencies.unknown_shape(reason);
+    }
     let ty = field_attr.type_as(&field.ty);
 
-    let (is_optional, ty) = crate::optional::apply(
-        crate_rename,
-        struct_optional,
-        &ty,
-        &field_attr,
-        field.span(),
-    );
+    let (is_optional, ty): (Expr, Type) = match attr.direction {
+        None => crate::optional::apply(
+            crate_rename,
+            attr.optional_fields,
+            &ty,
+            &field_attr,
+            field.span(),
+        ),
+        Some(direction) => {
+            let (optional, ty) = crate::optional::in_direction(
+                direction,
+                &field.ty,
+                ty,
+                &field_attr,
+                attr.has_default,
+            );
+            (parse_quote!(#optional), ty)
+        }
+    };
     let optional_annotation = quote!(if #is_optional { "?" } else { "" });
 
     if field_attr.type_override.is_none() {
@@ -128,9 +142,9 @@ fn format_field(
         return Ok(());
     }
 
-    let formatted_ty = field_attr
-        .type_override
-        .map(|t| quote!(#t))
+    let formatted_ty = unknown
+        .map(|reason| quote!(#crate_rename::unknown_shape(#reason)))
+        .or(field_attr.type_override.map(|t| quote!(#t)))
         .unwrap_or_else(|| {
             if field_attr.inline {
                 quote!(<#ty as #crate_rename::TS>::inline(cfg))
@@ -139,8 +153,7 @@ fn format_field(
             }
         });
 
-    let field_name = to_ts_ident(field.ident.as_ref().unwrap());
-    let name = match (field_attr.rename, rename_all) {
+    let name = match (field_attr.rename, attr.rename_all) {
         (Some(rn), _) => rn,
         (None, Some(rn)) => rn.apply(&field_name),
         (None, None) => field_name,

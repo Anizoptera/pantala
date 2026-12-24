@@ -354,6 +354,10 @@ pub trait TS {
     {
         struct Visit<'a>(&'a Config, &'a mut Vec<Dependency>);
         impl TypeVisitor for Visit<'_> {
+            fn direction(&self) -> Option<Direction> {
+                self.0.direction
+            }
+
             fn visit<T: TS + 'static + ?Sized>(&mut self) {
                 let Visit(cfg, deps) = self;
                 if let Some(dep) = Dependency::from_ty::<T>(cfg) {
@@ -435,6 +439,24 @@ pub trait TS {
 pub trait TypeVisitor: Sized {
     /// Called once per visited type. A type can be visited more than once.
     fn visit<T: TS + 'static + ?Sized>(&mut self);
+
+    /// Which declaration the visits are for. Without one, the types of the legacy declaration.
+    fn direction(&self) -> Option<Direction> {
+        None
+    }
+
+    /// Called with the reason when an attribute hides the JSON of a field in this direction.
+    fn unknown_shape(&mut self, _reason: &str) {}
+}
+
+/// Which way a value crosses the boundary. Rust often writes a shape it would not require back:
+/// it can omit an empty field, read a missing one as a default or go by another name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direction {
+    /// JavaScript sends the value and Rust reads it. Describes what Rust accepts.
+    IntoRust,
+    /// Rust sends the value and JavaScript reads it. Describes what Rust writes.
+    FromRust,
 }
 
 /// A typescript type which is depended upon by other types.
@@ -492,6 +514,7 @@ pub struct Config {
     // TS_RS_IMPORT_EXTENSION
     import_extension: Option<String>,
     array_tuple_limit: usize,
+    direction: Option<Direction>,
     /// What the file being written calls an imported type, by the file and name it is exported
     /// under. Holds only types whose own name was already taken in that file.
     aliases: HashMap<(PathBuf, String), String>,
@@ -505,6 +528,7 @@ impl Default for Config {
             export_dir: "./bindings".into(),
             import_extension: None,
             array_tuple_limit: 64,
+            direction: None,
             aliases: HashMap::new(),
         }
     }
@@ -535,9 +559,10 @@ impl Config {
         }
 
         if let Ok(ext) = std::env::var("TS_RS_IMPORT_EXTENSION")
-            && !ext.trim().is_empty() {
-                cfg = cfg.with_import_extension(Some(ext));
-            }
+            && !ext.trim().is_empty()
+        {
+            cfg = cfg.with_import_extension(Some(ext));
+        }
 
         #[allow(deprecated)]
         if let Ok("1" | "true" | "on" | "yes") = std::env::var("TS_RS_USE_V11_HASHMAP").as_deref() {
@@ -614,6 +639,37 @@ impl Config {
         self.array_tuple_limit
     }
 
+    /// Declare exactly what serde reads or writes, instead of the one compromise `ts-rs` prints for
+    /// both. Names stay the same, so give each direction its own [output folder](Self::with_out_dir).
+    ///
+    /// | Serde | [`Direction::IntoRust`] | [`Direction::FromRust`] |
+    /// |---|---|---|
+    /// | `Option<T>` | `x?: T \| null` | `x: T \| null` |
+    /// | `default` on the field or struct | `x?: T` | `x: T` |
+    /// | `skip_serializing_if` | no effect | `x?: T` |
+    /// | `skip_serializing`, `skip_deserializing` | absent if never read | absent if never written |
+    /// | `rename(serialize = "a", deserialize = "b")` | `b` | `a` |
+    /// | `transparent` | the inner type | the inner type |
+    ///
+    /// `with`, `serialize_with`, `deserialize_with`, `into`, `from` and `try_from` hide the JSON from
+    /// the derive. Exporting such a type fails until it says what crosses, for example
+    /// `#[ts(type(deserialize = "string | null"))]`. The `type`, `as`, `rename` and `rename_all`
+    /// attributes all take `serialize` and `deserialize`.
+    ///
+    /// `#[ts(optional)]` has no effect here, because serde alone decides what can be missing. A
+    /// hand-written `Serialize` or `Deserialize` is invisible to the derive, so use `#[ts(as)]` there.
+    ///
+    /// Default: none, the declaration `ts-rs` prints
+    pub fn with_direction(mut self, direction: Direction) -> Self {
+        self.direction = Some(direction);
+        self
+    }
+
+    /// Which way the declared values cross.
+    pub fn direction(&self) -> Option<Direction> {
+        self.direction
+    }
+
     /// The name a derived type goes by in the file being written.
     #[doc(hidden)]
     pub fn local_name(&self, name: String, exported_to: fn() -> Option<PathBuf>) -> String {
@@ -621,10 +677,18 @@ impl Config {
         if self.aliases.is_empty() {
             return name;
         }
-        let Some(path) = exported_to() else { return name };
+        let Some(path) = exported_to() else {
+            return name;
+        };
         let key = (path, name);
         self.aliases.get(&key).cloned().unwrap_or(key.1)
     }
+}
+
+/// Stands where a type would, for callers that print a declaration without exporting it.
+#[doc(hidden)]
+pub fn unknown_shape(reason: &str) -> String {
+    panic!("{reason}")
 }
 
 /// Text that stands between double quotes in the output.

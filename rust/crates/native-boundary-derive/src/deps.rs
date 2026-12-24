@@ -10,6 +10,8 @@ pub struct Dependencies {
     crate_rename: Rc<Path>,
     dependencies: IndexSet<Dependency>,
     types: IndexSet<Rc<Type>>,
+    /// The visits themselves, where they depend on the direction.
+    per_direction: Option<TokenStream>,
 }
 
 #[derive(Hash, Eq, PartialEq)]
@@ -27,6 +29,8 @@ enum Dependency {
         ty: Rc<Type>,
     },
     Type(Rc<Type>),
+    // A shape the derive cannot know, with the reason.
+    UnknownShape(String),
 }
 
 impl Dependencies {
@@ -35,6 +39,7 @@ impl Dependencies {
             dependencies: IndexSet::new(),
             crate_rename: Rc::new(crate_rename),
             types: IndexSet::new(),
+            per_direction: None,
         }
     }
 
@@ -61,6 +66,20 @@ impl Dependencies {
         });
     }
 
+    pub fn unknown_shape(&mut self, reason: &str) {
+        self.dependencies
+            .insert(Dependency::UnknownShape(reason.to_owned()));
+    }
+
+    /// Replace the visits, keeping every type for the bounds.
+    pub fn choose_by_direction(&mut self, visits: TokenStream, others: [Dependencies; 2]) {
+        self.dependencies.clear();
+        self.per_direction = Some(visits);
+        for other in others {
+            self.types.extend(other.types);
+        }
+    }
+
     pub fn append(&mut self, other: Dependencies) {
         self.dependencies.extend(other.dependencies);
         self.types.extend(other.types);
@@ -82,8 +101,10 @@ impl Dependencies {
 impl ToTokens for Dependencies {
     fn to_tokens(&self, tokens: &mut TokenStream) {
         let lines = self.dependencies.iter();
+        let per_direction = &self.per_direction;
 
         tokens.extend(quote![
+            #per_direction
             #(#lines;)*
         ]);
     }
@@ -99,6 +120,7 @@ impl ToTokens for Dependency {
                 quote![<#ty as #crate_rename::TS>::visit_generics(v)]
             }
             Dependency::Type(ty) => quote![v.visit::<#ty>()],
+            Dependency::UnknownShape(reason) => quote![v.unknown_shape(#reason)],
         });
     }
 }

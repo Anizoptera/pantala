@@ -3,6 +3,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt::Write as _,
     fs,
+    io::ErrorKind,
     path::{Component, Path, PathBuf},
     sync::{
         Mutex, OnceLock, PoisonError,
@@ -13,7 +14,7 @@ use std::{
 pub use error::ExportError;
 use path::{absolute, diff_paths};
 
-use crate::types::{Config, Dependency, TS, TypeVisitor};
+use crate::types::{Config, Dependency, Direction, TS, TypeVisitor};
 
 mod error;
 mod path;
@@ -31,12 +32,45 @@ struct Module {
     declarations: BTreeMap<String, String>,
 }
 
+/// What one declaration refers to, and why it cannot be printed.
+struct Needs<'a> {
+    cfg: &'a Config,
+    dependencies: Vec<Dependency>,
+    unknown: BTreeSet<String>,
+}
+
+impl TypeVisitor for Needs<'_> {
+    fn visit<T: TS + ?Sized + 'static>(&mut self) {
+        self.dependencies.extend(Dependency::from_ty::<T>(self.cfg));
+    }
+
+    fn direction(&self) -> Option<Direction> {
+        self.cfg.direction()
+    }
+
+    fn unknown_shape(&mut self, reason: &str) {
+        self.unknown.insert(reason.to_owned());
+    }
+}
+
 impl Module {
     fn of<T: TS + ?Sized + 'static>(cfg: &Config) -> Result<Self, ExportError> {
         let own_path = T::output_path().ok_or(ExportError::CannotBeExported(type_name::<T>()))?;
         // Generic arguments are placeholders in a declaration, so take the imports from the
         // generic form. The arguments themselves are never named in this file.
-        let mut dependencies = T::WithoutGenerics::dependencies(cfg);
+        let mut needs = Needs {
+            cfg,
+            dependencies: Vec::new(),
+            unknown: BTreeSet::new(),
+        };
+        T::WithoutGenerics::visit_dependencies(&mut needs);
+        if !needs.unknown.is_empty() {
+            return Err(ExportError::UnknownShape {
+                ty: type_name::<T>(),
+                reasons: needs.unknown.into_iter().collect(),
+            });
+        }
+        let mut dependencies = needs.dependencies;
         dependencies.retain(|dependency| dependency.type_id != TypeId::of::<T>());
         dependencies.sort();
         dependencies.dedup_by(|a, b| a.ts_name == b.ts_name && a.output_path == b.output_path);
@@ -187,36 +221,77 @@ fn publish(rendered: Vec<(PathBuf, Module)>) -> Result<(), ExportError> {
     }
     let mut files = Vec::with_capacity(changed.len());
     for (path, module) in &changed {
-        files.push((path, format_source(path, module.print())?));
+        files.push((path.clone(), format_source(path, module.print())?));
     }
-    for (path, text) in files {
-        write_file(path, &text)?;
-    }
+    write_files(&files)?;
     written.extend(changed);
     Ok(())
 }
 
-/// Replace a file in one step. A reader sees the old or the new text, never a cut one.
-/// Leave an identical file untouched so watchers and incremental builds stay quiet.
-pub(super) fn write_file(path: &Path, text: &str) -> Result<(), ExportError> {
-    if fs::read(path).is_ok_and(|current| current == text.as_bytes()) {
-        return Ok(());
-    }
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
+/// A complete new file waiting beside the one it replaces.
+struct Staged<'a> {
+    path: &'a Path,
+    staged: PathBuf,
+    /// What the path held before, to put back if a later file cannot be replaced.
+    previous: Option<Vec<u8>>,
+}
+
+/// Replace the files together. Everything that commonly fails (a full disk, a missing permission)
+/// happens while staging, before the first file changes. Only a process killed between two renames
+/// can leave old and new files side by side, and the next export repairs that.
+/// Identical files stay untouched so watchers and incremental builds stay quiet.
+pub(super) fn write_files(files: &[(PathBuf, String)]) -> Result<(), ExportError> {
     // Two test threads can write the same file at once.
     static STAGED: AtomicU64 = AtomicU64::new(0);
-    let mut staged = path.as_os_str().to_owned();
-    staged.push(format!(
-        ".{}-{}.tmp",
-        std::process::id(),
-        STAGED.fetch_add(1, Ordering::Relaxed)
-    ));
-    let result = fs::write(&staged, text).and_then(|()| fs::rename(&staged, path));
+    let mut waiting = Vec::new();
+    let mut stage = || -> std::io::Result<()> {
+        for (path, text) in files {
+            let previous = match fs::read(path) {
+                Ok(current) if current == text.as_bytes() => continue,
+                Ok(current) => Some(current),
+                Err(error) if error.kind() == ErrorKind::NotFound => None,
+                Err(error) => return Err(error),
+            };
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let mut staged = path.as_os_str().to_owned();
+            staged.push(format!(
+                ".{}-{}.tmp",
+                std::process::id(),
+                STAGED.fetch_add(1, Ordering::Relaxed)
+            ));
+            waiting.push(Staged {
+                path,
+                staged: staged.into(),
+                previous,
+            });
+            if let Some(new) = waiting.last() {
+                fs::write(&new.staged, text)?;
+            }
+        }
+        Ok(())
+    };
+    let mut result = stage();
+    let mut replaced = 0;
+    if result.is_ok() {
+        for new in &waiting {
+            result = fs::rename(&new.staged, new.path);
+            if result.is_err() {
+                break;
+            }
+            replaced += 1;
+        }
+    }
     if result.is_err() {
-        // Report the write that failed. The leftover matters less than its cause.
-        let _ = fs::remove_file(&staged);
+        // Report the failure itself. What cannot be undone matters less than its cause.
+        for (index, new) in waiting.iter().enumerate() {
+            let _ = match (index < replaced, &new.previous) {
+                (true, Some(previous)) => fs::write(new.path, previous),
+                (true, None) => fs::remove_file(new.path),
+                (false, _) => fs::remove_file(&new.staged),
+            };
+        }
     }
     Ok(result?)
 }
@@ -267,6 +342,10 @@ pub(super) fn export_all<T: TS + ?Sized + 'static>(cfg: &Config) -> Result<(), E
     }
 
     impl TypeVisitor for Reachable<'_> {
+        fn direction(&self) -> Option<Direction> {
+            self.cfg.direction()
+        }
+
         fn visit<T: TS + ?Sized + 'static>(&mut self) {
             // Primitives have no file. After a failure nothing more can be published.
             if self.error.is_none()

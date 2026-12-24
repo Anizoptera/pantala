@@ -1,25 +1,25 @@
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Expr, Field, FieldsUnnamed, Path, Result, spanned::Spanned};
+use syn::{Expr, Field, FieldsUnnamed, Path, Result, Type, parse_quote, spanned::Spanned};
 
 use crate::{
     DerivedTS,
     attr::{Attr, ContainerAttr, FieldAttr, StructAttr},
     deps::Dependencies,
-    optional::Optional,
 };
 
 pub(crate) fn tuple(attr: &StructAttr, ts_name: Expr, fields: &FieldsUnnamed) -> Result<DerivedTS> {
     let crate_rename = attr.crate_rename();
     let mut formatted_fields = Vec::new();
     let mut dependencies = Dependencies::new(crate_rename.clone());
-    for field in &fields.unnamed {
+    for (index, field) in fields.unnamed.iter().enumerate() {
         format_field(
             &crate_rename,
             &mut formatted_fields,
             &mut dependencies,
             field,
-            attr.optional_fields,
+            index,
+            attr,
         )?;
     }
 
@@ -49,23 +49,40 @@ fn format_field(
     formatted_fields: &mut Vec<TokenStream>,
     dependencies: &mut Dependencies,
     field: &Field,
-    struct_optional: Optional,
+    index: usize,
+    attr: &StructAttr,
 ) -> Result<()> {
-    let field_attr = FieldAttr::from_attrs(&field.attrs)?;
+    let field_attr = FieldAttr::from_field(field, attr.direction)?;
     field_attr.assert_validity(field)?;
 
     if field_attr.skip {
         return Ok(());
     }
 
+    let unknown = field_attr.unknown_shape(&attr.place(&index.to_string()));
+    if let Some(reason) = &unknown {
+        dependencies.unknown_shape(reason);
+    }
     let ty = field_attr.type_as(&field.ty);
-    let (is_optional, ty) = crate::optional::apply(
-        crate_rename,
-        struct_optional,
-        &ty,
-        &field_attr,
-        field.span(),
-    );
+    let (is_optional, ty): (Expr, Type) = match attr.direction {
+        None => crate::optional::apply(
+            crate_rename,
+            attr.optional_fields,
+            &ty,
+            &field_attr,
+            field.span(),
+        ),
+        Some(direction) => {
+            let (optional, ty) = crate::optional::in_direction(
+                direction,
+                &field.ty,
+                ty,
+                &field_attr,
+                attr.has_default,
+            );
+            (parse_quote!(#optional), ty)
+        }
+    };
 
     if field_attr.type_override.is_none() {
         if field_attr.inline {
@@ -75,9 +92,9 @@ fn format_field(
         }
     }
 
-    let formatted_ty = field_attr
-        .type_override
-        .map(|t| quote!(#t.to_owned()))
+    let formatted_ty = unknown
+        .map(|reason| quote!(#crate_rename::unknown_shape(#reason)))
+        .or(field_attr.type_override.map(|t| quote!(#t.to_owned())))
         .unwrap_or_else(|| {
             if field_attr.inline {
                 quote!(<#ty as #crate_rename::TS>::inline(cfg))

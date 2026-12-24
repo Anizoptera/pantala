@@ -7,14 +7,18 @@ use std::collections::HashMap;
 use indexmap::IndexSet;
 
 use proc_macro2::{Ident, TokenStream};
-use quote::{format_ident, quote};
+use quote::{ToTokens, format_ident, quote};
 use syn::{
     ConstParam, Expr, GenericParam, Generics, Item, LifetimeParam, Path, QSelf, Result, Type,
     TypeArray, TypeParam, TypeParen, TypePath, TypeReference, TypeSlice, TypeTuple, WhereClause,
     WherePredicate, parse_quote, spanned::Spanned,
 };
 
-use crate::{attr::Repr, deps::Dependencies, utils::format_generics};
+use crate::{
+    attr::{Direction, Repr},
+    deps::Dependencies,
+    utils::format_generics,
+};
 
 #[macro_use]
 mod utils;
@@ -41,6 +45,36 @@ struct DerivedTS {
 }
 
 impl DerivedTS {
+    /// Join the three declarations of one type. Its name, file and docs come from the legacy one,
+    /// so both directions export the same names.
+    fn by_direction(mut self, into_rust: Self, from_rust: Self) -> Self {
+        let krate = self.crate_rename.clone();
+        let flat = |shape: &Self| {
+            shape.inline_flattened.clone().unwrap_or_else(|| {
+                quote!(panic!("{} cannot be flattened", <Self as #krate::TS>::name(cfg)))
+            })
+        };
+        let cfg = quote!(cfg.direction());
+        let visits =
+            [&self, &into_rust, &from_rust].map(|shape| shape.dependencies.to_token_stream());
+        if [&self, &into_rust, &from_rust]
+            .iter()
+            .any(|shape| shape.inline_flattened.is_some())
+        {
+            let flattened = [flat(&self), flat(&into_rust), flat(&from_rust)];
+            self.inline_flattened = Some(choose(&krate, &cfg, flattened));
+        }
+        self.inline = choose(
+            &krate,
+            &cfg,
+            [self.inline, into_rust.inline, from_rust.inline],
+        );
+        let visits = choose(&krate, &quote!(v.direction()), visits);
+        self.dependencies
+            .choose_by_direction(visits, [into_rust.dependencies, from_rust.dependencies]);
+        self
+    }
+
     fn into_impl(mut self, rust_ty: Ident, generics: Generics) -> TokenStream {
         let export = self
             .export
@@ -375,6 +409,31 @@ impl DerivedTS {
     }
 }
 
+/// Pick the legacy, into-Rust or from-Rust code at run time. Most types need no choice, and each
+/// copy costs the caller's build, so equal ones share an arm.
+fn choose(
+    krate: &Path,
+    direction: &TokenStream,
+    [legacy, into_rust, from_rust]: [TokenStream; 3],
+) -> TokenStream {
+    let [a, b, c] = [&legacy, &into_rust, &from_rust].map(ToString::to_string);
+    let into = quote!(::core::option::Option::Some(#krate::Direction::IntoRust));
+    let from = quote!(::core::option::Option::Some(#krate::Direction::FromRust));
+    match (a == b, a == c, b == c) {
+        (true, true, _) => legacy,
+        (true, false, _) => quote!(match #direction { #from => { #from_rust } _ => { #legacy } }),
+        (false, true, _) => quote!(match #direction { #into => { #into_rust } _ => { #legacy } }),
+        (false, false, true) => {
+            quote!(match #direction { ::core::option::Option::None => { #legacy } _ => { #into_rust } })
+        }
+        (false, false, false) => quote!(match #direction {
+            ::core::option::Option::None => { #legacy }
+            #into => { #into_rust }
+            #from => { #from_rust }
+        }),
+    }
+}
+
 fn generate_assoc_type(
     rust_ty: &Ident,
     crate_rename: &Path,
@@ -535,11 +594,29 @@ pub fn wire_values(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 
 fn entry(input: proc_macro::TokenStream) -> Result<TokenStream> {
     let input = syn::parse::<Item>(input)?;
-    let (ts, ident, generics) = match input {
-        Item::Struct(s) => (types::struct_def(&s)?, s.ident, s.generics),
-        Item::Enum(e) => (types::enum_def(&e)?, e.ident, e.generics),
+    let ([legacy, into_rust, from_rust], ident, generics) = match input {
+        Item::Struct(s) => {
+            let shape = |direction| types::struct_def(&s, direction);
+            let shapes = [
+                shape(None)?,
+                shape(Some(Direction::IntoRust))?,
+                shape(Some(Direction::FromRust))?,
+            ];
+            (shapes, s.ident, s.generics)
+        }
+        Item::Enum(e) => {
+            let shape = |direction| types::enum_def(&e, direction);
+            let shapes = [
+                shape(None)?,
+                shape(Some(Direction::IntoRust))?,
+                shape(Some(Direction::FromRust))?,
+            ];
+            (shapes, e.ident, e.generics)
+        }
         _ => syn_err!(input.span(); "unsupported item"),
     };
 
-    Ok(ts.into_impl(ident, generics))
+    Ok(legacy
+        .by_direction(into_rust, from_rust)
+        .into_impl(ident, generics))
 }

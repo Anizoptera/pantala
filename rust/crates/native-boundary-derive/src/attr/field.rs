@@ -1,10 +1,13 @@
 use syn::{
-    AngleBracketedGenericArguments, Attribute, Expr, Field, GenericArgument, Ident, PathArguments,
-    QSelf, Result, ReturnType, Type, TypeArray, TypeGroup, TypeParen, TypePath, TypePtr,
-    TypeReference, TypeSlice, TypeTuple,
+    AngleBracketedGenericArguments, Expr, Field, GenericArgument, Ident, PathArguments, QSelf,
+    Result, ReturnType, Type, TypeArray, TypeGroup, TypeParen, TypePath, TypePtr, TypeReference,
+    TypeSlice, TypeTuple,
 };
 
-use super::{Attr, Serde, parse_assign_from_str, parse_assign_str, parse_optional_assign_str};
+use super::{
+    Attr, Direction, Serde, parse_assign_from_str, parse_assign_str, parse_optional_assign_str,
+    parse_sides, skip_value, unknown_shape,
+};
 use crate::{
     optional::{Optional, parse_optional},
     utils::{extract_docs, parse_attrs},
@@ -20,26 +23,78 @@ pub struct FieldAttr {
     pub optional: Optional,
     pub flatten: bool,
     pub docs: Vec<Expr>,
+    pub direction: Option<Direction>,
+    pub named: bool,
+
+    // What Rust reads where that differs from what it writes. `from_attrs` moves them into the
+    // fields above for input, so the printers never choose a side.
+    read_type_as: Option<Type>,
+    read_type_override: Option<String>,
+    read_rename: Option<String>,
 
     // serde-specific
     pub using_serde_with: bool,
-    // whether the field might be omitted during serialization by skip_serializing{_if}
-    pub maybe_omitted: bool,
+    /// The attribute naming a function that writes or reads the field.
+    custom_writer: Option<&'static str>,
+    custom_reader: Option<&'static str>,
+    skip_serializing: bool,
+    skip_deserializing: bool,
+    /// The `skip_serializing_if` predicate.
+    pub omitted_when: Option<String>,
     pub has_default: bool,
 }
 
 impl FieldAttr {
-    pub fn from_attrs(attrs: &[Attribute]) -> Result<Self> {
+    pub fn from_field(field: &Field, direction: Option<Direction>) -> Result<Self> {
+        let attrs = &field.attrs;
         let mut result = parse_attrs::<Self>(attrs)?;
 
         if !result.skip {
-            let serde_attr = crate::utils::parse_serde_attrs::<FieldAttr>(attrs);
-            result = result.merge(serde_attr.0);
+            let serde_attr = crate::utils::parse_serde_attrs::<FieldAttr>(attrs).0;
+            // A direction promises the real JSON, so there serde's own name wins.
+            result = match direction {
+                None => result.merge(serde_attr),
+                Some(_) => serde_attr.merge(result),
+            };
         }
 
+        match direction {
+            None => {}
+            Some(Direction::FromRust) => result.skip |= result.skip_serializing,
+            Some(Direction::IntoRust) => {
+                result.skip |= result.skip_deserializing;
+                result.type_as = result.read_type_as.take();
+                result.type_override = result.read_type_override.take();
+                result.rename = result.read_rename.take();
+            }
+        }
+        result.direction = direction;
+        result.named = field.ident.is_some();
         result.docs = extract_docs(attrs);
 
         Ok(result)
+    }
+
+    /// Whether the field might be missing from what Rust writes.
+    pub fn maybe_omitted(&self) -> bool {
+        self.skip_serializing || self.omitted_when.is_some()
+    }
+
+    pub fn has_custom_reader(&self) -> bool {
+        self.using_serde_with || self.custom_reader.is_some()
+    }
+
+    /// The reason this field cannot be declared in its direction.
+    pub fn unknown_shape(&self, place: &str) -> Option<String> {
+        if self.type_as.is_some() || self.type_override.is_some() {
+            return None;
+        }
+        let direction = self.direction?;
+        let attribute = match direction {
+            Direction::IntoRust => self.custom_reader,
+            Direction::FromRust => self.custom_writer,
+        }?;
+        Some(unknown_shape(place, attribute, direction))
     }
 
     pub fn type_as(&self, original_type: &Type) -> Type {
@@ -64,9 +119,18 @@ impl Attr for FieldAttr {
             skip: self.skip || other.skip,
             optional: self.optional.or(other.optional),
             flatten: self.flatten || other.flatten,
+            direction: self.direction.or(other.direction),
+            named: self.named || other.named,
+            read_type_as: self.read_type_as.or(other.read_type_as),
+            read_type_override: self.read_type_override.or(other.read_type_override),
+            read_rename: self.read_rename.or(other.read_rename),
 
             using_serde_with: self.using_serde_with || other.using_serde_with,
-            maybe_omitted: self.maybe_omitted || other.maybe_omitted,
+            custom_writer: self.custom_writer.or(other.custom_writer),
+            custom_reader: self.custom_reader.or(other.custom_reader),
+            skip_serializing: self.skip_serializing || other.skip_serializing,
+            skip_deserializing: self.skip_deserializing || other.skip_deserializing,
+            omitted_when: self.omitted_when.or(other.omitted_when),
             has_default: self.has_default || other.has_default,
 
             // We can't emit TSDoc for a flattened field
@@ -157,9 +221,9 @@ impl Attr for FieldAttr {
 
 impl_parse! {
     FieldAttr(input, out) {
-        "as" => out.type_as = Some(parse_assign_from_str(input)?),
-        "type" => out.type_override = Some(parse_assign_str(input)?),
-        "rename" => out.rename = Some(parse_assign_str(input)?),
+        "as" => (out.type_as, out.read_type_as) = parse_sides(input, parse_assign_from_str)?,
+        "type" => (out.type_override, out.read_type_override) = parse_sides(input, parse_assign_str)?,
+        "rename" => (out.rename, out.read_rename) = parse_sides(input, parse_assign_str)?,
         "inline" => out.inline = true,
         "skip" => out.skip = true,
         "optional" => out.optional = parse_optional(input)?,
@@ -169,14 +233,18 @@ impl_parse! {
 
 impl_parse! {
     Serde<FieldAttr>(input, out) {
-        "rename" => out.0.rename = Some(parse_assign_str(input)?),
+        "rename" => (out.0.rename, out.0.read_rename) = parse_sides(input, parse_assign_str)?,
         "skip" => out.0.skip = true,
-        "skip_serializing_if" => {
-            let _ = parse_assign_str(input)?;
-            out.0.maybe_omitted = true;
+        "skip_serializing_if" => out.0.omitted_when = Some(parse_assign_str(input)?),
+        "skip_serializing" => out.0.skip_serializing = true,
+        "skip_deserializing" => out.0.skip_deserializing = true,
+        "serialize_with" => {
+            skip_value(input)?;
+            out.0.custom_writer = Some("serialize_with");
         },
-        "skip_serializing" => {
-            out.0.maybe_omitted = true;
+        "deserialize_with" => {
+            skip_value(input)?;
+            out.0.custom_reader = Some("deserialize_with");
         },
         "flatten" => out.0.flatten = true,
         // parse #[serde(default)] to make the TS field optional if `skip_serializing(_if)` is also present.
@@ -184,10 +252,8 @@ impl_parse! {
             parse_optional_assign_str(input)?;
             out.0.has_default = true;
         },
-        // parse #[serde(borrow)] or `#[serde(borrow = "..")]` to not emit a warning
-        "borrow" => {
-            parse_optional_assign_str(input)?;
-        },
+        // An alias is another accepted spelling. Callers get the one Rust also writes.
+        "borrow" | "alias" | "bound" | "getter" => skip_value(input)?,
         "with" => {
             parse_assign_str(input)?;
             out.0.using_serde_with = true;

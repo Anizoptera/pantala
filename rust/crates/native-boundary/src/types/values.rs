@@ -95,7 +95,8 @@ export function is{name}(value: unknown): value is {name} {{
 ",
             note = export::NOTE,
         );
-        export::write_file(&path, &export::format_source(&path, text)?)
+        let text = export::format_source(&path, text)?;
+        export::write_files(&[(path, text)])
     }
 }
 

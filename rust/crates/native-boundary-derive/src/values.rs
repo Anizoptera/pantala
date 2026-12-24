@@ -7,7 +7,7 @@ use crate::attr::{EnumAttr, VariantAttr};
 /// `ALL` and the `WireValues` impl. The strings are not derived here: the trait runs the type's
 /// real `Serialize`, so renames and custom writers need no second interpretation.
 pub(crate) fn wire_values(item: &ItemEnum) -> Result<TokenStream> {
-    let krate = EnumAttr::from_attrs(&item.attrs)?.crate_rename();
+    let krate = EnumAttr::from_attrs(&item.attrs, None)?.crate_rename();
     if !item.generics.params.is_empty() {
         syn_err_spanned!(&item.generics; "WireValues needs one fixed list, so the enum cannot be generic");
     }
@@ -19,7 +19,7 @@ pub(crate) fn wire_values(item: &ItemEnum) -> Result<TokenStream> {
         if !matches!(variant.fields, Fields::Unit) {
             syn_err!(variant.span(); "WireValues needs variants without fields. Use TS alone for this enum");
         }
-        if !VariantAttr::from_attrs(&variant.attrs)?.skip {
+        if !VariantAttr::from_attrs(&variant.attrs, None)?.skip {
             let ident = &variant.ident;
             let name = ident.to_string();
             written.push(quote!((#name, Self::#ident)));

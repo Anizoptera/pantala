@@ -1,5 +1,5 @@
 use quote::quote;
-use syn::{Expr, FieldsUnnamed, Result};
+use syn::{Expr, Field, Result};
 
 use crate::{
     DerivedTS,
@@ -7,14 +7,9 @@ use crate::{
     deps::Dependencies,
 };
 
-pub(crate) fn newtype(
-    attr: &StructAttr,
-    ts_name: Expr,
-    fields: &FieldsUnnamed,
-) -> Result<DerivedTS> {
-    let inner = fields.unnamed.first().unwrap();
-
-    let field_attr = FieldAttr::from_attrs(&inner.attrs)?;
+/// A type that is written as its only field.
+pub(crate) fn newtype(attr: &StructAttr, ts_name: Expr, inner: &Field) -> Result<DerivedTS> {
+    let field_attr = FieldAttr::from_field(inner, attr.direction)?;
     field_attr.assert_validity(inner)?;
 
     let crate_rename = attr.crate_rename();
@@ -27,6 +22,11 @@ pub(crate) fn newtype(
 
     let mut dependencies = Dependencies::new(crate_rename.clone());
 
+    let unknown = field_attr.unknown_shape(&attr.place("0"));
+    if let Some(reason) = &unknown {
+        dependencies.unknown_shape(reason);
+    }
+
     match (&field_attr.type_override, field_attr.inline) {
         (Some(_), _) => (),
         (None, true) => dependencies.append_from(&inner_ty),
@@ -34,6 +34,7 @@ pub(crate) fn newtype(
     };
 
     let inline_def = match field_attr.type_override {
+        None if unknown.is_some() => quote!(#crate_rename::unknown_shape(#unknown)),
         Some(ref o) => quote!(#o.to_owned()),
         None if field_attr.inline => quote!(<#inner_ty as #crate_rename::TS>::inline(cfg)),
         None => quote!(<#inner_ty as #crate_rename::TS>::name(cfg)),

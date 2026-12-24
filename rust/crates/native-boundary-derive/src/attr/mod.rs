@@ -9,12 +9,20 @@ use syn::{
     Error, Expr, Ident, Lit, Path, Result, Token, WherePredicate, parenthesized,
     parse::{Parse, ParseStream},
     punctuated::Punctuated,
+    token::Paren,
 };
 pub use variant::*;
 mod r#enum;
 mod field;
 mod r#struct;
 mod variant;
+
+/// Which way a value crosses. Without one, the derive keeps the declaration `ts-rs` prints.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum Direction {
+    IntoRust,
+    FromRust,
+}
 
 #[derive(Copy, Clone, Debug)]
 pub enum Inflection {
@@ -106,15 +114,17 @@ fn skip_until_next_comma(input: ParseStream) -> proc_macro2::TokenStream {
             let mut rest = *cursor;
 
             if let Some((TokenTree::Punct(ref punct), _)) = cursor.token_tree()
-                && punct.as_char() == ',' {
-                    return Ok((stuff, rest));
-                }
+                && punct.as_char() == ','
+            {
+                return Ok((stuff, rest));
+            }
 
             while let Some((tt, next)) = rest.token_tree() {
                 if let Some((TokenTree::Punct(punct), _)) = next.token_tree()
-                    && punct.as_char() == ',' {
-                        return Ok((stuff, next));
-                    }
+                    && punct.as_char() == ','
+                {
+                    return Ok((stuff, next));
+                }
 
                 rest = next;
                 stuff = quote!(#stuff #tt)
@@ -123,6 +133,56 @@ fn skip_until_next_comma(input: ParseStream) -> proc_macro2::TokenStream {
             Ok((stuff, rest))
         })
         .unwrap()
+}
+
+/// `= X` for both directions or `(serialize = X, deserialize = Y)` as serde spells it.
+/// Returns what Rust writes, then what it reads.
+fn parse_sides<T: Clone>(
+    input: ParseStream,
+    value: fn(ParseStream) -> Result<T>,
+) -> Result<(Option<T>, Option<T>)> {
+    if !input.peek(Paren) {
+        let both = value(input)?;
+        return Ok((Some(both.clone()), Some(both)));
+    }
+    let content;
+    parenthesized!(content in input);
+    let (mut written, mut read) = (None, None);
+    while !content.is_empty() {
+        let side: Ident = content.parse()?;
+        match side.to_string().as_str() {
+            "serialize" => written = Some(value(&content)?),
+            "deserialize" => read = Some(value(&content)?),
+            _ => syn_err!(side.span(); "expected `serialize` or `deserialize`"),
+        }
+        if !content.is_empty() {
+            content.parse::<Token![,]>()?;
+        }
+    }
+    Ok((written, read))
+}
+
+/// Accept an attribute that does not change the declaration, in any form serde allows.
+fn skip_value(input: ParseStream) -> Result<()> {
+    if input.peek(Paren) {
+        let content;
+        parenthesized!(content in input);
+        content.parse::<proc_macro2::TokenStream>()?;
+    } else {
+        parse_optional_assign_str(input)?;
+    }
+    Ok(())
+}
+
+/// Why a declaration cannot say what crosses here, and how to state it.
+pub fn unknown_shape(place: &str, attribute: &str, direction: Direction) -> String {
+    let (crosses, side, fact) = match direction {
+        Direction::IntoRust => ("reads", "deserialize", "accepts"),
+        Direction::FromRust => ("writes", "serialize", "writes"),
+    };
+    format!(
+        "{place} {crosses} through `{attribute}`, which hides the JSON from the derive. State what Rust {fact} with `#[ts(type({side} = \"..\"))]` or `#[ts(as({side} = \"..\"))]`"
+    )
 }
 
 fn parse_assign_expr(input: ParseStream) -> Result<Expr> {
@@ -220,6 +280,15 @@ fn parse_bound(input: ParseStream) -> Result<Vec<WherePredicate>> {
         }
         other => Err(Error::new(other.span(), "expected string")),
     }
+}
+
+/// Bounds stated per direction are about serde's own impls and say nothing about `TS`.
+fn parse_serde_bound(input: ParseStream) -> Result<Option<Vec<WherePredicate>>> {
+    if input.peek(Paren) {
+        skip_value(input)?;
+        return Ok(None);
+    }
+    parse_bound(input).map(Some)
 }
 
 fn parse_repr(input: ParseStream) -> Result<Repr> {
