@@ -41,7 +41,7 @@ On the Rust side switch each authorized consumer per installed feature. For each
 
 ### UUID bridge
 
-- [ ] **Replace the conversion and batch wrappers** with a [generated service](README.md#call-rust-from-javascript) after the first release. Until then test it only on a branch that is never pushed. That repository is public and its unpushed commits already carry the built JS package, so its main branch waits for the release too. Opening and closing already use this library. Remove local length, status and release decisions. Refuse spare capacity without consumption. Collect an overflow once and discard it on the issuing thread. Edits: bridge crate, adapters and generated outputs.
+- [ ] **Merge the finished replacement** of the conversion and batch wrappers after the first release. It waits on a branch that must never be pushed, because it names a local copy of this library. Replace that path with the released version, rerun the shared suites on every forced route and merge. The repository is public and its unpushed commits already carry the built JS package, so its main branch waits for the release too. Edits: dependency, lockfile and installed package.
 
 ### Terminal UI
 
