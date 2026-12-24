@@ -8,12 +8,14 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 **Permission.** The maintainer allows edits and local commits in the two consumer projects named in `.private/consumers.md`. Any other consumer, a push, a release, a final package name, a deployment, new public loader callbacks, a universal Wasm port and a browser commitment still need a ruling. Only the maintainer can change caller guarantees, costs, risks or permissions.
 
-**Work order.** Many tasks below are one mechanism seen from different callers. Build each mechanism once, then switch every caller that needs it.
+**Work order.** Every open task waits for a maintainer decision. Nothing else blocks them.
 
-| Order | Mechanism | Sections |
-|---|---|---|
-| 1 | Adoption of each part as it lands | [TypeScript](#typescript-adoption), [Rust](#rust-adoption) |
-| Last | Evaluations that end in a maintainer decision | [License](#evaluate-organization-specific-license-exclusions), [Blood](#evaluate-blood-as-a-native-producer) |
+| Decision | Unblocks |
+|---|---|
+| Publish the crate and its final name | [UUID bridge](#uuid-bridge) |
+| Allow edits in the terminal UI checkout | [Terminal UI](#terminal-ui) |
+| Choose the license | [License](#evaluate-organization-specific-license-exclusions) |
+| Accept or refuse another native producer | [Blood](#evaluate-blood-as-a-native-producer) |
 
 **Derived design.** The delivery order, interfaces and checks below are proposals. [Injecting a failure after real release](docs/measurements.md#recovery-across-callers) exposed retries in a cached loader and an independent fresh open. Even fixing an inner loader leaves outer callers free to repeat the mistake.
 
@@ -21,7 +23,7 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 Keep the cached metadata and catalog clients on the [installed factories](#typescript-factories). Use the [caller controls](docs/measurements.md#recovery-across-callers) when changing their bindings. Passing by translating errors or choosing retries in either client fails the delivery.
 
-Each result includes its first [outside client](docs/boundary.md#package-adoption) and the [failure checks](docs/boundary.md#verification) through cleanup and next use. Compare [exposure](docs/boundary.md#release-exposure) and [whole-call cost](docs/measurements.md#avoidable-work) against the incumbent and smaller equivalent answers. Keep installed use and [adoption](#typescript-adoption) separate.
+Each result includes its first [outside client](docs/boundary.md#package-adoption) and the [failure checks](docs/boundary.md#verification) through cleanup and next use. Compare [exposure](docs/boundary.md#release-exposure) and [whole-call cost](docs/measurements.md#avoidable-work) against the incumbent and smaller equivalent answers. Keep installed use and [adoption](#adoption) separate.
 
 **For each installed result** use the [host and build matrix](docs/boundary.md#runtime-coverage). Build once per input set, then run isolated host clients in parallel against that archive. Use the same cases for [selection alone and ordinary calls](docs/boundary.md#selection-and-recovery-checks). A missing host, route or direction fails its claim even if every discovered test passes.
 
@@ -33,27 +35,19 @@ Share the recovery decision wherever selection remains. Preserve [existing impor
 
 Reuse the [installed reader and bridge](docs/measurements.md#installed-binding-clients). Preserve both metadata readers, [generated member lookup](docs/boundary.md#resolving-the-interface) and the separate [producer checks](docs/boundary.md#matching-a-call). The fixed reader needs no selector. An independent async open binds conversion and batch together and collects held replies without resubmitting.
 
-## TypeScript adoption
+## Adoption
 
 In authorized installations [migrate connected retries together](docs/boundary.md#package-adoption). Rebuild embedded copies. [Prove each decision moved](docs/boundary.md#what-to-share), including when a fallback succeeds. Edits: migration tooling, manifests, builds and adopting clients.
 
-### Catalog and session installation
+On the Rust side switch each authorized consumer per installed feature. For each [exact write](docs/boundary.md#validate-the-final-write), delegate length validation and copying after the producer checks ownership and handles discard. Force refusal in the installed writer alone and require the producer to retain the claim without writing. Keep discard and release local. Edits: manifests, producers, decoders and generated outputs.
 
-- [ ] **Switch every caller sharing the catalog and session schema** to a [generated service](README.md#objects-promises-and-callbacks). Include refresh, schema preparation and preview. Reuse shared recovery. Remove local schema prerequisites, receipt and release decisions. Malformed checks and failed cleanup must still block outer retry. Rebind codes and cursor widths on reopen. Reject unrelated tables. Pending reads must finish before natural worker exit. Termination must spare siblings. Edits: schema producer, adapter and native registration.
+### UUID bridge
 
-### Generated operations
+- [ ] **Replace the conversion and batch wrappers** with a [generated service](README.md#call-rust-from-javascript) once this crate is published. A public repository cannot depend on an unpublished one. Opening and closing already use this library. Remove local length, status and release decisions. Refuse spare capacity without consumption. Collect an overflow once and discard it on the issuing thread. Edits: bridge crate, adapters and generated outputs.
 
-- [ ] **Switch command dispatch** to an [object method](README.md#objects-promises-and-callbacks). Remove local encoding. Preserve ordering, domain errors and damaged reply handling across old and new endpoints. Edits: command adapter.
-- [ ] **Replace conversion and batch wrappers** with a [generated service](README.md#call-rust-from-javascript). Remove local length, status and release decisions. Reject overruns and collect an overflow once. Edits: bridge adapters.
-- [ ] **Replace frame, selection and update ticket handling** independently where ownership allows. Preserve snapshots, aliases and subsequent writes. Edits: adapters and writeback.
+### Terminal UI
 
-## Rust adoption
-
-Switch authorized consumers per installed feature. For each [exact write](docs/boundary.md#validate-the-final-write), delegate length validation and copying after the producer checks ownership and handles discard. Force refusal in the installed writer alone and require the producer to retain the claim without writing. Keep discard and release local. Edits: manifests, producers, decoders and generated outputs.
-
-- [ ] **Replace batch copy** once this crate is published. A public repository cannot depend on an unpublished one. Refuse spare capacity without consumption. Collect or discard on the issuing thread.
-- [ ] **Replace text and logic copy** once the maintainer names that checkout. Reject stale tickets and wrong lengths without disturbing the other slot.
-- [ ] **Generate the remaining value lists.** Derive `WireValues` for the closed enums the title, node and manifest decoders still list by hand. Preserve unknown stored tags through re-encoding. Accept a title with only its string value. Reject an empty title object. Stop publication on a renamed or incompatible value field or a changed role type hidden by an override.
+- [ ] **Replace text, logic, frame, selection and update ticket handling** once the maintainer names that checkout. Take each independently where ownership allows. Reject stale tickets and wrong lengths without disturbing the other slot. Preserve snapshots, aliases and later writes. Edits: producers, adapters and writeback.
 
 ## WebAssembly
 
@@ -68,7 +62,21 @@ Reuse the [installed calls in both directions](docs/measurements.md#installed-bi
 
 ## Evaluate organization-specific license exclusions
 
-- [ ] Compare retaining the current license with [MITNC](https://github.com/the-shop/mitnc) and [Apache 2.0-NC](https://github.com/try-works/apachenc) for this library. The proposed exclusions distinguish use for Anthropic from independent users choosing its tools; assess that boundary, contributor relicensing rights, downstream obligations, patent grants, package metadata and loss of OSI open-source status separately. Preserve reasons for and against each option and submit the license choice to the maintainer; this task authorizes evaluation only. Use [mitnc-radar](https://github.com/alesha-pro/mitnc-radar) as a candidate evidence aid, distinguishing released artifact terms from upstream HEAD changes rather than treating a repository hit as a legal conclusion.
+- [ ] **Choose between keeping Apache 2.0 and excluding AI companies.** Only the maintainer can choose. Agent proposal: keep Apache 2.0 unless withholding rights matters more than adoption. The agent that compared the texts runs on a model made by the excluded company, so check the cited clauses rather than the proposal.
+
+| | Apache 2.0 | [MITNC 1.1](https://github.com/the-shop/mitnc/blob/8dea197/LICENSE) | [Apache 2.0-NC](https://github.com/try-works/apachenc/blob/4241b2f/LICENSE) |
+|---|---|---|---|
+| Who gets no rights | Nobody | Any AI lab whose conduct meets section 2(a). [Version 1.0](https://github.com/the-shop/mitnc/blob/8dea197/versions/MITNC-1.0/LICENSE) named Anthropic instead. | Anthropic and its affiliates by name |
+| Independent users sending the code to an AI service | Allowed | Allowed under 2(d), but the service can only keep it for that session | Allowed for their own purposes under section 10 |
+| Projects that ship our code | Keep the notices | Their copies of our code stay restricted. They cannot knowingly supply them to an excluded party. | Same |
+| Patent grant from contributors | Yes | None written out | Yes, except to excluded parties |
+| Open source by the OSI definition | Yes | No, as its own header says | No, because it discriminates against a named company |
+| Package metadata | `Apache-2.0` | No standard identifier. Cargo needs `license-file`, npm `SEE LICENSE IN LICENSE`. | Same |
+
+- **For excluding.** It lets the maintainer withhold the work from labs they object to and reserves text and data mining rights. This repository has no public remote, so no public release has granted Apache rights to it yet.
+- **Against excluding.** Every consumer that bundles this library inherits the restriction, including a public Apache 2.0 one. Dependency policies that accept only standard identifiers will refuse the package. A user of MITNC 1.1 must judge a lab's conduct to know who is excluded.
+- **What cannot change.** The type generator started from MIT code by another author. Its notice stays and that code remains available under MIT from its source. One person wrote every commit here, so the rest can be relicensed without asking anyone.
+- **What none of this proves.** The table reports what the texts say, not whether a court would enforce them.
 
 ## Evaluate Blood as a native producer
 
