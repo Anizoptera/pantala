@@ -15,6 +15,8 @@ pub use error::ExportError;
 pub(super) use path::absolute;
 use path::diff_paths;
 
+#[cfg(feature = "calls")]
+use crate::types::Crossing;
 use crate::types::{Config, Dependency, Direction, TS, TypeVisitor};
 
 mod error;
@@ -55,6 +57,43 @@ impl<'a> Needs<'a> {
 pub(super) fn visit_reference<T: TS + 'static>(visitor: &mut impl TypeVisitor) {
     visitor.visit::<T>();
     T::visit_generics(visitor);
+}
+
+/// Whether a value contains some that do not cross as JSON, at any depth.
+#[cfg(feature = "calls")]
+pub(super) struct Beside {
+    direction: Direction,
+    seen: HashSet<TypeId>,
+    pub(super) bytes: bool,
+    pub(super) objects: bool,
+}
+
+#[cfg(feature = "calls")]
+impl Beside {
+    pub(super) fn new(direction: Direction) -> Self {
+        Self {
+            direction,
+            seen: HashSet::new(),
+            bytes: false,
+            objects: false,
+        }
+    }
+}
+
+#[cfg(feature = "calls")]
+impl TypeVisitor for Beside {
+    fn visit<T: TS + ?Sized + 'static>(&mut self) {
+        match T::CROSSING {
+            Crossing::Bytes => self.bytes = true,
+            Crossing::Object => self.objects = true,
+            Crossing::Plain if self.seen.insert(TypeId::of::<T>()) => T::visit_dependencies(self),
+            Crossing::Plain => {}
+        }
+    }
+
+    fn direction(&self) -> Option<Direction> {
+        Some(self.direction)
+    }
 }
 
 impl TypeVisitor for Needs<'_> {
@@ -217,6 +256,13 @@ pub(super) fn bind_imports(
         },
     ) in elsewhere
     {
+        // Arguments and answers can share a class of another service.
+        if imports
+            .get(&source)
+            .is_some_and(|names| names.contains(&ts_name))
+        {
+            continue;
+        }
         let import = if claimed.insert(ts_name.clone()) {
             ts_name
         } else {
@@ -417,6 +463,11 @@ impl TypeVisitor for Reachable<'_> {
     }
 
     fn visit<T: TS + ?Sized + 'static>(&mut self) {
+        // A service declares the classes of its own objects.
+        #[cfg(feature = "calls")]
+        if T::CROSSING == Crossing::Object {
+            return;
+        }
         // Primitives have no file. After a failure nothing more can be published.
         if self.error.is_none() && T::output_path().is_some() && self.seen.insert(TypeId::of::<T>())
         {

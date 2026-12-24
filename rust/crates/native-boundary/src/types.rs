@@ -287,6 +287,9 @@ pub trait TS {
     #[doc(hidden)]
     const IS_ENUM: bool = false;
 
+    #[doc(hidden)]
+    const CROSSING: Crossing = Crossing::Plain;
+
     /// JSDoc comment to describe this type in TypeScript - when `TS` is derived, docs are
     /// automatically read from your doc comments or `#[doc = ".."]` attributes
     fn docs() -> Option<String> {
@@ -449,6 +452,18 @@ pub trait TypeVisitor: Sized {
 
     /// Called with the reason when an attribute hides the JSON of a field in this direction.
     fn unknown_shape(&mut self, _reason: &str) {}
+}
+
+/// How a value travels in an exported call.
+#[doc(hidden)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Crossing {
+    /// As JSON.
+    Plain,
+    /// Beside the JSON.
+    Bytes,
+    /// By number. The generated service declares its type.
+    Object,
 }
 
 /// Which way a value crosses the boundary. Rust often writes a shape it would not require back:

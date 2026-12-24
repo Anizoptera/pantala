@@ -191,10 +191,56 @@ function arrayBytes(name: string, form: ArrayForm, value: unknown): Uint8Array {
 // Bit operators would lose the size of an array above 2 GB.
 const aligned = (length: number) => Math.ceil(length / 8) * 8;
 
+/** Bytes found inside JSON. */
+type Beside = { parts: Uint8Array[]; length: number };
+
+/** Replace bytes at any depth by where they lie beside the JSON. */
+function pack(value: unknown, beside: Beside): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  if (ArrayBuffer.isView(value) && (value as Uint8Array)[Symbol.toStringTag] === "Uint8Array") {
+    const place = [beside.length, value.byteLength];
+    beside.parts.push(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+    beside.length += value.byteLength;
+    return place;
+  }
+  if (Array.isArray(value)) return value.map((item) => pack(item, beside));
+  // Objects of the service and dates print themselves.
+  if ("toJSON" in value) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, pack(item, beside)]));
+}
+
+/** Four zero bytes, which no JSON has, the length of the JSON, the JSON and the bytes. */
+function framed(text: string, beside: Beside): Uint8Array {
+  const json = encoder.encode(text);
+  const frame = new Uint8Array(8 + json.length + beside.length);
+  new DataView(frame.buffer).setUint32(4, json.length, true);
+  frame.set(json, 8);
+  let at = 8 + json.length;
+  for (const part of beside.parts) {
+    frame.set(part, at);
+    at += part.length;
+  }
+  return frame;
+}
+
+/** The service whose arguments are being printed. It accepts only objects of its own. */
+let printing: object | undefined;
+
+function print(service: object, value: unknown): string | undefined {
+  const outer = printing;
+  printing = service;
+  try {
+    return JSON.stringify(value);
+  } finally {
+    printing = outer;
+  }
+}
+
 /** A finished request. Without `bytes` it lies in the shared room. */
 type Request = { length: number; bytes?: Uint8Array | undefined };
 
 function encode(
+  service: object,
   form: CallForm,
   args: unknown[],
   object: number | undefined,
@@ -206,6 +252,7 @@ function encode(
       form.name + " takes " + takes.length + " arguments, not " + args.length + ".",
     );
   let text = "";
+  let frame: Uint8Array | undefined;
   const arrays: Uint8Array[] = [];
   if (takes[0] === "text") {
     const [only] = args;
@@ -220,10 +267,13 @@ function encode(
       if (crosses === "json") json.push(args[index]);
       else if (crosses !== "text") arrays.push(arrayBytes(form.name, crosses, args[index]));
     }
-    if (json.length) text = JSON.stringify(json);
+    const beside: Beside = { parts: [], length: 0 };
+    if (json.length) text = print(service, form.packs ? pack(json, beside) : json) ?? "";
+    if (beside.parts.length) frame = framed(text, beside);
   }
   const [array] = arrays;
   if (!array) {
+    if (frame) return { length: frame.length, bytes: frame };
     if (text.length * 3 <= ROOM) return { length: encoder.encodeInto(text, share()).written };
     const bytes = encoder.encode(text);
     return { length: bytes.length, bytes };
@@ -233,7 +283,7 @@ function encode(
   // The lengths of the arrays, the arrays and the JSON. Each starts at a multiple of eight, so Rust
   // can read numbers in place.
   let at = aligned(4 * arrays.length);
-  let room = at + 3 * text.length;
+  let room = at + (frame?.length ?? 3 * text.length);
   for (const part of arrays) room += aligned(part.length);
   const own = room > ROOM ? new Uint8Array(room) : undefined;
   const target = own ?? share();
@@ -242,14 +292,22 @@ function encode(
     target.set(part, at);
     at += aligned(part.length);
   }
-  if (text) at += encoder.encodeInto(text, target.subarray(at)).written;
+  if (frame) {
+    target.set(frame, at);
+    at += frame.length;
+  } else if (text) at += encoder.encodeInto(text, target.subarray(at)).written;
   return { length: at, bytes: own?.subarray(0, at) };
 }
 
 /** A request that nothing the caller does later can change. */
-function encodeForLater(form: CallForm, args: unknown[], object: number | undefined): Request {
+function encodeForLater(
+  service: object,
+  form: CallForm,
+  args: unknown[],
+  object: number | undefined,
+): Request {
   const room = new Uint8Array(ROOM);
-  const { length, bytes = room } = encode(form, args, object, () => room);
+  const { length, bytes = room } = encode(service, form, args, object, () => room);
   return { length, bytes: bytes.slice(0, length) };
 }
 
@@ -265,8 +323,17 @@ function callFailure(message: string, effect: "none" | "uncertain", options?: Er
 // Close after the running callback returned. A host may still be inside the one being closed.
 const afterwards = (work: () => void) => void setImmediate(work);
 
+/** One module of an opened service. */
+type Part = {
+  name: string;
+  limits: ReturnType<typeof turnstile> | undefined;
+  /** The calls of each class. Those of the module itself have no class. */
+  classes: Map<string, [CallForm, number, Part][]>;
+};
+
 type Pending = {
   form: CallForm;
+  part: Part;
   resolve(value: unknown): void;
   reject(reason: unknown): void;
   /** Free what lived as long as the call. */
@@ -328,6 +395,88 @@ function stream(source: Source): AsyncIterableIterator<unknown, undefined> {
   };
 }
 
+/** Lets this many calls run at once. The others wait, oldest first. */
+function turnstile(limit: number) {
+  let running = 0;
+  // The argument says whether a place is free for it.
+  const waiting = new Set<(admitted: boolean) => void>();
+  return {
+    isFull: () => running >= limit,
+    enter: () => void running++,
+    /** Give the place of a finished call to the one that waits longest. */
+    leave() {
+      const [next] = waiting;
+      if (next) next(true);
+      else running--;
+    },
+    untilAdmitted(signal: AbortSignal | undefined) {
+      return new Promise<boolean>((resolve) => {
+        const abort = () => settled(false);
+        function settled(admitted: boolean) {
+          waiting.delete(settled);
+          signal?.removeEventListener("abort", abort);
+          resolve(admitted);
+        }
+        waiting.add(settled);
+        signal?.addEventListener("abort", abort);
+      });
+    },
+  };
+}
+
+/** A table without its interface, which only the compiler reads. */
+type RawTable = Pick<CallTable<object>, "symbol" | "port" | "limit" | "calls" | "parts">;
+
+/** The modules behind a table. */
+const partsOf = ({ parts, symbol, limit }: RawTable) =>
+  parts ?? [{ name: "", symbol, limit, first: 0 }];
+
+/** Streams have a class of their own, which no other module can name. */
+const isClass = (on: string | undefined) => on !== undefined && !on.endsWith("()");
+
+export function joinedTable(tables: Readonly<Record<string, RawTable>>) {
+  const entries = Object.entries(tables);
+  const [first] = entries;
+  if (!first) throw new TypeError("Join at least one table.");
+  const calls: CallForm[] = [];
+  const parts = [];
+  const owners = new Map<string, string>();
+  for (const [name, table] of entries) {
+    if (table.parts) throw new TypeError("Join the tables inside " + name + " here instead.");
+    for (const { on = "" } of table.calls.filter((form) => isClass(form.on))) {
+      const owner = owners.get(on) ?? name;
+      // An answer names only the class.
+      if (owner !== name)
+        throw new TypeError(owner + " and " + name + " both export " + on + ". Rename one.");
+      owners.set(on, name);
+    }
+    const { symbol, limit } = table;
+    parts.push({ name, symbol, limit, first: calls.length });
+    calls.push(...table.calls);
+  }
+  if (calls.length >= CONNECT)
+    throw new TypeError("These tables hold " + calls.length + " calls. Join fewer.");
+  const port = entries.some(([, table]) => table.port);
+  return { symbol: first[1].symbol, port, calls, parts };
+}
+
+/** Send each call to the symbol of its module. */
+function joinedEntry(table: RawTable, entries: Entry[]): Entry {
+  const [only] = entries;
+  if (only && entries.length === 1) return only;
+  const parts = partsOf(table);
+  const routes = table.calls.map((_, number) => {
+    const index = parts.findLastIndex(({ first }) => first <= number);
+    return { entry: entries[index]!, first: parts[index]!.first };
+  });
+  // Every module answers the requests of the runtime.
+  const shared = { entry: entries[0]!, first: 0 };
+  return (call, request, length, reply, capacity) => {
+    const { entry, first } = routes[call & 0xfff] ?? shared;
+    return entry(call - first, request, length, reply, capacity);
+  };
+}
+
 /** One opened service. The lanes and the port are the only things that differ between hosts. */
 function openService<T extends object>(
   table: CallTable<T>,
@@ -345,29 +494,26 @@ function openService<T extends object>(
   const pending = new Map<number, Pending>();
   const functions = new Map<number, (...args: unknown[]) => unknown>();
   let lastFunction = 0;
-  let running = 0;
-  // Calls above the limit, oldest first. The argument says whether a place is free for it.
-  const waiting = new Set<(admitted: boolean) => void>();
-
-  /** Give the place of a finished call to the one that waits longest. */
-  function leave() {
-    const [next] = waiting;
-    if (next) next(true);
-    else running--;
-  }
-
-  function untilAdmitted(signal: AbortSignal | undefined) {
-    return new Promise<boolean>((resolve) => {
-      const abort = () => settled(false);
-      function settled(admitted: boolean) {
-        waiting.delete(settled);
-        signal?.removeEventListener("abort", abort);
-        resolve(admitted);
-      }
-      waiting.add(settled);
-      signal?.addEventListener("abort", abort);
-    });
-  }
+  /** Stands for this service while arguments are printed. */
+  const service = {};
+  /** Which calls make up each class, by module and by class alone. */
+  const classes = new Map<string, [CallForm, number, Part][]>();
+  const parts = partsOf(table).map(({ name, limit, first }, index, all) => {
+    const part: Part = {
+      name,
+      limits: limit === undefined ? undefined : turnstile(limit),
+      classes: new Map(),
+    };
+    for (let number = first; number < (all[index + 1]?.first ?? table.calls.length); number++) {
+      const form = table.calls[number]!;
+      const on = form.on ?? "";
+      const methods = part.classes.get(on) ?? [];
+      methods.push([form, number, part]);
+      part.classes.set(on, methods);
+      if (isClass(form.on)) classes.set(on, methods);
+    }
+    return part;
+  });
   // What a directly called function threw. Its caller gets it back once Rust returned.
   let thrown: { cause: unknown } | undefined;
 
@@ -415,7 +561,7 @@ function openService<T extends object>(
     connected = true;
   }
 
-  function settle(form: CallForm, outcome: number, bytes: Uint8Array): unknown {
+  function settle(form: CallForm, outcome: number, bytes: Uint8Array, part: Part): unknown {
     if (outcome === REFUSED)
       throw callFailure(form.name + " did not run: " + decoder.decode(bytes), "none");
     if (outcome === LOST)
@@ -423,25 +569,27 @@ function openService<T extends object>(
         form.name + " ran, but its answer is lost: " + decoder.decode(bytes),
         "uncertain",
       );
-    if (outcome === ERROR) return { ok: false, error: JSON.parse(decoder.decode(bytes)) };
-    const value = read(form, bytes);
+    if (outcome === ERROR) return { ok: false, error: readValue(bytes, hold) };
+    const value = read(form, bytes, part);
     return form.fails ? { ok: true, value } : value;
   }
 
-  function read(form: CallForm, bytes: Uint8Array): unknown {
+  function read(form: CallForm, bytes: Uint8Array, part: Part): unknown {
     switch (form.returns) {
       case "nothing":
         return undefined;
       case "text":
         return decoder.decode(bytes);
       case "json":
-        return readValue(bytes);
+        return readValue(bytes, hold);
       case "object": {
         const id = JSON.parse(decoder.decode(bytes)) as number | null;
-        return id === null ? null : wrap(form.object, id);
+        return id === null ? null : wrap(form.object, id, part.classes);
       }
       case "stream":
-        return stream(wrap(form.object, JSON.parse(decoder.decode(bytes)) as number) as Source);
+        return stream(
+          wrap(form.object, JSON.parse(decoder.decode(bytes)) as number, part.classes) as Source,
+        );
       default: {
         const Numbers = ARRAYS[form.returns];
         const size = Numbers.BYTES_PER_ELEMENT;
@@ -466,16 +614,21 @@ function openService<T extends object>(
     }
   }
 
-  function wrap(type: string | undefined, id: number) {
+  /** An object from anywhere in an answer. Its class can belong to any joined module. */
+  const hold = (type: string, id: number) => wrap(type, id, classes);
+
+  function wrap(type = "", id: number, from: typeof classes) {
     let open = true;
     const object: Record<string, unknown> = Object.create(null);
     function identify() {
       if (!open) throw callFailure("This " + type + " is closed.", "none");
+      // Its number names something else there.
+      if (printing && printing !== service)
+        throw callFailure("This " + type + " belongs to another opened service.", "none");
       return id;
     }
-    table.calls.forEach((form, number) => {
-      if (form.on === type) object[form.name] = method(form, number, identify);
-    });
+    for (const [form, number, part] of from.get(type) ?? [])
+      object[form.name] = method(form, number, part, identify);
     object.close = () => {
       if (!open) return;
       open = false;
@@ -488,7 +641,7 @@ function openService<T extends object>(
     return Object.freeze(object);
   }
 
-  function method(form: CallForm, number: number, identify?: () => number) {
+  function method(form: CallForm, number: number, part: Part, identify?: () => number) {
     const call = (
       args: unknown[],
       use: (outcome: number, bytes: Uint8Array) => unknown,
@@ -501,7 +654,8 @@ function openService<T extends object>(
       const current = lane();
       depth++;
       try {
-        const { length, bytes } = prepared ?? encode(form, args, object, () => current.request());
+        const { length, bytes } =
+          prepared ?? encode(service, form, args, object, () => current.request());
         const packed = current.enter(((port << CALL_BITS) | number) >>> 0, length, bytes);
         rethrow(form.name);
         const outcome = packed % 4;
@@ -535,7 +689,7 @@ function openService<T extends object>(
       return (...args: unknown[]) => {
         const finish = lend(args);
         try {
-          return call(args, (outcome, bytes) => settle(form, outcome, bytes));
+          return call(args, (outcome, bytes) => settle(form, outcome, bytes, part));
         } finally {
           finish();
         }
@@ -548,25 +702,25 @@ function openService<T extends object>(
         throw new TypeError("Pass an AbortSignal to " + form.name + " last, or nothing.");
       if (signal?.aborted) throw cancelled(form, false, signal.reason);
       const release = lend(args);
-      const limited = table.limit !== undefined && !form.unlimited;
+      const limits = form.unlimited ? undefined : part.limits;
       let admitted = false;
       const free = () => {
         release();
-        if (admitted) leave();
+        if (admitted) limits?.leave();
       };
       let id: number;
       try {
         let prepared: Request | undefined;
-        if (limited && running >= table.limit) {
-          prepared = encodeForLater(form, args, identify?.());
-          admitted = await untilAdmitted(signal);
+        if (limits?.isFull()) {
+          prepared = encodeForLater(service, form, args, identify?.());
+          admitted = await limits.untilAdmitted(signal);
           if (signal?.aborted) throw cancelled(form, false, signal.reason);
-        } else if (limited) {
-          running++;
+        } else if (limits) {
+          limits.enter();
           admitted = true;
         }
         const start = (outcome: number, bytes: Uint8Array) =>
-          outcome ? settle(form, outcome, bytes) : JSON.parse(decoder.decode(bytes));
+          outcome ? settle(form, outcome, bytes, part) : JSON.parse(decoder.decode(bytes));
         id = call(args, start, prepared) as number;
       } catch (error) {
         free();
@@ -587,6 +741,7 @@ function openService<T extends object>(
         };
         pending.set(id, {
           form,
+          part,
           resolve,
           reject,
           finish() {
@@ -629,7 +784,7 @@ function openService<T extends object>(
     const call = pending.get(id);
     if (!call) return;
     try {
-      call.resolve(settle(call.form, event[1] ?? LOST, event.subarray(8)));
+      call.resolve(settle(call.form, event[1] ?? LOST, event.subarray(8), call.part));
     } catch (error) {
       call.reject(error);
     }
@@ -638,7 +793,7 @@ function openService<T extends object>(
 
   // Rust waits for this answer on another thread, so the function can take its time.
   function ask(id: number, slot: number, json: Uint8Array) {
-    const args = JSON.parse(decoder.decode(json)) as unknown[];
+    const args = readValue(json, hold) as unknown[];
     void (async () => functions.get(slot)?.(...args))().then(
       (value) => answer(id, value),
       (error: unknown) => refuse(id, error),
@@ -648,7 +803,9 @@ function openService<T extends object>(
   function answer(id: number, value: unknown) {
     let json: Uint8Array;
     try {
-      json = encoder.encode(JSON.stringify(value) ?? "null");
+      const beside: Beside = { parts: [], length: 0 };
+      const text = print(service, pack(value, beside)) ?? "null";
+      json = beside.parts.length ? framed(text, beside) : encoder.encode(text);
     } catch (error) {
       return refuse(id, error);
     }
@@ -665,7 +822,7 @@ function openService<T extends object>(
   // Rust calls this on our own stack. Nothing may be thrown through it.
   function invoke(slot: number, length: number) {
     try {
-      const args = JSON.parse(decoder.decode(lane().collect(length))) as unknown[];
+      const args = readValue(lane().collect(length), hold) as unknown[];
       const value = functions.get(slot)?.(...args);
       if (isPromise(value)) {
         value.catch(() => {});
@@ -686,12 +843,15 @@ function openService<T extends object>(
     if (!host) releaseLibrary?.();
   }
 
-  const methods: Record<string, unknown> = Object.create(null);
-  table.calls.forEach((form, number) => {
-    if (!form.on) methods[form.name] = method(form, number);
+  const [exports, ...others] = parts.map((part) => {
+    const methods: Record<string, unknown> = Object.create(null);
+    for (const [form, number] of part.classes.get("") ?? [])
+      methods[form.name] = method(form, number, part);
+    return Object.freeze(methods);
   });
+  const joined = [exports, ...others].map((methods, index) => [parts[index]?.name, methods]);
   return {
-    exports: Object.freeze(methods),
+    exports: table.parts ? Object.freeze(Object.fromEntries(joined)) : exports!,
     /** Refuse new calls now. Release everything once the accepted ones have answered. */
     release() {
       closing = true;
@@ -727,7 +887,10 @@ export function nativeCallsBinding<T extends object>(
       : "Deno" in globalThis
         ? { parameters: ["u32", "buffer", "u32", "buffer", "u32"], result: "f64" }
         : { arguments: ["uint32", "buffer", "uint32", "buffer", "uint32"], return: "float64" };
-  const symbols: Record<string, NativeSymbols[string]> = { [table.symbol]: signature };
+  const names = partsOf(table).map(({ symbol }) => symbol);
+  const symbols: Record<string, NativeSymbols[string]> = Object.fromEntries(
+    names.map((name) => [name, signature]),
+  );
   // Deno can wait on another thread without a callback, and so without a wider grant.
   if ("parameters" in signature) {
     const wait = { ...signature, name: table.symbol, nonblocking: true };
@@ -744,7 +907,8 @@ export function nativeCallsBinding<T extends object>(
         { cause },
       );
     }
-    const entry = entryOf(opened.exports, table.symbol);
+    const entries = names.map((name) => entryOf(opened.exports, name));
+    const entry = joinedEntry(table, entries);
     return openService(
       table,
       () => nativeLane(entry),
@@ -780,14 +944,19 @@ export function addonCallsBinding<T extends object>(
     const { exports } = host.acquire();
     const forward = (exports as Record<string, unknown>)[serve];
     if (typeof forward !== "function") throw new Error("Missing " + serve + " in " + file);
-    const entry: Entry = (call, request, length, reply, capacity) => {
-      // Only a WebAssembly caller passes numbers.
-      const [from, to] = [request as Uint8Array, reply as Uint8Array];
-      return forward(symbol, call, from.subarray(0, length), to.subarray(0, capacity)) as number;
-    };
-    // The symbol names the source. There is nothing to collect yet, so this only compares it.
-    if (Number.isNaN(entry(COLLECT, new Uint8Array(1), 0, new Uint8Array(1), 0)))
-      throw new Error(file + " was built from other source. Rebuild it.");
+    const entries = partsOf(table).map((part): Entry => {
+      const entry: Entry = (call, request, length, reply, capacity) => {
+        // Only a WebAssembly caller passes numbers.
+        const [from, to] = [request as Uint8Array, reply as Uint8Array];
+        const room = to.subarray(0, capacity);
+        return forward(part.symbol, call, from.subarray(0, length), room) as number;
+      };
+      // The symbol names the source. There is nothing to collect yet, so this only compares it.
+      if (Number.isNaN(entry(COLLECT, new Uint8Array(1), 0, new Uint8Array(1), 0)))
+        throw new Error(file + " was built from other source. Rebuild it.");
+      return entry;
+    });
+    const entry = joinedEntry(table, entries);
     return openService(
       table,
       () => nativeLane(entry),
@@ -812,12 +981,13 @@ export function wasmCallsBinding<T extends object>(
   } as const;
   return moduleBinding(
     bytes,
-    { [table.symbol]: signature },
+    Object.fromEntries(partsOf(table).map(({ symbol }) => [symbol, signature])),
     { native_boundary: { invoke } },
     (exports, instance) => {
       const { memory } = instance;
       if (!memory) throw new Error("The module does not export its memory.");
-      const raw = entryOf(exports, table.symbol);
+      const entries = partsOf(table).map(({ symbol }) => entryOf(exports, symbol));
+      const raw = joinedEntry(table, entries);
       let own: PortHooks["invoke"] | undefined;
       const entry: Entry = (...args) => {
         const outer = running;

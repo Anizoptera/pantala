@@ -13,10 +13,10 @@ use std::{
     task::{Context, Poll, Wake, Waker},
 };
 
-use super::{Cancellation, Failure, Outcome, Reply, lost, settle};
+use super::{Cancellation, Failure, Outcome, Reply, Settled, lost, settle};
 
 type Work = Pin<Box<dyn Future<Output = (Result<Outcome, Failure>, Reply<'static>)> + Send>>;
-type Deliver = Box<dyn FnOnce((Outcome, Vec<u8>)) + Send>;
+type Deliver = Box<dyn FnOnce(Settled) + Send>;
 /// Starts a future on an executor the exporting crate already has.
 pub type Spawn = fn(Pin<Box<dyn Future<Output = ()> + Send>>);
 

@@ -12,7 +12,7 @@ use crate::{attr::Inflection, utils::extract_docs};
 
 /// Raise this when the meaning of the bytes changes. It is part of every fingerprint, so old
 /// JavaScript refuses a new library instead of misreading it.
-const PROTOCOL: &str = "3";
+const PROTOCOL: &str = "4";
 
 fn method_name(function: &Ident) -> String {
     Inflection::Camel.apply(&function.unraw().to_string())
@@ -121,6 +121,10 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                 let Some(on) = path.path.get_ident() else {
                     continue;
                 };
+                // Nothing to call, so JavaScript only holds it.
+                if block.items.is_empty() && !objects.contains(&on) {
+                    objects.push(on);
+                }
                 for item in &block.items {
                     if let ImplItem::Fn(method) = item
                         && public(&method.vis)
@@ -200,6 +204,13 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
     };
     let type_name = Inflection::Pascal.apply(&service);
     let constant = Inflection::Camel.apply(&service);
+    let classes: Vec<_> = objects.iter().map(ToString::to_string).collect();
+    let declared = objects.iter().zip(&classes).map(|(object, class)| {
+        quote!(impl #krate::calls::Object for #object {
+            const CLASS: &'static ::core::primitive::str = #class;
+            const SERVICE: &'static ::core::primitive::str = #constant;
+        })
+    });
     let docs = docs(&krate, attrs);
     let test = format_ident!("export_service_{}", service);
 
@@ -219,6 +230,8 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
             ) -> ::core::primitive::f64 {
                 #krate::calls::carried(symbol == #symbol, call, request, reply, __dispatch, #withhold)
             }
+
+            #(#declared)*
 
             fn __dispatch(
                 port: ::core::option::Option<&::std::sync::Arc<#krate::calls::Port>>,
@@ -259,6 +272,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                     symbol: #symbol,
                     stateless: #stateless,
                     limit: #limit,
+                    classes: ::std::vec![#(#classes),*],
                     methods: ::std::vec![#(#methods),*],
                     reads: ::std::vec![#(#reads),*],
                 }
@@ -298,7 +312,7 @@ fn read_stream(
             "json".to_owned(),
             quote!({
                 static HABIT: #krate::calls::Habit = #krate::calls::Habit::of_lists();
-                reply.value(values, &HABIT)
+                reply.value(::core::option::Option::Some(&port), values, &HABIT)
             }),
         ),
     };
@@ -306,12 +320,13 @@ fn read_stream(
         let owner = #krate::calls::port(port)?;
         let (stream,): (::core::primitive::u32,) = #krate::calls::arguments(port, request)?;
         let stream = owner.object::<#krate::calls::Stream<#item>>(stream)?;
+        let port = owner.clone();
         let id = owner.start(#spawn, ::core::option::Option::None, async move {
             let mut reply = #krate::calls::Reply::detached();
             let result = stream.read(#most, &mut reply, |reply, values| #write).await;
             (result, reply)
         });
-        reply.json(&id)?;
+        reply.json(::core::option::Option::None, &id)?;
         ::core::result::Result::Ok(#krate::calls::Outcome::Value)
     });
     let form = format!(
@@ -467,7 +482,7 @@ fn one_call(
             (
                 quote!(match #call {
                     ::core::result::Result::Ok(value) => { #write_value #krate::calls::Outcome::Value }
-                    ::core::result::Result::Err(value) => { reply.json(&value)?; #krate::calls::Outcome::Error }
+                    ::core::result::Result::Err(value) => { reply.json(port, &value)?; #krate::calls::Outcome::Error }
                 }),
                 value,
                 Some(error),
@@ -490,7 +505,7 @@ fn one_call(
                 .await;
                 (result, answer)
             });
-            reply.json(&id)?;
+            reply.json(::core::option::Option::None, &id)?;
             ::core::result::Result::Ok(#krate::calls::Outcome::Value)
         })
     } else {
@@ -640,23 +655,26 @@ fn write(krate: &TokenStream, wire: &Wire, always: bool) -> TokenStream {
     match wire {
         Wire::Stream(_) => write(krate, &Wire::Object, true),
         Wire::Object if always => {
-            quote!(reply.json(&#krate::calls::port(port)?.keep(value))?;)
+            quote!(let id = reply.keep(port, value)?; reply.json(port, &id)?;)
         }
         Wire::Object => quote! {
-            let owner = #krate::calls::port(port)?;
-            reply.json(&value.map(|object| owner.keep(object)))?;
+            let id = match value {
+                ::core::option::Option::Some(object) => ::core::option::Option::Some(reply.keep(port, object)?),
+                ::core::option::Option::None => ::core::option::Option::None,
+            };
+            reply.json(port, &id)?;
         },
-        Wire::Function => quote!(reply.json(&value)?;),
+        Wire::Function => quote!(reply.json(port, &value)?;),
         Wire::Nothing => quote!(let () = value;),
         Wire::Text => quote!(reply.bytes(value.as_bytes());),
         Wire::Array(_) => quote!(reply.bytes(#krate::calls::memory(&value));),
         Wire::List => quote!({
             static HABIT: #krate::calls::Habit = #krate::calls::Habit::of_lists();
-            reply.value(&value, &HABIT)?;
+            reply.value(port, &value, &HABIT)?;
         }),
         Wire::Json => quote!({
             static HABIT: #krate::calls::Habit = #krate::calls::Habit::of_values();
-            reply.value(&value, &HABIT)?;
+            reply.value(port, &value, &HABIT)?;
         }),
     }
 }

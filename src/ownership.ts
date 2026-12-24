@@ -17,16 +17,16 @@ function requireAccess({ authorize }: Owner<object>) {
 // Cached readers never close. Pin the owner even for a detached method
 // without charging each call for reservations it will never need.
 export function exposeCached<T extends object>(owner: Owner<T>): T {
-  const view = Object.create(null);
-  eachMethod(owner.methods, (key, method) => {
-    view[key] = function (...args: unknown[]) {
+  const view = newView<T>();
+  eachMethod(owner.methods, (place, method) => {
+    view.put(place, function (...args: unknown[]) {
       requireAccess(owner);
       const result: unknown = Reflect.apply(method, owner.methods, args);
       if (isPromise(result) && !owner.later) pendingWork(result, () => owner);
       return result;
-    };
+    });
   });
-  return Object.freeze(view);
+  return view.done();
 }
 
 // A service owns one reservation and each admitted call owns another.
@@ -105,12 +105,12 @@ function serviceView(
 export function exposeFresh<T extends object>(owner: Owner<T>): T & { close(): void } {
   const live = activeCalls(owner);
   const { call, close } = serviceView(live, "Binding closed. Open a new service.");
-  const view = Object.create(null);
-  eachMethod(owner.methods, (key, fn) => {
-    view[key] = freshMethod(call, live.calls.push(fn) - 1);
+  const view = newView<T & { close(): void }>();
+  eachMethod(owner.methods, (place, fn) => {
+    view.put(place, freshMethod(call, live.calls.push(fn) - 1));
   });
-  view.close = close;
-  return Object.freeze(view);
+  view.put({ key: "close" }, close);
+  return view.done();
 }
 
 // Capture only the slot and revocable call. Keep the existing function
@@ -125,14 +125,14 @@ function freshMethod(call: ReturnType<typeof serviceView>["call"], slot: number)
 // a method per slot, never a second dispatch through a fresh service.
 export function exposeShared<T extends object>(owner: Owner<T>) {
   const live = activeCalls(owner);
-  const keys: (string | symbol)[] = [];
-  eachMethod(owner.methods, (key, fn) => {
-    keys.push(key);
+  const places: Place[] = [];
+  eachMethod(owner.methods, (place, fn) => {
+    places.push(place);
     live.calls.push(fn);
   });
   function borrow(reservation: Reservation) {
     const access = serviceView(live, "Borrow closed. Borrow the service again.", reservation);
-    return borrowedMethods<T>(keys, access);
+    return borrowedMethods<T>(places, access);
   }
   return { borrow, close: live.release };
 }
@@ -140,20 +140,45 @@ export function exposeShared<T extends object>(owner: Owner<T>) {
 // The factory retains the producer. Keep saved methods outside its scope
 // so a closed borrower pins neither the instance nor its opening signal.
 function borrowedMethods<T>(
-  keys: (string | symbol)[],
+  places: Place[],
   { call, close }: ReturnType<typeof serviceView>,
 ): T & { close(): void } {
-  const view = Object.create(null);
+  const view = newView<T & { close(): void }>();
   let slot = 0;
-  for (const key of keys) {
+  for (const place of places) {
     const index = slot++;
-    view[key] = (...args: unknown[]) => call(index, args);
+    view.put(place, (...args: unknown[]) => call(index, args));
   }
-  view.close = () => close();
-  return Object.freeze(view);
+  view.put({ key: "close" }, () => close());
+  return view.done();
 }
 
-function eachMethod(methods: object, bind: (key: string | symbol, method: Function) => void) {
+/** Where a caller finds a method. The modules of a joined service are groups. */
+type Place = { key: string | symbol; group?: string | symbol | undefined };
+
+function newView<T>() {
+  const view = Object.create(null);
+  const groups = new Set<Record<string | symbol, unknown>>();
+  return {
+    put({ key, group }: Place, method: Function) {
+      if (group === undefined) view[key] = method;
+      else {
+        groups.add((view[group] ??= Object.create(null)));
+        view[group][key] = method;
+      }
+    },
+    done(): T {
+      for (const group of groups) Object.freeze(group);
+      return Object.freeze(view);
+    },
+  };
+}
+
+function eachMethod(
+  methods: object,
+  bind: (place: Place, method: Function) => void,
+  group?: string | symbol,
+) {
   if (methods === null || typeof methods !== "object")
     throw new TypeError("Return a method object.");
   // Read descriptors once. Looking up methods on every call would allow the
@@ -161,11 +186,11 @@ function eachMethod(methods: object, bind: (key: string | symbol, method: Functi
   let count = 0;
   for (const key of Reflect.ownKeys(methods)) {
     if (key === "then") continue;
-    const fn = Object.getOwnPropertyDescriptor(methods, key)?.value;
-    if (key === "close" || typeof fn !== "function") {
-      throw new TypeError("Return own methods only. The binding owns close.");
-    }
-    bind(key, fn);
+    const fn: unknown = Object.getOwnPropertyDescriptor(methods, key)?.value;
+    if (key !== "close" && typeof fn === "function") bind({ key, group }, fn);
+    else if (key !== "close" && group === undefined && typeof fn === "object" && fn)
+      eachMethod(fn, bind, key);
+    else throw new TypeError("Return own methods only. The binding owns close.");
     count++;
   }
   if (!count) throw new TypeError("Return at least one bound method.");

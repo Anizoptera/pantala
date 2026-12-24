@@ -330,7 +330,11 @@ pub fn call_text_search(
     request: &[u8],
     mut reply: napi::bindgen_prelude::BufferSlice<'_>,
 ) -> f64 {
-    text_search::serve_call(&symbol, call, request, &mut reply)
+    let search = text_search::serve_call(&symbol, call, request, &mut reply);
+    if !search.is_nan() {
+        return search;
+    }
+    document_tools::serve_call(&symbol, call, request, &mut reply)
 }
 
 /// Says no more than it has to.
@@ -366,6 +370,146 @@ pub mod word_tools {
     /// Which build answered.
     pub fn build() -> &'static str {
         std::env::consts::FAMILY
+    }
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct File {
+    name: String,
+    data: calls::Bytes,
+    more: Option<Vec<calls::Bytes>>,
+    #[serde(default)]
+    left: Option<calls::Held<text_search::Document>>,
+}
+
+/// Where a caller has a name as text or as bytes.
+#[derive(Serialize, Deserialize, TS)]
+#[serde(untagged)]
+pub enum Name {
+    Text(String),
+    Bytes(calls::Bytes),
+}
+
+#[derive(Serialize, TS)]
+pub struct Cut {
+    parts: Vec<calls::Held<text_search::Document>>,
+    ticket: calls::Held<document_tools::Ticket>,
+    count: u64,
+    /// Looks like bytes to a careless reader.
+    #[ts(type = "Array<number>")]
+    note: Box<serde_json::value::RawValue>,
+}
+
+/// Works on the documents of another module.
+#[calls::export]
+pub mod document_tools {
+    use native_boundary::calls::{Bytes, Callback, Held, Stream};
+
+    use super::{
+        Cut, File, Name,
+        text_search::{Document, open_document},
+    };
+
+    /// Only proves that its holder cut a document.
+    pub struct Ticket(usize);
+
+    impl Ticket {}
+
+    fn document(text: &str) -> Held<Document> {
+        Held::new(open_document(text).unwrap_or_else(|_| panic!("no text")))
+    }
+
+    /// Fails to answer when a part cannot be counted.
+    pub fn cut_document(document: Held<Document>, counts: bool) -> Cut {
+        let parts: Vec<_> = document.text().lines().map(self::document).collect();
+        Cut {
+            ticket: Held::new(Ticket(parts.len())),
+            count: if counts { parts.len() as u64 } else { u64::MAX },
+            parts,
+            note: serde_json::value::RawValue::from_string("[1e999,0,1]".into()).expect("JSON"),
+        }
+    }
+
+    pub async fn join_documents(
+        parts: Vec<Held<Document>>,
+        last: Option<Held<Document>>,
+        ticket: Held<Ticket>,
+    ) -> Result<Held<Document>, Vec<Bytes>> {
+        if ticket.0 != parts.len() {
+            let texts = parts.iter().map(|part| part.text().into_bytes().into());
+            return Err(texts.collect());
+        }
+        let all = parts.iter().chain(&last).map(|part| part.text());
+        Ok(document(&all.collect::<Vec<_>>().join("\n")))
+    }
+
+    pub fn read_ticket(ticket: &Ticket) -> usize {
+        ticket.0
+    }
+
+    /// Every byte plus one.
+    pub fn change_files(files: Vec<File>, by: &[u8]) -> Vec<File> {
+        let change =
+            |bytes: Bytes| Bytes(bytes.iter().map(|byte| byte.wrapping_add(by[0])).collect());
+        files
+            .into_iter()
+            .map(|file| File {
+                data: change(file.data),
+                more: file.more.map(|more| more.into_iter().map(change).collect()),
+                ..file
+            })
+            .collect()
+    }
+
+    pub fn same_names(names: Vec<Name>) -> Vec<Name> {
+        names
+    }
+
+    pub fn first_bytes(all: Vec<Bytes>) -> Option<Bytes> {
+        all.into_iter().next()
+    }
+
+    pub fn stream_files(count: u8) -> Stream<File> {
+        Stream::from_iterator((0..count).map(|n| File {
+            name: n.to_string(),
+            data: Bytes(vec![n; usize::from(n)]),
+            more: None,
+            left: Some(document("streamed")),
+        }))
+    }
+
+    /// Gives a file to JavaScript and takes one back.
+    pub async fn trade(
+        file: File,
+        with: Callback<(File, Held<Document>), File>,
+    ) -> Result<File, String> {
+        let gift = document("gift");
+        with.request((file, gift))
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    /// Another serializer cannot carry them, and must not lose them without a word.
+    pub fn print_bytes() -> String {
+        serde_json::to_value(Bytes(vec![1]))
+            .map_or_else(|error| error.to_string(), |v| v.to_string())
+    }
+
+    /// The same inside an answer that carries bytes.
+    pub fn copied_bytes() -> Vec<Copied> {
+        vec![Copied]
+    }
+
+    #[derive(native_boundary::types::TS)]
+    #[ts(type = "unknown")]
+    pub struct Copied;
+
+    impl serde::Serialize for Copied {
+        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            serde_json::to_value(Bytes(vec![1]))
+                .map_err(serde::ser::Error::custom)?
+                .serialize(serializer)
+        }
     }
 }
 
@@ -484,6 +628,10 @@ pub mod text_search {
         })
     }
 
+    pub async fn open_document_later(text: String) -> Result<Document, SearchError> {
+        open_document(&text)
+    }
+
     pub fn open_documents() -> u32 {
         OPEN.load(Ordering::SeqCst)
     }
@@ -493,6 +641,10 @@ pub mod text_search {
     }
 
     impl Document {
+        pub(super) fn text(&self) -> String {
+            self.lines.join("\n")
+        }
+
         /// The next line, or null after the last one.
         pub async fn next_line(&self) -> Option<String> {
             let position = self.position.fetch_add(1, Ordering::SeqCst);

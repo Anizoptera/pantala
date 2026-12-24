@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import {
   addonCalls,
+  joinCalls,
   nativeCalls,
   openService,
   prefer,
@@ -20,6 +21,10 @@ import { secretTools } from "./secretTools.ts";
 import { textSearch } from "./textSearch.ts";
 // @ts-ignore The import exists only there.
 import type { TextSearch } from "./textSearch.ts";
+// @ts-ignore The import exists only there.
+import { documentTools } from "./documentTools.ts";
+// @ts-ignore The import exists only there.
+import type { DocumentTools } from "./documentTools.ts";
 
 // A host can end quietly while something is still awaited. Only the last line clears this.
 process.exitCode = 1;
@@ -362,6 +367,19 @@ async function checkLater(service: TextSearch, route: string) {
   const never = settled(service.readUntilStopped("x", () => {}, AbortSignal.abort()));
   assert.equal((await never).effect, "none");
 
+  // Cancelling a call that already finished leaves nobody to close the object it made.
+  if (route !== "Wasm") {
+    const before = service.openDocuments();
+    const abandoned = new AbortController();
+    const lost = settled(service.openDocumentLater("x", abandoned.signal));
+    while (service.openDocuments() === before);
+    abandoned.abort();
+    assert.equal((await lost).effect, "uncertain");
+    for (let turn = 0; turn < 1000 && service.openDocuments() !== before; turn++)
+      await new Promise((done) => setTimeout(done, 1));
+    assert.equal(service.openDocuments(), before);
+  }
+
   document.close();
   document.close();
   assert.throws(() => document.append(new Uint8Array()), { effect: "none" });
@@ -392,6 +410,95 @@ for (const [binding, route] of [
   else assert.throws(() => opened.value.reverse("ab"), { effect: "none", message: /new service/ });
   opened.value.close();
 }
+
+// Modules of one library open together. Objects and bytes cross at any depth, and between modules.
+const both = joinCalls({ search: textSearch, documents: documentTools });
+async function checkJoined(service: { search: TextSearch; documents: DocumentTools }) {
+  const { search, documents } = service;
+  assert.equal(search.reverse("ab"), "ba");
+  const opened = search.openDocument("a\nb\nc");
+  assert(opened.ok);
+  const cut = documents.cutDocument(opened.value, true);
+  assert.equal(cut.count, 3);
+  assert.deepEqual(cut.note, [Infinity, 0, 1]);
+  assert.deepEqual(await Promise.all(cut.parts.map((part) => part.nextLine())), ["a", "b", "c"]);
+  assert.equal(documents.readTicket(cut.ticket), 3);
+  const joined = await documents.joinDocuments(cut.parts, opened.value, cut.ticket);
+  assert(joined.ok && search.lineCount(joined.value) === 6);
+  const refused = await documents.joinDocuments([cut.parts[1]!], null, cut.ticket);
+  assert(!refused.ok);
+  assert.deepEqual(refused.error, [new Uint8Array([98])]);
+  // A ticket is no document, whatever a caller without types passes.
+  const wrong = cut.ticket as unknown as typeof opened.value;
+  assert.throws(() => search.lineCount(wrong), { effect: "none", message: /another class/ });
+  joined.value.close();
+  await assert.rejects(documents.joinDocuments([], joined.value, cut.ticket), { effect: "none" });
+  // An answer that was lost keeps no object behind.
+  assert.throws(() => documents.cutDocument(opened.value, false), { effect: "uncertain" });
+  for (const part of cut.parts) part.close();
+  cut.ticket.close();
+  assert.equal(search.openDocuments(), 1);
+
+  for (const size of [0, 5, 60_000]) {
+    const data = new Uint8Array(size + 2).fill(7).subarray(1, size + 1);
+    const files = [
+      { name: "ünï", data, more: [data, new Uint8Array()], left: opened.value },
+      { name: "", data: Buffer.from("a"), more: null },
+    ];
+    const changed = documents.changeFiles(files, new Uint8Array([1]));
+    search.reverse("zzzzzzzzzzzz");
+    assert.deepEqual(changed[0]!.data, new Uint8Array(size).fill(8));
+    assert.deepEqual(changed[0]!.more, [new Uint8Array(size).fill(8), new Uint8Array()]);
+    assert.equal(search.lineCount(changed[0]!.left!), 3);
+    assert.deepEqual([changed[1]!.data, changed[1]!.left], [new Uint8Array([98]), null]);
+    assert(data.every((byte) => byte === 7));
+    changed[0]!.left!.close();
+    assert.deepEqual(documents.firstBytes([data, data]), new Uint8Array(size).fill(7));
+  }
+  assert.equal(documents.firstBytes([]), null);
+  const names = ["text", new Uint8Array([255, 0])] as const;
+  assert.deepEqual(documents.sameNames(names), names);
+  // @ts-expect-error a list of numbers is no byte array
+  assert.throws(() => documents.firstBytes([[1, 2, 3]]), { effect: "none" });
+  assert.match(documents.printBytes(), /only be part of an answer/);
+  assert.throws(() => documents.copiedBytes(), { effect: "uncertain", message: /only be part/ });
+
+  let at = 0;
+  for await (const { name, data, left } of documents.streamFiles(70)) {
+    assert.deepEqual([name, data], [String(at), new Uint8Array(at).fill(at)]);
+    at++;
+    left!.close();
+  }
+  assert.equal(at, 70);
+  const traded = await documents.trade(
+    { name: "x", data: new Uint8Array([1]) },
+    ({ name, data }, gift) => {
+      assert.deepEqual(data, new Uint8Array([1]));
+      return { name: name + "y", data: new Uint8Array([2, 3]), left: gift };
+    },
+  );
+  assert(traded.ok && traded.value.name === "xy" && search.lineCount(traded.value.left!) === 1);
+  assert.deepEqual(traded.value.data, new Uint8Array([2, 3]));
+  opened.value.close();
+}
+for (const binding of [
+  ...(addonFile ? [addonCalls(addonFile, "callTextSearch", both)] : []),
+  nativeCalls(file, both),
+  wasmCalls(readFileSync(moduleFile), both),
+]) {
+  const opened = await openService(binding);
+  if (!opened.ok) throw new AggregateError(opened.error.causes, opened.error.message);
+  await checkJoined(opened.value);
+  // Each module keeps its own limit.
+  const { search, documents } = opened.value;
+  const gate = Promise.withResolvers<number>();
+  const held = Array.from({ length: 9 }, () => search.sumAnswers([1], () => gate.promise));
+  assert.equal((await documents.trade({ name: "", data: new Uint8Array() }, (f) => f)).ok, true);
+  gate.resolve(1);
+  await Promise.all(held);
+  opened.value.close();
+}
+assert.throws(() => joinCalls({ a: textSearch, b: textSearch }), /both export Document/);
 
 // Exports the program already holds are used as they are.
 if (addonFile) {
@@ -430,6 +537,14 @@ if (addonFile) {
   assert(first.ok && second.ok);
   const left = first.value.openDocument("left");
   assert(left.ok && second.value.openDocuments() === 1);
+  // Both services number their objects alike, so this one could pass for another.
+  const other = second.value.openDocument("a\nb\nc");
+  assert(other.ok);
+  assert.throws(() => second.value.lineCount(left.value), {
+    effect: "none",
+    message: /another opened service/,
+  });
+  other.value.close();
   const accepted = Array.from({ length: 8 }, () => first.value.sumAnswers([1, 2], async (n) => n));
   // It still waits for its turn, but it was accepted too.
   const queued = first.value.runningTotal([1, 2]);
@@ -458,6 +573,13 @@ for (const binding of [
   assert(!stale.ok);
   if (binding === staleNative || binding === staleAddon)
     assert.match(String(stale.error.causes[0]), /Rebuild it/);
+}
+
+// One stale module refuses the whole library.
+{
+  const old = { ...documentTools, symbol: "nb_old" };
+  const stale = await openService(nativeCalls(file, joinCalls({ textSearch, old })));
+  assert(!stale.ok && /Rebuild it/.test(String(stale.error.causes[0])));
 }
 
 // A caller of a withholding service learns what to do next, and never why.

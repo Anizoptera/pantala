@@ -7,7 +7,7 @@ use std::{
 
 use super::{
     Config, Direction, ExportError, TS, escape,
-    export::{self, NOTE, Needs, Reachable, bind_imports},
+    export::{self, Beside, NOTE, Needs, Reachable, bind_imports},
 };
 
 /// What the exporter asks of a Rust type.
@@ -19,6 +19,8 @@ pub struct RustType {
     needs: fn(&mut Needs<'_>),
     /// Renders its declaration and the ones it needs.
     reach: fn(&mut Reachable<'_>),
+    /// Finds what cannot cross as JSON.
+    beside: fn(&mut Beside),
 }
 
 /// One value at the edge of a call.
@@ -53,6 +55,7 @@ impl Shape {
             name: T::name,
             needs: |v| export::visit_reference::<T>(v),
             reach: |v| export::visit_reference::<T>(v),
+            beside: |v| export::visit_reference::<T>(v),
         })
     }
 
@@ -61,6 +64,7 @@ impl Shape {
         name: |_| "void".to_owned(),
         needs: |_| {},
         reach: |_| {},
+        beside: |_| {},
     });
 
     /// Add the types that cross in `wanted` when this value crosses in `direction`.
@@ -89,6 +93,19 @@ impl Shape {
                 value.collect(direction, wanted, needs, reachable);
             }
         }
+    }
+
+    /// Find what cannot cross as JSON when this value crosses in `direction`.
+    fn beside(self, direction: Direction) -> Beside {
+        let mut found = Beside::new(direction);
+        match self {
+            Self::Type(ty) => (ty.beside)(&mut found),
+            Self::Object { .. } => found.objects = true,
+            Self::Stream(item) => found = item.beside(direction),
+            // Its arguments and answers find their own way.
+            Self::Function { .. } | Self::Array(_) => {}
+        }
+        found
     }
 
     /// `here` prints what crosses this way and `back` what crosses the other way.
@@ -152,11 +169,22 @@ pub struct Method {
 impl Method {
     /// Whether it leaves something with Rust, so the service needs a port.
     fn outlives_its_call(&self) -> bool {
-        let function = |a: &(_, Shape, _)| matches!(a.1, Shape::Function { .. });
+        let argument = |a: &(_, Shape, _)| {
+            matches!(a.1, Shape::Function { .. }) || a.1.beside(Direction::IntoRust).objects
+        };
+        let answer = |shape: Shape| shape.beside(Direction::FromRust).objects;
         self.later
             || self.on.is_some()
-            || matches!(self.value, Shape::Object { .. } | Shape::Stream(_))
-            || self.arguments.iter().any(function)
+            || matches!(self.value, Shape::Stream(_))
+            || answer(self.value)
+            || self.error.is_some_and(answer)
+            || self.arguments.iter().any(argument)
+    }
+
+    /// Whether JavaScript has to look for bytes inside the arguments.
+    fn packs(&self) -> bool {
+        let mut arguments = self.arguments.iter();
+        arguments.any(|a| a.1.beside(Direction::IntoRust).bytes)
     }
 
     fn print(&self, into: &Config, from: &Config, out: &mut String) -> Result<(), ExportError> {
@@ -201,6 +229,8 @@ pub struct Service {
     pub stateless: bool,
     /// How many async calls run at once.
     pub limit: Option<u32>,
+    /// The objects this module declares.
+    pub classes: Vec<&'static str>,
     /// In the order of their call numbers.
     pub methods: Vec<Method>,
     /// The forms of the calls that read a stream. Their numbers follow the methods.
@@ -263,9 +293,12 @@ impl Service {
 
         let path = export::absolute(cfg.out_dir().join(format!("{}.ts", self.name)))?;
         // Replies are what a caller handles most, so they keep the plain names.
-        let mut taken: HashSet<String> = [self.table_type(), self.type_name, self.name]
-            .map(str::to_owned)
-            .into();
+        let own = [self.table_type(), self.type_name, self.name];
+        let mut taken: HashSet<String> = own
+            .iter()
+            .chain(&self.classes)
+            .map(|name| (*name).to_owned())
+            .collect();
         let mut claimed = taken.clone();
         taken.extend(needed.iter().flatten().map(|d| d.ts_name.clone()));
         let mut imports = BTreeMap::new();
@@ -304,11 +337,9 @@ impl Service {
         let mut out =
             format!("{NOTE}import type {{ {table} }} from \"native-boundary/binding\";\n");
         out.push_str(&export::print_imports(imports));
-        let mut classes: Vec<_> = self.methods.iter().filter_map(|m| m.on).collect();
-        classes.dedup();
-        for class in classes {
+        for class in &self.classes {
             writeln!(out, "\nexport type {class} = {{")?;
-            for method in self.methods.iter().filter(|m| m.on == Some(class)) {
+            for method in self.methods.iter().filter(|m| m.on == Some(*class)) {
                 method.print(into, from, &mut out)?;
             }
             out.push_str("/** Let Rust drop the object. Calls that already started finish. */\nclose(): void;\n};\n");
@@ -339,7 +370,12 @@ impl Service {
             self.methods.iter().any(Method::outlives_its_call)
         )?;
         for method in &self.methods {
-            writeln!(out, "{{ name: \"{}\", {} }},", method.name, method.form)?;
+            let packs = if method.packs() { ", packs: true" } else { "" };
+            writeln!(
+                out,
+                "{{ name: \"{}\", {}{packs} }},",
+                method.name, method.form
+            )?;
         }
         for form in &self.reads {
             writeln!(out, "{{ name: \"next\", {form} }},")?;

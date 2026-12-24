@@ -55,7 +55,7 @@ impl<T> Stream<T> {
     ) -> Result<Outcome, Failure> {
         let values = self.batch(most).await?;
         if values.is_empty() {
-            reply.json(&())?;
+            reply.json(None, &())?;
             return Ok(Outcome::Error);
         }
         let mut write = |values: &[T]| {

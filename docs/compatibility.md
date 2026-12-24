@@ -350,7 +350,7 @@ What napi-rs, wasm-bindgen, UniFFI, Specta, Koffi and Neon let a caller do that 
 | `BigInt` for 64-bit integers (napi-rs, wasm-bindgen, Koffi) | A number up to 2^53, or an error that says to return a `String` | JSON has no `BigInt`. [C libraries](../README.md#call-a-c-library) do use it. |
 | `Set` (napi-rs) | What serde writes: text, objects and lists | One owner decides the shape. |
 | Constructors, getters and setters (napi-rs, wasm-bindgen) | A `pub fn` that returns the object, and methods | One way to make an object, which can also fail or wait. |
-| Several objects in one answer (UniFFI) | One object per call. A method can open the next one | Open: no known caller needs it. |
+| Several objects in one answer, or in one argument (UniFFI) | `calls::Held` at any depth | |
 | One object that implements a Rust trait (UniFFI) | One `Callback` argument per function | Same reach, more arguments. |
 | Any function of the page or of Node from Rust (wasm-bindgen, Neon) | Only the functions the caller passed | Rust reaches nothing the caller did not grant. |
 | Waiting for a promise inside an ordinary Wasm function (wasm-bindgen, experimental) | `request(..).await` in an `async fn` | Safari and Node 24 still lack the engine feature by default. |

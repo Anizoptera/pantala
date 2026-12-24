@@ -1,8 +1,11 @@
-use std::{cell::RefCell, error::Error, fmt, marker::PhantomData, sync::Arc};
+use std::{error::Error, fmt, marker::PhantomData, sync::Arc};
 
-use serde_core::{Deserialize, Deserializer, Serialize, de::DeserializeOwned, de::Error as _};
+use serde_core::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 
-use super::port::{Answer, Port};
+use super::{
+    Reply, arguments, held,
+    port::{Answer, Port},
+};
 
 /// A JavaScript function passed to an exported Rust function.
 ///
@@ -34,7 +37,8 @@ impl<Arguments: Serialize, Value: DeserializeOwned> Callback<Arguments, Value> {
     /// # Errors
     /// Fails when the function throws, returns a promise or answers with another type.
     pub fn call(&self, arguments: Arguments) -> Result<Value, CallbackFailed> {
-        read(self.port.call_now(self.slot, write(&arguments)?))
+        let arguments = write(&self.port, &arguments)?;
+        read(&self.port, self.port.call_now(self.slot, arguments))
     }
 
     /// Ask for the function to run and wait for its answer, which may be a promise. Use it in an
@@ -47,44 +51,33 @@ impl<Arguments: Serialize, Value: DeserializeOwned> Callback<Arguments, Value> {
     where
         Arguments: Send,
     {
-        let arguments = write(&arguments)?;
-        read(self.port.ask(self.slot, &arguments).await)
+        let arguments = write(&self.port, &arguments)?;
+        read(&self.port, self.port.ask(self.slot, arguments).await)
     }
 }
 
-fn write(arguments: &impl Serialize) -> Result<Vec<u8>, CallbackFailed> {
-    let mut reply = super::Reply::detached();
+fn write(port: &Arc<Port>, arguments: &impl Serialize) -> Result<Reply<'static>, CallbackFailed> {
+    let mut reply = Reply::detached();
     reply
-        .json(arguments)
+        .json(Some(port), arguments)
         .map_err(|failure| CallbackFailed(failure.reason))?;
-    Ok(reply.into_bytes())
+    Ok(reply)
 }
 
-fn read<Value: DeserializeOwned>(answer: Answer) -> Result<Value, CallbackFailed> {
+fn read<Value: DeserializeOwned>(
+    port: &Arc<Port>,
+    answer: Answer,
+) -> Result<Value, CallbackFailed> {
     let bytes = answer.map_err(CallbackFailed)?;
-    serde_json::from_slice(&bytes)
-        .map_err(|error| CallbackFailed(format!("its answer does not fit: {error}")))
-}
-
-thread_local! {
-    /// The port whose arguments this thread is reading. JSON carries only the function's number.
-    static READING: RefCell<Option<Arc<Port>>> = const { RefCell::new(None) };
-}
-
-/// Read arguments that can contain functions.
-pub(super) fn reading<T>(port: Option<&Arc<Port>>, read: impl FnOnce() -> T) -> T {
-    let outer = READING.replace(port.cloned());
-    let value = read();
-    READING.set(outer);
-    value
+    arguments(Some(port), &bytes)
+        .map_err(|failure| CallbackFailed(format!("its answer does not fit: {}", failure.reason)))
 }
 
 impl<'de, Arguments, Value> Deserialize<'de> for Callback<Arguments, Value> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        // JSON carries only the number of the function.
         let slot = u32::deserialize(deserializer)?;
-        let port = READING
-            .with_borrow(Clone::clone)
-            .ok_or_else(|| D::Error::custom("a JavaScript function can only be an argument"))?;
+        let port = held::reading_port("a JavaScript function")?;
         Ok(Self {
             slot,
             port,

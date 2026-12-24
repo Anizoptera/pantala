@@ -2,6 +2,9 @@
 
 /** The first byte of columns. No JSON starts with it. */
 const COLUMNS = 1;
+/** The first byte of JSON with something beside it, and the length of what precedes the JSON. */
+const BESIDE = 2;
+const HEADER = 16;
 const NUMBERS = 1;
 const TRUTHS = 2;
 const TEXTS = 3;
@@ -14,13 +17,27 @@ const ABSENT = 2;
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 const aligned = (length: number) => Math.ceil(length / 8) * 8;
 
+/** JSON in which arrays that start with a secret number stand for the objects and bytes beside it. */
+function readBeside(bytes: Uint8Array, hold: (type: string, id: number) => unknown): unknown {
+  const header = new DataView(bytes.buffer, bytes.byteOffset, HEADER);
+  const end = HEADER + header.getUint32(4, true);
+  const secret = header.getFloat64(8, true);
+  return JSON.parse(decoder.decode(bytes.subarray(HEADER, end)), (_, value) => {
+    if (!Array.isArray(value) || value[0] !== secret) return value;
+    const [, first, second] = value as [number, number, number | string];
+    if (typeof second === "string") return hold(second, first);
+    return bytes.slice(end + first, end + first + second);
+  });
+}
+
 type Cells = ArrayLike<unknown>;
 /** Rows without the field hold `undefined`, which JSON has no way to say. */
 type Column = { cells: Cells; hasAbsent: boolean };
 type Shape = { keys: string[]; build: ((columns: Cells[], rows: number) => unknown[]) | undefined };
 
-/** Read what Rust wrote, in either encoding. */
-export function readValue(bytes: Uint8Array): unknown {
+/** Read what Rust wrote, in any encoding. `hold` makes an object from its class and number. */
+export function readValue(bytes: Uint8Array, hold: (type: string, id: number) => unknown): unknown {
+  if (bytes[0] === BESIDE) return readBeside(bytes, hold);
   if (bytes[0] !== COLUMNS) return JSON.parse(decoder.decode(bytes));
   // Numbers are read in place, and WebAssembly memory can put the reply anywhere.
   const { buffer, byteOffset } = bytes.byteOffset % 8 ? bytes.slice() : bytes;

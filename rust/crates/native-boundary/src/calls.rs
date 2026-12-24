@@ -56,6 +56,10 @@ pub use callback::{Callback, CallbackFailed};
 pub use cancellation::Cancellation;
 #[doc(hidden)]
 pub use habit::Habit;
+use held::Given;
+#[doc(hidden)]
+pub use held::Object;
+pub use held::{Bytes, Held};
 #[doc(hidden)]
 pub use numbers::{memory, numbers};
 #[doc(hidden)]
@@ -66,6 +70,7 @@ mod callback;
 mod cancellation;
 mod columns;
 mod habit;
+mod held;
 mod loaded;
 mod numbers;
 mod pool;
@@ -154,7 +159,19 @@ pub struct Reply<'caller> {
     length: usize,
     /// The whole reply once it outgrew the buffer.
     spilled: Vec<u8>,
+    /// Released with the reply unless JavaScript got it.
+    given: Given,
 }
+
+/// A finished answer on its way to JavaScript.
+struct Settled {
+    outcome: Outcome,
+    bytes: Vec<u8>,
+    given: Given,
+}
+
+/// The first byte of JSON with objects and bytes beside it. No JSON and no columns start with it.
+const BESIDE: u8 = 2;
 
 impl Reply<'static> {
     /// A reply that waits for JavaScript to fetch it.
@@ -163,11 +180,8 @@ impl Reply<'static> {
             buffer: &mut [],
             length: 0,
             spilled: Vec::new(),
+            given: Given::default(),
         }
-    }
-
-    fn into_bytes(self) -> Vec<u8> {
-        self.spilled
     }
 }
 
@@ -189,21 +203,57 @@ impl Reply<'_> {
         self.length = end;
     }
 
-    pub fn json(&mut self, value: &(impl Serialize + ?Sized)) -> Result<(), Failure> {
-        value
-            .serialize(&mut serde_json::Serializer::with_formatter(
-                self,
+    /// Write JSON. Objects in it go to the port.
+    pub fn json(
+        &mut self,
+        port: Option<&Arc<Port>>,
+        value: &(impl Serialize + ?Sized),
+    ) -> Result<(), Failure> {
+        let (written, beside) = held::writing(port, || {
+            value.serialize(&mut serde_json::Serializer::with_formatter(
+                &mut *self,
                 SafeIntegers,
             ))
-            .map_err(|error| Failure {
-                outcome: Outcome::Lost,
-                reason: error.to_string(),
-            })
+        });
+        written.map_err(|error| Failure {
+            outcome: Outcome::Lost,
+            reason: error.to_string(),
+        })?;
+        if let Some(beside) = beside {
+            let json = self.written().to_vec();
+            self.restart();
+            self.bytes(&[BESIDE, 0, 0, 0]);
+            self.bytes(&(json.len() as u32).to_le_bytes());
+            self.bytes(&(held::secret() as f64).to_le_bytes());
+            self.bytes(&json);
+            self.bytes(&beside.bytes);
+            self.given = beside.given;
+        }
+        Ok(())
+    }
+
+    /// Give an object to JavaScript and return its number.
+    pub fn keep(
+        &mut self,
+        port: Option<&Arc<Port>>,
+        object: impl Any + Send + Sync,
+    ) -> Result<u32, Failure> {
+        Ok(self.given.keep(self::port(port)?, Arc::new(object)))
+    }
+
+    fn written(&self) -> &[u8] {
+        if self.spilled.is_empty() {
+            // SAFETY: every byte below `length` was written by `bytes`.
+            unsafe { self.buffer[..self.length].assume_init_ref() }
+        } else {
+            &self.spilled
+        }
     }
 
     /// Write a value as columns or as JSON, whichever suits what this function usually answers.
     pub fn value(
         &mut self,
+        port: Option<&Arc<Port>>,
         value: &(impl Serialize + ?Sized),
         habit: &Habit,
     ) -> Result<(), Failure> {
@@ -221,12 +271,13 @@ impl Reply<'_> {
             Some(Err(no)) => Some(no),
             None => None,
         };
-        self.json(value)?;
+        self.json(port, value)?;
         habit.sent_json(self.length, no);
         Ok(())
     }
 
     fn restart(&mut self) {
+        self.given = Given::default();
         self.length = 0;
         self.spilled.clear();
     }
@@ -260,7 +311,14 @@ fn exact(magnitude: u128) -> io::Result<()> {
 macro_rules! check_integers {
     ($($method:ident: $ty:ty, $magnitude:expr;)*) => {
         $(fn $method<W: ?Sized + io::Write>(&mut self, writer: &mut W, value: $ty) -> io::Result<()> {
-            exact($magnitude(value))?;
+            let magnitude = $magnitude(value);
+            // Objects and bytes ask for this number. Looking for one costs time, so only here.
+            if magnitude == u128::from(u64::MAX)
+                && let Some(marker) = held::take_marker()
+            {
+                return writer.write_all(marker.as_bytes());
+            }
+            exact(magnitude)?;
             CompactFormatter.$method(writer, value)
         })*
     };
@@ -276,11 +334,7 @@ impl Formatter for SafeIntegers {
 }
 
 /// Turn a failure into its message and return the finished reply.
-fn settle(
-    result: Result<Outcome, Failure>,
-    mut reply: Reply<'static>,
-    withhold: bool,
-) -> (Outcome, Vec<u8>) {
+fn settle(result: Result<Outcome, Failure>, mut reply: Reply<'static>, withhold: bool) -> Settled {
     let result = result.map_err(|failure| {
         if withhold {
             failure.withheld()
@@ -289,7 +343,11 @@ fn settle(
         }
     });
     let outcome = conclude(result, &mut reply);
-    (outcome, reply.into_bytes())
+    Settled {
+        outcome,
+        bytes: reply.spilled,
+        given: reply.given,
+    }
 }
 
 fn conclude(result: Result<Outcome, Failure>, reply: &mut Reply<'_>) -> Outcome {
@@ -306,7 +364,8 @@ pub fn arguments<'de, T: Deserialize<'de>>(
     port: Option<&Arc<Port>>,
     request: &'de [u8],
 ) -> Result<T, Failure> {
-    callback::reading(port, || serde_json::from_slice(request)).map_err(refused)
+    let (json, bytes) = held::split_beside(request)?;
+    held::reading(port, bytes, || serde_json::from_slice(json)).map_err(refused)
 }
 
 /// The port of a call that needs one.
@@ -325,7 +384,7 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
     };
     let port = port::find(id);
     match call {
-        OPEN_PORT => reply.json(&port::open(request)?)?,
+        OPEN_PORT => reply.json(None, &port::open(request)?)?,
         CLOSE_PORT => port::close(id),
         CONNECT => self::port(port.as_ref())?.connect(request)?,
         NEXT_EVENT => {
@@ -336,7 +395,7 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
                 reply.bytes(&event);
             }
         }
-        CANCEL => reply.json(&self::port(port.as_ref())?.cancel(number()?.0))?,
+        CANCEL => reply.json(None, &self::port(port.as_ref())?.cancel(number()?.0))?,
         // Closing twice, or after the service, changes nothing.
         RELEASE_OBJECT => {
             if let Some(port) = port {
@@ -432,6 +491,7 @@ pub unsafe fn answer(
         buffer,
         length: 0,
         spilled: Vec::new(),
+        given: Given::default(),
     };
     // Taking it also drops a reply nobody collected.
     let held = HELD.take();
@@ -456,6 +516,7 @@ pub unsafe fn answer(
         }
     });
     let outcome = conclude(result, &mut reply);
+    reply.given.arrived();
     let length = reply.length;
     HELD.set(reply.spilled);
     length as f64 * 4.0 + f64::from(outcome as u8)

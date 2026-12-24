@@ -12,7 +12,7 @@ use std::{
     thread::{self, ThreadId},
 };
 
-use super::{Cancellation, Failure, Outcome, Reply, pool, refused};
+use super::{Cancellation, Failure, Outcome, Reply, Settled, held::Given, pool, refused};
 
 /// Tells JavaScript to drain the port. It carries nothing, so a host can merge several.
 type Signal = extern "C" fn();
@@ -45,13 +45,21 @@ struct State {
     invoke: Option<Invoke>,
     /// Counts up and is never reused while the port lives, so a stale number finds nothing.
     last_id: u32,
-    events: VecDeque<Vec<u8>>,
+    events: VecDeque<Event>,
     /// Set when the queue stops being empty or a call was cancelled, until the waiting thread
     /// noticed.
     rung: bool,
     tasks: HashMap<u32, Arc<pool::Task>>,
     objects: HashMap<u32, Arc<dyn Any + Send + Sync>>,
     questions: HashMap<u32, Question>,
+}
+
+/// Something JavaScript has not heard yet.
+struct Event {
+    /// The call nobody waits for once it was cancelled, or zero.
+    call: u32,
+    bytes: Vec<u8>,
+    given: Given,
 }
 
 #[derive(Default)]
@@ -180,12 +188,20 @@ impl State {
         self.last_id
     }
 
-    fn announce(&mut self, kind: u8, outcome: u8, id: u32, parts: [&[u8]; 2], ready: &Condvar) {
-        let mut event = Vec::with_capacity(8 + parts[0].len() + parts[1].len());
-        event.extend([kind, outcome, 0, 0]);
-        event.extend(id.to_le_bytes());
-        event.extend(parts[0]);
-        event.extend(parts[1]);
+    fn announce(
+        &mut self,
+        [kind, outcome]: [u8; 2],
+        id: u32,
+        parts: [&[u8]; 2],
+        mut event: Event,
+        ready: &Condvar,
+    ) {
+        let bytes = &mut event.bytes;
+        bytes.reserve_exact(8 + parts[0].len() + parts[1].len());
+        bytes.extend([kind, outcome, 0, 0]);
+        bytes.extend(id.to_le_bytes());
+        bytes.extend(parts[0]);
+        bytes.extend(parts[1]);
         self.events.push_back(event);
         // JavaScript drains until the queue is empty, so only the first event needs a signal.
         if self.events.len() == 1 {
@@ -211,7 +227,9 @@ impl Port {
     pub(super) fn next(&self) -> Option<Vec<u8>> {
         #[cfg(target_family = "wasm")]
         pool::run_all();
-        unpoisoned(&self.state).events.pop_front()
+        let mut event = unpoisoned(&self.state).events.pop_front()?;
+        event.given.arrived();
+        Some(event.bytes)
     }
 
     /// Block until the queue stops being empty or a call was cancelled. For the thread that stands
@@ -239,15 +257,27 @@ impl Port {
         work: impl Future<Output = (Result<Outcome, Failure>, Reply<'static>)> + Send + 'static,
     ) -> u32 {
         let port = Arc::downgrade(self);
+        // One that ends itself still owes its caller an answer after a cancellation.
+        let owes_answer = cancellation.is_some();
         let mut state = unpoisoned(&self.state);
         let id = state.next_id();
         let task = pool::Task::new(
             Box::pin(work),
-            Box::new(move |(outcome, bytes)| {
+            Box::new(move |settled: Settled| {
                 let Some(port) = port.upgrade() else { return };
+                let event = Event {
+                    call: if owes_answer { 0 } else { id },
+                    bytes: Vec::new(),
+                    given: settled.given,
+                };
+                let kind = [DONE, settled.outcome as u8];
                 let mut state = unpoisoned(&port.state);
                 if state.tasks.remove(&id).is_some() {
-                    state.announce(DONE, outcome as u8, id, [&bytes, &[]], &port.ready);
+                    state.announce(kind, id, [&settled.bytes, &[]], event, &port.ready);
+                } else {
+                    // Releasing what it gives takes this lock.
+                    drop(state);
+                    drop(event);
                 }
             }),
             spawn,
@@ -267,11 +297,15 @@ impl Port {
             Some(task) if task.ends_itself() => Some(task.clone()),
             _ => state.tasks.remove(&id),
         };
+        // Nobody will read an answer that is already on its way.
+        let unread = state.events.iter().position(|event| event.call == id);
+        let unread = unread.and_then(|at| state.events.remove(at));
         // This may have been the last answer the waiting thread was there for.
         state.rung = true;
         self.ready.notify_one();
         drop(state);
-        // A finished call has an event on its way, so it certainly started.
+        drop(unread);
+        // A finished call has no task left, so it certainly started.
         let started = task.is_none_or(|task| task.cancel());
         if !started {
             unpoisoned(&self.state).tasks.remove(&id);
@@ -280,11 +314,11 @@ impl Port {
     }
 
     /// Give an object to JavaScript.
-    pub fn keep(&self, object: impl Any + Send + Sync) -> u32 {
+    pub(super) fn keep(&self, object: Arc<dyn Any + Send + Sync>) -> u32 {
         let mut state = unpoisoned(&self.state);
         let id = state.next_id();
         if !state.closed {
-            state.objects.insert(id, Arc::new(object));
+            state.objects.insert(id, object);
         }
         id
     }
@@ -294,7 +328,7 @@ impl Port {
         let object = unpoisoned(&self.state).objects.get(&id).cloned();
         object
             .and_then(|object| object.downcast().ok())
-            .ok_or_else(|| refused("the object is closed"))
+            .ok_or_else(|| refused("the object is closed or has another class"))
     }
 
     pub(super) fn release(&self, id: u32) {
@@ -304,15 +338,16 @@ impl Port {
     }
 
     /// Run a JavaScript function now, inside the call that received it.
-    pub(super) fn call_now(&self, slot: u32, arguments: Vec<u8>) -> Answer {
+    pub(super) fn call_now(&self, slot: u32, mut arguments: Reply<'static>) -> Answer {
         let invoke = unpoisoned(&self.state).invoke;
         let Some(invoke) = invoke.filter(|_| self.home == thread::current().id()) else {
             return Err(
                 "this thread cannot run JavaScript. Use `request` in an async function".into(),
             );
         };
-        let length = arguments.len() as u32;
-        super::HELD.set(arguments);
+        let length = arguments.spilled.len() as u32;
+        super::HELD.set(std::mem::take(&mut arguments.spilled));
+        arguments.given.arrived();
         ANSWERED.set(None);
         invoke(slot, length);
         ANSWERED
@@ -321,12 +356,21 @@ impl Port {
     }
 
     /// Ask JavaScript to run a function and wait for its answer without blocking a thread.
-    pub(super) fn ask(self: &Arc<Self>, slot: u32, arguments: &[u8]) -> Asking {
+    pub(super) fn ask(self: &Arc<Self>, slot: u32, arguments: Reply<'static>) -> Asking {
+        let event = Event {
+            call: 0,
+            bytes: Vec::new(),
+            given: arguments.given,
+        };
         let mut state = unpoisoned(&self.state);
         let id = state.next_id();
         if !state.closed {
             state.questions.insert(id, Question::default());
-            state.announce(ASKED, 0, id, [&slot.to_le_bytes(), arguments], &self.ready);
+            let parts = [&slot.to_le_bytes()[..], &arguments.spilled];
+            state.announce([ASKED, 0], id, parts, event, &self.ready);
+        } else {
+            drop(state);
+            drop(event);
         }
         Asking {
             port: self.clone(),

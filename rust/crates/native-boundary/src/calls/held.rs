@@ -1,0 +1,317 @@
+//! Values that JSON cannot carry, at any depth of an argument or an answer.
+
+use std::{
+    any::Any,
+    cell::{Cell, RefCell},
+    hash::{BuildHasher, Hasher, RandomState},
+    ops::Deref,
+    ptr::NonNull,
+    sync::{Arc, OnceLock},
+};
+
+use serde_core::{Deserialize, Deserializer, Serialize, Serializer, de, ser};
+
+use super::{Failure, port::Port, refused};
+use crate::types::{Config, Crossing, TS};
+
+/// A Rust object that JavaScript keeps. Unlike a plain `T` or `&T` it can stand anywhere in an
+/// argument or an answer: `Vec<Held<Document>>`, or a field of a record.
+///
+/// It is a counted reference, so Rust can keep a clone. JavaScript gets the object's class, which
+/// [`export`](super::export) makes for every type that has an `impl` block in the module. An empty
+/// one, `impl Ticket {}`, gives an object JavaScript can only pass back and close.
+pub struct Held<T>(Arc<T>);
+
+impl<T> Held<T> {
+    /// Hand this object over.
+    pub fn new(object: T) -> Self {
+        Self(Arc::new(object))
+    }
+}
+
+impl<T> Clone for Held<T> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<T> Deref for Held<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T> From<Arc<T>> for Held<T> {
+    fn from(object: Arc<T>) -> Self {
+        Self(object)
+    }
+}
+
+/// A type with a class in TypeScript. The export macro implements it.
+#[doc(hidden)]
+pub trait Object: Any + Send + Sync {
+    /// The class.
+    const CLASS: &'static str;
+    /// The generated file that declares it.
+    const SERVICE: &'static str;
+}
+
+/// Bytes at any depth of an argument or an answer, as a `Uint8Array`. A plain `Vec<u8>` crosses that
+/// way only where it is a whole argument or answer. Deeper down it is a list of numbers.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Bytes(pub Vec<u8>);
+
+impl Deref for Bytes {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl From<Vec<u8>> for Bytes {
+    fn from(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+}
+
+impl TS for Bytes {
+    type WithoutGenerics = Self;
+    type OptionInnerType = Self;
+    const CROSSING: Crossing = Crossing::Bytes;
+
+    fn name(_: &Config) -> String {
+        "Uint8Array".to_owned()
+    }
+
+    fn inline(cfg: &Config) -> String {
+        Self::name(cfg)
+    }
+}
+
+impl<T: Object> TS for Held<T> {
+    type WithoutGenerics = Self;
+    type OptionInnerType = Self;
+    const CROSSING: Crossing = Crossing::Object;
+
+    fn name(cfg: &Config) -> String {
+        cfg.local_name(T::CLASS.to_owned(), Self::output_path)
+    }
+
+    fn ident(_: &Config) -> String {
+        T::CLASS.to_owned()
+    }
+
+    fn inline(cfg: &Config) -> String {
+        Self::name(cfg)
+    }
+
+    fn output_path() -> Option<std::path::PathBuf> {
+        // Types lie in a folder for their direction, beside the services.
+        Some(format!("../{}.ts", T::SERVICE).into())
+    }
+}
+
+/// What a reply gives JavaScript. Dropped with it, unless JavaScript got the reply.
+#[derive(Default)]
+pub(super) struct Given {
+    port: Option<Arc<Port>>,
+    objects: Vec<u32>,
+}
+
+impl Given {
+    pub(super) fn keep(&mut self, port: &Arc<Port>, object: Arc<dyn Any + Send + Sync>) -> u32 {
+        let id = port.keep(object);
+        self.port.get_or_insert_with(|| port.clone());
+        self.objects.push(id);
+        id
+    }
+
+    /// JavaScript has them now and closes them itself.
+    pub(super) fn arrived(&mut self) {
+        self.objects.clear();
+    }
+}
+
+impl Drop for Given {
+    fn drop(&mut self) {
+        if let Some(port) = &self.port {
+            for id in self.objects.drain(..) {
+                port.release(id);
+            }
+        }
+    }
+}
+
+/// What crosses beside the JSON that is being written.
+#[derive(Default)]
+pub(super) struct Beside {
+    pub(super) given: Given,
+    pub(super) bytes: Vec<u8>,
+    /// Stands for the value in JSON. Only our formatter takes it.
+    marker: Option<String>,
+}
+
+/// The port of a call, if it has one. Borrowed, because counting it would slow down every call for
+/// the few that need it.
+type BorrowedPort = Option<NonNull<Arc<Port>>>;
+
+/// What crossed beside the JSON that is being read.
+#[derive(Clone, Copy)]
+struct Reading {
+    port: BorrowedPort,
+    bytes: *const [u8],
+}
+
+thread_local! {
+    /// Set while `writing` runs.
+    static WRITING: Cell<Option<BorrowedPort>> = const { Cell::new(None) };
+    /// Made by the first object or bytes. Most answers have none.
+    static BESIDE: RefCell<Option<Box<Beside>>> = const { RefCell::new(None) };
+    /// Set while `reading` runs.
+    static READING: Cell<Option<Reading>> = const { Cell::new(None) };
+}
+
+/// Puts back what the thread did before, even after a panic in somebody's `Serialize`.
+struct Restore<F: FnMut()>(F);
+
+impl<F: FnMut()> Drop for Restore<F> {
+    fn drop(&mut self) {
+        (self.0)();
+    }
+}
+
+/// Write JSON that can contain objects and bytes. Returns what lies beside it, if anything does.
+pub(super) fn writing<T>(
+    port: Option<&Arc<Port>>,
+    write: impl FnOnce() -> T,
+) -> (T, Option<Box<Beside>>) {
+    let outer = WRITING.replace(Some(port.map(NonNull::from)));
+    let mut outer_beside = BESIDE.take();
+    // The port is only borrowed, so nothing may find it here afterwards.
+    let restore = Restore(|| {
+        WRITING.set(outer);
+        drop(BESIDE.replace(outer_beside.take()));
+    });
+    let written = write();
+    let beside = BESIDE.take();
+    drop(restore);
+    (written, beside)
+}
+
+/// Read JSON that can contain objects, bytes and functions.
+pub(super) fn reading<T>(port: Option<&Arc<Port>>, bytes: &[u8], read: impl FnOnce() -> T) -> T {
+    let outer = READING.replace(Some(Reading {
+        port: port.map(NonNull::from),
+        bytes,
+    }));
+    // Both are only borrowed, so nothing may find them here afterwards.
+    let _restore = Restore(|| READING.set(outer));
+    read()
+}
+
+/// The port whose arguments this thread is reading.
+pub(super) fn reading_port<E: de::Error>(what: &str) -> Result<Arc<Port>, E> {
+    READING
+        .get()
+        .and_then(|reading| reading.port)
+        // SAFETY: `reading` borrows the port and removes this before it returns.
+        .map(|port| unsafe { port.as_ref() }.clone())
+        .ok_or_else(|| E::custom(format!("{what} can only be part of an argument")))
+}
+
+/// The text that stands for a value in the JSON, if one of ours is being written.
+pub(super) fn take_marker() -> Option<String> {
+    BESIDE.with_borrow_mut(|beside| beside.as_mut()?.marker.take())
+}
+
+/// The first number of an array that stands for an object or bytes. An answer can contain JSON text
+/// somebody else wrote, so it must be a number nobody else knows.
+pub(super) fn secret() -> u64 {
+    static SECRET: OnceLock<u64> = OnceLock::new();
+    // JavaScript holds 53 bits exactly.
+    *SECRET.get_or_init(|| RandomState::new().build_hasher().finish() >> 11)
+}
+
+/// Write a marker where the serializer is.
+fn mark<S: Serializer>(
+    serializer: S,
+    prepare: impl FnOnce(Option<&Arc<Port>>, &mut Beside) -> Result<String, Failure>,
+) -> Result<S::Ok, S::Error> {
+    let misplaced = "objects and bytes can only be part of an answer";
+    let port = WRITING.get().ok_or_else(|| ser::Error::custom(misplaced))?;
+    // SAFETY: `writing` borrows the port and removes this before it returns.
+    let port = port.as_ref().map(|port| unsafe { port.as_ref() });
+    BESIDE.with_borrow_mut(|beside| {
+        let beside = beside.get_or_insert_default();
+        let marker = prepare(port, beside).map_err(|failure| ser::Error::custom(failure.reason))?;
+        beside.marker = Some(marker);
+        Ok(())
+    })?;
+    // Our formatter writes the marker in place of this number.
+    let written = serializer.serialize_u64(u64::MAX);
+    match take_marker() {
+        // Somebody serialized the answer with another serializer first.
+        Some(_) => Err(ser::Error::custom(misplaced)),
+        None => written,
+    }
+}
+
+impl<T: Object> Serialize for Held<T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        mark(serializer, |port, beside| {
+            let port = super::port(port)?;
+            let id = beside.given.keep(port, self.0.clone());
+            Ok(format!("[{},{id},\"{}\"]", secret(), T::CLASS))
+        })
+    }
+}
+
+impl Serialize for Bytes {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        mark(serializer, |_, beside| {
+            let start = beside.bytes.len();
+            beside.bytes.extend_from_slice(&self.0);
+            Ok(format!("[{},{start},{}]", secret(), self.0.len()))
+        })
+    }
+}
+
+impl<'de, T: Object> Deserialize<'de> for Held<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let id = u32::deserialize(deserializer)?;
+        let object = reading_port::<D::Error>("an object")?.object(id);
+        object
+            .map(Self)
+            .map_err(|failure| de::Error::custom(failure.reason))
+    }
+}
+
+impl<'de> Deserialize<'de> for Bytes {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let (start, length) = <(usize, usize)>::deserialize(deserializer)?;
+        READING
+            .get()
+            .and_then(|reading| {
+                // SAFETY: `reading` borrows these bytes and removes this before it returns.
+                let bytes = unsafe { &*reading.bytes };
+                let end = start.checked_add(length)?;
+                bytes.get(start..end).map(|part| Self(part.to_vec()))
+            })
+            .ok_or_else(|| de::Error::custom("pass bytes as a Uint8Array"))
+    }
+}
+
+/// Separate JSON from the bytes behind it. JSON arguments never start with a zero.
+pub(super) fn split_beside(request: &[u8]) -> Result<(&[u8], &[u8]), Failure> {
+    let Some([0, 0, 0, 0]) = request.first_chunk::<4>() else {
+        return Ok((request, &[]));
+    };
+    let split = || {
+        let (length, rest) = request[4..].split_first_chunk::<4>()?;
+        rest.split_at_checked(u32::from_le_bytes(*length) as usize)
+    };
+    split().ok_or_else(|| refused("the request is shorter than it says"))
+}
