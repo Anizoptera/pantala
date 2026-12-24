@@ -413,9 +413,13 @@ if (addonFile) {
   assert(opened.ok);
   const answers = Promise.all([1, 2, 3].map((n) => opened.value.double(n)));
   assert.deepEqual(await answers, [2, 4, 6]);
-  const waiting = settled(opened.value.waitForever(AbortSignal.timeout(20)));
+  const stop = new AbortController();
+  const waiting = settled(opened.value.waitForever(stop.signal));
+  const stopping = opened.value.finishFirst("work", stop.signal);
+  // This executor starts calls in order, so both run by the time a later one has answered.
+  await opened.value.double(1);
+  stop.abort();
   assert.equal((await waiting).effect, "uncertain");
-  const stopping = opened.value.finishFirst("work", AbortSignal.timeout(20));
   assert.equal(await stopping, "work finished");
   opened.value.close();
 }
