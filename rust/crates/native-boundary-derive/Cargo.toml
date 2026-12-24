@@ -4,7 +4,7 @@ version = "0.0.0"
 description = "Derive macros for native-boundary. Depend on native-boundary, which re-exports them."
 edition.workspace = true
 rust-version.workspace = true
-# Ported from ts-rs-macros (MIT, see LICENSE-MIT) and extended here.
+# Ported from ts-rs-macros (MIT, see LICENSE-MIT) and extended here. crates.io refuses MITNC as a `license` name.
 license-file = "../../../LICENSE"
 
 [lib]

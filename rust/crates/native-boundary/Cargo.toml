@@ -3,7 +3,7 @@ name = "native-boundary"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true
-# `types` is ported from ts-rs (MIT, see LICENSE-MIT) and extended here.
+# `types` is ported from ts-rs (MIT, see LICENSE-MIT) and extended here. crates.io refuses MITNC as a `license` name.
 license-file = "../../../LICENSE"
 
 # An empty feature promises Rust support that callers cannot use.
