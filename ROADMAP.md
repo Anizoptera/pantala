@@ -15,6 +15,8 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 | The maintainer publishes the crate and names it | [UUID bridge](#uuid-bridge) |
 | Unfinished edits by others in the terminal UI checkout are committed | [Terminal UI](#terminal-ui) |
 
+**Before the first push the maintainer chooses how to publish the history.** Commits before `daca067` carry the Apache 2.0 license, so pushing them grants Apache rights to that earlier code. Either accept that or publish without those commits.
+
 **Derived design.** The delivery order, interfaces and checks below are proposals. [Injecting a failure after real release](docs/measurements.md#recovery-across-callers) exposed retries in a cached loader and an independent fresh open. Even fixing an inner loader leaves outer callers free to repeat the mistake.
 
 ## Protect recovery through the first call
