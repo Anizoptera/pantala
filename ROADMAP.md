@@ -8,7 +8,7 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 **Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name, a deployment, new public loader callbacks, a universal Wasm port and a browser commitment still need a ruling. Only the maintainer can change caller guarantees, costs, risks or permissions.
 
-**Work order.** Every open task waits for an outside event:
+**Work order.** Start with [what the HLD promises and the library lacks](#promised-and-missing), in the order given there. Two adoption tasks wait for an outside event:
 
 | Waits for | Unblocks |
 |---|---|
@@ -16,6 +16,18 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 | Unfinished edits by others in the terminal UI checkout are committed | [Terminal UI](#terminal-ui) |
 
 **Derived design.** The delivery order, interfaces and checks below are proposals. [Injecting a failure after real release](docs/measurements.md#recovery-across-callers) exposed retries in a cached loader and an independent fresh open. Even fixing an inner loader leaves outer callers free to repeat the mistake.
+
+## Promised and missing
+
+Generated services send every struct, list and number array as JSON. The [HLD](HLD.md#what-callers-get) asks for 10× to 100× gains by removing conversions, and the [benchmarks](docs/benchmarks.md) already show the faster routes. Keep the caller's types and calls unchanged in each task. Measure the installed call before and after on every host, with wrong-answer controls.
+
+- [ ] **Send number arrays as typed arrays.** For 10,000 floats JSON took 74 times as long going in and 33 times as long coming out. Edits: `calls.rs`, the derive, `calls.ts`.
+- [ ] **Send lists of flat records as columns.** For 1,000 records JSON took 19 to 27 times as long. Cut text by UTF-16 offsets, never by bytes. Edits: the same files.
+- [ ] **Choose the encoding per call.** Small values can stay JSON. When Rust holds a tree, the measured tape beat JSON on all 11 documents by 1.09 to 4.50 times. When Rust holds only JSON text, pass the text on. Today the choice of route follows permission and the caller's order alone, never the input.
+- [ ] **Limit work in flight.** An `async fn` accepts calls without any bound on count or memory. Let the producer state a limit and make further calls wait. Edits: `calls/pool.rs`, `calls.ts`.
+- [ ] **Stream results.** Return a Rust stream as an async iterator that slows Rust to the speed of its reader. A callback or a `next` method written by hand does this today.
+- [ ] **Offer less exposure.** The consumer cannot yet choose to [reveal less](docs/boundary.md#release-exposure) at a cost. Report first what the shipped JS and binary reveal together.
+- [ ] **Compare with the established bridges.** Only `ts-rs` and `ffi-rs` were checked for what they can do. List what napi-rs, wasm-bindgen, UniFFI, Specta, Koffi and Neon let callers do, and adopt or reject each gap with a reason.
 
 ## Protect recovery through the first call
 
