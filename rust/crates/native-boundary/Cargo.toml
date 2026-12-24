@@ -3,14 +3,66 @@ name = "native-boundary"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true
-license-file.workspace = true
+# `types` is ported from ts-rs (MIT, see LICENSE-MIT) and extended here.
+license-file = "../../../LICENSE"
 
 # An empty feature promises Rust support that callers cannot use.
 # Add each feature with its implementation and a TS subpath when both sides need it.
 [features]
 default = []
+# TypeScript declarations and wire value lists from Rust types. Needs std.
+types = ["dep:native-boundary-derive"]
+# Cargo merges features across a build, so neither of these may change a declaration's meaning.
+format = ["types", "dep:dprint-plugin-typescript"]
+no-serde-warnings = ["native-boundary-derive?/no-serde-warnings"]
+# One per third-party crate: only this crate may implement TS for foreign types.
+# Names match ts-rs so a consumer migrates by changing the dependency alone.
+arrayvec-impl = ["types", "dep:arrayvec"]
+astrolabe-impl = ["types", "dep:astrolabe"]
+bigdecimal-impl = ["types", "dep:bigdecimal"]
+bson-uuid-impl = ["types", "dep:bson"]
+bytes-impl = ["types", "dep:bytes"]
+chrono-impl = ["types", "dep:chrono"]
+either-impl = ["types", "dep:either"]
+heapless-impl = ["types", "dep:heapless"]
+indexmap-impl = ["types", "dep:indexmap"]
+jiff-impl = ["types", "dep:jiff"]
+nonempty-impl = ["types", "dep:nonempty"]
+ordered-float-impl = ["types", "dep:ordered-float"]
+semver-impl = ["types", "dep:semver"]
+serde-json-impl = ["types", "dep:serde_json"]
+smol_str-impl = ["types", "dep:smol_str"]
+tokio-impl = ["types", "dep:tokio"]
+url-impl = ["types", "dep:url"]
+uuid-impl = ["types", "dep:uuid"]
+
+[dependencies]
+native-boundary-derive = { version = "=0.0.0", path = "../native-boundary-derive", optional = true }
+arrayvec = { version = "0.7", optional = true }
+astrolabe = { version = "0.5", optional = true }
+bigdecimal = { version = "0.4", optional = true }
+bson = { version = "3", optional = true }
+bytes = { version = "1", optional = true }
+chrono = { version = "0.4", optional = true }
+dprint-plugin-typescript = { version = "0.104", optional = true }
+either = { version = "1", optional = true }
+heapless = { version = "0.9", optional = true }
+indexmap = { version = "2", optional = true }
+jiff = { version = "1", optional = true }
+nonempty = { version = "0.12", optional = true }
+ordered-float = { version = "5", optional = true }
+semver = { version = "1", optional = true }
+serde_json = { version = "1", optional = true }
+smol_str = { version = "0.3", optional = true }
+tokio = { version = "1", features = ["sync"], optional = true }
+url = { version = "2", optional = true }
+uuid = { version = "1", optional = true }
 
 [dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+tokio = { version = "1", features = ["sync", "rt"] }
 # Parse declarations only in the offline binding generator. The library stays no_std.
 syn = { version = "3", default-features = false, features = ["full", "parsing"] }
 
@@ -21,3 +73,8 @@ workspace = true
 [[example]]
 name = "ffi"
 test = true
+
+[[test]]
+name = "types"
+path = "tests/types/main.rs"
+required-features = ["types"]

@@ -1,11 +1,10 @@
 [workspace]
 resolver = "3"
-members = ["crates/native-boundary"]
+members = ["crates/native-boundary", "crates/native-boundary-derive"]
 
 [workspace.package]
 edition = "2024"
 rust-version = "1.100"
-license-file = "../LICENSE"
 
 [workspace.lints.rust]
 # Allow unsafe only inside the audited module so callers use checked operations.

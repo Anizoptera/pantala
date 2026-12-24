@@ -1,0 +1,24 @@
+[package]
+name = "native-boundary-derive"
+version = "0.0.0"
+description = "Derive macros for native-boundary. Depend on native-boundary, which re-exports them."
+edition.workspace = true
+rust-version.workspace = true
+# Ported from ts-rs-macros (MIT, see LICENSE-MIT) and extended here.
+license-file = "../../../LICENSE"
+
+[lib]
+proc-macro = true
+
+[features]
+no-serde-warnings = []
+
+[dependencies]
+# Keeps bounds and dependency visits in source order so output is reproducible.
+indexmap = "2"
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "3", features = ["full", "extra-traits"] }
+
+[lints]
+workspace = true
