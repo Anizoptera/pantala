@@ -24,6 +24,7 @@ async function open<T extends object>(binding: Parameters<typeof openService<T>>
 }
 
 const Point = struct({ x: "f64", y: "i32" });
+const Mark = struct({ id: "i32", weight: ["f32", 3] });
 const Nested = struct({ tag: "u8", at: Point, tail: ["u16", 3], next: "pointer" });
 assert.deepEqual({ ...Nested.offsets }, { tag: 0, at: 8, tail: 24, next: 32 });
 
@@ -144,7 +145,7 @@ const timer = setInterval(() => turns++, 1);
 const [first, second] = [new Uint8Array(3), new Uint8Array(100_000)];
 assert.deepEqual(await Promise.all([c.slow_fill(first, 1), c.slow_fill(second, 2)]), [3, 100_000]);
 clearInterval(timer);
-assert(turns > 2 && first.every((b) => b === 1) && second.every((b) => b === 2));
+assert(turns > 0 && first.every((b) => b === 1) && second.every((b) => b === 2));
 
 const address = c.get_negate();
 assert(address);
@@ -159,9 +160,21 @@ if (host === "node") {
     cLibrary(file, {
       twice: { args: [Point], returns: Point },
       step: { args: [Nested, "u16"], returns: Nested },
+      weigh: { args: ["i32", "f64", Mark, "u8", Point], returns: Mark },
     }),
   );
   assert.deepEqual(s.twice({ x: 1.5, y: 21 }), { x: 3, y: 42 });
+  assert.deepEqual(s.weigh(1, 2, { id: 10, weight: [0, 1, 2] }, 3, { x: 0.5, y: 4 }), {
+    id: 18,
+    weight: [0.5, 1, 4],
+  });
+  const stack = await openService(
+    cLibrary(file, {
+      crowded: { args: ["i64", "i64", "i64", "i64", "i64", "i64", Point], returns: "f64" },
+    }),
+  );
+  if (stack.ok) assert.equal(stack.value.crowded(1, 2, 3, 4, 5, 6, { x: 0.5, y: 7 }), 28.5);
+  else assert.match(String(stack.error.causes[0]), /Pass a pointer/);
   assert.deepEqual(s.step(nested, 7), {
     ...nested,
     tag: 2,

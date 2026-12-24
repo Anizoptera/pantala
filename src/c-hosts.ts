@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import type { NativeSymbols } from "./binding";
 import type { Field, Scalar, Struct } from "./c";
+import { sizeOf } from "./layout";
 import { nodeFfi } from "./native";
 
 /**
@@ -105,6 +106,53 @@ function bunHost(): Host {
   };
 }
 
+type Half = "double" | "uint64_t";
+
+/** The kind of register C on x64 uses for each half of a small struct. */
+function halvesOf(type: Struct<object>): Half[] {
+  const halves: Half[] = type.size > 8 ? ["double", "double"] : ["double"];
+  function mark(field: Field, at: number) {
+    if (Array.isArray(field)) {
+      const [element, count] = field as readonly [Field, number];
+      for (let i = 0; i < count; i++) mark(element, at + i * sizeOf(element));
+    } else if (typeof field !== "string") {
+      const { fields, offsets } = field as Struct<Record<string, unknown>>;
+      for (const [name, inner] of Object.entries(fields)) mark(inner, at + (offsets[name] ?? 0));
+    } else if (field !== "f32" && field !== "f64") halves[at < 8 ? 0 : 1] = "uint64_t";
+  }
+  mark(type, 0);
+  return halves;
+}
+
+/**
+ * The halves of a struct that needs both kinds of register. Bun's C compiler puts such a struct into
+ * one kind on Linux and macOS (seen in Bun 1.5.0), so C would read whatever the right register held
+ * before. Passed as two loose values, the halves arrive where C looks. Windows never splits a struct.
+ */
+function mixedHalves(type: RawType | Struct<object>): Half[] | undefined {
+  if (process.arch !== "x64" || process.platform === "win32") return undefined;
+  if (!isStruct(type) || type.size > 16) return undefined;
+  const halves = halvesOf(type);
+  return halves.length === 2 && halves[0] !== halves[1] ? halves : undefined;
+}
+
+/** Whether every such struct gets its registers. Without them C wants it whole on the stack. */
+function halvesFit({ args, returns }: RawSignature): boolean {
+  const free = { double: 8, uint64_t: isStruct(returns) && returns.size > 16 ? 5 : 6 };
+  return args.every((type) => {
+    const wanted: Half[] = isStruct(type)
+      ? type.size > 16
+        ? []
+        : halvesOf(type)
+      : [type === "f32" || type === "f64" ? "double" : "uint64_t"];
+    const count = (kind: Half) => wanted.filter((half) => half === kind).length;
+    if (count("double") > free.double || count("uint64_t") > free.uint64_t)
+      return !mixedHalves(type);
+    for (const half of wanted) free[half]--;
+    return true;
+  });
+}
+
 /** Bun passes no struct by value, but its C compiler does. */
 function byValue(
   { cc }: typeof import("bun:ffi"),
@@ -146,17 +194,28 @@ function byValue(
     if (type === "pointer" || type === "usize") return "uint64_t";
     return scalars[type === "isize" ? "i64" : type];
   }
+  if (!halvesFit({ args, returns }))
+    throw new TypeError(
+      "Pass a pointer to the struct. Bun cannot pass it by value after so many arguments.",
+    );
   const types = args.map(cName);
-  const result = cName(returns);
+  const answerHalves = mixedHalves(returns);
+  const result = answerHalves ? "uint64_t" : cName(returns);
   const taken = types.map(
     (type, i) => (isStruct(args[i] ?? "void") ? type + " *" : type + " ") + "a" + i,
   );
-  const passed = types.map((_, i) => (isStruct(args[i] ?? "void") ? "*a" : "a") + i);
+  const halves = args.map(mixedHalves);
+  const parameters = types.map((type, i) => halves[i]?.join(", ") ?? type);
+  const passed = types.map(
+    (_, i) =>
+      halves[i]?.map((half, n) => "((" + half + " *)a" + i + ")[" + n + "]").join(", ") ??
+      (isStruct(args[i] ?? "void") ? "*a" : "a") + i,
+  );
   const call =
     "((" +
     result +
     " (*)(" +
-    (types.join(", ") || "void") +
+    (parameters.join(", ") || "void") +
     "))" +
     address +
     "ull)(" +
@@ -165,9 +224,17 @@ function byValue(
   const answers = isStruct(returns);
   if (answers) taken.push("void *out");
   source += (answers ? "void" : result) + " call(" + (taken.join(", ") || "void") + ") { ";
-  source += answers
-    ? result + " r = " + call + "; memcpy(out, &r, sizeof r);"
-    : (returns === "void" ? "" : "return ") + call + ";";
+  if (answerHalves) {
+    // The function also left a float behind. Only its register tells which one.
+    const whole = answerHalves.indexOf("uint64_t");
+    source += "uint64_t whole = " + call + "; double real; ";
+    source += '__asm__("movq %%xmm0, %0" : "=m"(real)); ';
+    source +=
+      "((uint64_t *)out)[" + whole + "] = whole; ((double *)out)[" + (1 - whole) + "] = real;";
+  } else
+    source += answers
+      ? result + " r = " + call + "; memcpy(out, &r, sizeof r);"
+      : (returns === "void" ? "" : "return ") + call + ";";
   source += " }\n";
   const dir = mkdtempSync(join(tmpdir(), "native-boundary-c-"));
   try {

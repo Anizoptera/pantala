@@ -35,6 +35,18 @@ const char *greeting(_Bool known) { return known ? "h\xc3\xa9llo" : 0; }
 
 Point twice(Point p) { p.x *= 2; p.y *= 2; return p; }
 Nested step(Nested n, uint16_t by) { n.tag++; n.at = twice(n.at); n.tail[2] += by; return n; }
+// One half of each struct is a float, and other arguments come between them.
+typedef struct { int32_t id; float weight[3]; } Mark;
+Mark weigh(int32_t by, double scale, Mark m, uint8_t more, Point p) {
+  m.id += by + more + p.y;
+  m.weight[0] = (float)p.x;
+  m.weight[2] *= (float)scale;
+  return m;
+}
+// No register is left for the struct, so all of it goes to the stack.
+double crowded(int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, int64_t f, Point p) {
+  return a + b + c + d + e + f + p.x + p.y;
+}
 size_t nested_size(void) { return sizeof(Nested); }
 
 typedef int32_t (*Each)(int32_t, const char *);
