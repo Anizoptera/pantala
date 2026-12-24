@@ -170,6 +170,8 @@ One installed-style call that returns `Vec<Record>`, from held Rust rows to fini
 
 An order holds two fields, a nested record of three and a list of four records of three. A list of short bare texts gained from 100 rows (6.7 → 3.4 on Bun). When only the last row has no column, the list is written twice. An earlier version of the same design then took 0.7 to 1.4 times the speed of JSON. The function stays with JSON for the next 64 large answers.
 
+**Records as arguments** stay JSON. The same columns in the other direction, read with compiled property access and checked for everything JSON treats in its own way, took 0.6 to 1.9 times the speed of JSON on Node and 0.6 to 2.4 on Bun for 1,000 and 10,000 points, mixed records and bare texts. One run of 1,000 orders on Bun reached 4.7, and 10,000 orders gained nothing. Writing them cost as much as `JSON.stringify`, which the engines run natively. Try again only with a way to read objects that is faster than property access.
+
 **Lists of numbers** as arguments and answers on Bun: 100 `f64` took 4.8 to 6.3 as JSON, 0.6 to 0.7 from a plain list and 0.4 to 0.5 from a typed array. 10,000 took 413 to 584, 13 to 33 and 8 to 12.
 
 ## Records out as JS objects (`objects/objects.ts`; Bun 1.4.5, macOS arm64)

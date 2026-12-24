@@ -111,7 +111,7 @@ await files.import(["a", "b"], async (done) => show(done), stop.signal);
 - **Exit.** A pending promise keeps the process running. An idle service does not.
 - **Hosts without FFI.** Node 24 has none. Build the same library as a Node-API addon and let one addon function forward its four arguments to the generated `files::serve_call(&symbol, call, request, reply)`. Then use `addonCalls("/abs/files.node", "callFiles", files)`, alone or behind `nativeCalls` in [`prefer`](#bind-a-service). If your code has already loaded the addon, pass `() => itsExports` last, so that it is not loaded twice. Everything works the same except `call(..)`, which is refused with `effect: "none"`.
 - **Deno.** `--allow-ffi=<file>` is enough, except for `call(..)`. Deno lets native code call a function directly only with `--allow-ffi` for every file. Without it that one call fails with `effect: "none"`.
-- **One package for several platforms.** Pick the file by `process.platform` and `process.arch`. For the two C libraries of Linux offer both builds with `prefer(nativeCalls(glibcFile, files), nativeCalls(muslFile, files))`. The wrong one does not load and the next one opens.
+- **One package for several platforms.** Pick the file by `process.platform` and `process.arch`. Linux has two C libraries, and only `process.report.getReport().header.glibcVersionRuntime` tells them apart on Bun and Node: Alpine and other musl systems have none. Do not try both files with `prefer`. Alpine can load the glibc file, and elsewhere a musl file fails in a way that ends the search.
 - **WebAssembly.** There is one thread, so an `async fn` runs between JavaScript's own steps and blocks while it computes. A signal can stop it only where it awaits.
 
 ## Call a C library

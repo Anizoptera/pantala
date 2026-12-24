@@ -355,7 +355,7 @@ What napi-rs, wasm-bindgen, UniFFI, Specta, Koffi and Neon let a caller do that 
 | Any function of the page or of Node from Rust (wasm-bindgen, Neon) | Only the functions the caller passed | Rust reaches nothing the caller did not grant. |
 | Waiting for a promise inside an ordinary Wasm function (wasm-bindgen, experimental) | `request(..).await` in an `async fn` | Safari and Node 24 still lack the engine feature by default. |
 | Writing into a buffer of the caller (napi-rs, wasm-bindgen, Koffi) | A new array per answer. [C libraries](../README.md#call-a-c-library) can write in place | Rust would hold memory that JavaScript can detach. |
-| A loader that picks the file for the platform (napi-rs) | `prefer` over the files | It reuses the decision callers already have. Building and publishing the files stays with the release tool. |
+| A loader that picks the file for the platform (napi-rs) | The caller names the file, as the [README](../README.md#call-rust-from-javascript) shows | The names and places of the files belong to the package that ships them, and so do building and publishing. |
 | Variadic C functions (Koffi) | Refused | A generated signature fixes the arguments. |
 | Bindings for other languages and schema formats (UniFFI, Specta) | TypeScript only | Outside the [HLD](../HLD.md). |
 
