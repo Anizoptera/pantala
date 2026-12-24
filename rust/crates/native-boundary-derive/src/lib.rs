@@ -594,13 +594,16 @@ pub fn wire_values(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 }
 
 /// Lets JavaScript call every `pub fn` of a module. See `native_boundary::calls`.
+///
+/// `#[export(stateless)]` promises that no call depends on an earlier one. JavaScript may then
+/// answer each call from another copy of the code, such as the WebAssembly build.
 #[proc_macro_attribute]
 pub fn export(
-    _: proc_macro::TokenStream,
+    promise: proc_macro::TokenStream,
     input: proc_macro::TokenStream,
 ) -> proc_macro::TokenStream {
     syn::parse::<syn::ItemMod>(input)
-        .and_then(export::export)
+        .and_then(|module| export::export(promise.into(), module))
         .unwrap_or_else(|error| error.to_compile_error())
         .into()
 }

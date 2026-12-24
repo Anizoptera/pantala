@@ -9,6 +9,9 @@
 //! A `pub fn` runs on the calling thread. A `pub async fn` runs on another one and returns a promise.
 //! A type with public `&self` methods becomes an object JavaScript closes. A [`Callback`] argument is
 //! a JavaScript function.
+//!
+//! `#[export(stateless)]` promises that no call depends on an earlier one, so JavaScript can choose
+//! where each one runs.
 #![allow(unsafe_code)] // The only module that touches the caller's buffers and callbacks.
 
 use std::{

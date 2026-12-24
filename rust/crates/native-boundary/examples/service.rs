@@ -27,6 +27,25 @@ pub enum SearchError {
     TooMany { limit: u32 },
 }
 
+/// Any copy of this code can answer.
+#[calls::export(stateless)]
+pub mod word_tools {
+    pub fn count_words(text: &str) -> usize {
+        assert!(text != "stop", "stopped on purpose");
+        text.split_whitespace().count()
+    }
+
+    pub async fn longest_word(text: String) -> Option<String> {
+        let words = text.split_whitespace();
+        words.max_by_key(|word| word.len()).map(str::to_owned)
+    }
+
+    /// Which build answered.
+    pub fn build() -> &'static str {
+        std::env::consts::FAMILY
+    }
+}
+
 /// Text search over one document.
 #[calls::export]
 pub mod text_search {

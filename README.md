@@ -48,6 +48,17 @@ Build the same crate for `wasm32-unknown-unknown` and use `wasmCalls(bytes, text
 - **After a panic.** A native library keeps working and its message is in the error. WebAssembly cannot recover, so that instance refuses further calls. Open a new one.
 - **Blocking.** An ordinary function runs on the calling thread. Make long work an `async fn`.
 
+### Choose the route for each call
+
+When no call depends on an earlier one, promise it with `#[calls::export(stateless)]` and skip opening:
+
+```ts
+const words = statelessService(wordTools, nativeCalls(file, wordTools), wasmCalls(bytes, wordTools));
+words.countWords("a b"); // 2
+```
+
+Each call takes the first binding that can run it at that moment. The next one loads only when it is needed. If a permission is revoked, or a panic stopped the WebAssembly instance, the next call still gets its answer. A call that already ran is never repeated. When no binding is available, the call throws with `effect: "none"` and the reasons in `errors`. The order is yours.
+
 ### Objects, promises and callbacks
 
 ```rust

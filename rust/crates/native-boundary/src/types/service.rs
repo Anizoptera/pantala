@@ -189,11 +189,21 @@ pub struct Service {
     pub docs: Option<String>,
     /// The C symbol, which changes with every signature.
     pub symbol: &'static str,
+    /// Whether every call can go to another copy of the code.
+    pub stateless: bool,
     /// In the order of their call numbers.
     pub methods: Vec<Method>,
 }
 
 impl Service {
+    fn table_type(&self) -> &'static str {
+        if self.stateless {
+            "StatelessTable"
+        } else {
+            "CallTable"
+        }
+    }
+
     /// Write the service beside `into` and `from`, the folders with the types it takes and returns.
     ///
     /// # Errors
@@ -241,7 +251,7 @@ impl Service {
 
         let path = export::absolute(cfg.out_dir().join(format!("{}.ts", self.name)))?;
         // Replies are what a caller handles most, so they keep the plain names.
-        let mut taken: HashSet<String> = ["CallTable", self.type_name, self.name]
+        let mut taken: HashSet<String> = [self.table_type(), self.type_name, self.name]
             .map(str::to_owned)
             .into();
         let mut claimed = taken.clone();
@@ -278,8 +288,9 @@ impl Service {
         from: &Config,
         imports: &BTreeMap<String, BTreeSet<String>>,
     ) -> Result<String, ExportError> {
+        let table = self.table_type();
         let mut out =
-            format!("{NOTE}import type {{ CallTable }} from \"native-boundary/binding\";\n");
+            format!("{NOTE}import type {{ {table} }} from \"native-boundary/binding\";\n");
         out.push_str(&export::print_imports(imports));
         let mut classes: Vec<_> = self.methods.iter().filter_map(|m| m.on).collect();
         classes.dedup();
@@ -301,10 +312,15 @@ impl Service {
         }
         write!(
             out,
-            "}};\n\n/** Pass this to `nativeCalls` or `wasmCalls`. A library built from other source is refused. */\nexport const {}: CallTable<{}> = {{\nsymbol: \"{}\",\nport: {},\ncalls: [\n",
+            "}};\n\n/** Pass this to `nativeCalls` or `wasmCalls`. A library built from other source is refused. */\nexport const {}: {table}<{}> = {{\nsymbol: \"{}\",\n{}port: {},\ncalls: [\n",
             self.name,
             self.type_name,
             escape(self.symbol),
+            if self.stateless {
+                "stateless: true,\n"
+            } else {
+                ""
+            },
             self.methods.iter().any(Method::outlives_its_call)
         )?;
         for method in &self.methods {

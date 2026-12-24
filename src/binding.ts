@@ -10,7 +10,7 @@ import {
 } from "./acquire";
 import { addon, library } from "./native";
 import { moduleBinding } from "./wasm";
-import { nativeCallsBinding, wasmCallsBinding } from "./calls";
+import { moduleStopped, nativeCallsBinding, wasmCallsBinding } from "./calls";
 import { bunValues, nodeValues } from "./host-values";
 import { share } from "./share";
 import { exposeFresh } from "./ownership";
@@ -204,6 +204,9 @@ export type CallTable<T extends object> = {
   readonly [serviceType]?: (service: T) => T;
 };
 
+/** A table whose Rust module promises that no call depends on an earlier one. */
+export type StatelessTable<T extends object> = CallTable<T> & { readonly stateless: true };
+
 /** Offer a generated service from a Rust library through FFI. */
 export function nativeCalls<T extends object>(file: string, table: CallTable<T>): Binding<T> {
   return nativeCallsBinding(file, table);
@@ -257,6 +260,54 @@ export function cachedBinding<T extends object>(
     }
     return settled;
   };
+}
+
+/**
+ * Call a stateless service without opening it. Each call takes the first binding that can run it
+ * at that moment, so a revoked permission or a stopped module costs no call.
+ */
+export function statelessService<T extends object>(
+  table: StatelessTable<T>,
+  ...bindings: [Binding<NoInfer<T>>, ...Binding<NoInfer<T>>[]]
+): T {
+  if (table.stateless !== true || !bindings.length)
+    throw new TypeError(
+      "Pass a table from `#[calls::export(stateless)]` and at least one binding.",
+    );
+  const routes = bindings.map((binding) => ({ binding, read: cachedBinding(binding) }));
+  function run(name: string, args: unknown[]): unknown {
+    const refusals: Error[] = [];
+    for (const route of routes) {
+      const { read, binding } = route;
+      const opened = read();
+      if (!opened.ok) {
+        // Anything but a clean refusal may have had effects, so stop there.
+        if (opened.error.kind !== "refused") throw opened.error;
+        refusals.push(opened.error);
+        continue;
+      }
+      const again = (error: unknown) => {
+        if (!moduleStopped(error)) throw error;
+        // An overlapping call may have replaced it already.
+        if (route.read === read) route.read = cachedBinding(binding);
+        return run(name, args);
+      };
+      try {
+        const method = Reflect.get(opened.value, name) as (...args: unknown[]) => unknown;
+        const answer = method(...args);
+        return isPromise(answer) ? answer.catch(again) : answer;
+      } catch (error) {
+        return again(error);
+      }
+    }
+    throw Object.assign(
+      new AggregateError(refusals, name + " did not run: no binding is available. Read `errors`."),
+      { effect: "none" },
+    );
+  }
+  const service: Record<string, unknown> = Object.create(null);
+  for (const { name } of table.calls) service[name] = (...args: unknown[]) => run(name, args);
+  return Object.freeze(service) as T;
 }
 
 export function openService<T extends object>(

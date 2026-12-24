@@ -1,7 +1,15 @@
 // Copied beside the generated service, then compiled and run on each host by check-installed.ts.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { nativeCalls, openService, prefer, wasmCalls } from "native-boundary/binding";
+import {
+  nativeCalls,
+  openService,
+  prefer,
+  statelessService,
+  wasmCalls,
+} from "native-boundary/binding";
+// @ts-ignore The import exists only there.
+import { wordTools } from "./wordTools.ts";
 // @ts-ignore The import exists only there.
 import { textSearch } from "./textSearch.ts";
 // @ts-ignore The import exists only there.
@@ -69,7 +77,10 @@ const settled = (promise: Promise<unknown>) =>
   );
 
 // Deno grants a file to load without granting native code a function to call.
-type Permissions = { querySync(what: { name: "ffi" }): { state: string } };
+type Permissions = {
+  querySync(what: { name: "ffi" }): { state: string };
+  revoke(what: { name: "ffi"; path: string }): Promise<unknown>;
+};
 const deno: { permissions: Permissions } | undefined = Reflect.get(globalThis, "Deno");
 const scoped =
   deno !== undefined && deno.permissions.querySync({ name: "ffi" }).state !== "granted";
@@ -182,4 +193,34 @@ for (const binding of [
   const stale = await openService(binding);
   assert(!stale.ok);
   if (binding === staleNative) assert.match(String(stale.error.causes[0]), /Rebuild it/);
+}
+
+// Each call finds a route that can run it.
+{
+  const words = nativeCalls(file, wordTools);
+  const module = wasmCalls(readFileSync(moduleFile), wordTools);
+  const tools = statelessService(wordTools, words, module);
+  assert.equal(tools.build(), "unix");
+  assert.equal(await tools.longestWord("a bbb cc"), "bbb");
+  // A missing library costs nothing, and a stopped module is replaced for the next call.
+  const portable = statelessService(wordTools, nativeCalls(file + ".missing", wordTools), module);
+  const interrupted = settled(portable.longestWord("a bbb"));
+  assert.throws(() => portable.countWords("stop"));
+  assert.equal((await interrupted).effect, "uncertain");
+  assert.equal(portable.countWords("a b"), 2);
+  assert.throws(() => portable.countWords("stop"));
+  assert.equal(await portable.longestWord("a bbb cc"), "bbb");
+  // A wrong argument is wrong everywhere, so it goes to one route only.
+  // @ts-expect-error a number is no text
+  assert.throws(() => tools.countWords(1), TypeError);
+  const nowhere = statelessService(wordTools, nativeCalls(file + ".missing", wordTools));
+  assert.throws(() => nowhere.countWords(""), { effect: "none", message: /no binding/ });
+  // @ts-expect-error Rust did not promise that this module is stateless
+  assert.throws(() => statelessService(textSearch, native), TypeError);
+  if (deno && scoped) {
+    // Losing a permission moves the next call, not the process.
+    await deno.permissions.revoke({ name: "ffi", path: file });
+    assert.notEqual(tools.build(), "unix");
+    assert.equal(await tools.longestWord("a bbb cc"), "bbb");
+  }
 }

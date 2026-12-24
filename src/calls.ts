@@ -85,8 +85,14 @@ function wasmLanes(entry: Entry, memory: { readonly buffer: ArrayBuffer }) {
     let request = reserve(2 * depth, ROOM);
     let reply = reserve(2 * depth + 1, ROOM);
     function run(call: number, start: number, length: number) {
-      if (trapped)
-        throw callFailure("The module stopped during an earlier call. Open a new service.", "none");
+      if (trapped) {
+        const error = callFailure(
+          "The module stopped during an earlier call. Open a new service.",
+          "none",
+        );
+        stopped.add(error);
+        throw error;
+      }
       try {
         return entry(call | 0, start | 0, length, reply | 0, ROOM);
       } catch (trap) {
@@ -164,6 +170,10 @@ function send(lane: Lane, call: number, form: CallForm, args: unknown[], object?
   const joined = numbered(json.length, json, raw);
   return lane.enter(call, joined.length, joined);
 }
+
+// Nothing in this instance can run again. A new one can.
+const stopped = new WeakSet<object>();
+export const moduleStopped = (error: unknown) => isNativeError(error) && stopped.has(error);
 
 function callFailure(message: string, effect: "none" | "uncertain", options?: ErrorOptions) {
   const error = Object.assign(new Error(message, options), { effect });

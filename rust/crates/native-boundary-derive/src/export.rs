@@ -47,7 +47,14 @@ struct Argument {
     optional: bool,
 }
 
-pub(crate) fn export(module: ItemMod) -> Result<TokenStream> {
+pub(crate) fn export(promise: TokenStream, module: ItemMod) -> Result<TokenStream> {
+    let stateless = match promise.to_string().as_str() {
+        "" => false,
+        "stateless" => true,
+        _ => {
+            syn_err_spanned!(promise; "Write `export` or `export(stateless)`");
+        }
+    };
     let krate = quote!(::native_boundary);
     let ItemMod {
         attrs,
@@ -81,6 +88,9 @@ pub(crate) fn export(module: ItemMod) -> Result<TokenStream> {
                     if let ImplItem::Fn(method) = item
                         && public(&method.vis)
                     {
+                        if stateless {
+                            syn_err_spanned!(&method.sig.ident; "An object is state. Remove `stateless`, or export a function that takes everything it needs");
+                        }
                         functions.push(Exported {
                             on: Some(on),
                             attrs: &method.attrs,
@@ -171,6 +181,7 @@ pub(crate) fn export(module: ItemMod) -> Result<TokenStream> {
                     type_name: #type_name,
                     docs: #docs,
                     symbol: #symbol,
+                    stateless: #stateless,
                     methods: ::std::vec![#(#methods),*],
                 }
                 .export(&#krate::types::Config::from_env())

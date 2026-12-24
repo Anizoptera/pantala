@@ -12,9 +12,8 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 | Order | Mechanism | Sections |
 |---|---|---|
-| 1 | Let each call of a [generated service](README.md#call-rust-from-javascript) take the cheapest permitted route | [route per call](#route-per-call) |
-| 2 | Typed foreign calls, memory and callbacks | [Bun first](#first-bun-call), [foreign calls](#foreign-calls-and-callbacks), then [Node.js and Deno](#host-parity) |
-| 3 | Adoption of each part as it lands | [TypeScript](#typescript-adoption), [Rust](#rust-adoption) |
+| 1 | Typed foreign calls, memory and callbacks | [Bun first](#first-bun-call), [foreign calls](#foreign-calls-and-callbacks), then [Node.js and Deno](#host-parity) |
+| 2 | Adoption of each part as it lands | [TypeScript](#typescript-adoption), [Rust](#rust-adoption) |
 | Last | Evaluations that end in a maintainer decision | [License](#evaluate-organization-specific-license-exclusions), [Blood](#evaluate-blood-as-a-native-producer) |
 
 **Derived design.** The delivery order, interfaces and checks below are proposals. [Injecting a failure after real release](docs/measurements.md#recovery-across-callers) exposed retries in a cached loader and an independent fresh open. Even fixing an inner loader leaves outer callers free to repeat the mistake.
@@ -59,10 +58,6 @@ Use the [producer's delivery contract](docs/boundary.md#native-calls-to-js) inde
 - [ ] **Return a direct answer.** Check zero, failure and [alternating wide replies](docs/measurements.md#callback-delivery) in the native caller. Close during registration or return must preserve active borrows and siblings.
 - [ ] **Deliver worker notifications.** Stop admission with a wake queued. Preserve events across argument reuse, merged wakes and a full channel. Release after both native return and JS drain in either order.
 - [ ] **Answer a waiting worker.** Use the notification path and matched reply where direct return is unavailable. Refuse self-blocking waits. Reuse slots, answer out of order and cancel one request. A stale reply must spare the new call.
-
-## Route per call
-
-- [ ] **Choose the route per call.** `prefer` picks one route when a service opens. For a stateless [generated service](README.md#call-rust-from-javascript) keep the permitted routes open and let each call take the cheapest one that is still allowed, without reopening. A method with state stays on the route that holds it. Edits: `src/calls.ts` and selection.
 
 ## TypeScript adoption
 
