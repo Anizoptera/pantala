@@ -35,6 +35,8 @@ pub enum Shape {
         /// Whether the function can return none.
         nullable: bool,
     },
+    /// An async iterator over these.
+    Stream(&'static Shape),
     /// A JavaScript function. What it receives comes from Rust and what it returns goes back.
     Function {
         /// What Rust passes.
@@ -75,6 +77,7 @@ impl Shape {
                 (ty.reach)(reachable);
             }
             Self::Type(_) | Self::Array(_) | Self::Object { .. } => {}
+            Self::Stream(item) => item.collect(direction, wanted, needs, reachable),
             Self::Function { arguments, value } => {
                 let back = match direction {
                     Direction::IntoRust => Direction::FromRust,
@@ -101,6 +104,9 @@ impl Shape {
             Self::Array(name) => name.to_owned(),
             Self::Object { name, nullable } => {
                 format!("{name}{}", if nullable { " | null" } else { "" })
+            }
+            Self::Stream(item) => {
+                format!("AsyncIterableIterator<{}>", item.print(here, back, false))
             }
             Self::Function { arguments, value } => {
                 let arguments: Vec<_> = arguments
@@ -149,7 +155,7 @@ impl Method {
         let function = |a: &(_, Shape, _)| matches!(a.1, Shape::Function { .. });
         self.later
             || self.on.is_some()
-            || matches!(self.value, Shape::Object { .. })
+            || matches!(self.value, Shape::Object { .. } | Shape::Stream(_))
             || self.arguments.iter().any(function)
     }
 
@@ -193,8 +199,12 @@ pub struct Service {
     pub symbol: &'static str,
     /// Whether every call can go to another copy of the code.
     pub stateless: bool,
+    /// How many async calls run at once.
+    pub limit: Option<u32>,
     /// In the order of their call numbers.
     pub methods: Vec<Method>,
+    /// The forms of the calls that read a stream. Their numbers follow the methods.
+    pub reads: Vec<&'static str>,
 }
 
 impl Service {
@@ -314,7 +324,7 @@ impl Service {
         }
         write!(
             out,
-            "}};\n\n/** Pass this to `nativeCalls` or `wasmCalls`. A library built from other source is refused. */\nexport const {}: {table}<{}> = {{\nsymbol: \"{}\",\n{}port: {},\ncalls: [\n",
+            "}};\n\n/** Pass this to `nativeCalls` or `wasmCalls`. A library built from other source is refused. */\nexport const {}: {table}<{}> = {{\nsymbol: \"{}\",\n{}{}port: {},\ncalls: [\n",
             self.name,
             self.type_name,
             escape(self.symbol),
@@ -323,10 +333,16 @@ impl Service {
             } else {
                 ""
             },
+            self.limit
+                .map(|limit| format!("limit: {limit},\n"))
+                .unwrap_or_default(),
             self.methods.iter().any(Method::outlives_its_call)
         )?;
         for method in &self.methods {
             writeln!(out, "{{ name: \"{}\", {} }},", method.name, method.form)?;
+        }
+        for form in &self.reads {
+            writeln!(out, "{{ name: \"next\", {form} }},")?;
         }
         out.push_str("],\n};\n");
         Ok(out)

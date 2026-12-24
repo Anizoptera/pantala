@@ -140,6 +140,23 @@ pub fn call_text_search(
     text_search::serve_call(&symbol, call, request, &mut reply)
 }
 
+/// Says no more than it has to.
+#[calls::export(withhold)]
+pub mod secret_tools {
+    pub fn half(number: u32) -> Result<u32, String> {
+        assert!(number != 1, "the secret formula");
+        if number == 3 {
+            return Err("three".to_owned());
+        }
+        Ok(number / 2)
+    }
+
+    pub async fn half_later(number: u32) -> u32 {
+        assert!(number != 1, "the secret formula");
+        number / 2
+    }
+}
+
 /// Any copy of this code can answer.
 #[calls::export(stateless)]
 pub mod word_tools {
@@ -160,14 +177,14 @@ pub mod word_tools {
 }
 
 /// Text search over one document.
-#[calls::export]
+#[calls::export(limit = 8)]
 pub mod text_search {
     use std::{
         cell::Cell,
         sync::atomic::{AtomicU32, Ordering},
     };
 
-    use native_boundary::calls::{Callback, Cancellation};
+    use native_boundary::calls::{Callback, Cancellation, Stream};
 
     use super::{Page, Query, Row, RowChange, SearchError};
 
@@ -321,6 +338,62 @@ pub mod text_search {
     pub fn list_words(count: u32) -> Result<Vec<Option<String>>, String> {
         let word = |index| (index % 3 != 0).then(|| format!("wörd😀{index}"));
         Ok((0..count).map(word).collect())
+    }
+
+    static MADE: AtomicU32 = AtomicU32::new(0);
+    static STREAMS: AtomicU32 = AtomicU32::new(0);
+
+    struct OpenStream;
+
+    impl Drop for OpenStream {
+        fn drop(&mut self) {
+            STREAMS.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
+    /// The numbers below `end`. Panics at 1000.
+    pub fn count_up(end: u32) -> Result<Stream<u32>, String> {
+        if end == 0 {
+            return Err("nothing to count".to_owned());
+        }
+        MADE.store(0, Ordering::SeqCst);
+        STREAMS.fetch_add(1, Ordering::SeqCst);
+        let open = OpenStream;
+        Ok(Stream::from_iterator((0..end).inspect(move |number| {
+            let _ = &open;
+            MADE.fetch_add(1, Ordering::SeqCst);
+            assert!(*number != 1000, "stopped on purpose");
+        })))
+    }
+
+    /// How many numbers the last `count_up` made, and how many streams are open.
+    pub fn counted() -> [u32; 2] {
+        [&MADE, &STREAMS].map(|count| count.load(Ordering::SeqCst))
+    }
+
+    pub async fn stream_rows(count: u32) -> Stream<Row> {
+        Stream::from_iterator((0..count).map(Row::numbered))
+    }
+
+    /// The third chunk is empty.
+    pub fn read_chunks(count: u8) -> Stream<Vec<u8>> {
+        Stream::from_iterator((0..count).map(|n| vec![n; if n == 2 { 0 } else { 20_000 }]))
+    }
+
+    /// Never gives anything.
+    pub fn stay_silent() -> Stream<u32> {
+        struct Silent(#[allow(dead_code)] OpenStream);
+        impl futures_core::Stream for Silent {
+            type Item = u32;
+            fn poll_next(
+                self: std::pin::Pin<&mut Self>,
+                _: &mut std::task::Context<'_>,
+            ) -> std::task::Poll<Option<u32>> {
+                std::task::Poll::Pending
+            }
+        }
+        STREAMS.fetch_add(1, Ordering::SeqCst);
+        Stream::new(Silent(OpenStream))
     }
 
     /// Asks JavaScript about each number and adds up the answers.

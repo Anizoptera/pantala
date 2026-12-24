@@ -234,6 +234,7 @@ impl Port {
     pub fn start(
         self: &Arc<Self>,
         spawn: Option<pool::Spawn>,
+        withhold: bool,
         cancellation: Option<Cancellation>,
         work: impl Future<Output = (Result<Outcome, Failure>, Reply<'static>)> + Send + 'static,
     ) -> u32 {
@@ -250,6 +251,7 @@ impl Port {
                 }
             }),
             spawn,
+            withhold,
             cancellation,
         );
         state.tasks.insert(id, task.clone());

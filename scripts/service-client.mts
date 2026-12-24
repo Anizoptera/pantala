@@ -15,6 +15,8 @@ import { wordTools } from "./wordTools.ts";
 // @ts-ignore The import exists only there.
 import { tokioTools } from "./tokioTools.ts";
 // @ts-ignore The import exists only there.
+import { secretTools } from "./secretTools.ts";
+// @ts-ignore The import exists only there.
 import { textSearch } from "./textSearch.ts";
 // @ts-ignore The import exists only there.
 import type { TextSearch } from "./textSearch.ts";
@@ -236,6 +238,74 @@ async function checkLater(service: TextSearch, route: string) {
   );
   assert.deepEqual([(await late).name, (await late).effect], ["AbortError", "uncertain"]);
 
+  // Calls above the limit wait with the arguments they were given.
+  const gate = new EventTarget();
+  const asked: Promise<number>[] = [];
+  const ask = () => {
+    const reply = new Promise<number>((done) => gate.addEventListener("open", () => done(1)));
+    asked.push(reply);
+    return reply;
+  };
+  const held = Array.from({ length: 10 }, () => service.sumAnswers([1], ask));
+  const mine = new Float32Array([1, 2]);
+  const queued = service.runningTotal(mine);
+  mine.fill(9);
+  const leaving = new AbortController();
+  const left = settled(service.runningTotal(mine, leaving.signal));
+  leaving.abort();
+  assert.equal((await left).effect, "none");
+  while (asked.length < 8) await new Promise((done) => setTimeout(done, 1));
+  await new Promise((done) => setTimeout(done, 5));
+  assert.equal(asked.length, 8);
+  const opening = setInterval(() => gate.dispatchEvent(new Event("open")), 1);
+  assert.equal((await Promise.all(held)).length, 10);
+  clearInterval(opening);
+  same(await queued, [1, 3]);
+  assert.equal(asked.length, 10);
+
+  // A stream works only for its reader, and leaving the loop ends it.
+  assert.deepEqual(service.countUp(0), { ok: false, error: "nothing to count" });
+  const count = (end: number) => {
+    const counting = service.countUp(end);
+    assert(counting.ok);
+    return counting.value;
+  };
+  const all: number[] = [];
+  for await (const number of count(500)) all.push(number);
+  same(all, Array.from(Array(500).keys()));
+  for await (const number of count(500)) if (number === 3) break;
+  assert(service.counted()[0]! <= 64);
+  const failing = count(2000);
+  const stopped = (async () => {
+    for await (const number of failing) all.push(number);
+  })();
+  // A panic ends a WebAssembly module, so only native code goes on from here.
+  if (route !== "Wasm") {
+    assert.equal((await settled(stopped)).effect, "uncertain");
+    assert.deepEqual(await failing.next(), { done: true, value: undefined });
+  } else await failing.return!();
+  // Two reads at once get two values in order, and a read can be given up.
+  const pair = count(2);
+  assert.deepEqual(await Promise.all([pair.next(), pair.next(), pair.next()]), [
+    { done: false, value: 0 },
+    { done: false, value: 1 },
+    { done: true, value: undefined },
+  ]);
+  const silent = service.staySilent();
+  const waiting = silent.next();
+  await silent.return!();
+  assert.deepEqual(await waiting, { done: true, value: undefined });
+  while (service.counted()[1]) await new Promise((done) => setTimeout(done, 1));
+  const rows: unknown[] = [];
+  for await (const row of await service.streamRows(300)) rows.push(row);
+  assert.deepStrictEqual(rows, service.listRows(300));
+  const sizes: number[] = [];
+  for await (const chunk of service.readChunks(4)) {
+    assert(chunk instanceof Uint8Array && chunk.every((byte: number) => byte === sizes.length));
+    sizes.push(chunk.length);
+  }
+  assert.deepEqual(sizes, [20_000, 20_000, 0, 20_000]);
+
   // A function that has to clean up is told to stop. Its own answer arrives, and nothing leaks.
   const stop = new AbortController();
   const kept = await service.readUntilStopped("x\ny", () => stop.abort(), stop.signal);
@@ -308,10 +378,13 @@ if (addonFile) {
   assert(first.ok && second.ok);
   const left = first.value.openDocument("left");
   assert(left.ok && second.value.openDocuments() === 1);
-  const accepted = first.value.sumAnswers([1, 2], async (n) => n);
+  const accepted = Array.from({ length: 8 }, () => first.value.sumAnswers([1, 2], async (n) => n));
+  // It still waits for its turn, but it was accepted too.
+  const queued = first.value.runningTotal([1, 2]);
   first.value.close();
   assert.throws(() => first.value.reverse("a"));
-  assert.deepEqual(await accepted, { ok: true, value: 3 });
+  for (const answer of accepted) assert.deepEqual(await answer, { ok: true, value: 3 });
+  same(await queued, [1, 3]);
   await new Promise((done) => setTimeout(done, 0));
   assert.equal(second.value.openDocuments(), 0);
   // A panic on another thread reaches its caller alone.
@@ -333,6 +406,24 @@ for (const binding of [
   assert(!stale.ok);
   if (binding === staleNative || binding === staleAddon)
     assert.match(String(stale.error.causes[0]), /Rebuild it/);
+}
+
+// A caller of a withholding service learns what to do next, and never why.
+{
+  assert(!/secret/i.test(secretTools.symbol));
+  const opened = await openService(nativeCalls(file, secretTools));
+  assert(opened.ok);
+  const { value } = opened;
+  assert.deepEqual(
+    [value.half(4), value.half(3), await value.halfLater(4)],
+    [{ ok: true, value: 2 }, { ok: false, error: "three" }, 2],
+  );
+  // @ts-expect-error a string is no number
+  assert.throws(() => value.half("1"), { effect: "none", message: /: the arguments do not fit$/ });
+  const lost = { effect: "uncertain", message: /: the function failed$/ };
+  assert.throws(() => value.half(1), lost);
+  await assert.rejects(value.halfLater(1), lost);
+  value.close();
 }
 
 // Each call finds a route that can run it.

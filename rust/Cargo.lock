@@ -925,6 +925,7 @@ dependencies = [
  "chrono",
  "dprint-plugin-typescript",
  "either",
+ "futures-core",
  "heapless",
  "indexmap",
  "jiff",

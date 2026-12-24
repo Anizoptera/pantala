@@ -30,6 +30,8 @@ enum Wire {
     Json,
     /// An object of this module. Its number crosses.
     Object,
+    /// Values of this type, read later. The number of the stream crosses.
+    Stream(Box<Type>),
     /// A JavaScript function. Its number crosses.
     Function,
 }
@@ -52,15 +54,24 @@ struct Argument {
 }
 
 pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStream> {
-    let (mut stateless, mut spawn) = (false, quote!(::core::option::Option::None));
+    let none = quote!(::core::option::Option::None);
+    let (mut stateless, mut withhold, mut spawn, mut limit) = (false, false, none.clone(), none);
     for option in Punctuated::<Meta, Token![,]>::parse_terminated.parse2(options)? {
         match &option {
             Meta::Path(path) if path.is_ident("stateless") => stateless = true,
+            Meta::Path(path) if path.is_ident("withhold") => withhold = true,
             Meta::NameValue(MetaNameValue { path, value, .. }) if path.is_ident("spawn") => {
                 spawn = quote!(::core::option::Option::Some(#value));
             }
+            Meta::NameValue(MetaNameValue { path, value, .. }) if path.is_ident("limit") => {
+                limit = quote!(::core::option::Option::Some({
+                    const LIMIT: ::core::primitive::u32 = #value;
+                    ::core::assert!(LIMIT > 0, "With a limit of 0 no call could ever start");
+                    LIMIT
+                }));
+            }
             _ => {
-                syn_err_spanned!(option; "Write `stateless` or `spawn = a::function`");
+                syn_err_spanned!(option; "Write `stateless`, `withhold`, `limit = 64` or `spawn = a::function`");
             }
         }
     }
@@ -125,10 +136,12 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
         syn_err_spanned!(&first.sig.ident; "JavaScript cannot get this object. Add a `pub fn` outside the `impl` that returns one");
     }
 
+    // Both go to every call that runs later.
+    let spawn = quote!(#spawn, #withhold);
     let service = ident.unraw().to_string();
     let mut fingerprint = Fingerprint::new();
     fingerprint.add(PROTOCOL);
-    let (mut arms, mut methods) = (Vec::new(), Vec::new());
+    let (mut arms, mut methods, mut reads) = (Vec::new(), Vec::new(), Vec::new());
     let mut names = HashSet::new();
     for (number, function) in (0u32..).zip(&functions) {
         fingerprint.add(&function.on.to_token_stream().to_string());
@@ -143,8 +156,23 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
         let (arm, method) = one_call(&krate, number, function, &objects, &spawn)?;
         arms.push(arm);
         methods.push(method);
+        if let Some(item) = streamed(&function.sig.output) {
+            if stateless {
+                syn_err_spanned!(&function.sig.output; "An open stream is state. Remove `stateless`, or return a list");
+            }
+            let number = (functions.len() + reads.len()) as u32;
+            let (arm, form) = read_stream(&krate, number, &name, &item, &spawn);
+            arms.push(arm);
+            reads.push(form);
+        }
     }
-    let symbol = format!("nb_{service}_{:016x}", fingerprint.0);
+    // Two services of one library can have the same signatures, so the name still counts.
+    let symbol = if withhold {
+        fingerprint.add(&service);
+        format!("nb_{:016x}", fingerprint.0)
+    } else {
+        format!("nb_{service}_{:016x}", fingerprint.0)
+    };
     let type_name = Inflection::Pascal.apply(&service);
     let constant = Inflection::Camel.apply(&service);
     let docs = docs(&krate, attrs);
@@ -164,7 +192,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                 request: &[::core::primitive::u8],
                 reply: &mut [::core::primitive::u8],
             ) -> ::core::primitive::f64 {
-                #krate::calls::carried(symbol == #symbol, call, request, reply, __dispatch)
+                #krate::calls::carried(symbol == #symbol, call, request, reply, __dispatch, #withhold)
             }
 
             fn __dispatch(
@@ -191,7 +219,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                 ) -> ::core::primitive::f64 {
                     // SAFETY: only the generated service calls this symbol, with its own buffers.
                     unsafe {
-                        #krate::calls::answer(call, request, request_length, reply, capacity, __dispatch)
+                        #krate::calls::answer(call, request, request_length, reply, capacity, __dispatch, #withhold)
                     }
                 }
             };
@@ -205,13 +233,67 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                     docs: #docs,
                     symbol: #symbol,
                     stateless: #stateless,
+                    limit: #limit,
                     methods: ::std::vec![#(#methods),*],
+                    reads: ::std::vec![#(#reads),*],
                 }
                 .export(&#krate::types::Config::from_env())
                 .expect("could not export the service");
             }
         }
     })
+}
+
+/// What the stream holds that a function returns, also as the `Ok` side.
+fn streamed(output: &ReturnType) -> Option<Type> {
+    let ReturnType::Type(_, ty) = output else {
+        return None;
+    };
+    let value = result_sides(ty).map_or_else(|| (**ty).clone(), |(value, _)| value);
+    type_arguments(&value, "Stream").pop()
+}
+
+/// The match arm that reads the next values of a stream, and its form for TypeScript. The end is
+/// the `Err` side, so an empty array stays a value.
+fn read_stream(
+    krate: &TokenStream,
+    number: u32,
+    function: &str,
+    item: &Type,
+    spawn: &TokenStream,
+) -> (TokenStream, String) {
+    // An array of numbers crosses alone, as memory.
+    let (most, returns, write) = match wire(item) {
+        Wire::Array(element) => (
+            quote!(1),
+            element.to_string(),
+            quote!({ reply.bytes(#krate::calls::memory(&values[0])); ::core::result::Result::Ok(()) }),
+        ),
+        _ => (
+            quote!(::core::primitive::usize::MAX),
+            "list".to_owned(),
+            quote!(reply.list(&values)),
+        ),
+    };
+    let arm = quote!(#number => {
+        let owner = #krate::calls::port(port)?;
+        let (stream,): (::core::primitive::u32,) = #krate::calls::arguments(port, request)?;
+        let stream = owner.object::<#krate::calls::Stream<#item>>(stream)?;
+        let id = owner.start(#spawn, ::core::option::Option::None, async move {
+            let mut reply = #krate::calls::Reply::detached();
+            let result = match stream.batch(#most).await {
+                ::core::option::Option::Some(values) => (#write).map(|()| #krate::calls::Outcome::Value),
+                ::core::option::Option::None => reply.json(&()).map(|()| #krate::calls::Outcome::Error),
+            };
+            (result, reply)
+        });
+        reply.json(&id)?;
+        ::core::result::Result::Ok(#krate::calls::Outcome::Value)
+    });
+    let form = format!(
+        "takes: [], returns: \"{returns}\", fails: true, on: \"{function}()\", later: true, unlimited: true"
+    );
+    (arm, form)
 }
 
 /// The match arm that runs a function, and its description for TypeScript.
@@ -341,11 +423,15 @@ fn one_call(
     let answers = |ty: &Type| match type_arguments(ty, "Option").as_slice() {
         [inner] if is_object(inner) => Wire::Object,
         _ if is_object(ty) => Wire::Object,
-        _ => wire(ty),
+        _ => match type_arguments(ty, "Stream").pop() {
+            Some(item) => Wire::Stream(Box::new(item)),
+            None => wire(ty),
+        },
     };
     let (run, value, error) = match result_sides(&returned) {
         None => {
-            let write = write(krate, &answers(&returned), is_object(&returned));
+            let answer = answers(&returned);
+            let write = write(krate, &answer, is_object(&returned));
             (
                 quote!({ let value = #call; #write #krate::calls::Outcome::Value }),
                 returned,
@@ -389,6 +475,7 @@ fn one_call(
 
     let returns = match answers(&value) {
         Wire::Object => "object".to_owned(),
+        Wire::Stream(_) => "stream".to_owned(),
         Wire::Nothing => "nothing".to_owned(),
         Wire::Text => "text".to_owned(),
         Wire::Array(element) => element.to_string(),
@@ -419,6 +506,9 @@ fn one_call(
             .pop()
             .unwrap_or(value.clone());
         form.push_str(&format!(", object: \"{}\"", object.to_token_stream()));
+    }
+    if matches!(answers(&value), Wire::Stream(_)) {
+        form.push_str(&format!(", object: \"{}()\"", method_name(ident)));
     }
     if sig.asyncness.is_some() {
         form.push_str(", later: true");
@@ -525,6 +615,7 @@ fn decode(krate: &TokenStream, arguments: &[Argument]) -> TokenStream {
 
 fn write(krate: &TokenStream, wire: &Wire, always: bool) -> TokenStream {
     match wire {
+        Wire::Stream(_) => write(krate, &Wire::Object, true),
         Wire::Object if always => {
             quote!(reply.json(&#krate::calls::port(port)?.keep(value))?;)
         }
@@ -562,6 +653,10 @@ fn shape(krate: &TokenStream, ty: &Type, wire: &Wire) -> TokenStream {
                 quote!(#krate::calls::Shape::Object { name: #name, nullable: false })
             }
         },
+        Wire::Stream(item) => {
+            let item = shape(krate, item, &self::wire(item));
+            quote!(#krate::calls::Shape::Stream(const { &#item }))
+        }
         Wire::Function => {
             let mut parts = type_arguments(ty, "Callback").into_iter();
             let given = match parts.next() {

@@ -22,9 +22,6 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 Generated services send every struct and every list of structs as JSON. The [HLD](HLD.md#what-callers-get) asks for 10× to 100× gains by removing conversions, and the [benchmarks](docs/benchmarks.md) already show the faster routes. Keep the caller's types and calls unchanged in each task. Measure the installed call before and after on every host, with wrong-answer controls.
 
 - [ ] **Choose the encoding per call.** Small values can stay JSON. When Rust holds a tree, the measured tape beat JSON on all 11 documents by 1.09 to 4.50 times. When Rust holds only JSON text, pass the text on. Today the choice of route follows permission and the caller's order alone, never the input.
-- [ ] **Limit work in flight.** An `async fn` accepts calls without any bound on count or memory. Let the producer state a limit and make further calls wait. Edits: `calls/pool.rs`, `calls.ts`.
-- [ ] **Stream results.** Return a Rust stream as an async iterator that slows Rust to the speed of its reader. A callback or a `next` method written by hand does this today.
-- [ ] **Offer less exposure.** The consumer cannot yet choose to [reveal less](docs/boundary.md#release-exposure) at a cost. Report first what the shipped JS and binary reveal together.
 - [ ] **Compare with the established bridges.** Only `ts-rs` and `ffi-rs` were checked for what they can do. List what napi-rs, wasm-bindgen, UniFFI, Specta, Koffi and Neon let callers do, and adopt or reject each gap with a reason.
 
 ## Protect recovery through the first call

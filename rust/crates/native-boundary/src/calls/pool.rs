@@ -29,6 +29,8 @@ pub(super) struct Task {
     stage: AtomicU8,
     /// Where it runs instead of on our own threads.
     spawn: Option<Spawn>,
+    /// Whether JavaScript learns why it failed.
+    withhold: bool,
     /// Set for work that is told to stop and never dropped once it started.
     cancellation: Option<Cancellation>,
 }
@@ -41,6 +43,7 @@ impl Task {
         work: Work,
         deliver: Deliver,
         spawn: Option<Spawn>,
+        withhold: bool,
         cancellation: Option<Cancellation>,
     ) -> Arc<Self> {
         Arc::new(Self {
@@ -48,6 +51,7 @@ impl Task {
             queued: AtomicBool::new(false),
             stage: AtomicU8::new(0),
             spawn,
+            withhold,
             cancellation,
         })
     }
@@ -91,8 +95,8 @@ impl Task {
         }));
         let finished = match polled {
             Ok(Poll::Pending) => return,
-            Ok(Poll::Ready((result, reply))) => settle(result, reply),
-            Err(panic) => settle(Err(lost(&*panic)), Reply::detached()),
+            Ok(Poll::Ready((result, reply))) => settle(result, reply, self.withhold),
+            Err(panic) => settle(Err(lost(&*panic)), Reply::detached(), self.withhold),
         };
         let done = work.take();
         drop(work);
@@ -121,6 +125,7 @@ impl Drop for Turn {
             deliver(settle(
                 Err(lost(&"the executor stopped")),
                 Reply::detached(),
+                task.withhold,
             ));
         }
     }

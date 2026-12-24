@@ -17,8 +17,18 @@
 //! Cancelling drops a `pub async fn` at its next `.await`. One that has to clean up first takes a
 //! [`Cancellation`] and runs to its own end.
 //!
+//! A function that returns a [`Stream`] gives JavaScript an async iterator.
+//!
+//! `#[export(limit = 64)]` runs at most that many `pub async fn`s at once for each opened service.
+//! Further calls wait their turn in JavaScript. Without it, every call starts.
+//!
 //! Every exported module also gets `serve_call`, for a host that loads the library as a Node-API addon
 //! instead of through FFI. Forward one addon function to it and name that function to `addonCalls`.
+//!
+//! `#[export(withhold)]` keeps the reasons of refused and lost calls, such as panic messages and type
+//! names, from JavaScript, and the name of the module out of the C symbol. Errors that a function
+//! returns still arrive. Paths and other text the compiler puts into a library are the business of
+//! your build profile.
 //!
 //! `#[export(stateless)]` promises that no call depends on an earlier one, so JavaScript can choose
 //! where each one runs.
@@ -48,6 +58,7 @@ pub use cancellation::Cancellation;
 pub use numbers::{memory, numbers};
 #[doc(hidden)]
 pub use port::Port;
+pub use stream::Stream;
 
 mod callback;
 mod cancellation;
@@ -56,6 +67,7 @@ mod loaded;
 mod numbers;
 mod pool;
 mod port;
+mod stream;
 
 /// The low bits of the first argument name a function or one of the requests below. The rest name
 /// the port, or zero for a call that needs none.
@@ -101,6 +113,20 @@ pub enum Outcome {
 pub struct Failure {
     outcome: Outcome,
     reason: String,
+}
+
+impl Failure {
+    /// Only what a caller needs to decide what to do next.
+    fn withheld(self) -> Self {
+        let reason = match self.outcome {
+            Outcome::Refused => "the arguments do not fit",
+            _ => "the function failed",
+        };
+        Self {
+            reason: reason.to_owned(),
+            ..self
+        }
+    }
 }
 
 fn refused(reason: impl Display) -> Failure {
@@ -231,7 +257,18 @@ impl Formatter for SafeIntegers {
 }
 
 /// Turn a failure into its message and return the finished reply.
-fn settle(result: Result<Outcome, Failure>, mut reply: Reply<'static>) -> (Outcome, Vec<u8>) {
+fn settle(
+    result: Result<Outcome, Failure>,
+    mut reply: Reply<'static>,
+    withhold: bool,
+) -> (Outcome, Vec<u8>) {
+    let result = result.map_err(|failure| {
+        if withhold {
+            failure.withheld()
+        } else {
+            failure
+        }
+    });
     let outcome = conclude(result, &mut reply);
     (outcome, reply.into_bytes())
 }
@@ -358,6 +395,7 @@ pub unsafe fn answer(
     reply: *mut u8,
     capacity: u32,
     dispatch: Dispatch,
+    withhold: bool,
 ) -> f64 {
     let (id, call) = (call >> CALL_BITS, call & ((1 << CALL_BITS) - 1));
     #[cfg(target_family = "wasm")]
@@ -391,6 +429,13 @@ pub unsafe fn answer(
         dispatch(port.as_ref(), call, request, &mut reply)
     }))
     .unwrap_or_else(|panic| Err(lost(&*panic)));
+    let result = result.map_err(|failure| {
+        if withhold {
+            failure.withheld()
+        } else {
+            failure
+        }
+    });
     let outcome = conclude(result, &mut reply);
     let length = reply.length;
     HELD.set(reply.spilled);
@@ -406,6 +451,7 @@ pub fn carried(
     request: &[u8],
     reply: &mut [u8],
     dispatch: Dispatch,
+    withhold: bool,
 ) -> f64 {
     let (Ok(length), Ok(capacity)) = (u32::try_from(request.len()), u32::try_from(reply.len()))
     else {
@@ -423,7 +469,7 @@ pub fn carried(
     let (from, to) = (request.as_ptr(), reply.as_mut_ptr());
     // SAFETY: both come from live slices of these lengths, and an exclusive one overlaps nothing.
     // Replies are only ever written with initialized bytes.
-    unsafe { answer(call, from, length, to, capacity, dispatch) }
+    unsafe { answer(call, from, length, to, capacity, dispatch, withhold) }
 }
 
 fn panic_message(panic: &(dyn Any + Send)) -> &str {

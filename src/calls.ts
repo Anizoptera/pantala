@@ -191,7 +191,15 @@ function arrayBytes(name: string, form: ArrayForm, value: unknown): Uint8Array {
 // Bit operators would lose the size of an array above 2 GB.
 const aligned = (length: number) => Math.ceil(length / 8) * 8;
 
-function send(lane: Lane, call: number, form: CallForm, args: unknown[], object?: number) {
+/** A finished request. Without `bytes` it lies in the shared room. */
+type Request = { length: number; bytes?: Uint8Array | undefined };
+
+function encode(
+  form: CallForm,
+  args: unknown[],
+  object: number | undefined,
+  share: () => Uint8Array,
+): Request {
   const { takes } = form;
   if (args.length > takes.length)
     throw new TypeError(
@@ -216,27 +224,33 @@ function send(lane: Lane, call: number, form: CallForm, args: unknown[], object?
   }
   const [array] = arrays;
   if (!array) {
-    if (text.length * 3 <= ROOM)
-      return lane.enter(call, encoder.encodeInto(text, lane.request()).written);
-    const encoded = encoder.encode(text);
-    return lane.enter(call, encoded.length, encoded);
+    if (text.length * 3 <= ROOM) return { length: encoder.encodeInto(text, share()).written };
+    const bytes = encoder.encode(text);
+    return { length: bytes.length, bytes };
   }
   // Rust can read a lone array where it is.
-  if (!text && arrays.length === 1) return lane.enter(call, array.length, array);
+  if (!text && arrays.length === 1) return { length: array.length, bytes: array };
   // The lengths of the arrays, the arrays and the JSON. Each starts at a multiple of eight, so Rust
   // can read numbers in place.
   let at = aligned(4 * arrays.length);
   let room = at + 3 * text.length;
   for (const part of arrays) room += aligned(part.length);
   const own = room > ROOM ? new Uint8Array(room) : undefined;
-  const target = own ?? lane.request();
+  const target = own ?? share();
   for (const [index, part] of arrays.entries()) {
     for (let byte = 0; byte < 4; byte++) target[4 * index + byte] = part.length >>> (8 * byte);
     target.set(part, at);
     at += aligned(part.length);
   }
   if (text) at += encoder.encodeInto(text, target.subarray(at)).written;
-  return lane.enter(call, at, own?.subarray(0, at));
+  return { length: at, bytes: own?.subarray(0, at) };
+}
+
+/** A request that nothing the caller does later can change. */
+function encodeForLater(form: CallForm, args: unknown[], object: number | undefined): Request {
+  const room = new Uint8Array(ROOM);
+  const { length, bytes = room } = encode(form, args, object, () => room);
+  return { length, bytes: bytes.slice(0, length) };
 }
 
 // Nothing in this instance can run again. A new one can.
@@ -259,6 +273,61 @@ type Pending = {
   finish(): void;
 };
 
+/** What Rust offers of a stream. */
+type Source = {
+  next(
+    signal: AbortSignal,
+  ): Promise<{ ok: true; value: ArrayLike<unknown> } | { ok: false; error: null }>;
+  close(): void;
+};
+
+function stream(source: Source): AsyncIterableIterator<unknown, undefined> {
+  const stop = new AbortController();
+  let ready: ArrayLike<unknown> = [];
+  let at = 0;
+  let open = true;
+  let last: Promise<unknown> = Promise.resolve();
+  function close() {
+    open = false;
+    source.close();
+  }
+  async function take(): Promise<IteratorResult<unknown, undefined>> {
+    if (open && at === ready.length) {
+      try {
+        const answer = await source.next(stop.signal);
+        if (!answer.ok) close();
+        // An array of numbers is one value, whatever its length.
+        else [ready, at] = [ArrayBuffer.isView(answer.value) ? [answer.value] : answer.value, 0];
+      } catch (error) {
+        // Leaving the loop stops a read on purpose.
+        if (open) {
+          close();
+          throw error;
+        }
+      }
+    }
+    return open ? { done: false, value: ready[at++] } : { done: true, value: undefined };
+  }
+  return {
+    // Readers can ask again before they were answered. Rust would run both reads at once.
+    next: () => {
+      const taken = last.then(take, take);
+      last = taken;
+      return taken;
+    },
+    async return() {
+      if (open) {
+        close();
+        stop.abort();
+      }
+      return { done: true, value: undefined };
+    },
+    [Symbol.asyncIterator]() {
+      return this;
+    },
+  };
+}
+
 /** One opened service. The lanes and the port are the only things that differ between hosts. */
 function openService<T extends object>(
   table: CallTable<T>,
@@ -276,6 +345,29 @@ function openService<T extends object>(
   const pending = new Map<number, Pending>();
   const functions = new Map<number, (...args: unknown[]) => unknown>();
   let lastFunction = 0;
+  let running = 0;
+  // Calls above the limit, oldest first. The argument says whether a place is free for it.
+  const waiting = new Set<(admitted: boolean) => void>();
+
+  /** Give the place of a finished call to the one that waits longest. */
+  function leave() {
+    const [next] = waiting;
+    if (next) next(true);
+    else running--;
+  }
+
+  function untilAdmitted(signal: AbortSignal | undefined) {
+    return new Promise<boolean>((resolve) => {
+      const abort = () => settled(false);
+      function settled(admitted: boolean) {
+        waiting.delete(settled);
+        signal?.removeEventListener("abort", abort);
+        resolve(admitted);
+      }
+      waiting.add(settled);
+      signal?.addEventListener("abort", abort);
+    });
+  }
   // What a directly called function threw. Its caller gets it back once Rust returned.
   let thrown: { cause: unknown } | undefined;
 
@@ -350,6 +442,8 @@ function openService<T extends object>(
         const id = JSON.parse(decoder.decode(bytes)) as number | null;
         return id === null ? null : wrap(form.object, id);
       }
+      case "stream":
+        return stream(wrap(form.object, JSON.parse(decoder.decode(bytes)) as number) as Source);
       default: {
         const Numbers = ARRAYS[form.returns];
         const size = Numbers.BYTES_PER_ELEMENT;
@@ -397,7 +491,11 @@ function openService<T extends object>(
   }
 
   function method(form: CallForm, number: number, identify?: () => number) {
-    const call = (args: unknown[], use: (outcome: number, bytes: Uint8Array) => unknown) => {
+    const call = (
+      args: unknown[],
+      use: (outcome: number, bytes: Uint8Array) => unknown,
+      prepared?: Request,
+    ) => {
       if (closing) throw callFailure("The service is closed.", "none");
       const object = identify?.();
       const outer = thrown;
@@ -405,7 +503,8 @@ function openService<T extends object>(
       const current = lane();
       depth++;
       try {
-        const packed = send(current, ((port << CALL_BITS) | number) >>> 0, form, args, object);
+        const { length, bytes } = prepared ?? encode(form, args, object, () => current.request());
+        const packed = current.enter(((port << CALL_BITS) | number) >>> 0, length, bytes);
         rethrow(form.name);
         const outcome = packed % 4;
         try {
@@ -450,13 +549,27 @@ function openService<T extends object>(
       if (signal !== undefined && typeof signal?.aborted !== "boolean")
         throw new TypeError("Pass an AbortSignal to " + form.name + " last, or nothing.");
       if (signal?.aborted) throw cancelled(form, false, signal.reason);
-      const free = lend(args);
+      const release = lend(args);
+      const limited = table.limit !== undefined && !form.unlimited;
+      let admitted = false;
+      const free = () => {
+        release();
+        if (admitted) leave();
+      };
       let id: number;
       try {
-        id = call(args, (outcome, bytes) => {
-          if (outcome) return settle(form, outcome, bytes);
-          return JSON.parse(decoder.decode(bytes));
-        }) as number;
+        let prepared: Request | undefined;
+        if (limited && running >= table.limit) {
+          prepared = encodeForLater(form, args, identify?.());
+          admitted = await untilAdmitted(signal);
+          if (signal?.aborted) throw cancelled(form, false, signal.reason);
+        } else if (limited) {
+          running++;
+          admitted = true;
+        }
+        const start = (outcome: number, bytes: Uint8Array) =>
+          outcome ? settle(form, outcome, bytes) : JSON.parse(decoder.decode(bytes));
+        id = call(args, start, prepared) as number;
       } catch (error) {
         free();
         throw error;
