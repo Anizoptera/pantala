@@ -12,7 +12,7 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 | Waits for | Unblocks |
 |---|---|
-| The maintainer allows the Rust source in a public repository, by publishing the crate or by letting that repository carry a copy | [UUID bridge](#uuid-bridge) |
+| The first release of this library. The maintainer wants nothing of it public earlier | [UUID bridge](#uuid-bridge) |
 | Unfinished edits by others in the terminal UI checkout are committed | [Terminal UI](#terminal-ui) |
 
 **Derived design.** The delivery order, interfaces and checks below are proposals. [Injecting a failure after real release](docs/measurements.md#recovery-across-callers) exposed retries in a cached loader and an independent fresh open. Even fixing an inner loader leaves outer callers free to repeat the mistake.
@@ -41,7 +41,7 @@ On the Rust side switch each authorized consumer per installed feature. For each
 
 ### UUID bridge
 
-- [ ] **Replace the conversion and batch wrappers** with a [generated service](README.md#call-rust-from-javascript) once its Rust source may be public. That repository already carries a copy of the built JS package and could carry the Rust crates the same way. Its next push would then publish them. Opening and closing already use this library. Remove local length, status and release decisions. Refuse spare capacity without consumption. Collect an overflow once and discard it on the issuing thread. Edits: bridge crate, adapters and generated outputs.
+- [ ] **Replace the conversion and batch wrappers** with a [generated service](README.md#call-rust-from-javascript) after the first release. Until then test it only on a branch that is never pushed. That repository is public and its unpushed commits already carry the built JS package, so its main branch waits for the release too. Opening and closing already use this library. Remove local length, status and release decisions. Refuse spare capacity without consumption. Collect an overflow once and discard it on the issuing thread. Edits: bridge crate, adapters and generated outputs.
 
 ### Terminal UI
 
