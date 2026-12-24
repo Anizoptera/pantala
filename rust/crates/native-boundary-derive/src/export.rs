@@ -18,6 +18,21 @@ fn method_name(function: &Ident) -> String {
     Inflection::Camel.apply(&function.unraw().to_string())
 }
 
+/// Rust allows parameter names that TypeScript refuses, or in the case of `this` takes for something
+/// other than a parameter. Callers pass arguments by position, so the added `_` changes no call.
+fn parameter_name(argument: &Ident) -> String {
+    let name = Inflection::Camel.apply(&argument.unraw().to_string());
+    match name.as_str() {
+        "arguments" | "await" | "case" | "catch" | "class" | "debugger" | "default" | "delete"
+        | "eval" | "export" | "extends" | "finally" | "function" | "implements" | "import"
+        | "instanceof" | "interface" | "new" | "null" | "package" | "private" | "protected"
+        | "public" | "switch" | "this" | "throw" | "try" | "typeof" | "var" | "void" | "with"
+        | "yield" | "break" | "const" | "continue" | "do" | "else" | "enum" | "false" | "for"
+        | "if" | "in" | "let" | "return" | "static" | "super" | "true" | "while" => name + "_",
+        _ => name,
+    }
+}
+
 /// How one value crosses. The generated TypeScript and Rust both follow this choice, which rests on
 /// the spelling alone. An alias of `Vec<u8>` therefore crosses as JSON on both sides.
 enum Wire {
@@ -536,7 +551,7 @@ fn one_call(
     let later = sig.asyncness.is_some();
     let received = arguments.iter().skip(usize::from(function.on.is_some()));
     let described = received.map(|argument| {
-        let name = Inflection::Camel.apply(&argument.name.unraw().to_string());
+        let name = parameter_name(&argument.name);
         let shape = shape(krate, &argument.owned, &argument.wire);
         let optional = argument.optional;
         quote!((#name, #shape, #optional))

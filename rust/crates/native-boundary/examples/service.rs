@@ -536,10 +536,11 @@ pub mod text_search {
     }
 
     /// Values nobody picked by hand, the same for the same seed.
-    pub fn list_anything(seed: u32, count: usize) -> Vec<Anything> {
-        let mut dice = Dice(u64::from(seed) + 0x9e37_79b9_7f4a_7c15);
+    // TypeScript refuses a parameter with the first name and drops one with the second.
+    pub fn list_anything(arguments: u32, this: usize) -> Vec<Anything> {
+        let mut dice = Dice(u64::from(arguments) + 0x9e37_79b9_7f4a_7c15);
         let kind = dice.kind(3);
-        (0..count).map(|_| dice.value(&kind)).collect()
+        (0..this).map(|_| dice.value(&kind)).collect()
     }
 
     pub fn list_anything_json(seed: u32, count: usize) -> String {
