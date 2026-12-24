@@ -1,0 +1,370 @@
+//! What outlives one call: objects JavaScript holds, answers that come later and questions to
+//! JavaScript. All of it belongs to a port, and one opened service owns one port.
+
+use std::{
+    any::Any,
+    cell::RefCell,
+    collections::{HashMap, VecDeque},
+    future::Future,
+    pin::Pin,
+    sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
+    task::{Context, Poll, Waker},
+    thread::{self, ThreadId},
+};
+
+use super::{Failure, Outcome, Reply, pool, refused};
+
+/// Tells JavaScript to drain the port. It carries nothing, so a host can merge several.
+type Signal = extern "C" fn();
+/// Runs a JavaScript function on this thread. It collects its arguments and leaves its answer
+/// through the service's own entry.
+type Invoke = extern "C" fn(slot: u32, length: u32);
+
+/// A WebAssembly module gets the function as an import, because it has no address.
+#[cfg(target_family = "wasm")]
+mod imported {
+    #[link(wasm_import_module = "native_boundary")]
+    unsafe extern "C" {
+        pub(super) safe fn invoke(slot: u32, length: u32);
+    }
+}
+
+/// What one opened service left with Rust.
+pub struct Port {
+    state: Mutex<State>,
+    /// Wakes the host thread that waits where a signal cannot cross threads.
+    ready: Condvar,
+    /// Synchronous callbacks can only run here.
+    home: ThreadId,
+}
+
+#[derive(Default)]
+struct State {
+    closed: bool,
+    signal: Option<Signal>,
+    invoke: Option<Invoke>,
+    /// Counts up and is never reused while the port lives, so a stale number finds nothing.
+    last_id: u32,
+    events: VecDeque<Vec<u8>>,
+    /// Set when the queue stops being empty or a call was cancelled, until the waiting thread
+    /// noticed.
+    rung: bool,
+    tasks: HashMap<u32, Arc<pool::Task>>,
+    objects: HashMap<u32, Arc<dyn Any + Send + Sync>>,
+    questions: HashMap<u32, Question>,
+}
+
+#[derive(Default)]
+struct Question {
+    answer: Option<Answer>,
+    waker: Option<Waker>,
+}
+
+/// The JSON a JavaScript function returned, or the message it threw.
+pub(super) type Answer = Result<Vec<u8>, String>;
+
+/// First byte of an event.
+const DONE: u8 = 1;
+const ASKED: u8 = 2;
+
+fn unpoisoned<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    // No user code runs under these locks, so a panic cannot leave them half changed.
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[derive(Default)]
+struct Ports {
+    last_id: u32,
+    open: HashMap<u32, Arc<Port>>,
+}
+
+fn ports() -> MutexGuard<'static, Ports> {
+    static PORTS: OnceLock<Mutex<Ports>> = OnceLock::new();
+    unpoisoned(PORTS.get_or_init(Mutex::default))
+}
+
+/// Closes the ports of a thread that ended without closing them, such as a terminated worker.
+#[derive(Default)]
+struct Owned(Vec<u32>);
+
+impl Drop for Owned {
+    fn drop(&mut self) {
+        for id in self.0.drain(..) {
+            close(id);
+        }
+    }
+}
+
+thread_local!(static OWNED: RefCell<Owned> = RefCell::default());
+
+/// Port numbers share a `u32` with the call number.
+pub(super) const PORT_BITS: u32 = 20;
+
+fn address(request: &[u8]) -> Result<usize, Failure> {
+    let bytes = request.first_chunk::<8>();
+    let bytes = bytes.ok_or_else(|| refused("the address is incomplete"))?;
+    Ok(u64::from_le_bytes(*bytes) as usize)
+}
+
+/// Open a port and return its number. The request holds the address of its signal, or zero where
+/// the host waits instead.
+pub(super) fn open(request: &[u8]) -> Result<u32, Failure> {
+    let port = Port {
+        state: Mutex::new(State {
+            // SAFETY: the TypeScript runtime passes a callback of this type and keeps it alive
+            // until `close` returned.
+            signal: unsafe { std::mem::transmute::<usize, Option<Signal>>(address(request)?) },
+            #[cfg(target_family = "wasm")]
+            invoke: Some(imported::invoke),
+            ..State::default()
+        }),
+        ready: Condvar::new(),
+        home: thread::current().id(),
+    };
+    let mut ports = ports();
+    if ports.open.len() + 1 >= 1 << PORT_BITS {
+        return Err(refused("too many open services. Close some"));
+    }
+    let id = loop {
+        ports.last_id = (ports.last_id + 1) % (1 << PORT_BITS);
+        if ports.last_id != 0 && !ports.open.contains_key(&ports.last_id) {
+            break ports.last_id;
+        }
+    };
+    ports.open.insert(id, Arc::new(port));
+    drop(ports);
+    OWNED.with_borrow_mut(|owned| owned.0.push(id));
+    Ok(id)
+}
+
+pub(super) fn find(id: u32) -> Option<Arc<Port>> {
+    ports().open.get(&id).cloned()
+}
+
+/// Release everything the port holds. No signal is sent once this returned.
+pub(super) fn close(id: u32) {
+    let Some(port) = ports().open.remove(&id) else {
+        return;
+    };
+    let _ = OWNED.try_with(|owned| {
+        if let Ok(mut owned) = owned.try_borrow_mut() {
+            owned.0.retain(|other| *other != id);
+        }
+    });
+    let left = std::mem::replace(
+        &mut *unpoisoned(&port.state),
+        State {
+            closed: true,
+            ..State::default()
+        },
+    );
+    port.ready.notify_all();
+    for task in left.tasks.into_values() {
+        task.cancel();
+    }
+    for question in left.questions.into_values() {
+        if let Some(waker) = question.waker {
+            waker.wake();
+        }
+    }
+    // Objects can run any code while they are dropped, so no lock is held here.
+}
+
+impl State {
+    fn next_id(&mut self) -> u32 {
+        self.last_id = self
+            .last_id
+            .checked_add(1)
+            .expect("a service made 2^32 calls. Reopen it");
+        self.last_id
+    }
+
+    fn announce(&mut self, kind: u8, outcome: u8, id: u32, parts: [&[u8]; 2], ready: &Condvar) {
+        let mut event = Vec::with_capacity(8 + parts[0].len() + parts[1].len());
+        event.extend([kind, outcome, 0, 0]);
+        event.extend(id.to_le_bytes());
+        event.extend(parts[0]);
+        event.extend(parts[1]);
+        self.events.push_back(event);
+        // JavaScript drains until the queue is empty, so only the first event needs a signal.
+        if self.events.len() == 1 {
+            if let Some(signal) = self.signal {
+                signal();
+            }
+            self.rung = true;
+            ready.notify_one();
+        }
+    }
+}
+
+impl Port {
+    pub(super) fn connect(&self, request: &[u8]) -> Result<(), Failure> {
+        // SAFETY: the TypeScript runtime passes a callback of this type and keeps it alive until
+        // `close` returned.
+        let invoke = unsafe { std::mem::transmute::<usize, Option<Invoke>>(address(request)?) };
+        unpoisoned(&self.state).invoke = invoke;
+        Ok(())
+    }
+
+    /// Take the oldest event.
+    pub(super) fn next(&self) -> Option<Vec<u8>> {
+        #[cfg(target_family = "wasm")]
+        pool::run_all();
+        unpoisoned(&self.state).events.pop_front()
+    }
+
+    /// Block until the queue stops being empty or a call was cancelled. For the thread that stands
+    /// in for a signal.
+    pub(super) fn wait(&self) -> Result<(), Failure> {
+        let mut state = self
+            .ready
+            .wait_while(unpoisoned(&self.state), |state| {
+                !state.rung && !state.closed
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        if state.closed {
+            return Err(refused("the service is closed"));
+        }
+        state.rung = false;
+        Ok(())
+    }
+
+    /// Run a function away from the calling thread. Its answer arrives as an event.
+    pub fn start(
+        self: &Arc<Self>,
+        work: impl Future<Output = (Result<Outcome, Failure>, Reply<'static>)> + Send + 'static,
+    ) -> u32 {
+        let port = Arc::downgrade(self);
+        let mut state = unpoisoned(&self.state);
+        let id = state.next_id();
+        let task = pool::Task::new(
+            Box::pin(work),
+            Box::new(move |(outcome, bytes)| {
+                let Some(port) = port.upgrade() else { return };
+                let mut state = unpoisoned(&port.state);
+                if state.tasks.remove(&id).is_some() {
+                    state.announce(DONE, outcome as u8, id, [&bytes, &[]], &port.ready);
+                }
+            }),
+        );
+        state.tasks.insert(id, task.clone());
+        drop(state);
+        pool::submit(task);
+        id
+    }
+
+    /// Stop a call. Returns whether it had started.
+    pub(super) fn cancel(&self, id: u32) -> bool {
+        let mut state = unpoisoned(&self.state);
+        let task = state.tasks.remove(&id);
+        // This may have been the last answer the waiting thread was there for.
+        state.rung = true;
+        self.ready.notify_one();
+        drop(state);
+        // A finished call has an event on its way, so it certainly started.
+        task.is_none_or(|task| task.cancel())
+    }
+
+    /// Give an object to JavaScript.
+    pub fn keep(&self, object: impl Any + Send + Sync) -> u32 {
+        let mut state = unpoisoned(&self.state);
+        let id = state.next_id();
+        if !state.closed {
+            state.objects.insert(id, Arc::new(object));
+        }
+        id
+    }
+
+    /// Look up an object JavaScript names.
+    pub fn object<T: Any + Send + Sync>(&self, id: u32) -> Result<Arc<T>, Failure> {
+        let object = unpoisoned(&self.state).objects.get(&id).cloned();
+        object
+            .and_then(|object| object.downcast().ok())
+            .ok_or_else(|| refused("the object is closed"))
+    }
+
+    pub(super) fn release(&self, id: u32) {
+        let object = unpoisoned(&self.state).objects.remove(&id);
+        // Dropped without the lock, because it can run any code.
+        drop(object);
+    }
+
+    /// Run a JavaScript function now, inside the call that received it.
+    pub(super) fn call_now(&self, slot: u32, arguments: Vec<u8>) -> Answer {
+        let invoke = unpoisoned(&self.state).invoke;
+        let Some(invoke) = invoke.filter(|_| self.home == thread::current().id()) else {
+            return Err(
+                "this thread cannot run JavaScript. Use `request` in an async function".into(),
+            );
+        };
+        let length = arguments.len() as u32;
+        super::HELD.set(arguments);
+        ANSWERED.set(None);
+        invoke(slot, length);
+        ANSWERED
+            .take()
+            .unwrap_or_else(|| Err("JavaScript gave no answer".into()))
+    }
+
+    /// Ask JavaScript to run a function and wait for its answer without blocking a thread.
+    pub(super) fn ask(self: &Arc<Self>, slot: u32, arguments: &[u8]) -> Asking {
+        let mut state = unpoisoned(&self.state);
+        let id = state.next_id();
+        if !state.closed {
+            state.questions.insert(id, Question::default());
+            state.announce(ASKED, 0, id, [&slot.to_le_bytes(), arguments], &self.ready);
+        }
+        Asking {
+            port: self.clone(),
+            id,
+        }
+    }
+
+    pub(super) fn answered(&self, id: u32, answer: Answer) {
+        let mut state = unpoisoned(&self.state);
+        // A question whose call was cancelled is gone, and its answer with it.
+        let waker = state.questions.get_mut(&id).and_then(|question| {
+            question.answer = Some(answer);
+            question.waker.take()
+        });
+        drop(state);
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+}
+
+thread_local! {
+    /// The answer to the innermost `call_now` on this thread.
+    pub(super) static ANSWERED: RefCell<Option<Answer>> = const { RefCell::new(None) };
+}
+
+/// Resolves when JavaScript answered.
+pub(super) struct Asking {
+    port: Arc<Port>,
+    id: u32,
+}
+
+impl Future for Asking {
+    type Output = Answer;
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Answer> {
+        let mut state = unpoisoned(&self.port.state);
+        let Some(question) = state.questions.get_mut(&self.id) else {
+            return Poll::Ready(Err("the service is closed".into()));
+        };
+        match question.answer.take() {
+            Some(answer) => Poll::Ready(answer),
+            None => {
+                question.waker = Some(context.waker().clone());
+                Poll::Pending
+            }
+        }
+    }
+}
+
+impl Drop for Asking {
+    fn drop(&mut self) {
+        unpoisoned(&self.port.state).questions.remove(&self.id);
+    }
+}

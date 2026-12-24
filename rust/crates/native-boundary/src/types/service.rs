@@ -10,43 +10,125 @@ use super::{
     export::{self, NOTE, Needs, Reachable, bind_imports},
 };
 
-/// One type at the edge of a call, with everything the exporter asks of it.
+/// What the exporter asks of a Rust type.
 #[derive(Clone, Copy)]
-pub struct Shape {
+pub struct RustType {
+    /// Prints a mention of the type.
     name: fn(&Config) -> String,
+    /// Collects its imports.
     needs: fn(&mut Needs<'_>),
+    /// Renders its declaration and the ones it needs.
     reach: fn(&mut Reachable<'_>),
+}
+
+/// One value at the edge of a call.
+#[derive(Clone, Copy)]
+pub enum Shape {
+    /// A Rust type, with everything the exporter asks of it.
+    Type(RustType),
+    /// An object of this service.
+    Object {
+        /// Its class.
+        name: &'static str,
+        /// Whether the function can return none.
+        nullable: bool,
+    },
+    /// A JavaScript function. What it receives comes from Rust and what it returns goes back.
+    Function {
+        /// What Rust passes.
+        arguments: &'static [Shape],
+        /// What Rust reads.
+        value: &'static Shape,
+    },
 }
 
 impl Shape {
     /// A type with its own TypeScript name.
     pub const fn of<T: TS + 'static>() -> Self {
-        Self {
+        Self::Type(RustType {
             name: T::name,
             needs: |v| export::visit_reference::<T>(v),
             reach: |v| export::visit_reference::<T>(v),
-        }
+        })
     }
 
     /// Bytes cross as they are, without a type of their own.
-    pub const BYTES: Self = Self {
+    pub const BYTES: Self = Self::Type(RustType {
         name: |_| "Uint8Array".to_owned(),
         needs: |_| {},
         reach: |_| {},
-    };
+    });
 
     /// No answer.
-    pub const VOID: Self = Self {
+    pub const VOID: Self = Self::Type(RustType {
         name: |_| "void".to_owned(),
         needs: |_| {},
         reach: |_| {},
-    };
+    });
+
+    /// Add the types that cross in `wanted` when this value crosses in `direction`.
+    fn collect(
+        self,
+        direction: Direction,
+        wanted: Direction,
+        needs: &mut Needs<'_>,
+        reachable: &mut Reachable<'_>,
+    ) {
+        match self {
+            Self::Type(ty) if direction == wanted => {
+                (ty.needs)(needs);
+                (ty.reach)(reachable);
+            }
+            Self::Type(_) | Self::Object { .. } => {}
+            Self::Function { arguments, value } => {
+                let back = match direction {
+                    Direction::IntoRust => Direction::FromRust,
+                    Direction::FromRust => Direction::IntoRust,
+                };
+                for argument in arguments {
+                    argument.collect(back, wanted, needs, reachable);
+                }
+                value.collect(direction, wanted, needs, reachable);
+            }
+        }
+    }
+
+    /// `here` prints what crosses this way and `back` what crosses the other way.
+    fn print(self, here: &Config, back: &Config, later: bool) -> String {
+        match self {
+            Self::Type(ty) => (ty.name)(here),
+            Self::Object { name, nullable } => {
+                format!("{name}{}", if nullable { " | null" } else { "" })
+            }
+            Self::Function { arguments, value } => {
+                let arguments: Vec<_> = arguments
+                    .iter()
+                    .enumerate()
+                    .map(|(index, shape)| {
+                        format!("arg{}: {}", index + 1, shape.print(back, here, false))
+                    })
+                    .collect();
+                let value = value.print(here, back, false);
+                // Only an async function can wait for JavaScript.
+                let promise = if later {
+                    format!(" | Promise<{value}>")
+                } else {
+                    String::new()
+                };
+                format!("({}) => {value}{promise}", arguments.join(", "))
+            }
+        }
+    }
 }
 
 /// One exported function, in the order of its call number.
 pub struct Method {
     /// The TypeScript method.
     pub name: &'static str,
+    /// The class that has this method.
+    pub on: Option<&'static str>,
+    /// Whether it returns a promise.
+    pub later: bool,
     /// Its doc comment, already formatted.
     pub docs: Option<String>,
     /// Name, type and whether a caller can leave it out.
@@ -57,6 +139,44 @@ pub struct Method {
     pub error: Option<Shape>,
     /// How the runtime encodes this call, as the fields of a `CallForm`.
     pub form: &'static str,
+}
+
+impl Method {
+    /// Whether it leaves something with Rust, so the service needs a port.
+    fn outlives_its_call(&self) -> bool {
+        let function = |a: &(_, Shape, _)| matches!(a.1, Shape::Function { .. });
+        self.later
+            || self.on.is_some()
+            || matches!(self.value, Shape::Object { .. })
+            || self.arguments.iter().any(function)
+    }
+
+    fn print(&self, into: &Config, from: &Config, out: &mut String) -> Result<(), ExportError> {
+        out.push_str(self.docs.as_deref().unwrap_or_default());
+        let mut arguments: Vec<_> = self
+            .arguments
+            .iter()
+            .map(|(name, shape, optional)| {
+                let optional = if *optional { "?" } else { "" };
+                format!("{name}{optional}: {}", shape.print(into, from, self.later))
+            })
+            .collect();
+        if self.later {
+            arguments.push("signal?: AbortSignal".to_owned());
+        }
+        let mut answer = self.value.print(from, into, false);
+        if let Some(error) = self.error {
+            answer = format!(
+                "{{ ok: true; value: {answer} }} | {{ ok: false; error: {} }}",
+                error.print(from, into, false)
+            );
+        }
+        if self.later {
+            answer = format!("Promise<{answer}>");
+        }
+        writeln!(out, "{}({}): {answer};", self.name, arguments.join(", "))?;
+        Ok(())
+    }
 }
 
 /// Everything JavaScript needs to know about one exported module.
@@ -88,29 +208,25 @@ impl Service {
         };
         let into = side("into", Direction::IntoRust);
         let from = side("from", Direction::FromRust);
-        let arguments = || {
-            self.methods
-                .iter()
-                .flat_map(|m| m.arguments.iter().map(|a| a.1))
-        };
-        let answers = || {
-            self.methods
-                .iter()
-                .flat_map(|m| [Some(m.value), m.error].into_iter().flatten())
-        };
+        // Every value with the way it crosses.
+        let values: Vec<_> = self
+            .methods
+            .iter()
+            .flat_map(|method| {
+                let given = method.arguments.iter().map(|a| (a.1, Direction::IntoRust));
+                let answers = [Some(method.value), method.error].into_iter().flatten();
+                given.chain(answers.map(|shape| (shape, Direction::FromRust)))
+            })
+            .collect();
 
         let mut rendered = Vec::new();
         let mut unknown = BTreeSet::new();
         let mut needed = Vec::new();
-        for (cfg, shapes) in [
-            (&into, &mut arguments() as &mut dyn Iterator<Item = Shape>),
-            (&from, &mut answers()),
-        ] {
+        for (cfg, wanted) in [(&into, Direction::IntoRust), (&from, Direction::FromRust)] {
             let mut needs = Needs::new(cfg);
             let mut reachable = Reachable::new(cfg);
-            for shape in shapes {
-                (shape.needs)(&mut needs);
-                (shape.reach)(&mut reachable);
+            for (shape, direction) in &values {
+                shape.collect(*direction, wanted, &mut needs, &mut reachable);
             }
             rendered.extend(reachable.finish()?);
             unknown.append(&mut needs.unknown);
@@ -165,38 +281,31 @@ impl Service {
         let mut out =
             format!("{NOTE}import type {{ CallTable }} from \"native-boundary/binding\";\n");
         out.push_str(&export::print_imports(imports));
-        write!(
+        let mut classes: Vec<_> = self.methods.iter().filter_map(|m| m.on).collect();
+        classes.dedup();
+        for class in classes {
+            writeln!(out, "\nexport type {class} = {{")?;
+            for method in self.methods.iter().filter(|m| m.on == Some(class)) {
+                method.print(into, from, &mut out)?;
+            }
+            out.push_str("/** Let Rust drop the object. Calls that already started finish. */\nclose(): void;\n};\n");
+        }
+        writeln!(
             out,
-            "\n{}export type {} = {{\n",
+            "\n{}export type {} = {{",
             self.docs.as_deref().unwrap_or_default(),
             self.type_name
         )?;
-        for method in &self.methods {
-            out.push_str(method.docs.as_deref().unwrap_or_default());
-            let arguments: Vec<_> = method
-                .arguments
-                .iter()
-                .map(|(name, shape, optional)| {
-                    let optional = if *optional { "?" } else { "" };
-                    format!("{name}{optional}: {}", (shape.name)(into))
-                })
-                .collect();
-            let value = (method.value.name)(from);
-            let answer = match method.error {
-                None => value,
-                Some(error) => format!(
-                    "{{ ok: true; value: {value} }} | {{ ok: false; error: {} }}",
-                    (error.name)(from)
-                ),
-            };
-            writeln!(out, "{}({}): {answer};", method.name, arguments.join(", "))?;
+        for method in self.methods.iter().filter(|m| m.on.is_none()) {
+            method.print(into, from, &mut out)?;
         }
         write!(
             out,
-            "}};\n\n/** Pass this to `nativeCalls` or `wasmCalls`. A library built from other source is refused. */\nexport const {}: CallTable<{}> = {{\nsymbol: \"{}\",\ncalls: [\n",
+            "}};\n\n/** Pass this to `nativeCalls` or `wasmCalls`. A library built from other source is refused. */\nexport const {}: CallTable<{}> = {{\nsymbol: \"{}\",\nport: {},\ncalls: [\n",
             self.name,
             self.type_name,
-            escape(self.symbol)
+            escape(self.symbol),
+            self.methods.iter().any(Method::outlives_its_call)
         )?;
         for method in &self.methods {
             writeln!(out, "{{ name: \"{}\", {} }},", method.name, method.form)?;

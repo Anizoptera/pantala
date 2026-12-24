@@ -83,6 +83,7 @@ try {
     $`bun ${serviceClient} ${service} ${serviceWasm}`,
     $`node ${serviceClient} ${service} ${serviceWasm}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${serviceWasm} --allow-ffi=${service} ${serviceClient} ${service} ${serviceWasm}`,
+    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${serviceWasm} --allow-ffi ${serviceClient} ${service} ${serviceWasm}`,
     $`bun ${client} ${library} ${wasm}`,
     $`node ${client} ${library} ${wasm}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${wasm} --allow-ffi=${library} ${client} ${library} ${wasm}`,

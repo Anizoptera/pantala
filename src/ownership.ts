@@ -6,6 +6,7 @@ export type Owner<T> = {
   methods: T;
   release: (() => void) | undefined;
   authorize: (() => boolean) | undefined;
+  later?: boolean | undefined;
 };
 
 function requireAccess({ authorize }: Owner<object>) {
@@ -21,7 +22,7 @@ export function exposeCached<T extends object>(owner: Owner<T>): T {
     view[key] = function (...args: unknown[]) {
       requireAccess(owner);
       const result: unknown = Reflect.apply(method, owner.methods, args);
-      if (isPromise(result)) pendingWork(result, () => owner);
+      if (isPromise(result) && !owner.later) pendingWork(result, () => owner);
       return result;
     };
   });
@@ -63,7 +64,12 @@ function activeCalls<T extends object>(owner: Owner<T>) {
       }
       throw failure;
     }
-    if (isPromise(result)) pendingWork(result, finish);
+    if (isPromise(result)) {
+      if (!owner.later) pendingWork(result, finish);
+      // A failed release has no caller left. Let it surface as an unhandled rejection.
+      void result.then(finish, finish);
+      return result;
+    }
     // A reentrant close can leave this successful call responsible for cleanup.
     finish();
     return result;

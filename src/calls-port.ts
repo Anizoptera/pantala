@@ -1,0 +1,205 @@
+import type { DynamicLibrary } from "node:ffi";
+import type { NativeSymbols } from "./binding";
+import { createRequire } from "node:module";
+import { MessageChannel, Worker } from "node:worker_threads";
+import type { Entry } from "./calls";
+import { CLOSE_PORT, NEXT_EVENT, ROOM, WAIT } from "./calls";
+
+/** What Rust makes JavaScript do. */
+export type PortHooks = {
+  /** Take every waiting event. */
+  drain(): void;
+  /** Run a function on this thread, now. */
+  invoke(slot: number, length: number): void;
+};
+
+/** How one host hears from Rust. */
+export type PortHost = {
+  /** Address Rust calls when events wait, or zero where the host waits or looks itself. */
+  readonly signal: bigint;
+  /**
+   * Create the address that runs a function on this thread. Deno demands an unrestricted grant for
+   * it, so only a caller who lends a function to a direct call needs one.
+   */
+  invoke?(): bigint;
+  listen(port: number): void;
+  /** Keep the process alive while an answer is due. */
+  busy(): void;
+  idle(): void;
+  /** Look for events after a step that can create some on this thread. */
+  poke?(): void;
+  close(): void;
+};
+
+type Library = {
+  file: string;
+  symbols: NativeSymbols;
+  symbol: string;
+  exports: unknown;
+  entry: Entry;
+  node: DynamicLibrary | undefined;
+};
+
+export function nativePort(
+  hooks: PortHooks,
+  library: Library,
+  afterwards: (work: () => void) => void,
+): PortHost {
+  if (typeof Bun !== "undefined") return bunPort(hooks, afterwards);
+  if ("Deno" in globalThis) return denoPort(hooks, library, afterwards);
+  return nodePort(hooks, library, afterwards);
+}
+
+function bunPort(hooks: PortHooks, afterwards: (work: () => void) => void): PortHost {
+  const { JSCallback } = createRequire(import.meta.url)("bun:ffi") as typeof import("bun:ffi");
+  const signal = new JSCallback(hooks.drain, { args: [], returns: "void", threadsafe: true });
+  let invoke: InstanceType<typeof JSCallback> | undefined;
+  // A thread-safe callback does not keep Bun running. An idle channel does, without a timer.
+  const { port1, port2 } = new MessageChannel();
+  port1.unref();
+  return {
+    signal: BigInt(signal.ptr ?? 0),
+    invoke() {
+      invoke = new JSCallback(hooks.invoke, { args: ["u32", "u32"], returns: "void" });
+      return BigInt(invoke.ptr ?? 0);
+    },
+    listen() {},
+    busy: () => port1.ref(),
+    idle: () => port1.unref(),
+    close() {
+      port1.close();
+      port2.close();
+      afterwards(() => {
+        signal.close();
+        invoke?.close();
+      });
+    },
+  };
+}
+
+interface DenoCallback {
+  readonly pointer: unknown;
+  close(): void;
+}
+interface DenoFfi {
+  UnsafeCallback: new (type: object, run: PortHooks["invoke"]) => DenoCallback;
+  UnsafePointer: { value(pointer: unknown): bigint };
+}
+
+function denoPort(
+  hooks: PortHooks,
+  { exports }: Library,
+  afterwards: (work: () => void) => void,
+): PortHost {
+  const deno = Reflect.get(globalThis, "Deno") as DenoFfi;
+  const { [WAIT]: enter } = exports as {
+    [WAIT]: (...args: Parameters<Entry>) => Promise<number>;
+  };
+  const reply = new Uint8Array(ROOM);
+  let invoke: DenoCallback | undefined;
+  let call = 0;
+  let due = false;
+  let waiting = false;
+  // Wait only while an answer is due. The wait itself keeps Deno running, and cancelling ends it.
+  async function wait() {
+    waiting = true;
+    do {
+      waiting = due && (await enter(call, new Uint8Array([1]), 1, reply, ROOM)) % 4 === 0;
+      if (waiting) hooks.drain();
+    } while (waiting);
+  }
+  return {
+    signal: 0n,
+    invoke() {
+      invoke = new deno.UnsafeCallback(
+        { parameters: ["u32", "u32"], result: "void" },
+        hooks.invoke,
+      );
+      return BigInt(deno.UnsafePointer.value(invoke.pointer));
+    },
+    listen(port) {
+      call = ((port << 12) | NEXT_EVENT) >>> 0;
+    },
+    busy() {
+      due = true;
+      if (!waiting) void wait();
+    },
+    idle() {
+      due = false;
+    },
+    close() {
+      afterwards(() => invoke?.close());
+    },
+  };
+}
+
+// Node cannot be called from another thread. A worker waits inside Rust instead and passes on that
+// something is ready. It never sees the event, so there is one way to read them.
+const waiter = `
+const { parentPort, workerData } = require("node:worker_threads");
+const { file, symbols, symbol, call, room } = workerData;
+const { functions } = process.getBuiltinModule("node:ffi").dlopen(file, symbols);
+const wait = new Uint8Array([1]);
+const reply = new Uint8Array(room);
+while (functions[symbol](call, wait, 1, reply, room) % 4 === 0) parentPort.postMessage(0);
+`;
+
+const atExit = new Set<() => void>();
+function closeAll() {
+  for (const close of atExit) close();
+}
+
+function nodePort(
+  hooks: PortHooks,
+  { file, symbols, symbol, entry, node }: Library,
+  afterwards: (work: () => void) => void,
+): PortHost {
+  if (!node) throw new Error("Node FFI did not return its library.");
+  let invoke: bigint | undefined;
+  let worker: Worker | undefined;
+  let stop: (() => void) | undefined;
+  return {
+    signal: 0n,
+    invoke: () =>
+      (invoke = node.registerCallback(
+        { arguments: ["uint32", "uint32"], return: "void" },
+        hooks.invoke,
+      )),
+    listen(port) {
+      const call = ((port << 12) | NEXT_EVENT) >>> 0;
+      worker = new Worker(waiter, {
+        eval: true,
+        workerData: { file, symbols, symbol, call, room: ROOM },
+      });
+      worker.on("message", hooks.drain);
+      worker.unref();
+      // Node waits for its workers before it exits, and this one waits for Rust.
+      const close = ((port << 12) | CLOSE_PORT) >>> 0;
+      stop = () => void entry(close, new Uint8Array(1), 0, new Uint8Array(ROOM), ROOM);
+      if (!atExit.size) process.once("exit", closeAll);
+      atExit.add(stop);
+    },
+    busy: () => worker?.ref(),
+    idle: () => worker?.unref(),
+    close() {
+      if (stop) atExit.delete(stop);
+      if (!atExit.size) process.off("exit", closeAll);
+      const last = invoke;
+      if (last !== undefined) afterwards(() => node.unregisterCallback(last));
+    },
+  };
+}
+
+/** One thread runs everything, so look for events right after each step. */
+export function wasmPort(hooks: PortHooks): PortHost {
+  let due = false;
+  function poke() {
+    if (due) return;
+    due = true;
+    queueMicrotask(() => {
+      due = false;
+      hooks.drain();
+    });
+  }
+  return { signal: 0n, listen() {}, busy: poke, idle() {}, poke, close() {} };
+}

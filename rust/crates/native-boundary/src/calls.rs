@@ -5,7 +5,11 @@
 //! per function, so Bun, Node.js, Deno and WebAssembly run the same code. The symbol carries a
 //! fingerprint of all signatures. A library built from other source lacks it and is refused while
 //! opening, before anything ran.
-#![allow(unsafe_code)] // The only module that touches the caller's buffers.
+//!
+//! A `pub fn` runs on the calling thread. A `pub async fn` runs on another one and returns a promise.
+//! A type with public `&self` methods becomes an object JavaScript closes. A [`Callback`] argument is
+//! a JavaScript function.
+#![allow(unsafe_code)] // The only module that touches the caller's buffers and callbacks.
 
 use std::{
     any::Any,
@@ -15,6 +19,7 @@ use std::{
     mem::MaybeUninit,
     panic::{AssertUnwindSafe, catch_unwind},
     slice,
+    sync::Arc,
 };
 
 use serde_core::{Deserialize, Serialize};
@@ -24,13 +29,38 @@ pub use native_boundary_derive::export;
 
 #[doc(hidden)]
 pub use crate::types::service::{Method, Service, Shape};
+pub use callback::{Callback, CallbackFailed};
+#[doc(hidden)]
+pub use port::Port;
 
-/// Asks for the reply that did not fit. No function has this number.
-const COLLECT: u32 = u32::MAX;
-/// Asks a WebAssembly module for room in its own memory. The request length names the size and the
-/// capacity picks the buffer: 0 for requests, 1 for replies.
+mod callback;
+mod pool;
+mod port;
+
+/// The low bits of the first argument name a function or one of the requests below. The rest name
+/// the port, or zero for a call that needs none.
+const CALL_BITS: u32 = 32 - port::PORT_BITS;
+/// The reply that did not fit.
+const COLLECT: u32 = 0xfff;
+/// Room in a WebAssembly module's own memory. The request length names the size and the capacity
+/// picks the buffer.
 #[cfg(target_family = "wasm")]
-const RESERVE: u32 = u32::MAX - 1;
+const RESERVE: u32 = 0xffe;
+const OPEN_PORT: u32 = 0xffd;
+const CLOSE_PORT: u32 = 0xffc;
+/// The next event. A request byte of one waits until there is one and leaves it in the queue.
+const NEXT_EVENT: u32 = 0xffb;
+/// Stop a later answer. Replies with whether its function had started.
+const CANCEL: u32 = 0xffa;
+const RELEASE_OBJECT: u32 = 0xff9;
+/// What a JavaScript function answered: the question's number or zero for the innermost direct call,
+/// one byte for success, then JSON or the message it threw.
+const ANSWER: u32 = 0xff8;
+/// The address that runs a JavaScript function on this thread. Sent before the first direct call
+/// can happen, because a host can demand more permission for creating it.
+const CONNECT: u32 = 0xff7;
+/// Every number from here up is a request.
+const FIRST_REQUEST: u32 = CONNECT;
 
 /// What the reply bytes are. Two low bits of the returned number, below the length.
 #[derive(Clone, Copy)]
@@ -60,6 +90,13 @@ fn refused(reason: impl Display) -> Failure {
     }
 }
 
+fn lost(panic: &(dyn Any + Send)) -> Failure {
+    Failure {
+        outcome: Outcome::Lost,
+        reason: panic_message(panic).to_owned(),
+    }
+}
+
 /// Writes into the caller's buffer and moves to the heap only when that is full, so an ordinary
 /// reply is neither allocated nor copied.
 #[doc(hidden)]
@@ -68,6 +105,21 @@ pub struct Reply<'caller> {
     length: usize,
     /// The whole reply once it outgrew the buffer.
     spilled: Vec<u8>,
+}
+
+impl Reply<'static> {
+    /// A reply that waits for JavaScript to fetch it.
+    pub fn detached() -> Self {
+        Self {
+            buffer: &mut [],
+            length: 0,
+            spilled: Vec::new(),
+        }
+    }
+
+    fn into_bytes(self) -> Vec<u8> {
+        self.spilled
+    }
 }
 
 impl Reply<'_> {
@@ -149,10 +201,79 @@ impl Formatter for SafeIntegers {
     }
 }
 
+/// Turn a failure into its message and return the finished reply.
+fn settle(result: Result<Outcome, Failure>, mut reply: Reply<'static>) -> (Outcome, Vec<u8>) {
+    let outcome = conclude(result, &mut reply);
+    (outcome, reply.into_bytes())
+}
+
+fn conclude(result: Result<Outcome, Failure>, reply: &mut Reply<'_>) -> Outcome {
+    result.unwrap_or_else(|failure| {
+        reply.restart();
+        reply.bytes(failure.reason.as_bytes());
+        failure.outcome
+    })
+}
+
 /// Read JSON arguments as a tuple.
 #[doc(hidden)]
-pub fn arguments<'de, T: Deserialize<'de>>(request: &'de [u8]) -> Result<T, Failure> {
-    serde_json::from_slice(request).map_err(refused)
+pub fn arguments<'de, T: Deserialize<'de>>(
+    port: Option<&Arc<Port>>,
+    request: &'de [u8],
+) -> Result<T, Failure> {
+    callback::reading(port, || serde_json::from_slice(request)).map_err(refused)
+}
+
+/// The port of a call that needs one.
+#[doc(hidden)]
+pub fn port(port: Option<&Arc<Port>>) -> Result<&Arc<Port>, Failure> {
+    port.ok_or_else(|| refused("the service is closed"))
+}
+
+/// Everything JavaScript asks for besides running a function.
+fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Outcome, Failure> {
+    let number = || {
+        request
+            .split_first_chunk::<4>()
+            .map(|(number, rest)| (u32::from_le_bytes(*number), rest))
+            .ok_or_else(|| refused("the request is incomplete"))
+    };
+    let port = port::find(id);
+    match call {
+        OPEN_PORT => reply.json(&port::open(request)?)?,
+        CLOSE_PORT => port::close(id),
+        CONNECT => self::port(port.as_ref())?.connect(request)?,
+        NEXT_EVENT => {
+            let port = self::port(port.as_ref())?;
+            if request.first() == Some(&1) {
+                port.wait()?;
+            } else if let Some(event) = port.next() {
+                reply.bytes(&event);
+            }
+        }
+        CANCEL => reply.json(&self::port(port.as_ref())?.cancel(number()?.0))?,
+        // Closing twice, or after the service, changes nothing.
+        RELEASE_OBJECT => {
+            if let Some(port) = port {
+                port.release(number()?.0);
+            }
+        }
+        ANSWER => {
+            let (question, rest) = number()?;
+            let answer = match rest.split_first() {
+                Some((1, json)) => Ok(json.to_vec()),
+                Some((_, message)) => Err(String::from_utf8_lossy(message).into_owned()),
+                None => return Err(refused("the answer is incomplete")),
+            };
+            match (question, port) {
+                (0, _) => port::ANSWERED.set(Some(answer)),
+                (question, Some(port)) => port.answered(question, answer),
+                (_, None) => {}
+            }
+        }
+        _ => return unknown_call(call),
+    }
+    Ok(Outcome::Value)
 }
 
 /// Separate JSON arguments from the raw bytes behind them. Four bytes in front hold the JSON length.
@@ -174,6 +295,14 @@ pub fn unknown_call<T>(call: u32) -> Result<T, Failure> {
     Err(refused(format!("there is no function {call}")))
 }
 
+thread_local! {
+    /// The reply that did not fit, until this thread's next call.
+    static HELD: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+#[doc(hidden)]
+pub type Dispatch = fn(Option<&Arc<Port>>, u32, &[u8], &mut Reply<'_>) -> Result<Outcome, Failure>;
+
 /// Run one call and return the reply length times four plus its [`Outcome`]. A length above
 /// `capacity` means the reply is held for this thread until its next call, so collecting it never
 /// runs the function again. `f64` holds the sum exactly and reaches every host as a plain number.
@@ -188,9 +317,9 @@ pub unsafe fn answer(
     request_length: u32,
     reply: *mut u8,
     capacity: u32,
-    dispatch: fn(u32, &[u8], &mut Reply<'_>) -> Result<Outcome, Failure>,
+    dispatch: Dispatch,
 ) -> f64 {
-    thread_local!(static HELD: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) });
+    let (id, call) = (call >> CALL_BITS, call & ((1 << CALL_BITS) - 1));
     #[cfg(target_family = "wasm")]
     if call == RESERVE {
         return reserve(request_length as usize, capacity as usize);
@@ -214,18 +343,15 @@ pub unsafe fn answer(
         return held.len() as f64;
     }
     // A panic must not unwind into the host. State it left behind belongs to the producer.
-    let result = catch_unwind(AssertUnwindSafe(|| dispatch(call, request, &mut reply)))
-        .unwrap_or_else(|panic| {
-            Err(Failure {
-                outcome: Outcome::Lost,
-                reason: panic_message(&*panic).to_owned(),
-            })
-        });
-    let outcome = result.unwrap_or_else(|failure| {
-        reply.restart();
-        reply.bytes(failure.reason.as_bytes());
-        failure.outcome
-    });
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if call >= FIRST_REQUEST {
+            return serve(call, id, request, &mut reply);
+        }
+        let port = if id == 0 { None } else { port::find(id) };
+        dispatch(port.as_ref(), call, request, &mut reply)
+    }))
+    .unwrap_or_else(|panic| Err(lost(&*panic)));
+    let outcome = conclude(result, &mut reply);
     let length = reply.length;
     HELD.set(reply.spilled);
     length as f64 * 4.0 + f64::from(outcome as u8)
@@ -242,12 +368,15 @@ fn panic_message(panic: &(dyn Any + Send)) -> &str {
 /// WebAssembly code can only read its own memory, so requests and replies live there.
 #[cfg(target_family = "wasm")]
 fn reserve(size: usize, which: usize) -> f64 {
-    thread_local!(static ROOM: RefCell<[Vec<u8>; 2]> = const { RefCell::new([Vec::new(), Vec::new()]) });
-    ROOM.with_borrow_mut(|rooms| {
-        rooms.get_mut(which).map_or(0.0, |room| {
-            room.clear();
-            room.reserve_exact(size);
-            room.as_mut_ptr() as usize as f64
-        })
+    thread_local!(static ROOMS: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) });
+    ROOMS.with_borrow_mut(|rooms| {
+        // A call made inside a callback must not touch the buffers of the call around it.
+        if rooms.len() <= which {
+            rooms.resize_with(which + 1, Vec::new);
+        }
+        let mut room = Vec::with_capacity(size);
+        let start = room.as_mut_ptr() as usize as f64;
+        rooms[which] = room;
+        start
     })
 }

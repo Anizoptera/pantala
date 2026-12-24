@@ -62,6 +62,79 @@ function check(service: TextSearch, route: string) {
   assert.equal(service.reverse("ok"), "ko", route);
 }
 
+const settled = (promise: Promise<unknown>) =>
+  promise.then(
+    () => assert.fail("expected a rejection"),
+    (error: unknown) => error as Error & { effect: string },
+  );
+
+// Deno grants a file to load without granting native code a function to call.
+type Permissions = { querySync(what: { name: "ffi" }): { state: string } };
+const deno: { permissions: Permissions } | undefined = Reflect.get(globalThis, "Deno");
+const scoped =
+  deno !== undefined && deno.permissions.querySync({ name: "ffi" }).state !== "granted";
+
+async function checkLater(service: TextSearch, route: string) {
+  const opened = service.openDocument("a\nb\nc");
+  assert(opened.ok);
+  const document = opened.value;
+  assert.equal(service.lineCount(document), 3);
+  assert.equal(document.append(new Uint8Array(4)), 7);
+  const read: string[] = [];
+  for (let line; (line = await document.nextLine()) !== null;) read.push(line);
+  assert.deepEqual(read, ["a", "b", "c"]);
+
+  const own = new Error("mine");
+  // A function can call back into the service without disturbing the call it runs in.
+  if (scoped && route === "FFI") {
+    assert.throws(() => document.keepLines(() => true), { effect: "none", message: /allow-ffi/ });
+  } else {
+    const kept = document.keepLines((line, index) => service.reverse(line) === line && index !== 1);
+    assert.deepEqual(kept, ["a", "c"]);
+    assert.throws(
+      () =>
+        document.keepLines(() => {
+          throw own;
+        }),
+      (error) => error === own,
+    );
+    // @ts-expect-error Rust cannot wait for a promise here
+    assert.throws(() => document.keepLines(async () => true), TypeError);
+  }
+
+  // Many at once, answered in any order.
+  const sums = await Promise.all(
+    Array.from({ length: 50 }, (_, i) =>
+      service.sumAnswers([i, i], async (n) => {
+        if (n % 2) await new Promise((done) => setTimeout(done, 1));
+        return n * 2;
+      }),
+    ),
+  );
+  assert.deepEqual(
+    sums,
+    Array.from({ length: 50 }, (_, i) => ({ ok: true, value: i * 4 })),
+  );
+  const failed = await service.sumAnswers([1], () => Promise.reject(own));
+  assert(!failed.ok && failed.error.includes("mine"));
+
+  // Cancelling says whether the function ran. The answer it was waiting for changes nothing.
+  const early = await settled(document.nextLine(AbortSignal.abort("no")));
+  assert.deepEqual([early.name, early.effect, early.cause], ["AbortError", "none", "no"]);
+  const controller = new AbortController();
+  const late = settled(
+    service.sumAnswers([1], () => (controller.abort("stop"), 1), controller.signal),
+  );
+  assert.deepEqual([(await late).name, (await late).effect], ["AbortError", "uncertain"]);
+
+  document.close();
+  document.close();
+  assert.throws(() => document.append(new Uint8Array()), { effect: "none" });
+  assert.throws(() => service.lineCount(document), { effect: "none" });
+  assert.equal((await settled(document.nextLine())).effect, "none");
+  assert.equal(service.openDocuments(), 0);
+}
+
 for (const [binding, route] of [
   [native, "FFI"],
   [wasm, "Wasm"],
@@ -71,6 +144,7 @@ for (const [binding, route] of [
   if (!opened.ok) throw new AggregateError(opened.error.causes, opened.error.message);
   assert.equal(opened.route, route);
   check(opened.value, route);
+  await checkLater(opened.value, route);
   // A panic stays inside Rust natively. WebAssembly cannot recover, so its instance is finished.
   assert.throws(
     () => opened.value.powerOfTwo(64),
@@ -81,11 +155,31 @@ for (const [binding, route] of [
   opened.value.close();
 }
 
+// Closing refuses new calls at once, lets an accepted one answer and then drops what is left.
+{
+  const [first, second] = await Promise.all([openService(native), openService(native)]);
+  assert(first.ok && second.ok);
+  const left = first.value.openDocument("left");
+  assert(left.ok && second.value.openDocuments() === 1);
+  const accepted = first.value.sumAnswers([1, 2], async (n) => n);
+  first.value.close();
+  assert.throws(() => first.value.reverse("a"));
+  assert.deepEqual(await accepted, { ok: true, value: 3 });
+  await new Promise((done) => setTimeout(done, 0));
+  assert.equal(second.value.openDocuments(), 0);
+  // A panic on another thread reaches its caller alone.
+  assert.equal((await settled(second.value.stopAfterStart())).effect, "uncertain");
+  assert.equal(second.value.reverse("ab"), "ba");
+  // Left open on purpose. An idle service must not keep the process alive.
+}
+
 // A library built from other source fails to open instead of misreading a call.
+const staleNative = nativeCalls(file, { ...textSearch, symbol: "nb_text_search_old" });
 for (const binding of [
-  nativeCalls(file, { ...textSearch, symbol: "nb_text_search_old" }),
+  staleNative,
   wasmCalls(readFileSync(moduleFile), { ...textSearch, symbol: "nb_text_search_old" }),
 ]) {
   const stale = await openService(binding);
   assert(!stale.ok);
+  if (binding === staleNative) assert.match(String(stale.error.causes[0]), /Rebuild it/);
 }

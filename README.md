@@ -46,7 +46,53 @@ Build the same crate for `wasm32-unknown-unknown` and use `wasmCalls(bytes, text
 - **Errors.** `Result` becomes `{ ok }`. A thrown error has an `effect`. `"none"` means the function never ran, for example because an argument did not fit its type. `"uncertain"` means it ran and its answer is lost, because it panicked or returned an integer JavaScript would round. Return integers above 2^53 as a `String`.
 - **Stale builds.** The symbol name contains a fingerprint of the signatures. A library built from other signatures fails to open. A changed field inside a type is not part of it, so build the library and the TypeScript together.
 - **After a panic.** A native library keeps working and its message is in the error. WebAssembly cannot recover, so that instance refuses further calls. Open a new one.
-- **Blocking.** A call runs on the calling thread. Run long work on a worker.
+- **Blocking.** An ordinary function runs on the calling thread. Make long work an `async fn`.
+
+### Objects, promises and callbacks
+
+```rust
+use native_boundary::calls::{self, Callback};
+
+#[calls::export]
+pub mod files {
+    use super::*;
+
+    pub struct Reader { lines: Mutex<Lines> }
+
+    pub fn open(path: &str) -> Result<Reader, String> { .. }
+
+    impl Reader {
+        pub async fn next(&self) -> Option<String> { .. }
+        pub fn keep(&self, wanted: Callback<(String,), bool>) -> u32 { .. }
+    }
+
+    pub async fn import(paths: Vec<String>, progress: Callback<(u32,), ()>) -> Result<u32, String> {
+        for (done, path) in (1..).zip(paths) {
+            progress.request((done,)).await.map_err(|error| error.to_string())?;
+        }
+        ..
+    }
+}
+```
+
+```ts
+const reader = files.open("/tmp/a.txt"); // { ok: true, value: Reader } | { ok: false, error: string }
+if (!reader.ok) throw new Error(reader.error);
+for (let line; (line = await reader.value.next()) !== null;) console.log(line);
+reader.value.close();
+
+const stop = new AbortController();
+await files.import(["a", "b"], async (done) => show(done), stop.signal);
+```
+
+- **Objects.** A `pub struct` in the module stays in Rust and JavaScript holds an object with its `pub` methods. Methods take `&self`, because several calls can use one object at once. Keep what changes in a `Mutex`. `close()` drops the object once running calls finish. One nobody closed is dropped after garbage collection.
+- **Promises.** An `async fn` runs on Rust's own threads and may block them. It returns a promise and takes an optional `AbortSignal` last. Such calls can run at the same time and finish in any order. When order matters, await each one or queue the work in an ordinary function.
+- **Cancelling.** The promise rejects at once with an `AbortError`. Its `effect` is `"none"` if the function never started and `"uncertain"` otherwise. Rust drops the function at its next `.await`. One that never awaits runs to its end.
+- **Callbacks.** In an `async fn`, `request(..).await` runs the JavaScript function and waits for its answer or promise. That also slows Rust down to the speed of JavaScript. In an ordinary function, `call(..)` runs it at once and cannot take a promise. What it throws reaches the caller unchanged. A callback lives as long as the call that received it.
+- **Closing the service.** New calls are refused at once. Accepted ones still answer. Then every object is dropped. The library itself stays loaded, because its threads outlive their work.
+- **Exit.** A pending promise keeps the process running. An idle service does not.
+- **Deno.** `--allow-ffi=<file>` is enough, except for `call(..)`. Deno lets native code call a function directly only with `--allow-ffi` for every file. Without it that one call fails with `effect: "none"`.
+- **WebAssembly.** There is one thread, so an `async fn` runs between JavaScript's own steps and blocks while it computes. A signal can stop it only where it awaits.
 
 ## Generate TypeScript from Rust
 

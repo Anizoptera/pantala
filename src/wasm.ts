@@ -56,11 +56,19 @@ function capture(imports: WasmImports) {
   return snapshot;
 }
 
+/** What a projection can use of the instance it was called for. */
+type WasmInstance = {
+  readonly memory: { readonly buffer: ArrayBuffer } | undefined;
+  /** Runs when the service closes. Set it while projecting. */
+  release?: () => void;
+};
+
 export function moduleBinding(
   bytes: Uint8Array,
   required: Record<string, WasmSignature>,
   imports: WasmImports,
-  project: (methods: unknown, memory: { readonly buffer: ArrayBuffer } | undefined) => object,
+  project: (methods: unknown, instance: WasmInstance) => object,
+  later = false,
 ) {
   // A mutable subview can be replaced during compilation. Copy only its span.
   if (!isUint8Array(bytes)) throw new TypeError("Pass the Wasm bytes as a Uint8Array.");
@@ -152,16 +160,22 @@ export function moduleBinding(
         return invoke(() => call(...args));
       };
     }
-    memory = instance.exports.memory as typeof memory;
-    return { exports: methods };
+    current = { exports: methods, memory: instance.exports.memory as WasmInstance["memory"] };
+    return current;
   }
   // Acquisition and projection run back to back for one instance.
-  let memory: { readonly buffer: ArrayBuffer } | undefined;
-  return hostBinding("Wasm", instantiate, (methods) => project(methods, memory), {
-    check: () => (source ? verify(new WebAssembly.Module(source)) : refusal),
-    checkAsync: () =>
-      (checking ??= source
-        ? shareCheck(WebAssembly.compile(source).then(verify))
-        : Promise.resolve(refusal)),
-  });
+  let current: (WasmInstance & { exports: unknown }) | undefined;
+  return hostBinding(
+    "Wasm",
+    instantiate,
+    (methods) => project(methods, current ?? { memory: undefined }),
+    {
+      later,
+      check: () => (source ? verify(new WebAssembly.Module(source)) : refusal),
+      checkAsync: () =>
+        (checking ??= source
+          ? shareCheck(WebAssembly.compile(source).then(verify))
+          : Promise.resolve(refusal)),
+    },
+  );
 }

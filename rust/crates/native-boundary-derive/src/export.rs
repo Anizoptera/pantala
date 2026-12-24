@@ -3,8 +3,8 @@ use std::collections::HashSet;
 use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 use syn::{
-    FnArg, GenericArgument, Ident, Item, ItemFn, ItemMod, Pat, PathArguments, Result, ReturnType,
-    Type, Visibility, ext::IdentExt, parse_quote,
+    Attribute, FnArg, GenericArgument, Ident, ImplItem, Item, ItemMod, Pat, PathArguments,
+    ReceiverKind, Result, ReturnType, Signature, Type, Visibility, ext::IdentExt, parse_quote,
 };
 
 use crate::{attr::Inflection, utils::extract_docs};
@@ -24,6 +24,18 @@ enum Wire {
     Text,
     Bytes,
     Json,
+    /// An object of this module. Its number crosses.
+    Object,
+    /// A JavaScript function. Its number crosses.
+    Function,
+}
+
+/// A public function or method, in the order of its call number.
+struct Exported<'a> {
+    /// The type that owns the method.
+    on: Option<&'a Ident>,
+    attrs: &'a [Attribute],
+    sig: &'a Signature,
 }
 
 struct Argument {
@@ -48,15 +60,50 @@ pub(crate) fn export(module: ItemMod) -> Result<TokenStream> {
     let Some((_, items)) = content else {
         syn_err_spanned!(module; "Put the functions in this module's body. The macro cannot see another file");
     };
-    let functions: Vec<_> = items
-        .iter()
-        .filter_map(|item| match item {
-            Item::Fn(function) if matches!(function.vis, Visibility::Public(_)) => Some(function),
-            _ => None,
-        })
-        .collect();
-    if functions.is_empty() {
+    let public = |vis: &Visibility| matches!(vis, Visibility::Public(_));
+    let mut functions = Vec::new();
+    let mut objects = Vec::new();
+    for item in items {
+        match item {
+            Item::Fn(function) if public(&function.vis) => functions.push(Exported {
+                on: None,
+                attrs: &function.attrs,
+                sig: &function.sig,
+            }),
+            Item::Impl(block) if block.trait_.is_none() => {
+                let Type::Path(path) = &*block.self_ty else {
+                    continue;
+                };
+                let Some(on) = path.path.get_ident() else {
+                    continue;
+                };
+                for item in &block.items {
+                    if let ImplItem::Fn(method) = item
+                        && public(&method.vis)
+                    {
+                        functions.push(Exported {
+                            on: Some(on),
+                            attrs: &method.attrs,
+                            sig: &method.sig,
+                        });
+                        if !objects.contains(&on) {
+                            objects.push(on);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(first) = functions.first() else {
         syn_err_spanned!(ident; "Nothing to export. Mark at least one function `pub`");
+    };
+    // The largest call numbers are requests of the runtime.
+    if functions.len() > 4000 {
+        syn_err_spanned!(&first.sig.ident; "Split this module. One service holds up to 4000 functions");
+    }
+    if functions.iter().all(|function| function.on.is_some()) {
+        syn_err_spanned!(&first.sig.ident; "JavaScript cannot get this object. Add a `pub fn` outside the `impl` that returns one");
     }
 
     let service = ident.unraw().to_string();
@@ -65,12 +112,15 @@ pub(crate) fn export(module: ItemMod) -> Result<TokenStream> {
     let (mut arms, mut methods) = (Vec::new(), Vec::new());
     let mut names = HashSet::new();
     for (number, function) in (0u32..).zip(&functions) {
+        fingerprint.add(&function.on.to_token_stream().to_string());
         fingerprint.add(&function.sig.to_token_stream().to_string());
         let name = method_name(&function.sig.ident);
-        if ["close", "then"].contains(&name.as_str()) || !names.insert(name.clone()) {
+        if ["close", "then", "toJSON"].contains(&name.as_str())
+            || !names.insert((function.on, name.clone()))
+        {
             syn_err_spanned!(&function.sig.ident; "TypeScript cannot have this method: `{name}` is reserved or already taken here. Rename the function");
         }
-        let (arm, method) = one_call(&krate, number, function)?;
+        let (arm, method) = one_call(&krate, number, function, &objects)?;
         arms.push(arm);
         methods.push(method);
     }
@@ -96,6 +146,7 @@ pub(crate) fn export(module: ItemMod) -> Result<TokenStream> {
                     capacity: ::core::primitive::u32,
                 ) -> ::core::primitive::f64 {
                     fn dispatch(
+                        port: ::core::option::Option<&::std::sync::Arc<#krate::calls::Port>>,
                         call: ::core::primitive::u32,
                         request: &[::core::primitive::u8],
                         reply: &mut #krate::calls::Reply<'_>,
@@ -133,27 +184,50 @@ pub(crate) fn export(module: ItemMod) -> Result<TokenStream> {
 fn one_call(
     krate: &TokenStream,
     number: u32,
-    function: &ItemFn,
+    function: &Exported<'_>,
+    objects: &[&Ident],
 ) -> Result<(TokenStream, TokenStream)> {
-    let sig = &function.sig;
+    let sig = function.sig;
+    let is_object = |ty: &Type| {
+        objects
+            .iter()
+            .any(|object| is_named(ty, &object.to_string()))
+    };
     if let Some(generic) = sig.generics.params.first() {
         syn_err_spanned!(generic; "JavaScript cannot choose a type or lifetime parameter. Export a function with concrete types");
     }
-    if let Some(token) = &sig.asyncness {
-        syn_err_spanned!(token; "An exported function runs to completion on the calling thread. Remove `async`");
-    }
     let mut arguments = Vec::new();
     for input in &sig.inputs {
-        let FnArg::Typed(input) = input else {
-            syn_err_spanned!(input; "Export a function without `self`");
+        let input = match (input, function.on) {
+            (FnArg::Typed(input), _) => input,
+            (FnArg::Receiver(receiver), Some(on))
+                if matches!(&receiver.kind, ReceiverKind::Reference(_, _, None)) =>
+            {
+                arguments.push(Argument {
+                    name: format_ident!("this"),
+                    wire: Wire::Object,
+                    optional: false,
+                    owned: parse_quote!(#on),
+                    borrowed: true,
+                });
+                continue;
+            }
+            (FnArg::Receiver(receiver), _) => {
+                syn_err_spanned!(receiver; "Take `&self`. Several calls can use one object at once, so keep what changes in a `Mutex`");
+            }
         };
         let Pat::Ident(name) = &*input.pat else {
             syn_err_spanned!(&input.pat; "Give this argument a plain name. TypeScript callers see it");
         };
         let (owned, borrowed) = owned(&input.ty);
+        if is_object(&owned) && !borrowed {
+            syn_err_spanned!(&input.ty; "Take a reference. JavaScript still holds the object");
+        }
         arguments.push(Argument {
             name: name.ident.clone(),
             wire: match wire(&owned) {
+                _ if is_object(&owned) => Wire::Object,
+                _ if is_named(&owned, "Callback") => Wire::Function,
                 Wire::Text if sig.inputs.len() > 1 => Wire::Json,
                 Wire::Nothing => Wire::Json,
                 wire => wire,
@@ -162,6 +236,9 @@ fn one_call(
             owned,
             borrowed,
         });
+    }
+    if let (Some(_), None) = (function.on, sig.receiver()) {
+        syn_err_spanned!(&sig.ident; "Move this function out of the `impl`, or remove `pub`. JavaScript reaches a type only through its objects");
     }
     if let Some((_, others)) = arguments.split_last()
         && let Some(early) = others.iter().find(|a| matches!(a.wire, Wire::Bytes))
@@ -176,7 +253,7 @@ fn one_call(
         }
     }
 
-    let (decode, takes, then_bytes) = decode(krate, &arguments);
+    let (decode, takes, then_bytes) = decode(krate, &arguments, function.on.is_some());
     let passed = arguments.iter().map(|argument| {
         let name = &argument.name;
         match (argument.borrowed, &argument.wire, arguments.len()) {
@@ -189,15 +266,22 @@ fn one_call(
         }
     });
     let ident = &sig.ident;
+    let path = function.on.map(|on| quote!(#on::));
+    let wait = sig.asyncness.map(|_| quote!(.await));
     let unit: Type = parse_quote!(());
     let returned = match &sig.output {
         ReturnType::Default => unit,
         ReturnType::Type(_, ty) => (**ty).clone(),
     };
-    let call = quote!(#ident(#(#passed),*));
+    let call = quote!(#path #ident(#(#passed),*) #wait);
+    let answers = |ty: &Type| match type_arguments(ty, "Option").as_slice() {
+        [inner] if is_object(inner) => Wire::Object,
+        _ if is_object(ty) => Wire::Object,
+        _ => wire(ty),
+    };
     let (run, value, error) = match result_sides(&returned) {
         None => {
-            let write = write(&wire(&returned));
+            let write = write(krate, &answers(&returned), is_object(&returned));
             (
                 quote!({ let value = #call; #write #krate::calls::Outcome::Value }),
                 returned,
@@ -205,7 +289,7 @@ fn one_call(
             )
         }
         Some((value, error)) => {
-            let write_value = write(&wire(&value));
+            let write_value = write(krate, &answers(&value), is_object(&value));
             (
                 quote!(match #call {
                     ::core::result::Result::Ok(value) => { #write_value #krate::calls::Outcome::Value }
@@ -216,27 +300,70 @@ fn one_call(
             )
         }
     };
-    let arm = quote!(#number => { #decode ::core::result::Result::Ok(#run) });
+    let arm = if sig.asyncness.is_some() {
+        quote!(#number => {
+            let owner = #krate::calls::port(port)?;
+            let port = owner.clone();
+            let request = request.to_vec();
+            let id = owner.start(async move {
+                let mut answer = #krate::calls::Reply::detached();
+                let result = async {
+                    let (port, request, reply) = (::core::option::Option::Some(&port), &*request, &mut answer);
+                    #decode
+                    ::core::result::Result::Ok(#run)
+                }
+                .await;
+                (result, answer)
+            });
+            reply.json(&id)?;
+            ::core::result::Result::Ok(#krate::calls::Outcome::Value)
+        })
+    } else {
+        quote!(#number => { #decode ::core::result::Result::Ok(#run) })
+    };
 
-    let returns = match wire(&value) {
+    let returns = match answers(&value) {
+        Wire::Object => "object",
+        Wire::Function => "json",
         Wire::Nothing => "nothing",
         Wire::Text => "text",
         Wire::Bytes => "bytes",
         Wire::Json => "json",
     };
-    let form = format!(
+    let mut form = format!(
         "takes: {takes}, bytes: {then_bytes}, returns: \"{returns}\", fails: {}",
         error.is_some()
     );
+    if let Some(on) = function.on {
+        form.push_str(&format!(", on: \"{on}\""));
+    }
+    if matches!(answers(&value), Wire::Object) {
+        let object = type_arguments(&value, "Option")
+            .pop()
+            .unwrap_or(value.clone());
+        form.push_str(&format!(", object: \"{}\"", object.to_token_stream()));
+    }
+    if sig.asyncness.is_some() {
+        form.push_str(", later: true");
+    }
     let name = method_name(ident);
-    let docs = docs(krate, &function.attrs);
-    let described = arguments.iter().map(|argument| {
+    let docs = docs(krate, function.attrs);
+    let on = match function.on {
+        None => quote!(::core::option::Option::None),
+        Some(on) => {
+            let on = on.to_string();
+            quote!(::core::option::Option::Some(#on))
+        }
+    };
+    let later = sig.asyncness.is_some();
+    let received = arguments.iter().skip(usize::from(function.on.is_some()));
+    let described = received.map(|argument| {
         let name = Inflection::Camel.apply(&argument.name.unraw().to_string());
         let shape = shape(krate, &argument.owned, &argument.wire);
         let optional = argument.optional;
         quote!((#name, #shape, #optional))
     });
-    let value = shape(krate, &static_references(&value), &wire(&value));
+    let value = shape(krate, &static_references(&value), &answers(&value));
     let error = match error {
         None => quote!(::core::option::Option::None),
         Some(error) => {
@@ -246,6 +373,8 @@ fn one_call(
     };
     let method = quote!(#krate::calls::Method {
         name: #name,
+        on: #on,
+        later: #later,
         docs: #docs,
         arguments: const { &[#(#described),*] },
         value: #value,
@@ -256,7 +385,11 @@ fn one_call(
 }
 
 /// The statements that bind every argument, then how JavaScript encodes them.
-fn decode(krate: &TokenStream, arguments: &[Argument]) -> (TokenStream, String, bool) {
+fn decode(
+    krate: &TokenStream,
+    arguments: &[Argument],
+    method: bool,
+) -> (TokenStream, String, bool) {
     if let [only] = arguments {
         let name = &only.name;
         match only.wire {
@@ -277,21 +410,41 @@ fn decode(krate: &TokenStream, arguments: &[Argument]) -> (TokenStream, String, 
     };
     let split =
         bytes.map(|name| quote!(let (request, #name) = #krate::calls::split_bytes(request)?;));
+    let number: Type = parse_quote!(::core::primitive::u32);
     let (names, types) = (
         json.iter().map(|argument| &argument.name),
-        json.iter().map(|argument| &argument.owned),
+        json.iter().map(|argument| match argument.wire {
+            Wire::Object => &number,
+            _ => &argument.owned,
+        }),
     );
-    let read = (!json.is_empty())
-        .then(|| quote!(let (#(#names,)*): (#(#types,)*) = #krate::calls::arguments(request)?;));
+    let find = json
+        .iter()
+        .filter(|argument| matches!(argument.wire, Wire::Object))
+        .map(|Argument { name, owned, .. }| {
+            quote!(let #name = #krate::calls::port(port)?.object::<#owned>(#name)?;)
+        });
+    let read = (!json.is_empty()).then(
+        || quote!(let (#(#names,)*): (#(#types,)*) = #krate::calls::arguments(port, request)?;),
+    );
     (
-        quote!(#split #read),
-        json.len().to_string(),
+        quote!(#split #read #(#find)*),
+        // The caller never passes the object itself.
+        (json.len() - usize::from(method)).to_string(),
         bytes.is_some(),
     )
 }
 
-fn write(wire: &Wire) -> TokenStream {
+fn write(krate: &TokenStream, wire: &Wire, always: bool) -> TokenStream {
     match wire {
+        Wire::Object if always => {
+            quote!(reply.json(&#krate::calls::port(port)?.keep(value))?;)
+        }
+        Wire::Object => quote! {
+            let owner = #krate::calls::port(port)?;
+            reply.json(&value.map(|object| owner.keep(object)))?;
+        },
+        Wire::Function => quote!(reply.json(&value)?;),
         Wire::Nothing => quote!(let () = value;),
         Wire::Text => quote!(reply.bytes(value.as_bytes());),
         Wire::Bytes => quote!(reply.bytes(&value);),
@@ -303,6 +456,34 @@ fn shape(krate: &TokenStream, ty: &Type, wire: &Wire) -> TokenStream {
     match wire {
         Wire::Nothing => quote!(#krate::calls::Shape::VOID),
         Wire::Bytes => quote!(#krate::calls::Shape::BYTES),
+        Wire::Object => match type_arguments(ty, "Option").as_slice() {
+            [inner] => {
+                let name = inner.to_token_stream().to_string();
+                quote!(#krate::calls::Shape::Object { name: #name, nullable: true })
+            }
+            _ => {
+                let name = ty.to_token_stream().to_string();
+                quote!(#krate::calls::Shape::Object { name: #name, nullable: false })
+            }
+        },
+        Wire::Function => {
+            let mut parts = type_arguments(ty, "Callback").into_iter();
+            let given = match parts.next() {
+                Some(Type::Tuple(tuple)) => tuple.elems.into_iter().collect(),
+                other => other.into_iter().collect::<Vec<_>>(),
+            };
+            let given = given.iter().map(|ty| shape(krate, ty, &Wire::Json));
+            let answer = match parts.next() {
+                Some(ty) if !matches!(self::wire(&ty), Wire::Nothing) => {
+                    shape(krate, &ty, &Wire::Json)
+                }
+                _ => quote!(#krate::calls::Shape::VOID),
+            };
+            quote!(#krate::calls::Shape::Function {
+                arguments: &[#(#given),*],
+                value: &#answer,
+            })
+        }
         Wire::Text | Wire::Json => quote!(#krate::calls::Shape::of::<#ty>()),
     }
 }

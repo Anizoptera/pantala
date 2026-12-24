@@ -27,6 +27,8 @@ type Route<T> = {
   check?: (deferredFiles?: string[]) => string | undefined;
   checkAsync?: () => Discovery;
   authorize?: () => boolean;
+  /** Promises are ordinary answers here. Keep the owner until they settle. */
+  later?: boolean;
 };
 
 // The public plan is opaque. No client can replace an adapter, obtain the raw
@@ -52,9 +54,10 @@ export function hostBinding<T extends object>(
   label: string,
   acquire: Route<T>["acquire"],
   project: Route<T>["project"],
-  options: Pick<Route<T>, "check" | "checkAsync" | "authorize"> = {},
+  options: Pick<Route<T>, "check" | "checkAsync" | "authorize" | "later"> = {},
 ): Binding<T> {
-  const route = { label, acquire, project, ...options };
+  // Callers pass a whole host adapter as options, and it has its own acquire.
+  const route = { ...options, label, acquire, project };
   return plan({ routes: [route], cached: (attempt) => attempt(route) });
 }
 
@@ -324,7 +327,12 @@ function acquisition<T extends object, V extends object, Group extends Opening =
         pendingWork(methods, release && (() => releaseOnce(release)));
       }
       if (methods !== mismatch && !signal?.aborted) {
-        const value = expose({ methods, release: acquired.release, authorize: route.authorize });
+        const value = expose({
+          methods,
+          release: acquired.release,
+          authorize: route.authorize,
+          later: route.later,
+        });
         if (route.authorize && !route.authorize())
           throw new Error("Permission revoked during open.");
         if (!signal?.aborted) {

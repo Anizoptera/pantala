@@ -12,8 +12,8 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 | Order | Mechanism | Sections |
 |---|---|---|
-| 1 | Extend the [generated service](README.md#call-rust-from-javascript) from functions to objects that JavaScript closes, then to answers that arrive later | [catalog](#catalog-submission), [commands](#send-a-command-from-js), [services](#services-on-a-shared-host), [sessions](#session-collection-after-sync-submission), [streams](#stream-delivery) |
-| 2 | Typed foreign calls, memory and callbacks | [Bun first](#first-bun-call), [foreign calls](#foreign-calls-and-callbacks), [callbacks from Rust](#call-js-from-rust), then [Node.js and Deno](#host-parity) |
+| 1 | Let each call of a [generated service](README.md#call-rust-from-javascript) take the cheapest permitted route | [route per call](#route-per-call) |
+| 2 | Typed foreign calls, memory and callbacks | [Bun first](#first-bun-call), [foreign calls](#foreign-calls-and-callbacks), then [Node.js and Deno](#host-parity) |
 | 3 | Adoption of each part as it lands | [TypeScript](#typescript-adoption), [Rust](#rust-adoption) |
 | Last | Evaluations that end in a maintainer decision | [License](#evaluate-organization-specific-license-exclusions), [Blood](#evaluate-blood-as-a-native-producer) |
 
@@ -43,19 +43,6 @@ Reuse the [installed reader and bridge](docs/measurements.md#installed-binding-c
 
 - [ ] **Read a directory through Bun FFI.** Bind the [target declaration and read protocol](docs/compatibility.md#typed-and-dynamic-calls) on a worker. A [short destination](docs/measurements.md#foreign-declaration-checks) must preserve the same next name and inode. Retain raw bytes across later reads and close, including the [long multibyte name on Darwin](docs/measurements.md#foreign-declaration-checks). Distinguish end with a stale error from a failed refill. Close once on early exit and retain both causes if read and close fail. Edits: signature reader, target shim, Bun adapter and caller.
 
-## Catalog submission
-
-Use the [shared file check](#typescript-factories) independently of service construction. Keep the [installed command protocol](docs/measurements.md#recovery-across-callers) on the generated path. Withhold the installed call and require the ordinary read to fail. Edits: generator, command artifact, schema binding, submission and collection.
-
-- [ ] **Read a catalog without a session.** Bind [command, decoder and release](docs/compatibility.md#binding-identity) to the accepting instance. On reopen or fallback, remap compatible codes and refuse incompatible versions before dispatch. An [early wake](docs/measurements.md#callback-delivery) must deliver once on acceptance and never trigger collection on refusal. Replacement must spare existing work. Identical bytes under different reply codes must distinguish failure from empty.
-
-## Send a command from JS
-
-Use the [command and frame definitions](README.md#declare-each-direction) on an existing session. Link arguments, reply cases and effects at the [operation](docs/compatibility.md#proposed-operation-model) with or without standalone declarations. Edits: mappings, generator, admission and dispatch.
-
-- [ ] **Generate [`await session.send(command)`](docs/compatibility.md#shared-types-in-installed-calls) in [session order](docs/boundary.md#ordered-operations).** A renamed input must reach Rust. Deliver [one unchanged command](docs/measurements.md#command-conversion) even after a pre-dispatch refusal. Return domain rejection. Never replay a command on a damaged reply. Interleave commands and cancellation through the terminal reply. Conversion failure must unblock the next turn. Delayed reads and terminal frames must preserve order while another session progresses.
-- [ ] **Preserve progress across a lost [advancing poll](docs/measurements.md#when-a-poll-advances).** Drop delivery after Rust advances. Recover the exact event from retained history or report the gap without polling again. On uninterrupted delivery require each event in order. Separate stop request, acknowledgement and terminal outcome. Edits: session reader and frame delivery.
-
 ## Foreign calls and callbacks
 
 Extend the [Bun binding](#first-bun-call) per capability, independently of Rust type export. Fixed and [runtime declarations](docs/compatibility.md#typed-and-dynamic-calls) share symbol and layout checks. Edits: symbol resolution, target layouts, memory owners and host adapters.
@@ -73,34 +60,9 @@ Use the [producer's delivery contract](docs/boundary.md#native-calls-to-js) inde
 - [ ] **Deliver worker notifications.** Stop admission with a wake queued. Preserve events across argument reuse, merged wakes and a full channel. Release after both native return and JS drain in either order.
 - [ ] **Answer a waiting worker.** Use the notification path and matched reply where direct return is unavailable. Refuse self-blocking waits. Reuse slots, answer out of order and cancel one request. A stale reply must spare the new call.
 
-## Call JS from Rust
-
-- [ ] **Generate a typed callback** from [Rust definitions](README.md#declare-each-direction) and only the [delivery mode](#callbacks) the producer uses. Export declarations independently. A Rust input rename must change the callback reply alone in the [reverse direction](docs/compatibility.md#shared-types-in-installed-calls). Edits: generator, signatures and adapters.
-- [ ] **Serve concurrent requests with deferred replies.** Report acceptance without waiting for JS. Preserve a reply that races acceptance. Saturate bytes and items independently. Cancellation and owner death must free capacity safely. A stale completion must spare a reused slot. Edits: request ownership and dispatch.
-
-## Services on a shared host
+## Route per call
 
 - [ ] **Choose the route per call.** `prefer` picks one route when a service opens. For a stateless [generated service](README.md#call-rust-from-javascript) keep the permitted routes open and let each call take the cheapest one that is still allowed, without reopening. A method with state stays on the route that holds it. Edits: `src/calls.ts` and selection.
-- [ ] **Open borrowed and fresh services** from the [sync factory](#typescript-factories). Clean refusal leaves siblings usable. Failed handoff after publication forbids replacement. Close must block [constructor and detached method access](docs/measurements.md#binding-type-differences) through the closed service while accepted work finishes and the borrowed host stays usable. Interrupt registration and [shutdown](docs/boundary.md#closing-with-work-in-flight) under load. Verify late release and owner death from a survivor. Edits: acquisition ownership and service constructors.
-
-### Sync installation
-
-Keep ABI conversion, registration and wakeups behind the installed runtime imports. Supply symbol names and paths in the adapter. One [process reader](README.md#bind-services-on-a-process-owned-host) holds the opening state and settled value or failure. Its lifetime differs from a service with explicit close.
-
-## Session collection after sync submission
-
-- [ ] **Open a live session.** Extend [submission](#catalog-submission) with authority and [handle transfer](docs/boundary.md#who-cleans-up). Interrupt before and after acceptance. Release unclaimed handles. Keep delivered handles usable after reply release. Edits: collection and registration.
-- [ ] **Stop pending cursor reads and session pulls.** Check [each recipient](docs/measurements.md#cancellation-across-the-boundary) with ordinary, obstructed, synthetic and late events. Fail one stop on shared cancellation. Others must still arrive. Edits: wait registration and cancellation.
-- [ ] **Keep cursor failures through close.** Inject close failure after read failure and cancellation. Require both causes, one release attempt and no replay. With clean close preserve the original outcome. Edits: cursor delivery and cleanup.
-- [ ] **Recover an [acknowledged pull](docs/boundary.md#delivery-and-observation).** A retry must repeat the event until the producer accepts its acknowledgement, then advance. Reject foreign cursors. Keep empty, end and failure distinct. Edits: cursor mapping, pull and cancellation.
-
-## Stream delivery
-
-Deliver each mode independently with its first caller. Preserve cancellation and cleanup at capacity.
-
-- [ ] **Stream ordered progress.** Deliver an early range before completion. Unblock the missing head under pressure. A premature end cannot hide a gap. Preserve wakes during disarm. Edits: producer, admission and drain.
-- [ ] **Subscribe without a gap.** Capture updates during registration. After retention loss restore a snapshot only for eligible readers. Reject a replaced issuer's cursor. Edits: subscriptions and cursors.
-- [ ] **Share completion.** Detach and rejoin without reexecution. Transfer exclusive results once or release on withdrawal. Edits: completion ownership.
 
 ## TypeScript adoption
 
@@ -108,11 +70,11 @@ In authorized installations [migrate connected retries together](docs/boundary.m
 
 ### Catalog and session installation
 
-- [ ] **Switch every caller sharing the [catalog](#catalog-submission) and [session](#session-collection-after-sync-submission) schema.** Include refresh, schema preparation and preview. Reuse shared recovery. Remove local schema prerequisites, receipt and release decisions. Malformed checks and failed cleanup must still block outer retry. Rebind codes and cursor widths on reopen. Reject unrelated tables. Pending reads must finish before natural worker exit. Termination must spare siblings. Edits: schema producer, adapter and native registration.
+- [ ] **Switch every caller sharing the catalog and session schema** to a [generated service](README.md#objects-promises-and-callbacks). Include refresh, schema preparation and preview. Reuse shared recovery. Remove local schema prerequisites, receipt and release decisions. Malformed checks and failed cleanup must still block outer retry. Rebind codes and cursor widths on reopen. Reject unrelated tables. Pending reads must finish before natural worker exit. Termination must spare siblings. Edits: schema producer, adapter and native registration.
 
 ### Generated operations
 
-- [ ] **Switch [command dispatch](#send-a-command-from-js).** Remove local encoding. Preserve ordering, domain errors and damaged reply handling across old and new endpoints. Edits: command adapter.
+- [ ] **Switch command dispatch** to an [object method](README.md#objects-promises-and-callbacks). Remove local encoding. Preserve ordering, domain errors and damaged reply handling across old and new endpoints. Edits: command adapter.
 - [ ] **Replace conversion and batch wrappers** with a [generated service](README.md#call-rust-from-javascript). Remove local length, status and release decisions. Reject overruns and collect an overflow once. Edits: bridge adapters.
 - [ ] **Replace frame, selection and update ticket handling** independently where ownership allows. Preserve snapshots, aliases and subsequent writes. Edits: adapters and writeback.
 

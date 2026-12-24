@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import { isAbsolute } from "node:path";
 import { statSync } from "node:fs";
 import { stat } from "node:fs/promises";
+import type { DynamicLibrary } from "node:ffi";
 import type { NativeSymbols } from "./binding";
 
 // Resolve through the host only after admission. In particular, importing
@@ -17,7 +18,7 @@ interface FfiHost {
       }
     | {
         functions: unknown;
-        lib: { close(): void };
+        lib: DynamicLibrary;
       };
 }
 
@@ -129,7 +130,8 @@ export function library(file: string, symbols: NativeSymbols) {
         ? Reflect.get(globalThis, "Deno")
         : createRequire(file)(bun ? "bun:ffi" : "node:ffi");
       const opened = host.dlopen(file, descriptor);
-      if ("lib" in opened) return { exports: opened.functions, release: () => opened.lib.close() };
+      if ("lib" in opened)
+        return { exports: opened.functions, release: () => opened.lib.close(), node: opened.lib };
       return { exports: opened.symbols, release: () => opened.close() };
     },
   };

@@ -1,0 +1,166 @@
+//! Runs exported `async fn`s away from the JavaScript thread. A function can block its thread or
+//! await, whichever suits it.
+
+use std::{
+    collections::VecDeque,
+    future::Future,
+    panic::{AssertUnwindSafe, catch_unwind},
+    pin::Pin,
+    sync::{
+        Arc, Condvar, Mutex, PoisonError,
+        atomic::{AtomicBool, AtomicU8, Ordering},
+    },
+    task::{Context, Poll, Wake, Waker},
+};
+
+use super::{Failure, Outcome, Reply, lost, settle};
+
+type Work = Pin<Box<dyn Future<Output = (Result<Outcome, Failure>, Reply<'static>)> + Send>>;
+type Deliver = Box<dyn FnOnce((Outcome, Vec<u8>)) + Send>;
+
+pub(super) struct Task {
+    /// Empty once finished or dropped.
+    work: Mutex<Option<(Work, Deliver)>>,
+    /// Keeps a task woken twice from being queued twice.
+    queued: AtomicBool,
+    /// `STARTED` and `CANCELLED`. One atomic decides which came first.
+    stage: AtomicU8,
+}
+
+const STARTED: u8 = 1;
+const CANCELLED: u8 = 2;
+
+impl Task {
+    pub(super) fn new(work: Work, deliver: Deliver) -> Arc<Self> {
+        Arc::new(Self {
+            work: Mutex::new(Some((work, deliver))),
+            queued: AtomicBool::new(false),
+            stage: AtomicU8::new(0),
+        })
+    }
+
+    /// Drop the work where it next awaits, or before it starts. Returns whether it had started.
+    pub(super) fn cancel(self: &Arc<Self>) -> bool {
+        let before = self.stage.fetch_or(CANCELLED, Ordering::AcqRel);
+        // The pool drops it, so code that runs on drop cannot block JavaScript.
+        submit(self.clone());
+        before & STARTED != 0
+    }
+
+    fn run(self: Arc<Self>) {
+        // Cleared first: a wake during the poll must queue another one.
+        self.queued.store(false, Ordering::Release);
+        let mut work = self.work.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.stage.fetch_or(STARTED, Ordering::AcqRel) & CANCELLED != 0 {
+            // A panic while dropping has nobody left to report to.
+            let _ = catch_unwind(AssertUnwindSafe(|| drop(work.take())));
+            return;
+        }
+        let Some((future, _)) = work.as_mut() else {
+            return;
+        };
+        let waker = Waker::from(self.clone());
+        let polled = catch_unwind(AssertUnwindSafe(|| {
+            future.as_mut().poll(&mut Context::from_waker(&waker))
+        }));
+        let finished = match polled {
+            Ok(Poll::Pending) => return,
+            Ok(Poll::Ready((result, reply))) => settle(result, reply),
+            Err(panic) => settle(Err(lost(&*panic)), Reply::detached()),
+        };
+        let done = work.take();
+        drop(work);
+        if let Some((future, deliver)) = done {
+            let _ = catch_unwind(AssertUnwindSafe(|| drop(future)));
+            deliver(finished);
+        }
+    }
+}
+
+impl Wake for Task {
+    fn wake(self: Arc<Self>) {
+        submit(self);
+    }
+}
+
+struct Queue {
+    waiting: VecDeque<Arc<Task>>,
+    idle: usize,
+    threads: usize,
+}
+
+static QUEUE: Mutex<Queue> = Mutex::new(Queue {
+    waiting: VecDeque::new(),
+    idle: 0,
+    threads: 0,
+});
+static WAITING: Condvar = Condvar::new();
+
+pub(super) fn submit(task: Arc<Task>) {
+    if task.queued.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let mut queue = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
+    queue.waiting.push_back(task);
+    #[cfg(not(target_family = "wasm"))]
+    if queue.idle >= queue.waiting.len() {
+        WAITING.notify_one();
+    } else if queue.threads < limit() {
+        queue.threads += 1;
+        drop(queue);
+        let spawned = std::thread::Builder::new()
+            .name("native-boundary".into())
+            .spawn(serve);
+        if spawned.is_err() {
+            let mut queue = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
+            queue.threads -= 1;
+            // Other threads will get to it. With none, block this one instead of never answering.
+            let stranded = (queue.threads == 0)
+                .then(|| queue.waiting.pop_back())
+                .flatten();
+            drop(queue);
+            if let Some(task) = stranded {
+                task.run();
+            }
+        }
+    }
+}
+
+/// A function may block, so allow more threads than cores before others have to wait.
+#[cfg(not(target_family = "wasm"))]
+fn limit() -> usize {
+    static LIMIT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *LIMIT.get_or_init(|| 4 * std::thread::available_parallelism().map_or(4, usize::from))
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn serve() {
+    let mut queue = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
+    loop {
+        if let Some(task) = queue.waiting.pop_front() {
+            drop(queue);
+            task.run();
+            queue = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
+        } else {
+            queue.idle += 1;
+            queue = WAITING.wait(queue).unwrap_or_else(PoisonError::into_inner);
+            queue.idle -= 1;
+        }
+    }
+}
+
+/// WebAssembly has one thread, so work runs when JavaScript drains the port.
+#[cfg(target_family = "wasm")]
+pub(super) fn run_all() {
+    loop {
+        let task = QUEUE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .waiting
+            .pop_front();
+        match task {
+            Some(task) => task.run(),
+            None => return,
+        }
+    }
+}

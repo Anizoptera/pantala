@@ -30,7 +30,12 @@ pub enum SearchError {
 /// Text search over one document.
 #[calls::export]
 pub mod text_search {
-    use std::cell::Cell;
+    use std::{
+        cell::Cell,
+        sync::atomic::{AtomicU32, Ordering},
+    };
+
+    use native_boundary::calls::Callback;
 
     use super::{Page, Query, SearchError};
 
@@ -79,6 +84,75 @@ pub mod text_search {
 
     pub fn power_of_two(exponent: u32) -> u64 {
         1 << exponent
+    }
+
+    /// A document that stays in Rust.
+    pub struct Document {
+        lines: Vec<String>,
+        position: AtomicU32,
+    }
+
+    static OPEN: AtomicU32 = AtomicU32::new(0);
+
+    impl Drop for Document {
+        fn drop(&mut self) {
+            OPEN.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
+    pub fn open_document(text: &str) -> Result<Document, SearchError> {
+        if text.is_empty() {
+            return Err(SearchError::EmptyQuery);
+        }
+        OPEN.fetch_add(1, Ordering::SeqCst);
+        Ok(Document {
+            lines: text.lines().map(str::to_owned).collect(),
+            position: AtomicU32::new(0),
+        })
+    }
+
+    pub fn open_documents() -> u32 {
+        OPEN.load(Ordering::SeqCst)
+    }
+
+    pub fn line_count(document: &Document) -> usize {
+        document.lines.len()
+    }
+
+    impl Document {
+        /// The next line, or null after the last one.
+        pub async fn next_line(&self) -> Option<String> {
+            let position = self.position.fetch_add(1, Ordering::SeqCst);
+            self.lines.get(position as usize).cloned()
+        }
+
+        pub fn keep_lines(&self, wanted: Callback<(String, u32), bool>) -> Vec<String> {
+            let lines = self.lines.iter().zip(0..);
+            lines
+                .filter(|(line, index)| wanted.call(((*line).clone(), *index)).unwrap_or(false))
+                .map(|(line, _)| line.clone())
+                .collect()
+        }
+
+        pub fn append(&self, bytes: &[u8]) -> usize {
+            bytes.len() + self.lines.len()
+        }
+    }
+
+    /// Asks JavaScript about each number and adds up the answers.
+    pub async fn sum_answers(numbers: Vec<u32>, ask: Callback<(u32,), u32>) -> Result<u32, String> {
+        let mut sum = 0;
+        for number in numbers {
+            sum += ask
+                .request((number,))
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        Ok(sum)
+    }
+
+    pub async fn stop_after_start() -> u32 {
+        panic!("stopped on purpose")
     }
 
     pub fn last_word(words: &[String], fallback: Option<String>) -> Option<String> {
