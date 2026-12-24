@@ -82,7 +82,7 @@ function addonsAllowed() {
   return !process.execArgv.includes("--no-addons") && (process.permission?.has("addon") ?? true);
 }
 
-export function addon(file: string) {
+export function addon(file: string, exportsInUse?: () => unknown) {
   if (!file.endsWith(".node")) throw new TypeError("Pass the exact .node addon filename.");
   const access = fileAccess(file);
   let loaded: { exports: unknown } | undefined;
@@ -91,6 +91,7 @@ export function addon(file: string) {
     authorize: access.authorize ?? addonsAllowed,
     acquire() {
       if (loaded) return loaded;
+      if (exportsInUse) return (loaded = { exports: exportsInUse() });
       // Module resolution reads the filesystem. With only a native grant,
       // use the host's exact-file loader and retain its module for this owner.
       if (access.canInspect()) return (loaded = { exports: createRequire(file)(file) as unknown });

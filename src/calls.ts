@@ -578,8 +578,9 @@ export function addonCallsBinding<T extends object>(
   file: string,
   serve: string,
   table: CallTable<T>,
+  exportsInUse?: () => object,
 ): Binding<T> {
-  const host = addon(file);
+  const host = addon(file, exportsInUse);
   const { symbol } = table;
   function acquire() {
     const { exports } = host.acquire();

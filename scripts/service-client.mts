@@ -1,6 +1,7 @@
 // Copied beside the generated service, then compiled and run on each host by check-installed.ts.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import {
   addonCalls,
   nativeCalls,
@@ -182,6 +183,20 @@ for (const [binding, route] of [
   );
   if (route !== "Wasm") assert.equal(opened.value.reverse("ab"), "ba");
   else assert.throws(() => opened.value.reverse("ab"), { effect: "none", message: /new service/ });
+  opened.value.close();
+}
+
+// Exports the program already holds are used as they are.
+if (addonFile) {
+  const held = createRequire(addonFile)(addonFile);
+  let entered = 0;
+  const callTextSearch = (...call: unknown[]) => (entered++, held.callTextSearch(...call));
+  const inUse = addonCalls(addonFile, "callTextSearch", textSearch, () => ({ callTextSearch }));
+  const opened = await openService(inUse);
+  assert(opened.ok);
+  const before = entered;
+  assert.equal(opened.value.reverse("ab"), "ba");
+  assert.equal(entered, before + 1);
   opened.value.close();
 }
 

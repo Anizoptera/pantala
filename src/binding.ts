@@ -217,13 +217,17 @@ export function nativeCalls<T extends object>(file: string, table: CallTable<T>)
 /**
  * Offer the same generated service from a Node-API addon, for a host without FFI. `serve` names the
  * addon's function that forwards to the module's `serve_call`.
+ *
+ * If this thread already uses the addon, return its exports from `exportsInUse`. Without it the file
+ * is loaded again, and a runtime that keeps state per environment may not survive the second one.
  */
 export function addonCalls<T extends object>(
   file: string,
   serve: string,
   table: CallTable<T>,
+  exportsInUse?: () => object,
 ): Binding<T> {
-  return addonCallsBinding(file, serve, table);
+  return addonCallsBinding(file, serve, table, exportsInUse);
 }
 
 /** Offer the same generated service from a WebAssembly build. */
