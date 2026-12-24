@@ -597,13 +597,15 @@ pub fn wire_values(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 ///
 /// `#[export(stateless)]` promises that no call depends on an earlier one. JavaScript may then
 /// answer each call from another copy of the code, such as the WebAssembly build.
+///
+/// `#[export(spawn = path)]` runs every `async fn` on the executor `path` starts futures on.
 #[proc_macro_attribute]
 pub fn export(
-    promise: proc_macro::TokenStream,
+    options: proc_macro::TokenStream,
     input: proc_macro::TokenStream,
 ) -> proc_macro::TokenStream {
     syn::parse::<syn::ItemMod>(input)
-        .and_then(|module| export::export(promise.into(), module))
+        .and_then(|module| export::export(options.into(), module))
         .unwrap_or_else(|error| error.to_compile_error())
         .into()
 }

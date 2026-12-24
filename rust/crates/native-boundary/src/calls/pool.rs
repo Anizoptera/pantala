@@ -17,6 +17,8 @@ use super::{Failure, Outcome, Reply, lost, settle};
 
 type Work = Pin<Box<dyn Future<Output = (Result<Outcome, Failure>, Reply<'static>)> + Send>>;
 type Deliver = Box<dyn FnOnce((Outcome, Vec<u8>)) + Send>;
+/// Starts a future on an executor the exporting crate already has.
+pub type Spawn = fn(Pin<Box<dyn Future<Output = ()> + Send>>);
 
 pub(super) struct Task {
     /// Empty once finished or dropped.
@@ -25,17 +27,20 @@ pub(super) struct Task {
     queued: AtomicBool,
     /// `STARTED` and `CANCELLED`. One atomic decides which came first.
     stage: AtomicU8,
+    /// Where it runs instead of on our own threads.
+    spawn: Option<Spawn>,
 }
 
 const STARTED: u8 = 1;
 const CANCELLED: u8 = 2;
 
 impl Task {
-    pub(super) fn new(work: Work, deliver: Deliver) -> Arc<Self> {
+    pub(super) fn new(work: Work, deliver: Deliver, spawn: Option<Spawn>) -> Arc<Self> {
         Arc::new(Self {
             work: Mutex::new(Some((work, deliver))),
             queued: AtomicBool::new(false),
             stage: AtomicU8::new(0),
+            spawn,
         })
     }
 
@@ -77,6 +82,29 @@ impl Task {
     }
 }
 
+/// One turn of a task on somebody else's executor.
+#[cfg(not(target_family = "wasm"))]
+struct Turn(Option<Arc<Task>>);
+
+#[cfg(not(target_family = "wasm"))]
+impl Drop for Turn {
+    fn drop(&mut self) {
+        // The executor shut down before it got here. Answer, or the promise would wait forever.
+        let Some(task) = self.0.take() else { return };
+        let work = task
+            .work
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some((_, deliver)) = work {
+            deliver(settle(
+                Err(lost(&"the executor stopped")),
+                Reply::detached(),
+            ));
+        }
+    }
+}
+
 impl Wake for Task {
     fn wake(self: Arc<Self>) {
         submit(self);
@@ -99,6 +127,15 @@ static WAITING: Condvar = Condvar::new();
 pub(super) fn submit(task: Arc<Task>) {
     if task.queued.swap(true, Ordering::AcqRel) {
         return;
+    }
+    #[cfg(not(target_family = "wasm"))]
+    if let Some(spawn) = task.spawn {
+        let mut turn = Turn(Some(task));
+        return spawn(Box::pin(async move {
+            if let Some(task) = turn.0.take() {
+                task.run();
+            }
+        }));
     }
     let mut queue = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
     queue.waiting.push_back(task);

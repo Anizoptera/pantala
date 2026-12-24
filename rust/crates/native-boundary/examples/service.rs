@@ -27,6 +27,33 @@ pub enum SearchError {
     TooMany { limit: u32 },
 }
 
+/// Runs on an executor the crate already has.
+#[cfg(not(target_family = "wasm"))]
+#[calls::export(spawn = super::on_tokio)]
+pub mod tokio_tools {
+    /// Panics on any thread that is not Tokio's.
+    pub async fn double(number: u32) -> u32 {
+        let work = tokio::task::spawn_blocking(move || number * 2);
+        work.await.expect("the task panicked")
+    }
+
+    pub async fn wait_forever() {
+        std::future::pending::<()>().await;
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn on_tokio(work: std::pin::Pin<Box<dyn Future<Output = ()> + Send>>) {
+    static RUNTIME: std::sync::LazyLock<tokio::runtime::Handle> = std::sync::LazyLock::new(|| {
+        let runtime = tokio::runtime::Builder::new_current_thread().build();
+        let runtime = runtime.expect("no runtime");
+        let handle = runtime.handle().clone();
+        std::thread::spawn(move || runtime.block_on(std::future::pending::<()>()));
+        handle
+    });
+    RUNTIME.spawn(work);
+}
+
 /// Any copy of this code can answer.
 #[calls::export(stateless)]
 pub mod word_tools {
@@ -134,8 +161,8 @@ pub mod text_search {
         OPEN.load(Ordering::SeqCst)
     }
 
-    pub fn line_count(document: &Document) -> usize {
-        document.lines.len()
+    pub fn line_count(document: &Document, other: Option<&Document>) -> usize {
+        document.lines.len() + other.map_or(0, |other| other.lines.len())
     }
 
     impl Document {

@@ -3,8 +3,9 @@ use std::collections::HashSet;
 use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 use syn::{
-    Attribute, FnArg, GenericArgument, Ident, ImplItem, Item, ItemMod, Pat, PathArguments,
-    ReceiverKind, Result, ReturnType, Signature, Type, Visibility, ext::IdentExt, parse_quote,
+    Attribute, FnArg, GenericArgument, Ident, ImplItem, Item, ItemMod, Meta, MetaNameValue, Pat,
+    PathArguments, ReceiverKind, Result, ReturnType, Signature, Token, Type, Visibility,
+    ext::IdentExt, parse::Parser, parse_quote, punctuated::Punctuated,
 };
 
 use crate::{attr::Inflection, utils::extract_docs};
@@ -47,14 +48,19 @@ struct Argument {
     optional: bool,
 }
 
-pub(crate) fn export(promise: TokenStream, module: ItemMod) -> Result<TokenStream> {
-    let stateless = match promise.to_string().as_str() {
-        "" => false,
-        "stateless" => true,
-        _ => {
-            syn_err_spanned!(promise; "Write `export` or `export(stateless)`");
+pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStream> {
+    let (mut stateless, mut spawn) = (false, quote!(::core::option::Option::None));
+    for option in Punctuated::<Meta, Token![,]>::parse_terminated.parse2(options)? {
+        match &option {
+            Meta::Path(path) if path.is_ident("stateless") => stateless = true,
+            Meta::NameValue(MetaNameValue { path, value, .. }) if path.is_ident("spawn") => {
+                spawn = quote!(::core::option::Option::Some(#value));
+            }
+            _ => {
+                syn_err_spanned!(option; "Write `stateless` or `spawn = a::function`");
+            }
         }
-    };
+    }
     let krate = quote!(::native_boundary);
     let ItemMod {
         attrs,
@@ -130,7 +136,7 @@ pub(crate) fn export(promise: TokenStream, module: ItemMod) -> Result<TokenStrea
         {
             syn_err_spanned!(&function.sig.ident; "TypeScript cannot have this method: `{name}` is reserved or already taken here. Rename the function");
         }
-        let (arm, method) = one_call(&krate, number, function, &objects)?;
+        let (arm, method) = one_call(&krate, number, function, &objects, &spawn)?;
         arms.push(arm);
         methods.push(method);
     }
@@ -197,6 +203,7 @@ fn one_call(
     number: u32,
     function: &Exported<'_>,
     objects: &[&Ident],
+    spawn: &TokenStream,
 ) -> Result<(TokenStream, TokenStream)> {
     let sig = function.sig;
     let is_object = |ty: &Type| {
@@ -230,14 +237,23 @@ fn one_call(
         let Pat::Ident(name) = &*input.pat else {
             syn_err_spanned!(&input.pat; "Give this argument a plain name. TypeScript callers see it");
         };
-        let (owned, borrowed) = owned(&input.ty);
-        if is_object(&owned) && !borrowed {
+        let (mut owned, borrowed) = owned(&input.ty);
+        let inner = optional_value(&owned);
+        let optional_object = match &inner {
+            Some(Type::Reference(reference)) if is_object(&reference.elem) => {
+                let object = &reference.elem;
+                owned = parse_quote!(::core::option::Option<#object>);
+                true
+            }
+            _ => false,
+        };
+        if !optional_object && !borrowed && is_object(inner.as_ref().unwrap_or(&owned)) {
             syn_err_spanned!(&input.ty; "Take a reference. JavaScript still holds the object");
         }
         arguments.push(Argument {
             name: name.ident.clone(),
             wire: match wire(&owned) {
-                _ if is_object(&owned) => Wire::Object,
+                _ if optional_object || is_object(&owned) => Wire::Object,
                 _ if is_named(&owned, "Callback") => Wire::Function,
                 Wire::Text if sig.inputs.len() > 1 => Wire::Json,
                 Wire::Nothing => Wire::Json,
@@ -271,6 +287,7 @@ fn one_call(
             // These already borrow from the request.
             (true, Wire::Bytes, _) | (true, Wire::Text, 1) => quote!(#name),
             (true, ..) => quote!(&#name),
+            (false, Wire::Object, _) => quote!(#name.as_deref()),
             (false, Wire::Bytes, _) => quote!(#name.to_vec()),
             (false, Wire::Text, 1) => quote!(#name.to_owned()),
             (false, ..) => quote!(#name),
@@ -316,7 +333,7 @@ fn one_call(
             let owner = #krate::calls::port(port)?;
             let port = owner.clone();
             let request = request.to_vec();
-            let id = owner.start(async move {
+            let id = owner.start(#spawn, async move {
                 let mut answer = #krate::calls::Reply::detached();
                 let result = async {
                     let (port, request, reply) = (::core::option::Option::Some(&port), &*request, &mut answer);
@@ -422,9 +439,11 @@ fn decode(
     let split =
         bytes.map(|name| quote!(let (request, #name) = #krate::calls::split_bytes(request)?;));
     let number: Type = parse_quote!(::core::primitive::u32);
+    let maybe_number: Type = parse_quote!(::core::option::Option<#number>);
     let (names, types) = (
         json.iter().map(|argument| &argument.name),
         json.iter().map(|argument| match argument.wire {
+            Wire::Object if optional_value(&argument.owned).is_some() => &maybe_number,
             Wire::Object => &number,
             _ => &argument.owned,
         }),
@@ -432,8 +451,16 @@ fn decode(
     let find = json
         .iter()
         .filter(|argument| matches!(argument.wire, Wire::Object))
-        .map(|Argument { name, owned, .. }| {
-            quote!(let #name = #krate::calls::port(port)?.object::<#owned>(#name)?;)
+        .map(|Argument { name, owned, .. }| match optional_value(owned) {
+            Some(object) => quote! {
+                let #name = match #name {
+                    ::core::option::Option::Some(id) => ::core::option::Option::Some(
+                        #krate::calls::port(port)?.object::<#object>(id)?
+                    ),
+                    ::core::option::Option::None => ::core::option::Option::None,
+                };
+            },
+            None => quote!(let #name = #krate::calls::port(port)?.object::<#owned>(#name)?;),
         });
     let read = (!json.is_empty()).then(
         || quote!(let (#(#names,)*): (#(#types,)*) = #krate::calls::arguments(port, request)?;),
@@ -521,6 +548,10 @@ fn owned(ty: &Type) -> (Type, bool) {
         elem => elem.clone(),
     };
     (owned, true)
+}
+
+fn optional_value(ty: &Type) -> Option<Type> {
+    type_arguments(ty, "Option").pop()
 }
 
 fn wire(ty: &Type) -> Wire {

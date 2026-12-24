@@ -11,6 +11,8 @@ import {
 // @ts-ignore The import exists only there.
 import { wordTools } from "./wordTools.ts";
 // @ts-ignore The import exists only there.
+import { tokioTools } from "./tokioTools.ts";
+// @ts-ignore The import exists only there.
 import { textSearch } from "./textSearch.ts";
 // @ts-ignore The import exists only there.
 import type { TextSearch } from "./textSearch.ts";
@@ -93,6 +95,8 @@ async function checkLater(service: TextSearch, route: string) {
   assert(opened.ok);
   const document = opened.value;
   assert.equal(service.lineCount(document), 3);
+  assert.equal(service.lineCount(document, document), 6);
+  assert.equal(service.lineCount(document, null), 3);
   assert.equal(document.append(new Uint8Array(4)), 7);
   const read: string[] = [];
   for (let line; (line = await document.nextLine()) !== null;) read.push(line);
@@ -166,6 +170,17 @@ for (const [binding, route] of [
   );
   if (route === "FFI") assert.equal(opened.value.reverse("ab"), "ba");
   else assert.throws(() => opened.value.reverse("ab"), { effect: "none", message: /new service/ });
+  opened.value.close();
+}
+
+// An executor of the crate's own runs the function, and cancelling still reaches it.
+{
+  const opened = await openService(nativeCalls(file, tokioTools));
+  assert(opened.ok);
+  const answers = Promise.all([1, 2, 3].map((n) => opened.value.double(n)));
+  assert.deepEqual(await answers, [2, 4, 6]);
+  const waiting = settled(opened.value.waitForever(AbortSignal.timeout(20)));
+  assert.equal((await waiting).effect, "uncertain");
   opened.value.close();
 }
 

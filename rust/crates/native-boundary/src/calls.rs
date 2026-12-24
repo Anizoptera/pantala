@@ -10,6 +10,10 @@
 //! A type with public `&self` methods becomes an object JavaScript closes. A [`Callback`] argument is
 //! a JavaScript function.
 //!
+//! A `pub async fn` that needs its own executor, such as Tokio's, names a function that starts a
+//! future there: `#[export(spawn = crate::on_runtime)]`. It is called from any thread. WebAssembly
+//! ignores it.
+//!
 //! `#[export(stateless)]` promises that no call depends on an earlier one, so JavaScript can choose
 //! where each one runs.
 #![allow(unsafe_code)] // The only module that touches the caller's buffers and callbacks.
@@ -37,6 +41,7 @@ pub use callback::{Callback, CallbackFailed};
 pub use port::Port;
 
 mod callback;
+mod loaded;
 mod pool;
 mod port;
 

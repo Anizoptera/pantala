@@ -26,7 +26,7 @@ export type RawCallback = {
 };
 
 /** One opened library. */
-type Opened = { exports: unknown; node?: DynamicLibrary };
+type Opened = { file: string; exports: unknown; node?: DynamicLibrary };
 
 type Host = {
   signature(signature: RawSignature, later: boolean): NativeSymbols[string];
@@ -230,6 +230,7 @@ function nodeHost(): Host {
 
 type DenoPointer = { readonly __pointer: never } | null;
 interface DenoFfi {
+  dlopen(file: string, symbols: object): { symbols: { dlopen: RawFunction } };
   UnsafePointer: {
     of(view: Uint8Array): DenoPointer;
     value(pointer: DenoPointer): bigint;
@@ -253,6 +254,16 @@ interface DenoCallback {
 
 function denoHost(): Host {
   const deno = Reflect.get(globalThis, "Deno") as DenoFfi;
+  // Deno unloads every library when it exits, even while a thread of that library still returns from
+  // our callback. Ask the system loader to keep the code.
+  function neverUnload(file: string) {
+    if (process.platform === "win32") return;
+    const apple = process.platform === "darwin";
+    const { symbols } = deno.dlopen(apple ? "libSystem.B.dylib" : "libc.so.6", {
+      dlopen: { parameters: ["buffer", "i32"], result: "pointer" },
+    });
+    symbols.dlopen(new TextEncoder().encode(file + "\0"), 1 | (apple ? 0x80 : 0x1000));
+  }
   const flat = (field: Field): unknown[] => {
     if (Array.isArray(field)) {
       const [element, count] = field as readonly [Field, number];
@@ -279,8 +290,9 @@ function denoHost(): Host {
       const target = new deno.UnsafeFnPointer(pointer(address), signature(wanted));
       return (...args) => target.call(...args);
     },
-    callback(_, { args, returns, anyThread }, run) {
+    callback({ file }, { args, returns, anyThread }, run) {
       const { UnsafeCallback } = deno;
+      if (anyThread) neverUnload(file);
       const type = signature({ args, returns });
       const callback = anyThread
         ? UnsafeCallback.threadSafe(type, run)

@@ -109,6 +109,7 @@ fn address(request: &[u8]) -> Result<usize, Failure> {
 /// Open a port and return its number. The request holds the address of its signal, or zero where
 /// the host waits instead.
 pub(super) fn open(request: &[u8]) -> Result<u32, Failure> {
+    super::loaded::keep();
     let port = Port {
         state: Mutex::new(State {
             // SAFETY: the TypeScript runtime passes a callback of this type and keeps it alive
@@ -232,6 +233,7 @@ impl Port {
     /// Run a function away from the calling thread. Its answer arrives as an event.
     pub fn start(
         self: &Arc<Self>,
+        spawn: Option<pool::Spawn>,
         work: impl Future<Output = (Result<Outcome, Failure>, Reply<'static>)> + Send + 'static,
     ) -> u32 {
         let port = Arc::downgrade(self);
@@ -246,6 +248,7 @@ impl Port {
                     state.announce(DONE, outcome as u8, id, [&bytes, &[]], &port.ready);
                 }
             }),
+            spawn,
         );
         state.tasks.insert(id, task.clone());
         drop(state);

@@ -294,7 +294,7 @@ export function cLibrary<const D extends CDeclarations>(
   const opener = library(file, symbols, !/[\\/]/.test(file));
 
   function acquire() {
-    const opened = opener.acquire();
+    const opened = { ...opener.acquire(), file };
     const functions = opened.exports as Record<string, RawFunction>;
     const worker = Object.keys(away).length ? awayFromLoop(file, away) : undefined;
     const kept: { close(): void }[] = [];
@@ -332,7 +332,7 @@ export function cLibrary<const D extends CDeclarations>(
   }
 
   function method(
-    opened: ReturnType<typeof opener.acquire>,
+    opened: Parameters<typeof host.callback>[0],
     name: string,
     { args: types, returns }: CFunction,
     enter: RawFunction,
