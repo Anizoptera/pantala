@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use proc_macro2::TokenStream;
+use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use quote::{ToTokens, format_ident, quote};
 use syn::{
     Attribute, FnArg, GenericArgument, Ident, ImplItem, Item, ItemMod, Meta, MetaNameValue, Pat,
@@ -129,7 +129,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
     let mut names = HashSet::new();
     for (number, function) in (0u32..).zip(&functions) {
         fingerprint.add(&function.on.to_token_stream().to_string());
-        fingerprint.add(&function.sig.to_token_stream().to_string());
+        fingerprint.add_signature(function.sig);
         let name = method_name(&function.sig.ident);
         if ["close", "then", "toJSON"].contains(&name.as_str())
             || function.on.is_none() && function.sig.ident == "serve_call"
@@ -664,5 +664,81 @@ impl Fingerprint {
         for byte in text.bytes().chain([0]) {
             self.0 = (self.0 ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
         }
+    }
+
+    fn add_signature(&mut self, signature: &Signature) {
+        let mut signature = signature.clone();
+        signature.inputs.pop_punct();
+        self.add_code(signature.into_token_stream());
+    }
+
+    /// Add code by its tokens. Printing it would let a formatter rename the interface: a line
+    /// break adds a trailing comma and changes the spacing between brackets.
+    fn add_code(&mut self, code: TokenStream) {
+        let mut tokens = code.into_iter().peekable();
+        while let Some(token) = tokens.next() {
+            match token {
+                TokenTree::Group(group) => {
+                    // `(T,)` is an array of one value in JavaScript and `(T)` is the value itself, so
+                    // this one trailing comma has a meaning.
+                    let single = matches!(
+                        syn::parse2(TokenTree::Group(group.clone()).into()),
+                        Ok(Type::Tuple(tuple)) if tuple.elems.len() == 1
+                    );
+                    let (open, close) = match group.delimiter() {
+                        Delimiter::Parenthesis if single => ("(,", ")"),
+                        Delimiter::Parenthesis => ("(", ")"),
+                        Delimiter::Brace => ("{", "}"),
+                        Delimiter::Bracket => ("[", "]"),
+                        Delimiter::None => ("", ""),
+                    };
+                    self.add(open);
+                    self.add_code(group.stream());
+                    self.add(close);
+                }
+                TokenTree::Punct(comma)
+                    if comma.as_char() == ','
+                        && match tokens.peek() {
+                            None => true,
+                            Some(TokenTree::Punct(next)) => next.as_char() == '>',
+                            Some(_) => false,
+                        } => {}
+                token => self.add(&token.to_string()),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Fingerprint;
+
+    fn of(signature: &str) -> u64 {
+        let mut fingerprint = Fingerprint::new();
+        fingerprint.add_signature(&syn::parse_str(signature).unwrap());
+        fingerprint.0
+    }
+
+    #[test]
+    fn a_formatter_cannot_rename_the_interface() {
+        let short =
+            of("fn open(key: &str, after: Option<Vec<u8>>) -> Result<Vec<Vec<u8>>, Failure>");
+        let long = "fn open(
+            key: &str,
+            after: Option<
+                Vec<u8>,
+            >,
+        ) -> Result<
+            Vec<Vec<u8>>,
+            Failure,
+        >";
+        assert_eq!(short, of(long));
+        assert_eq!(of("fn id(&self) -> u32"), of("fn id(\n&self,\n) -> u32"));
+        // These two cross differently: an array of one value and the bare value.
+        assert_ne!(of("fn one() -> (Vec<u8>,)"), of("fn one() -> (Vec<u8>)"));
+        assert_ne!(
+            short,
+            of("fn open(key: &str, after: Option<Vec<u8>>) -> Result<Vec<u8>, Failure>")
+        );
     }
 }

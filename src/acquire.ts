@@ -90,7 +90,7 @@ export function failure(
   steps: readonly Attempt[],
   causes: unknown[],
   next = kind === "failed"
-    ? "Do not retry. Check effects and ownership."
+    ? "Read error.causes for the reason. Do not retry before checking effects and ownership."
     : kind === "cancelled"
       ? "Opening cancelled. Check effects before retrying."
       : "Check prerequisites and compatibility.",
