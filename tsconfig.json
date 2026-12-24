@@ -5,8 +5,7 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "paths": {
-      "native-boundary/binding": ["./src/binding.ts"],
-      "native-boundary/commands": ["./src/commands.ts"]
+      "native-boundary/binding": ["./src/binding.ts"]
     },
     "noUncheckedIndexedAccess": true,
     "outDir": "dist",

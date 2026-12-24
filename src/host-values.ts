@@ -132,7 +132,6 @@ export function nodeValues(
   file: string,
   { bridge, abi, register, name }: { bridge: string; abi: string; register: string; name: string },
   mismatch: symbol,
-  open?: (path: string) => { ffi: typeof import("node:ffi"); library: DynamicLibrary },
 ) {
   const key = "linked:" + name;
   const identity = JSON.stringify([file, bridge, abi, register]);
@@ -145,7 +144,7 @@ export function nodeValues(
   function start() {
     const link = linkedBinding();
     if (!link) throw new Error("Linked values unavailable.");
-    const { ffi, library } = (open ?? openNodeLibrary)(file);
+    const { ffi, library } = openNodeLibrary(file);
     let shim: DynamicLibrary | undefined;
     try {
       shim = new ffi.DynamicLibrary(bridge);
@@ -168,7 +167,8 @@ export function nodeValues(
 
 function openNodeLibrary(file: string) {
   const ffi = nodeFfi();
-  if (!ffi) throw new Error("Linked values unavailable.");
+  if (!ffi)
+    throw new Error("Node FFI is unavailable. Use a development host with node:ffi enabled.");
   return { ffi, library: new ffi.DynamicLibrary(file) };
 }
 

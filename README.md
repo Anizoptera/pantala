@@ -308,15 +308,9 @@ The binding snapshots the byte span and checks signatures before startup. Use si
 
 For offsets or handles, pass a fourth argument to `wasmBinding`, a projection from checked exports to domain methods. Create the handle table **inside** that projection, once per instance. Give the caller opaque objects and resolve them only through that table. Retire a handle before release. A new view after growth cannot prove that the allocation is still live. Startup has already run, so projection failure stops selection.
 
-## Bind receipt-based commands
+## Use values Rust hands over directly
 
-Import `commandHost(file, schemaSymbol)` from `native-boundary/bun` or `native-boundary/node` in the matching runtime entry. The host supplies the ABI conversion and wakeup needed by that runtime. Use the same entry for host values. On Bun, `openBunServices<Services>(file, shim, addresses)` resolves the producer's address exports together and returns a typed constructor by key. Pin only borrowed results. On Node, `openLinkedValues(file, bridge)` uses the bridge path, ABI export, registration export and linked name. Keep the name tied to one producer. Supply trusted declarations and check the returned exports before use.
-
-Use `native-boundary/commands` inside the producer adapter for a command table with two byte inputs, two integer arguments and a u64 receipt. For an FFI-only build, import `bindDirectCommands<keyof Operations>(host)` so the bundler can drop selection. Supply the schema symbol, library opener and wakeup mechanism. For runtime choice use `bindCommands` with a value binding factory alone or alongside `"ffi"` in preference order. Adapt string receipts with `decimalCommands`. Supply trusted synchronous factories that can safely retry after a clean refusal. Keep this low-level interface private to the adapter.
-
-Call `commands.call(0n, operation, bytes)` for a read without a handle. Only a canonical zero refuses submission. A throw or invalid receipt leaves acceptance unknown. Never retry. The binding must retain affected leases because no receipt can prove when the worker stops using them. Close reports the failure instead of releasing those references.
-
-Each accepting instance owns its wakeups, status codes, cancellation and release. Use `receive` for synchronous handle construction after reply release. A failed handoff releases the reference. Keep the returned owner in a `CommandLease` until shutdown and outstanding calls finish. A failure after acceptance blocks fallback even when cleanup succeeds.
+Rust can hand JavaScript live values, such as an object whose methods run in Rust, through a small bridge addon. On Bun, `openBunServices<Services>(file, shim, addresses)` from `native-boundary/bun` resolves the producer's address exports together and returns a typed constructor by key. Pin only borrowed results. On Node, `openLinkedValues(file, bridge)` from `native-boundary/node` uses the bridge path, ABI export, registration export and linked name. Keep the name tied to one producer. Supply trusted declarations and check the returned exports before use. For ordinary calls prefer a [generated service](#call-rust-from-javascript), which needs no bridge.
 
 ## Bind services on a process-owned host
 
