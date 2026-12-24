@@ -2,7 +2,7 @@
 
 [Call Rust functions](#call-rust-from-javascript) from Bun, Node.js, Deno or WebAssembly with one attribute. Use `native-boundary/binding` for synchronous methods on a cached host or a fresh service on Bun, Node.js or Deno. Use the Rust crate to [generate TypeScript from Rust types](#generate-typescript-from-rust) in place of `ts-rs` and to [copy a finished reply](#copy-a-reply-from-rust) into a JavaScript buffer. Both packages are private.
 
-There is no general interface to foreign C libraries yet. See the [design](docs/boundary.md) and [compatibility targets](docs/compatibility.md) for the intended scope.
+[Call other C libraries](#call-a-c-library) with `native-boundary/c` by declaring what they export. See the [design](docs/boundary.md) and [compatibility targets](docs/compatibility.md) for the intended scope.
 
 ## Call Rust from JavaScript
 

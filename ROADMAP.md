@@ -12,7 +12,7 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 | Waits for | Unblocks |
 |---|---|
-| The maintainer publishes the crate and names it | [UUID bridge](#uuid-bridge) |
+| The maintainer allows the Rust source in a public repository, by publishing the crate or by letting that repository carry a copy | [UUID bridge](#uuid-bridge) |
 | Unfinished edits by others in the terminal UI checkout are committed | [Terminal UI](#terminal-ui) |
 
 **Derived design.** The delivery order, interfaces and checks below are proposals. [Injecting a failure after real release](docs/measurements.md#recovery-across-callers) exposed retries in a cached loader and an independent fresh open. Even fixing an inner loader leaves outer callers free to repeat the mistake.
@@ -41,11 +41,16 @@ On the Rust side switch each authorized consumer per installed feature. For each
 
 ### UUID bridge
 
-- [ ] **Replace the conversion and batch wrappers** with a [generated service](README.md#call-rust-from-javascript) once this crate is published. A public repository cannot depend on an unpublished one. Opening and closing already use this library. Remove local length, status and release decisions. Refuse spare capacity without consumption. Collect an overflow once and discard it on the issuing thread. Edits: bridge crate, adapters and generated outputs.
+- [ ] **Replace the conversion and batch wrappers** with a [generated service](README.md#call-rust-from-javascript) once its Rust source may be public. That repository already carries a copy of the built JS package and could carry the Rust crates the same way. Its next push would then publish them. Opening and closing already use this library. Remove local length, status and release decisions. Refuse spare capacity without consumption. Collect an overflow once and discard it on the issuing thread. Edits: bridge crate, adapters and generated outputs.
 
 ### Terminal UI
 
 - [ ] **Replace text, logic, frame, selection and update ticket handling** once the edits others have open there are committed. The maintainer allowed local commits, no pushes. Take each independently where ownership allows. Reject stale tickets and wrong lengths without disturbing the other slot. Preserve snapshots, aliases and later writes. Edits: producers, adapters and writeback.
+
+### Proposals, not queued
+
+- **Remove `openBinding`, `openBindingAsync` and `emitHostCapture`.** No known project calls them. `openService` with `prefer` opens the same routes without the [unsafe default retry](README.md#open-a-binding), and generated services need no captured interface. Promote it before the first release, while no published caller can break.
+- **Move more hand-written Node-API functions to generated services.** The largest consumer runs one group of calls this way and keeps the rest on its own bridge. Promote a group when a failure or cost in its bridge reaches users.
 
 ## WebAssembly
 
