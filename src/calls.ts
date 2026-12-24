@@ -1,8 +1,8 @@
 import type { Binding, CallForm, CallTable, NativeSymbols } from "./binding";
 import { isNativeError, isPromise, isUint8Array } from "node:util/types";
 import { hostBinding } from "./acquire";
-import { library } from "./native";
-import { nativePort, wasmPort } from "./calls-port";
+import { addon, library } from "./native";
+import { addonPort, nativePort, wasmPort } from "./calls-port";
 import type { PortHost, PortHooks } from "./calls-port";
 import { stopRetry } from "./retry";
 import { moduleBinding } from "./wasm";
@@ -246,7 +246,7 @@ function openService<T extends object>(
       throw callFailure(
         name +
           " did not run: this host refused to let Rust call a function directly." +
-          " Deno needs --allow-ffi without a file name for that.",
+          ("Deno" in globalThis ? " Deno needs --allow-ffi without a file name for that." : ""),
         "none",
         { cause },
       );
@@ -567,6 +567,35 @@ export function nativeCallsBinding<T extends object>(
     );
   }
   return hostBinding<T>("FFI", acquire, loaded, { ...host, later: true });
+}
+
+/** The library is loaded as an addon, and its function `serve` forwards each call. */
+export function addonCallsBinding<T extends object>(
+  file: string,
+  serve: string,
+  table: CallTable<T>,
+): Binding<T> {
+  const host = addon(file);
+  const { symbol } = table;
+  function acquire() {
+    const { exports } = host.acquire();
+    const forward = (exports as Record<string, unknown>)[serve];
+    if (typeof forward !== "function") throw new Error("Missing " + serve + " in " + file);
+    const entry: Entry = (call, request, length, reply, capacity) => {
+      // Only a WebAssembly caller passes numbers.
+      const [from, to] = [request as Uint8Array, reply as Uint8Array];
+      return forward(symbol, call, from.subarray(0, length), to.subarray(0, capacity)) as number;
+    };
+    // The symbol names the source. There is nothing to collect yet, so this only compares it.
+    if (Number.isNaN(entry(COLLECT, new Uint8Array(1), 0, new Uint8Array(1), 0)))
+      throw new Error(file + " was built from other source. Rebuild it.");
+    return openService(
+      table,
+      () => nativeLane(entry),
+      (hooks) => addonPort(hooks, entry, { file, serve, symbol }),
+    );
+  }
+  return hostBinding<T>("Node-API", acquire, loaded, { ...host, later: true });
 }
 
 export function wasmCallsBinding<T extends object>(

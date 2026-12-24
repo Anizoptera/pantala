@@ -10,7 +10,7 @@ import {
 } from "./acquire";
 import { addon, library } from "./native";
 import { moduleBinding } from "./wasm";
-import { moduleStopped, nativeCallsBinding, wasmCallsBinding } from "./calls";
+import { addonCallsBinding, moduleStopped, nativeCallsBinding, wasmCallsBinding } from "./calls";
 import { bunValues, nodeValues } from "./host-values";
 import { share } from "./share";
 import { exposeFresh } from "./ownership";
@@ -210,6 +210,18 @@ export type StatelessTable<T extends object> = CallTable<T> & { readonly statele
 /** Offer a generated service from a Rust library through FFI. */
 export function nativeCalls<T extends object>(file: string, table: CallTable<T>): Binding<T> {
   return nativeCallsBinding(file, table);
+}
+
+/**
+ * Offer the same generated service from a Node-API addon, for a host without FFI. `serve` names the
+ * addon's function that forwards to the module's `serve_call`.
+ */
+export function addonCalls<T extends object>(
+  file: string,
+  serve: string,
+  table: CallTable<T>,
+): Binding<T> {
+  return addonCallsBinding(file, serve, table);
 }
 
 /** Offer the same generated service from a WebAssembly build. */

@@ -54,6 +54,18 @@ fn on_tokio(work: std::pin::Pin<Box<dyn Future<Output = ()> + Send>>) {
     RUNTIME.spawn(work);
 }
 
+/// What an addon needs for a host without FFI.
+#[cfg(not(target_family = "wasm"))]
+#[napi_derive::napi]
+pub fn call_text_search(
+    symbol: String,
+    call: u32,
+    request: &[u8],
+    mut reply: napi::bindgen_prelude::BufferSlice<'_>,
+) -> f64 {
+    text_search::serve_call(&symbol, call, request, &mut reply)
+}
+
 /// Any copy of this code can answer.
 #[calls::export(stateless)]
 pub mod word_tools {

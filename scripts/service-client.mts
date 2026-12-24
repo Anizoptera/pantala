@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  addonCalls,
   nativeCalls,
   openService,
   prefer,
@@ -20,7 +21,7 @@ import type { TextSearch } from "./textSearch.ts";
 // A host can end quietly while something is still awaited. Only the last line clears this.
 process.exitCode = 1;
 
-const [file, moduleFile] = process.argv.slice(2);
+const [file, moduleFile, addonFile] = process.argv.slice(2);
 assert(file && moduleFile);
 const native = nativeCalls(file, textSearch);
 const wasm = wasmCalls(readFileSync(moduleFile), textSearch);
@@ -104,8 +105,8 @@ async function checkLater(service: TextSearch, route: string) {
 
   const own = new Error("mine");
   // A function can call back into the service without disturbing the call it runs in.
-  if (scoped && route === "FFI") {
-    assert.throws(() => document.keepLines(() => true), { effect: "none", message: /allow-ffi/ });
+  if ((scoped && route === "FFI") || route === "Node-API") {
+    assert.throws(() => document.keepLines(() => true), { effect: "none", message: /refused/ });
   } else {
     const kept = document.keepLines((line, index) => service.reverse(line) === line && index !== 1);
     assert.deepEqual(kept, ["a", "c"]);
@@ -153,7 +154,10 @@ async function checkLater(service: TextSearch, route: string) {
   assert.equal(service.openDocuments(), 0);
 }
 
+// Deno has FFI everywhere, so it gets no addon.
+const addon = addonFile && addonCalls(addonFile, "callTextSearch", textSearch);
 for (const [binding, route] of [
+  ...(addon ? ([[addon, "Node-API"]] as const) : []),
   [native, "FFI"],
   [wasm, "Wasm"],
   [prefer(wasm, native), "Wasm"],
@@ -166,9 +170,9 @@ for (const [binding, route] of [
   // A panic stays inside Rust natively. WebAssembly cannot recover, so its instance is finished.
   assert.throws(
     () => opened.value.powerOfTwo(64),
-    route === "FFI" ? { effect: "uncertain" } : Error,
+    route === "Wasm" ? Error : { effect: "uncertain" },
   );
-  if (route === "FFI") assert.equal(opened.value.reverse("ab"), "ba");
+  if (route !== "Wasm") assert.equal(opened.value.reverse("ab"), "ba");
   else assert.throws(() => opened.value.reverse("ab"), { effect: "none", message: /new service/ });
   opened.value.close();
 }
@@ -204,13 +208,17 @@ for (const [binding, route] of [
 
 // A library built from other source fails to open instead of misreading a call.
 const staleNative = nativeCalls(file, { ...textSearch, symbol: "nb_text_search_old" });
+const staleAddon =
+  addonFile && addonCalls(addonFile, "callTextSearch", { ...textSearch, symbol: "nb_old" });
 for (const binding of [
+  ...(staleAddon ? [staleAddon] : []),
   staleNative,
   wasmCalls(readFileSync(moduleFile), { ...textSearch, symbol: "nb_text_search_old" }),
 ]) {
   const stale = await openService(binding);
   assert(!stale.ok);
-  if (binding === staleNative) assert.match(String(stale.error.causes[0]), /Rebuild it/);
+  if (binding === staleNative || binding === staleAddon)
+    assert.match(String(stale.error.causes[0]), /Rebuild it/);
 }
 
 // Each call finds a route that can run it.

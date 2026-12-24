@@ -135,14 +135,21 @@ function denoPort(
 
 // Node cannot be called from another thread. A worker waits inside Rust instead and passes on that
 // something is ready. It never sees the event, so there is one way to read them.
-const waiter = `
+const waiter = (enter: string) => `
 const { parentPort, workerData } = require("node:worker_threads");
-const { file, symbols, symbol, call, room } = workerData;
-const { functions } = process.getBuiltinModule("node:ffi").dlopen(file, symbols);
+const { file, symbols, serve, symbol, call, room } = workerData;
 const wait = new Uint8Array([1]);
 const reply = new Uint8Array(room);
-while (functions[symbol](call, wait, 1, reply, room) % 4 === 0) parentPort.postMessage(0);
+${enter}
+while (enter() % 4 === 0) parentPort.postMessage(0);
 `;
+const ffiWaiter = waiter(`
+const { functions } = process.getBuiltinModule("node:ffi").dlopen(file, symbols);
+const enter = () => functions[symbol](call, wait, 1, reply, room);`);
+const addonWaiter = waiter(`
+const addon = { exports: {} };
+process.dlopen(addon, file);
+const enter = () => addon.exports[serve](symbol, call, wait, reply);`);
 
 const atExit = new Set<() => void>();
 function closeAll() {
@@ -156,20 +163,45 @@ function nodePort(
 ): PortHost {
   if (!node) throw new Error("Node FFI did not return its library.");
   let invoke: bigint | undefined;
-  let worker: Worker | undefined;
-  let stop: (() => void) | undefined;
+  const port = workerPort(hooks, entry, ffiWaiter, { file, symbols, symbol });
   return {
-    signal: 0n,
+    ...port,
     invoke: () =>
       (invoke = node.registerCallback(
         { arguments: ["uint32", "uint32"], return: "void" },
         hooks.invoke,
       )),
+    close() {
+      port.close();
+      const last = invoke;
+      if (last !== undefined) afterwards(() => node.unregisterCallback(last));
+    },
+  };
+}
+
+export function addonPort(
+  hooks: PortHooks,
+  entry: Entry,
+  library: { file: string; serve: string; symbol: string },
+): PortHost {
+  return {
+    ...workerPort(hooks, entry, addonWaiter, library),
+    invoke() {
+      throw new Error("An addon has no address for it. Use `request` in an async function.");
+    },
+  };
+}
+
+function workerPort(hooks: PortHooks, entry: Entry, source: string, library: object): PortHost {
+  let worker: Worker | undefined;
+  let stop: (() => void) | undefined;
+  return {
+    signal: 0n,
     listen(port) {
       const call = ((port << 12) | NEXT_EVENT) >>> 0;
-      worker = new Worker(waiter, {
+      worker = new Worker(source, {
         eval: true,
-        workerData: { file, symbols, symbol, call, room: ROOM },
+        workerData: { ...library, call, room: ROOM },
       });
       worker.on("message", hooks.drain);
       worker.unref();
@@ -184,8 +216,6 @@ function nodePort(
     close() {
       if (stop) atExit.delete(stop);
       if (!atExit.size) process.off("exit", closeAll);
-      const last = invoke;
-      if (last !== undefined) afterwards(() => node.unregisterCallback(last));
     },
   };
 }

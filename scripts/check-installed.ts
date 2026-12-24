@@ -22,6 +22,7 @@ try {
   const wasm = join(dir, "scale.wasm");
   const client = join(dir, "client.mts");
   const service = join(dir, "service." + suffix);
+  const serviceAddon = join(dir, "service.node");
   const serviceWasm = join(dir, "service.wasm");
   const serviceClient = join(dir, "service-client.mts");
   const shapes = join(dir, "shapes." + suffix);
@@ -73,7 +74,9 @@ try {
         if (!file) throw new Error("Cargo built no service library.");
         return file;
       };
-      await copyFile(await build([]), service);
+      const native = await build([]);
+      await copyFile(native, service);
+      await copyFile(native, serviceAddon);
       await copyFile(await build(["--target", "wasm32-unknown-unknown"]), serviceWasm);
     })(),
     Bun.write(
@@ -88,8 +91,8 @@ try {
     $`node ${cClient} ${shapes}`,
     // C needs a pointer to call JavaScript, which Deno grants only for every library.
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi ${cClient} ${shapes}`,
-    $`bun ${serviceClient} ${service} ${serviceWasm}`,
-    $`node ${serviceClient} ${service} ${serviceWasm}`,
+    $`bun ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
+    $`node ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${serviceWasm} --allow-ffi=${service} ${serviceClient} ${service} ${serviceWasm}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read --allow-ffi ${serviceClient} ${service} ${serviceWasm}`,
     $`bun ${client} ${library} ${wasm}`,

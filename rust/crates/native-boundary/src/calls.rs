@@ -14,6 +14,9 @@
 //! future there: `#[export(spawn = crate::on_runtime)]`. It is called from any thread. WebAssembly
 //! ignores it.
 //!
+//! Every exported module also gets `serve_call`, for a host that loads the library as a Node-API addon
+//! instead of through FFI. Forward one addon function to it and name that function to `addonCalls`.
+//!
 //! `#[export(stateless)]` promises that no call depends on an earlier one, so JavaScript can choose
 //! where each one runs.
 #![allow(unsafe_code)] // The only module that touches the caller's buffers and callbacks.
@@ -363,6 +366,35 @@ pub unsafe fn answer(
     let length = reply.length;
     HELD.set(reply.spilled);
     length as f64 * 4.0 + f64::from(outcome as u8)
+}
+
+/// Run one call that arrived through something other than the C symbol, such as a Node-API function.
+/// `NaN` means the caller was generated from other source, so nothing ran.
+#[doc(hidden)]
+pub fn carried(
+    same_source: bool,
+    call: u32,
+    request: &[u8],
+    reply: &mut [u8],
+    dispatch: Dispatch,
+) -> f64 {
+    let (Ok(length), Ok(capacity)) = (u32::try_from(request.len()), u32::try_from(reply.len()))
+    else {
+        return f64::NAN;
+    };
+    // Those two requests carry an address to call, which nobody can vouch for here.
+    let names_code = match call & ((1 << CALL_BITS) - 1) {
+        CONNECT => true,
+        OPEN_PORT => request.iter().any(|byte| *byte != 0),
+        _ => false,
+    };
+    if !same_source || names_code {
+        return f64::NAN;
+    }
+    let (from, to) = (request.as_ptr(), reply.as_mut_ptr());
+    // SAFETY: both come from live slices of these lengths, and an exclusive one overlaps nothing.
+    // Replies are only ever written with initialized bytes.
+    unsafe { answer(call, from, length, to, capacity, dispatch) }
 }
 
 fn panic_message(panic: &(dyn Any + Send)) -> &str {

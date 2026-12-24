@@ -69,6 +69,11 @@ tokio = { version = "1", features = ["sync", "rt"] }
 # Parse declarations only in the offline binding generator. The library stays no_std.
 syn = { version = "3", default-features = false, features = ["full", "parsing"] }
 
+# The service example is an addon too.
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+napi = { version = "3", default-features = false, features = ["napi4", "dyn-symbols"] }
+napi-derive = "3"
+
 [lints]
 workspace = true
 

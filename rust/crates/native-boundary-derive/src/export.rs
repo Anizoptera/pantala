@@ -132,6 +132,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
         fingerprint.add(&function.sig.to_token_stream().to_string());
         let name = method_name(&function.sig.ident);
         if ["close", "then", "toJSON"].contains(&name.as_str())
+            || function.on.is_none() && function.sig.ident == "serve_call"
             || !names.insert((function.on, name.clone()))
         {
             syn_err_spanned!(&function.sig.ident; "TypeScript cannot have this method: `{name}` is reserved or already taken here. Rename the function");
@@ -151,6 +152,30 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
         #vis #mod_token #ident {
             #(#items)*
 
+            /// Runs a call that a Node-API function received. Forward its arguments unchanged.
+            /// `NaN` means its caller was generated from other source, so nothing ran.
+            #[allow(dead_code)]
+            pub fn serve_call(
+                symbol: &::core::primitive::str,
+                call: ::core::primitive::u32,
+                request: &[::core::primitive::u8],
+                reply: &mut [::core::primitive::u8],
+            ) -> ::core::primitive::f64 {
+                #krate::calls::carried(symbol == #symbol, call, request, reply, __dispatch)
+            }
+
+            fn __dispatch(
+                port: ::core::option::Option<&::std::sync::Arc<#krate::calls::Port>>,
+                call: ::core::primitive::u32,
+                request: &[::core::primitive::u8],
+                reply: &mut #krate::calls::Reply<'_>,
+            ) -> ::core::result::Result<#krate::calls::Outcome, #krate::calls::Failure> {
+                match call {
+                    #(#arms)*
+                    _ => #krate::calls::unknown_call(call),
+                }
+            }
+
             const _: () = {
                 #[allow(unsafe_code)]
                 #[unsafe(export_name = #symbol)]
@@ -161,20 +186,9 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                     reply: *mut ::core::primitive::u8,
                     capacity: ::core::primitive::u32,
                 ) -> ::core::primitive::f64 {
-                    fn dispatch(
-                        port: ::core::option::Option<&::std::sync::Arc<#krate::calls::Port>>,
-                        call: ::core::primitive::u32,
-                        request: &[::core::primitive::u8],
-                        reply: &mut #krate::calls::Reply<'_>,
-                    ) -> ::core::result::Result<#krate::calls::Outcome, #krate::calls::Failure> {
-                        match call {
-                            #(#arms)*
-                            _ => #krate::calls::unknown_call(call),
-                        }
-                    }
                     // SAFETY: only the generated service calls this symbol, with its own buffers.
                     unsafe {
-                        #krate::calls::answer(call, request, request_length, reply, capacity, dispatch)
+                        #krate::calls::answer(call, request, request_length, reply, capacity, __dispatch)
                     }
                 }
             };
