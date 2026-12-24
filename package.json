@@ -44,6 +44,7 @@
     "build": "bun scripts/build.ts",
     "pack:local": "bun run build && bun scripts/pack-local.ts",
     "check:installed": "bun scripts/check-installed.ts",
+    "check:linux": "bun scripts/check-linux.ts",
     "prepack": "bun run build",
     "prepare": "git config core.hooksPath .githooks",
     "check": "oxlint && oxfmt --check && bun check --no-script && bun test && bun run check:rust",

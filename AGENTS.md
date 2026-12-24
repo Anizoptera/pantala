@@ -58,6 +58,7 @@ Withhold each dependency before ordering work. Batch shared edits. Deliver each 
 ## Rules
 
 - **Run `bun run check` alone.** Never pipe it. Only its direct exit status counts. Name empty suites. Keep automatic test discovery even when Rust has no tests. Test generated bindings in installed consumers.
+- **Run `bun run check:linux` after changing how values, structs or threads cross, and before any release.** It needs Docker and covers ARM and x64. A wrong register returns a wrong value without an error, and a Mac cannot show it.
 - Observe completion directly. A delay or a passing retry cannot establish correctness.
 - **No exception or panic crosses the boundary.** Keep `unsafe` in one audited module.
 - Toolchain versions come only from `.tool-versions` and `rust-toolchain.toml`.
