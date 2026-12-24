@@ -82,16 +82,32 @@ function check(service: TextSearch, route: string) {
   assert.throws(() => service.checksum([1, 2]), TypeError);
 
   // Records cross as columns when they are flat. The caller must see what JSON would have given.
-  const json = (count: number, change?: "noNote" | "nested" | "notFinite") =>
+  const json = (count: number, change?: "noNote" | "nested" | "notFinite" | "ratio") =>
     JSON.parse(service.listRowsJson(count, change));
   for (const count of [0, 1, 7, 8, 9, 5000])
-    for (const change of [undefined, "noNote", "nested", "notFinite"] as const) {
+    for (const change of [undefined, "noNote", "nested", "notFinite", "ratio"] as const) {
       const rows = service.listRows(count, change);
       const wanted = json(count, change);
       assert.deepStrictEqual(rows, wanted);
       // The order of the fields too.
       assert.equal(JSON.stringify(rows), JSON.stringify(wanted));
     }
+  for (const count of [7, 8, 3000]) {
+    const groups = service.listGroups(count);
+    const wanted = JSON.parse(service.listGroupsJson(count));
+    assert.deepStrictEqual(groups, wanted);
+    assert.equal(JSON.stringify(groups), JSON.stringify(wanted));
+  }
+  // The encoding follows earlier answers, so ask in an order that goes through all of them.
+  for (const count of [1, 300, 300, 0, 300, 300, 2, 1, 300])
+    assert.deepStrictEqual(
+      service.readPage(count),
+      count ? { total: count, rows: json(count) } : null,
+    );
+  assert.deepStrictEqual(
+    service.storedSpots(200),
+    Array.from({ length: 200 }, () => ({ x: 1.5, seen: true })),
+  );
   const kept = service.listRows(9);
   service.reverse("z".repeat(9000));
   assert.deepStrictEqual(kept, json(9));

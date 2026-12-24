@@ -41,6 +41,59 @@ pub struct Row {
     /// Null in every row.
     nothing: Option<u8>,
     more: Option<Vec<u8>>,
+    /// Only JSON can carry it.
+    ratio: Option<f32>,
+}
+
+#[derive(Serialize, TS)]
+pub struct Sheet {
+    total: u32,
+    rows: Vec<Row>,
+}
+
+#[derive(Serialize, TS)]
+pub struct StoredSpot(#[ts(as = "Spot")] Box<serde_json::value::RawValue>);
+
+#[derive(Serialize, TS)]
+pub struct Group {
+    title: String,
+    /// The first group has none.
+    members: Vec<Member>,
+    corner: [f64; 2],
+}
+
+#[derive(Serialize, TS)]
+pub struct Member {
+    tags: Vec<String>,
+    spot: Option<Spot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    best: Option<Spot>,
+}
+
+#[derive(Serialize, TS)]
+pub struct Spot {
+    x: f64,
+    seen: bool,
+}
+
+impl Group {
+    fn numbered(id: u32) -> Self {
+        let spot = |seen| Spot {
+            x: f64::from(id) / 4.0,
+            seen,
+        };
+        Self {
+            title: format!("gröup {id}"),
+            members: (0..id % 4)
+                .map(|n| Member {
+                    tags: (0..n).map(|tag| format!("😀{tag}")).collect(),
+                    spot: (n != 1).then(|| spot(true)),
+                    best: (n == 2).then(|| spot(false)),
+                })
+                .collect(),
+            corner: [f64::from(id), -0.0],
+        }
+    }
 }
 
 #[derive(Serialize, TS)]
@@ -56,6 +109,8 @@ pub enum Level {
 pub enum RowChange {
     /// A field that is left out.
     NoNote,
+    /// A number that JSON prints differently.
+    Ratio,
     /// A list inside the record.
     Nested,
     NotFinite,
@@ -79,12 +134,14 @@ impl Row {
             note: Some(format!("nöte {id}")),
             nothing: None,
             more: None,
+            ratio: None,
         }
     }
 
     fn change(&mut self, change: RowChange) {
         match change {
             RowChange::NoNote => self.note = None,
+            RowChange::Ratio => self.ratio = Some(0.1),
             RowChange::Nested => self.more = Some(vec![1, 2]),
             RowChange::NotFinite => self.score = f64::NAN,
             RowChange::TooLarge => self.id = u64::MAX,
@@ -186,7 +243,7 @@ pub mod text_search {
 
     use native_boundary::calls::{Callback, Cancellation, Stream};
 
-    use super::{Page, Query, Row, RowChange, SearchError};
+    use super::{Group, Page, Query, Row, RowChange, SearchError, Sheet, StoredSpot};
 
     thread_local!(static RUNS: Cell<u32> = const { Cell::new(0) });
 
@@ -329,6 +386,32 @@ pub mod text_search {
     /// The same rows as JSON text.
     pub fn list_rows_json(count: u32, change: Option<RowChange>) -> String {
         serde_json::to_string(&list_rows(count, change)).expect("rows are JSON")
+    }
+
+    /// Records in lists in records.
+    pub fn list_groups(count: u32) -> Vec<Group> {
+        (0..count).map(Group::numbered).collect()
+    }
+
+    pub fn list_groups_json(count: u32) -> String {
+        serde_json::to_string(&list_groups(count)).expect("groups are JSON")
+    }
+
+    /// One record with a list, large or small, or nothing.
+    pub fn read_page(count: u32) -> Option<Sheet> {
+        (count > 0).then(|| Sheet {
+            total: count,
+            rows: list_rows(count, None),
+        })
+    }
+
+    /// JSON text Rust already has goes out as it is.
+    pub fn stored_spots(count: usize) -> Vec<StoredSpot> {
+        let text =
+            || serde_json::value::RawValue::from_string(r#"{"x":1.50,"seen":true}"#.to_owned());
+        (0..count)
+            .map(|_| StoredSpot(text().expect("this is JSON")))
+            .collect()
     }
 
     pub async fn list_rows_later(count: u32) -> Vec<Row> {

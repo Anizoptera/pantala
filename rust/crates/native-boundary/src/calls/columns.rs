@@ -1,12 +1,17 @@
-//! A list of flat records, sent as one column per field. JavaScript builds the objects from it, so
-//! nothing is printed and parsed as text.
+//! A value sent as columns. JavaScript builds the objects from it, so nothing is printed and parsed
+//! as text.
 //!
-//! The answer must equal what JSON would give, because the caller cannot see which one crossed. A
-//! list that JSON would change in another way, or that is not flat, is left to JSON.
+//! A column holds one field of every record. The column of a nested record holds a column for each
+//! of its fields, and the column of a list holds the lengths and one column with all elements.
+//!
+//! The answer must equal what JSON would give, because the caller cannot see which one crossed.
+//! Whatever has no column, or would look different in JSON, leaves the whole list to JSON.
 
 use std::fmt;
 
-use serde_core::ser::{self, Impossible, Serialize, SerializeSeq, SerializeStruct, Serializer};
+use serde_core::ser::{
+    self, Impossible, Serialize, SerializeSeq, SerializeStruct, SerializeTuple, Serializer,
+};
 
 /// The first byte of columns. No JSON starts with it.
 const COLUMNS: usize = 1;
@@ -17,130 +22,132 @@ const FEWEST_VALUES: usize = 64;
 
 /// This list has to cross as JSON.
 #[derive(Debug)]
-pub struct NotFlat;
+pub struct NoColumns;
 
-impl fmt::Display for NotFlat {
+impl fmt::Display for NoColumns {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("not a list of flat records")
+        f.write_str("a value without a column")
     }
 }
 
-impl std::error::Error for NotFlat {}
+impl std::error::Error for NoColumns {}
 
-impl ser::Error for NotFlat {
+impl ser::Error for NoColumns {
     fn custom<T: fmt::Display>(_: T) -> Self {
         Self
     }
 }
 
-/// Write the list as columns. JSON has to run the same `Serialize` again after an error.
-pub fn write(list: &impl Serialize) -> Result<Vec<u8>, NotFlat> {
-    list.serialize(List)
+/// Write the value as columns. JSON has to run the same `Serialize` again after an error.
+pub fn write(value: &impl Serialize) -> Result<Vec<u8>, NoColumns> {
+    let mut whole = Column::default();
+    value.serialize(Cell {
+        column: &mut whole,
+        whole: true,
+    })?;
+    let mut out = Vec::new();
+    words(&mut out, [COLUMNS, 0])?;
+    whole.write(&mut out)?;
+    Ok(out)
 }
 
-enum Cell<'a> {
-    Number(f64),
-    Truth(bool),
-    Text(&'a str),
-    Null,
-}
-
-#[derive(Clone, Copy, PartialEq)]
+/// Why a row has no value.
+#[derive(Clone, Copy)]
 #[repr(u8)]
-enum State {
-    Value,
-    Null,
+enum Gap {
+    Null = 1,
     /// `skip_serializing_if` left the field out.
-    Absent,
+    Absent = 2,
 }
 
+#[derive(Default)]
+struct Column {
+    /// Values so far. Rows without one have none here.
+    filled: usize,
+    /// Zero for a value or a [`Gap`], for each row. Empty while every row has a value.
+    gaps: Vec<u8>,
+    values: Values,
+}
+
+#[derive(Default)]
 enum Values {
-    /// Only nulls so far.
+    #[default]
     Unknown,
     Numbers(Vec<f64>),
     Truths(Vec<u8>),
     /// The length of each text in UTF-16 units, because JavaScript cuts by those.
     Texts(Vec<u32>, String),
-}
-
-struct Column {
-    key: &'static str,
-    values: Values,
-    /// Empty while every row has a value.
-    states: Vec<u8>,
+    /// The names and their columns.
+    Records(Vec<&'static str>, Vec<Column>),
+    /// The length of each list.
+    Lists(Vec<u32>, Box<Column>),
 }
 
 impl Column {
-    fn push(&mut self, row: usize, cell: Option<Cell<'_>>) -> Result<(), NotFlat> {
-        let state = match cell {
-            Some(Cell::Null) => State::Null,
-            Some(_) => State::Value,
-            None => State::Absent,
-        };
-        if state != State::Value && self.states.is_empty() {
-            self.states.resize(row, State::Value as u8);
+    fn skip(&mut self, gap: Gap) {
+        if self.gaps.is_empty() {
+            self.gaps.resize(self.filled, 0);
         }
-        if state != State::Value || !self.states.is_empty() {
-            self.states.push(state as u8);
-        }
-        if let Values::Unknown = self.values {
-            // Rows without a value still take their place.
-            self.values = match cell {
-                Some(Cell::Number(_)) => Values::Numbers(vec![0.0; row]),
-                Some(Cell::Truth(_)) => Values::Truths(vec![0; row]),
-                Some(Cell::Text(_)) => Values::Texts(vec![0; row], String::new()),
-                Some(Cell::Null) | None => Values::Unknown,
-            };
-        }
-        match (&mut self.values, cell) {
-            (Values::Numbers(list), Some(Cell::Number(number))) => list.push(number),
-            (Values::Truths(list), Some(Cell::Truth(truth))) => list.push(truth.into()),
-            (Values::Texts(lengths, all), Some(Cell::Text(text))) => {
-                let units = if text.is_ascii() {
-                    text.len()
-                } else {
-                    text.encode_utf16().count()
-                };
-                lengths.push(u32::try_from(units).map_err(|_| NotFlat)?);
-                all.push_str(text);
-            }
-            (Values::Numbers(list), Some(Cell::Null) | None) => list.push(0.0),
-            (Values::Truths(list), Some(Cell::Null) | None) => list.push(0),
-            (Values::Texts(lengths, _), Some(Cell::Null) | None) => lengths.push(0),
-            (Values::Unknown, _) => {}
-            _ => return Err(NotFlat),
-        }
-        Ok(())
+        self.gaps.push(gap as u8);
     }
 
-    fn write(&self, out: &mut Vec<u8>) -> Result<(), NotFlat> {
-        let (kind, text) = match &self.values {
-            Values::Unknown => (0, ""),
-            Values::Numbers(_) => (1, ""),
-            Values::Truths(_) => (2, ""),
-            Values::Texts(_, text) => (3, &**text),
+    /// Count one more value and return where it goes.
+    fn fill(&mut self) -> &mut Values {
+        self.filled += 1;
+        if !self.gaps.is_empty() {
+            self.gaps.push(0);
+        }
+        &mut self.values
+    }
+
+    fn write(&self, out: &mut Vec<u8>) -> Result<(), NoColumns> {
+        // One text for all names, because each one JavaScript decodes takes time. It also finds the
+        // code that builds these objects.
+        let keys = match &self.values {
+            Values::Records(keys, _) => serde_json::to_string(keys).map_err(|_| NoColumns)?,
+            _ => String::new(),
         };
-        words(
-            out,
-            [kind, usize::from(!self.states.is_empty()), text.len()],
-        )?;
-        part(out, &self.states);
+        let (kind, size) = match &self.values {
+            Values::Unknown => (0, 0),
+            Values::Numbers(_) => (1, 0),
+            Values::Truths(_) => (2, 0),
+            Values::Texts(_, text) => (3, text.len()),
+            Values::Records(..) => (4, keys.len()),
+            Values::Lists(..) => (5, 0),
+        };
+        words(out, [kind, self.filled, self.gaps.len(), size])?;
+        part(out, &self.gaps);
         match &self.values {
             Values::Unknown => {}
             Values::Numbers(list) => part(out, super::memory(list)),
             Values::Truths(list) => part(out, list),
-            Values::Texts(lengths, _) => part(out, super::memory(lengths)),
+            Values::Texts(lengths, text) => {
+                part(out, super::memory(lengths));
+                part(out, text.as_bytes());
+            }
+            Values::Records(_, columns) => {
+                part(out, keys.as_bytes());
+                for column in columns {
+                    column.write(out)?;
+                }
+            }
+            Values::Lists(lengths, elements) => {
+                part(out, super::memory(lengths));
+                elements.write(out)?;
+            }
         }
-        part(out, text.as_bytes());
         Ok(())
     }
 }
 
-fn words<const N: usize>(out: &mut Vec<u8>, words: [usize; N]) -> Result<(), NotFlat> {
+fn small(length: usize) -> Result<u32, NoColumns> {
+    u32::try_from(length).map_err(|_| NoColumns)
+}
+
+fn words<const N: usize>(out: &mut Vec<u8>, words: [usize; N]) -> Result<(), NoColumns> {
     for word in words {
-        out.extend_from_slice(&u32::try_from(word).map_err(|_| NotFlat)?.to_le_bytes());
+        out.extend_from_slice(&small(word)?.to_le_bytes());
     }
-    part(out, &[]);
     Ok(())
 }
 
@@ -150,334 +157,320 @@ fn part(out: &mut Vec<u8>, bytes: &[u8]) {
     out.resize(out.len().next_multiple_of(8), 0);
 }
 
-/// Accepts the list itself and nothing else.
-struct List;
-
-#[derive(Default)]
-struct Rows {
-    columns: Vec<Column>,
-    /// How many rows the list says it has.
-    expected: usize,
-    rows: usize,
-    bare: bool,
+/// Where the next value of a column goes.
+struct Cell<'a> {
+    column: &'a mut Column,
+    /// Whether the value is the whole answer, which can be too short for columns.
+    whole: bool,
 }
 
-impl SerializeSeq for Rows {
-    type Ok = Vec<u8>;
-    type Error = NotFlat;
-
-    fn serialize_element<T: Serialize + ?Sized>(&mut self, row: &T) -> Result<(), NotFlat> {
-        row.serialize(Row(self))?;
-        self.rows += 1;
+impl Cell<'_> {
+    fn number(self, number: f64) -> Result<(), NoColumns> {
+        match self.column.fill() {
+            Values::Numbers(list) => list.push(number),
+            values @ Values::Unknown => *values = Values::Numbers(vec![number]),
+            _ => return Err(NoColumns),
+        }
         Ok(())
     }
 
-    fn end(self) -> Result<Vec<u8>, NotFlat> {
-        // Without a row there is no name to send.
-        if self.rows == 0 {
-            return Err(NotFlat);
-        }
-        // One text for all names, because each one JavaScript decodes takes time. It also finds the
-        // code that builds these objects.
-        let keys = if self.bare {
-            String::new()
+    fn text(self, text: &str) -> Result<(), NoColumns> {
+        let units = if text.is_ascii() {
+            text.len()
         } else {
-            let keys: Vec<_> = self.columns.iter().map(|column| column.key).collect();
-            serde_json::to_string(&keys).map_err(|_| NotFlat)?
+            text.encode_utf16().count()
         };
-        let mut out = Vec::new();
-        words(
-            &mut out,
-            [COLUMNS, self.rows, self.columns.len(), keys.len()],
-        )?;
-        part(&mut out, keys.as_bytes());
-        for column in &self.columns {
-            column.write(&mut out)?;
-        }
-        Ok(out)
-    }
-}
-
-/// One element: a record or a bare value.
-struct Row<'a>(&'a mut Rows);
-
-impl Row<'_> {
-    fn cell(self, cell: Cell<'_>) -> Result<(), NotFlat> {
-        let Rows {
-            columns,
-            expected,
-            rows,
-            bare,
-        } = self.0;
-        if *rows == 0 {
-            if *expected < FEWEST_VALUES {
-                return Err(NotFlat);
+        let units = small(units)?;
+        match self.column.fill() {
+            Values::Texts(lengths, all) => {
+                lengths.push(units);
+                all.push_str(text);
             }
-            *bare = true;
-            columns.push(Column {
-                key: "",
-                values: Values::Unknown,
-                states: Vec::new(),
-            });
+            values @ Values::Unknown => *values = Values::Texts(vec![units], text.to_owned()),
+            _ => return Err(NoColumns),
         }
-        match columns.as_mut_slice() {
-            [only] if *bare => only.push(*rows, Some(cell)),
-            _ => Err(NotFlat),
-        }
+        Ok(())
+    }
+
+    fn null(self) -> Result<(), NoColumns> {
+        self.column.skip(Gap::Null);
+        Ok(())
     }
 }
 
-/// The fields of one record. They must come in the same order in every row.
+/// The elements of one list.
+struct Elements<'a> {
+    length: &'a mut u32,
+    column: &'a mut Column,
+    /// The fewest bare values worth a column.
+    fewest: usize,
+    expected: usize,
+}
+
+impl Elements<'_> {
+    fn push<T: Serialize + ?Sized>(&mut self, element: &T) -> Result<(), NoColumns> {
+        element.serialize(Cell {
+            column: self.column,
+            whole: false,
+        })?;
+        *self.length = self.length.checked_add(1).ok_or(NoColumns)?;
+        if self.expected < self.fewest
+            && !matches!(self.column.values, Values::Records(..) | Values::Lists(..))
+        {
+            return Err(NoColumns);
+        }
+        Ok(())
+    }
+}
+
+impl SerializeSeq for Elements<'_> {
+    type Ok = ();
+    type Error = NoColumns;
+
+    fn serialize_element<T: Serialize + ?Sized>(&mut self, element: &T) -> Result<(), NoColumns> {
+        self.push(element)
+    }
+
+    fn end(self) -> Result<(), NoColumns> {
+        Ok(())
+    }
+}
+
+/// A tuple whose values have one kind looks like a list in JSON.
+impl SerializeTuple for Elements<'_> {
+    type Ok = ();
+    type Error = NoColumns;
+
+    fn serialize_element<T: Serialize + ?Sized>(&mut self, element: &T) -> Result<(), NoColumns> {
+        self.push(element)
+    }
+
+    fn end(self) -> Result<(), NoColumns> {
+        Ok(())
+    }
+}
+
+/// The fields of one record. They must come in the same order in every record.
 struct Fields<'a> {
-    all: &'a mut Rows,
+    keys: &'a mut Vec<&'static str>,
+    columns: &'a mut Vec<Column>,
+    first: bool,
     next: usize,
 }
 
 impl Fields<'_> {
-    fn put(&mut self, key: &'static str, cell: Option<Cell<'_>>) -> Result<(), NotFlat> {
-        let Rows { columns, rows, .. } = &mut *self.all;
-        if *rows == 0 {
+    fn field(&mut self, key: &'static str) -> Result<&mut Column, NoColumns> {
+        if self.first {
             // Assigning this name in JavaScript would replace the prototype.
-            if key == "__proto__" || columns.iter().any(|column| column.key == key) {
-                return Err(NotFlat);
+            if key == "__proto__" || self.keys.contains(&key) {
+                return Err(NoColumns);
             }
-            columns.push(Column {
-                key,
-                values: Values::Unknown,
-                states: Vec::new(),
-            });
+            self.keys.push(key);
+            self.columns.push(Column::default());
         }
-        let column = columns.get_mut(self.next).ok_or(NotFlat)?;
+        let known = self.keys.get(self.next).ok_or(NoColumns)?;
         // Nearly always the same constant, which is quicker to see than equal text.
-        if !std::ptr::eq(column.key, key) && column.key != key {
-            return Err(NotFlat);
+        if !std::ptr::eq(*known, key) && *known != key {
+            return Err(NoColumns);
         }
         self.next += 1;
-        column.push(*rows, cell)
+        Ok(&mut self.columns[self.next - 1])
     }
 }
 
 impl SerializeStruct for Fields<'_> {
     type Ok = ();
-    type Error = NotFlat;
+    type Error = NoColumns;
 
     fn serialize_field<T: Serialize + ?Sized>(
         &mut self,
         key: &'static str,
         value: &T,
-    ) -> Result<(), NotFlat> {
-        value.serialize(Field(self, key))
-    }
-
-    fn skip_field(&mut self, key: &'static str) -> Result<(), NotFlat> {
-        self.put(key, None)
-    }
-
-    fn end(self) -> Result<(), NotFlat> {
-        // A record without fields has no column to count its rows by.
-        if self.next == self.all.columns.len() && self.next > 0 {
-            Ok(())
-        } else {
-            Err(NotFlat)
-        }
-    }
-}
-
-struct Field<'a, 'b>(&'a mut Fields<'b>, &'static str);
-
-/// Refuse these. Only JSON can carry them.
-macro_rules! not_flat {
-    ($($method:ident($($argument:ty),*) -> $ok:ty;)*) => {
-        $(fn $method(self, $(_: $argument),*) -> Result<$ok, NotFlat> { Err(NotFlat) })*
-    };
-}
-
-macro_rules! no_compounds {
-    ($ok:ty) => {
-        type Ok = $ok;
-        type Error = NotFlat;
-        type SerializeTuple = Impossible<$ok, NotFlat>;
-        type SerializeTupleStruct = Impossible<$ok, NotFlat>;
-        type SerializeTupleVariant = Impossible<$ok, NotFlat>;
-        type SerializeMap = Impossible<$ok, NotFlat>;
-        type SerializeStructVariant = Impossible<$ok, NotFlat>;
-        not_flat! {
-            serialize_bytes(&[u8]) -> $ok;
-            serialize_unit_struct(&'static str) -> $ok;
-            serialize_tuple(usize) -> Self::SerializeTuple;
-            serialize_tuple_struct(&'static str, usize) -> Self::SerializeTupleStruct;
-            serialize_tuple_variant(&'static str, u32, &'static str, usize) -> Self::SerializeTupleVariant;
-            serialize_map(Option<usize>) -> Self::SerializeMap;
-            serialize_struct_variant(&'static str, u32, &'static str, usize) -> Self::SerializeStructVariant;
-        }
-        fn serialize_newtype_variant<T: Serialize + ?Sized>(
-            self,
-            _: &'static str,
-            _: u32,
-            _: &'static str,
-            _: &T,
-        ) -> Result<$ok, NotFlat> {
-            Err(NotFlat)
-        }
-        fn serialize_newtype_struct<T: Serialize + ?Sized>(
-            self,
-            _: &'static str,
-            value: &T,
-        ) -> Result<$ok, NotFlat> {
-            value.serialize(self)
-        }
-        fn serialize_some<T: Serialize + ?Sized>(self, value: &T) -> Result<$ok, NotFlat> {
-            value.serialize(self)
-        }
-    };
-}
-
-impl Serializer for List {
-    type SerializeSeq = Rows;
-    type SerializeStruct = Impossible<Vec<u8>, NotFlat>;
-    no_compounds!(Vec<u8>);
-
-    fn serialize_seq(self, rows: Option<usize>) -> Result<Rows, NotFlat> {
-        let expected = rows.unwrap_or(usize::MAX);
-        if expected < FEWEST_RECORDS {
-            return Err(NotFlat);
-        }
-        Ok(Rows {
-            expected,
-            ..Rows::default()
+    ) -> Result<(), NoColumns> {
+        value.serialize(Cell {
+            column: self.field(key)?,
+            whole: false,
         })
     }
 
-    not_flat! {
-        serialize_bool(bool) -> Vec<u8>;
-        serialize_i8(i8) -> Vec<u8>;
-        serialize_i16(i16) -> Vec<u8>;
-        serialize_i32(i32) -> Vec<u8>;
-        serialize_i64(i64) -> Vec<u8>;
-        serialize_u8(u8) -> Vec<u8>;
-        serialize_u16(u16) -> Vec<u8>;
-        serialize_u32(u32) -> Vec<u8>;
-        serialize_u64(u64) -> Vec<u8>;
-        serialize_f32(f32) -> Vec<u8>;
-        serialize_f64(f64) -> Vec<u8>;
-        serialize_char(char) -> Vec<u8>;
-        serialize_str(&str) -> Vec<u8>;
-        serialize_none() -> Vec<u8>;
-        serialize_unit() -> Vec<u8>;
-        serialize_unit_variant(&'static str, u32, &'static str) -> Vec<u8>;
-        serialize_struct(&'static str, usize) -> Self::SerializeStruct;
+    fn skip_field(&mut self, key: &'static str) -> Result<(), NoColumns> {
+        self.field(key)?.skip(Gap::Absent);
+        Ok(())
+    }
+
+    fn end(self) -> Result<(), NoColumns> {
+        if self.next == self.keys.len() {
+            Ok(())
+        } else {
+            Err(NoColumns)
+        }
     }
 }
 
-macro_rules! small_integers {
+macro_rules! numbers {
     ($($method:ident($ty:ty);)*) => {
-        $(fn $method(self, value: $ty) -> Result<(), NotFlat> {
-            self.cell(Cell::Number(value.into()))
+        $(fn $method(self, value: $ty) -> Result<(), NoColumns> {
+            self.number(value.into())
         })*
     };
 }
 
-/// A value inside a row.
-macro_rules! cells {
-    () => {
-        no_compounds!(());
-        small_integers! {
-            serialize_i8(i8);
-            serialize_i16(i16);
-            serialize_i32(i32);
-            serialize_u8(u8);
-            serialize_u16(u16);
-            serialize_u32(u32);
-        }
-
-        fn serialize_bool(self, value: bool) -> Result<(), NotFlat> {
-            self.cell(Cell::Truth(value))
-        }
-
-        // JSON reports an integer that JavaScript would round.
-        fn serialize_i64(self, value: i64) -> Result<(), NotFlat> {
-            super::exact(value.unsigned_abs().into()).map_err(|_| NotFlat)?;
-            self.cell(Cell::Number(value as f64))
-        }
-
-        fn serialize_u64(self, value: u64) -> Result<(), NotFlat> {
-            super::exact(value.into()).map_err(|_| NotFlat)?;
-            self.cell(Cell::Number(value as f64))
-        }
-
-        // JSON prints 0.1 for a number whose exact value is 0.10000000149011612.
-        fn serialize_f32(self, _: f32) -> Result<(), NotFlat> {
-            Err(NotFlat)
-        }
-
-        fn serialize_f64(self, value: f64) -> Result<(), NotFlat> {
-            // JSON has no NaN and no infinity, and its writer puts null there.
-            self.cell(if value.is_finite() {
-                Cell::Number(value)
-            } else {
-                Cell::Null
-            })
-        }
-
-        fn serialize_char(self, value: char) -> Result<(), NotFlat> {
-            self.cell(Cell::Text(value.encode_utf8(&mut [0; 4])))
-        }
-
-        fn serialize_str(self, value: &str) -> Result<(), NotFlat> {
-            self.cell(Cell::Text(value))
-        }
-
-        fn serialize_none(self) -> Result<(), NotFlat> {
-            self.cell(Cell::Null)
-        }
-
-        fn serialize_unit(self) -> Result<(), NotFlat> {
-            self.cell(Cell::Null)
-        }
-
-        fn serialize_unit_variant(
-            self,
-            _: &'static str,
-            _: u32,
-            name: &'static str,
-        ) -> Result<(), NotFlat> {
-            self.cell(Cell::Text(name))
-        }
-
-        fn serialize_seq(self, _: Option<usize>) -> Result<Self::SerializeSeq, NotFlat> {
-            Err(NotFlat)
-        }
+/// Only JSON can carry these.
+macro_rules! no_columns {
+    ($($method:ident($($argument:ty),*) -> $ok:ty;)*) => {
+        $(fn $method(self, $(_: $argument),*) -> Result<$ok, NoColumns> { Err(NoColumns) })*
     };
 }
 
-impl Field<'_, '_> {
-    fn cell(self, cell: Cell<'_>) -> Result<(), NotFlat> {
-        self.0.put(self.1, Some(cell))
-    }
-}
-
-impl Serializer for Field<'_, '_> {
-    type SerializeSeq = Impossible<(), NotFlat>;
-    type SerializeStruct = Impossible<(), NotFlat>;
-    cells!();
-
-    fn serialize_struct(self, _: &'static str, _: usize) -> Result<Self::SerializeStruct, NotFlat> {
-        Err(NotFlat)
-    }
-}
-
-impl<'a> Serializer for Row<'a> {
-    type SerializeSeq = Impossible<(), NotFlat>;
+impl<'a> Serializer for Cell<'a> {
+    type Ok = ();
+    type Error = NoColumns;
+    type SerializeSeq = Elements<'a>;
+    type SerializeTuple = Elements<'a>;
     type SerializeStruct = Fields<'a>;
-    cells!();
+    type SerializeTupleStruct = Impossible<(), NoColumns>;
+    type SerializeTupleVariant = Impossible<(), NoColumns>;
+    type SerializeMap = Impossible<(), NoColumns>;
+    type SerializeStructVariant = Impossible<(), NoColumns>;
 
-    fn serialize_struct(self, name: &'static str, _: usize) -> Result<Fields<'a>, NotFlat> {
-        // serde_json passes raw JSON and exact numbers as records that only its own writer unpacks.
-        if self.0.bare || name.starts_with("$serde_json::") {
-            return Err(NotFlat);
+    numbers! {
+        serialize_i8(i8);
+        serialize_i16(i16);
+        serialize_i32(i32);
+        serialize_u8(u8);
+        serialize_u16(u16);
+        serialize_u32(u32);
+    }
+
+    no_columns! {
+        // JSON prints 0.1 for a number whose exact value is 0.10000000149011612.
+        serialize_f32(f32) -> ();
+        serialize_bytes(&[u8]) -> ();
+        serialize_unit_struct(&'static str) -> ();
+        serialize_tuple_struct(&'static str, usize) -> Self::SerializeTupleStruct;
+        serialize_tuple_variant(&'static str, u32, &'static str, usize) -> Self::SerializeTupleVariant;
+        serialize_map(Option<usize>) -> Self::SerializeMap;
+        serialize_struct_variant(&'static str, u32, &'static str, usize) -> Self::SerializeStructVariant;
+    }
+
+    // JSON reports an integer that JavaScript would round.
+    fn serialize_i64(self, value: i64) -> Result<(), NoColumns> {
+        super::exact(value.unsigned_abs().into()).map_err(|_| NoColumns)?;
+        self.number(value as f64)
+    }
+
+    fn serialize_u64(self, value: u64) -> Result<(), NoColumns> {
+        super::exact(value.into()).map_err(|_| NoColumns)?;
+        self.number(value as f64)
+    }
+
+    fn serialize_f64(self, value: f64) -> Result<(), NoColumns> {
+        // JSON has no NaN and no infinity, and its writer puts null there.
+        if value.is_finite() {
+            self.number(value)
+        } else {
+            self.null()
         }
+    }
+
+    fn serialize_bool(self, value: bool) -> Result<(), NoColumns> {
+        match self.column.fill() {
+            Values::Truths(list) => list.push(value.into()),
+            values @ Values::Unknown => *values = Values::Truths(vec![value.into()]),
+            _ => return Err(NoColumns),
+        }
+        Ok(())
+    }
+
+    fn serialize_char(self, value: char) -> Result<(), NoColumns> {
+        self.text(value.encode_utf8(&mut [0; 4]))
+    }
+
+    fn serialize_str(self, value: &str) -> Result<(), NoColumns> {
+        self.text(value)
+    }
+
+    fn serialize_unit_variant(
+        self,
+        _: &'static str,
+        _: u32,
+        name: &'static str,
+    ) -> Result<(), NoColumns> {
+        self.text(name)
+    }
+
+    fn serialize_none(self) -> Result<(), NoColumns> {
+        self.null()
+    }
+
+    fn serialize_unit(self) -> Result<(), NoColumns> {
+        self.null()
+    }
+
+    fn serialize_some<T: Serialize + ?Sized>(self, value: &T) -> Result<(), NoColumns> {
+        value.serialize(self)
+    }
+
+    fn serialize_newtype_struct<T: Serialize + ?Sized>(
+        self,
+        _: &'static str,
+        value: &T,
+    ) -> Result<(), NoColumns> {
+        value.serialize(self)
+    }
+
+    fn serialize_newtype_variant<T: Serialize + ?Sized>(
+        self,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: &T,
+    ) -> Result<(), NoColumns> {
+        Err(NoColumns)
+    }
+
+    fn serialize_seq(self, length: Option<usize>) -> Result<Elements<'a>, NoColumns> {
+        let expected = length.unwrap_or(usize::MAX);
+        if self.whole && expected < FEWEST_RECORDS {
+            return Err(NoColumns);
+        }
+        let values = self.column.fill();
+        if let Values::Unknown = values {
+            *values = Values::Lists(Vec::new(), Box::default());
+        }
+        let Values::Lists(lengths, column) = values else {
+            return Err(NoColumns);
+        };
+        lengths.push(0);
+        Ok(Elements {
+            length: lengths.last_mut().ok_or(NoColumns)?,
+            column,
+            fewest: if self.whole { FEWEST_VALUES } else { 0 },
+            expected,
+        })
+    }
+
+    fn serialize_tuple(self, length: usize) -> Result<Elements<'a>, NoColumns> {
+        self.serialize_seq(Some(length))
+    }
+
+    fn serialize_struct(self, name: &'static str, _: usize) -> Result<Fields<'a>, NoColumns> {
+        // serde_json passes raw JSON and exact numbers as records that only its own writer unpacks.
+        if name.starts_with("$serde_json::") {
+            return Err(NoColumns);
+        }
+        let values = self.column.fill();
+        let first = matches!(values, Values::Unknown);
+        if first {
+            *values = Values::Records(Vec::new(), Vec::new());
+        }
+        let Values::Records(keys, columns) = values else {
+            return Err(NoColumns);
+        };
         Ok(Fields {
-            all: self.0,
+            keys,
+            columns,
+            first,
             next: 0,
         })
     }

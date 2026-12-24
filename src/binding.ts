@@ -185,8 +185,7 @@ export type CallForm = {
   readonly name: string;
   /** How each argument crosses. A lone string is bare text. */
   readonly takes: readonly ("text" | "json" | ArrayForm)[];
-  /** A list can arrive as columns or as JSON. */
-  readonly returns: "nothing" | "text" | "json" | "list" | "object" | "stream" | ArrayForm;
+  readonly returns: "nothing" | "text" | "json" | "object" | "stream" | ArrayForm;
   /** Whether the answer is a result object. */
   readonly fails: boolean;
   /** The class that has this method. */

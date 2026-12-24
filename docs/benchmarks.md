@@ -161,13 +161,16 @@ Fill a struct array from JS with `DataView` setters at `i * size + offset` (24 b
 
 One installed-style call that returns `Vec<Record>`, from held Rust rows to finished JS objects. Medians in µs, JSON → columns, each pair timed back to back on a busy machine.
 
-| Rows | 3 numbers, Bun | 3 numbers, Node | 6 mixed fields, Bun | 6 mixed fields, Node |
-|---|---|---|---|---|
-| 16 | 3.2 → 1.5 | 5.4 → 1.9 | 5.7 → 4.3 | 8.6 → 5.0 |
-| 1,000 | 194 → 30 | 302 → 30 | 429 → 153 | 557 → 148 |
-| 10,000 | 3,232 → 416 | 3,212 → 293 | 6,133 → 2,140 | 5,895 → 2,228 |
+| Rows | 3 numbers, Bun | 3 numbers, Node | 6 mixed fields, Bun | 6 mixed fields, Node | orders, Bun | orders, Node |
+|---|---|---|---|---|---|---|
+| 16 | 3.2 → 1.7 | 5.0 → 1.8 | 6.1 → 4.3 | 8.2 → 4.6 | 20 → 8.8 | 29 → 8.5 |
+| 100 | 18 → 4.1 | 28 → 4.2 | 41 → 21 | 50 → 14 | 130 → 33 | 187 → 33 |
+| 1,000 | 207 → 25 | 280 → 27 | 792 → 110 | 489 → 122 | 1,930 → 302 | 2,092 → 298 |
+| 10,000 | 2,442 → 299 | 3,169 → 251 | 8,987 → 1,354 | 5,643 → 1,187 | 34,783 → 7,700 | 27,206 → 6,019 |
 
-If only the last row turns out not to be flat, the list is written twice and took 0.7 to 1.4 times the speed of JSON.
+An order holds two fields, a nested record of three and a list of four records of three. A list of short bare texts gained from 100 rows (6.7 → 3.4 on Bun). When only the last row has no column, the list is written twice. An earlier version of the same design then took 0.7 to 1.4 times the speed of JSON. The function stays with JSON for the next 64 large answers.
+
+**Lists of numbers** as arguments and answers on Bun: 100 `f64` took 4.8 to 6.3 as JSON, 0.6 to 0.7 from a plain list and 0.4 to 0.5 from a typed array. 10,000 took 413 to 584, 13 to 33 and 8 to 12.
 
 ## Records out as JS objects (`objects/objects.ts`; Bun 1.4.5, macOS arm64)
 

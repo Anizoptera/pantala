@@ -55,6 +55,8 @@ pub use crate::types::service::{Method, Service, Shape};
 pub use callback::{Callback, CallbackFailed};
 pub use cancellation::Cancellation;
 #[doc(hidden)]
+pub use habit::Habit;
+#[doc(hidden)]
 pub use numbers::{memory, numbers};
 #[doc(hidden)]
 pub use port::Port;
@@ -63,6 +65,7 @@ pub use stream::Stream;
 mod callback;
 mod cancellation;
 mod columns;
+mod habit;
 mod loaded;
 mod numbers;
 mod pool;
@@ -198,12 +201,16 @@ impl Reply<'_> {
             })
     }
 
-    /// Write a list as columns when its rows are flat, or as JSON.
-    pub fn list(&mut self, list: &impl Serialize) -> Result<(), Failure> {
-        match columns::write(list) {
-            Ok(columns) => self.bytes(&columns),
-            Err(columns::NotFlat) => self.json(list)?,
+    /// Write a value as columns or as JSON, whichever suits what this function usually answers.
+    pub fn value(&mut self, value: &impl Serialize, habit: &Habit) -> Result<(), Failure> {
+        let tried = habit.tries_columns();
+        if tried && let Ok(columns) = columns::write(value) {
+            habit.sent_columns(columns.len());
+            self.bytes(&columns);
+            return Ok(());
         }
+        self.json(value)?;
+        habit.sent_json(self.length, tried);
         Ok(())
     }
 

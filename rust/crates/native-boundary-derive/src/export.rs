@@ -271,8 +271,11 @@ fn read_stream(
         ),
         _ => (
             quote!(::core::primitive::usize::MAX),
-            "list".to_owned(),
-            quote!(reply.list(&values)),
+            "json".to_owned(),
+            quote!({
+                static HABIT: #krate::calls::Habit = #krate::calls::Habit::of_lists();
+                reply.value(&values, &HABIT)
+            }),
         ),
     };
     let arm = quote!(#number => {
@@ -479,8 +482,7 @@ fn one_call(
         Wire::Nothing => "nothing".to_owned(),
         Wire::Text => "text".to_owned(),
         Wire::Array(element) => element.to_string(),
-        Wire::List => "list".to_owned(),
-        Wire::Function | Wire::Json => "json".to_owned(),
+        Wire::Function | Wire::List | Wire::Json => "json".to_owned(),
     };
     let takes: Vec<_> = arguments
         .iter()
@@ -627,8 +629,14 @@ fn write(krate: &TokenStream, wire: &Wire, always: bool) -> TokenStream {
         Wire::Nothing => quote!(let () = value;),
         Wire::Text => quote!(reply.bytes(value.as_bytes());),
         Wire::Array(_) => quote!(reply.bytes(#krate::calls::memory(&value));),
-        Wire::List => quote!(reply.list(&value)?;),
-        Wire::Json => quote!(reply.json(&value)?;),
+        Wire::List => quote!({
+            static HABIT: #krate::calls::Habit = #krate::calls::Habit::of_lists();
+            reply.value(&value, &HABIT)?;
+        }),
+        Wire::Json => quote!({
+            static HABIT: #krate::calls::Habit = #krate::calls::Habit::of_values();
+            reply.value(&value, &HABIT)?;
+        }),
     }
 }
 
