@@ -462,6 +462,8 @@ pub enum Crossing {
     Plain,
     /// Beside the JSON.
     Bytes,
+    /// As its digits inside the JSON.
+    BigInt,
     /// By number. The generated service declares its type.
     Object,
 }

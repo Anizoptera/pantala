@@ -351,7 +351,7 @@ The value and lifetime shapes of their own examples are ported to one service, [
 | A generator steered by `next(value)` (napi-rs) | An object with a method | | `Fibonacci.next` |
 | A function JavaScript passes once and Rust calls for years (napi-rs, Neon) | Return a `Stream` of the events | The reader sets the speed and leaving the loop ends it. With a stored function events pile up and nobody knows when to let go. | `allFibonacci` |
 | A `ReadableStream` as an argument (napi-rs) | An object with a method that takes `&[u8]`. Await each call | The same back-pressure without tying Rust to one stream class. | `Collector.write` |
-| `BigInt` for 64-bit integers (napi-rs, wasm-bindgen, Koffi) | A number up to 2^53, or an error that says to return a `String` | JSON has no `BigInt`. [C libraries](../README.md#call-a-c-library) do use it. | `addExactly` |
+| `BigInt` for 64-bit integers (napi-rs, wasm-bindgen, Koffi) | `calls::BigInt<u64>` at any depth, also for 128 bits. A plain `u64` is a number up to 2^53, or an error that names `BigInt` | Most integers are counts, and a `bigint` cannot be mixed with a number in arithmetic. | `sameId`, `pay`, `addExactly` |
 | `Set` (napi-rs, UniFFI, Neon) | What serde writes: a list. A `Set` as an argument is refused | One owner decides the shape. | `sameSet` |
 | `Date` (napi-rs, UniFFI, Neon) | Text with every digit and the time zone | A `Date` keeps neither nanoseconds nor the zone. | `later` |
 | A tagged enum around a tuple or a list (napi-rs, UniFFI) | Name its content with `serde(tag, content)` | Serde has no place for it otherwise. | `samePlaces` |

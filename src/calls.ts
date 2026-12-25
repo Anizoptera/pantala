@@ -194,8 +194,9 @@ const aligned = (length: number) => Math.ceil(length / 8) * 8;
 /** Bytes found inside JSON. */
 type Beside = { parts: Uint8Array[]; length: number };
 
-/** Replace bytes at any depth by where they lie beside the JSON. */
+/** Replace bytes at any depth by where they lie beside the JSON, and big integers by their digits. */
 function pack(value: unknown, beside: Beside): unknown {
+  if (typeof value === "bigint") return String(value);
   if (typeof value !== "object" || value === null) return value;
   if (ArrayBuffer.isView(value) && (value as Uint8Array)[Symbol.toStringTag] === "Uint8Array") {
     const place = [beside.length, value.byteLength];

@@ -103,6 +103,18 @@ function checkValues(service: Shapes) {
   assert.throws(() => service.addExactly(-1, 1), { effect: "none" });
   // @ts-expect-error a bigint is no number
   assert.throws(() => service.addExactly(1n, 1), TypeError);
+  // Asked for, every integer is exact, at any depth.
+  const largest = 2n ** 64n - 1n;
+  for (const id of [0n, 5n, 2n ** 53n + 1n, largest]) assert.equal(service.sameId(id), id);
+  for (const id of [-1n, largest + 1n])
+    assert.throws(() => service.sameId(id), { effect: "none", message: /n does not fit/ });
+  // @ts-expect-error a number is no bigint
+  assert.throws(() => service.sameId(1), { effect: "none", message: /pass a bigint/ });
+  const debt = -(2n ** 127n);
+  const account = { id: largest, balances: [debt, 0n], parent: null, logins: 3 } as const;
+  const paid = service.pay(account, 1n);
+  assert.deepEqual(paid, { ok: true, value: { ...account, balances: [debt + 1n, 1n] } });
+  assert.deepEqual(service.pay({ ...account, parent: 1n }, -1n), { ok: false, error: debt });
   assert.equal(service.total({ add: [{ value: 1 }, { add: [{ value: 2 }, { value: -5 }] }] }), -2);
   const small = service.smallNumbers(new Int8Array([-128, 127]), new Uint16Array([300]));
   assert.deepEqual([...small], [-128, 127, 300]);
@@ -129,6 +141,9 @@ function checkCallback(service: Shapes, refused: boolean) {
     service.catch(() => null),
     "None",
   );
+  const ids: bigint[] = [];
+  const asked = service.askId((id) => (ids.push(id), -(2n ** 63n)));
+  assert.deepEqual([asked, ids], [{ ok: true, value: -(2n ** 63n) }, [2n ** 64n - 1n]]);
   const bird = { name: () => "Bob", greet: (name: string) => "Hello, " + name };
   assert.equal(service.introduce(bird.name, bird.greet), "Hello, Bob");
   // Rust sees the failure and can clean up. The caller gets the very error that was thrown.

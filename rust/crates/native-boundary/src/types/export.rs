@@ -64,7 +64,8 @@ pub(super) fn visit_reference<T: TS + 'static>(visitor: &mut impl TypeVisitor) {
 pub(super) struct Beside {
     direction: Direction,
     seen: HashSet<TypeId>,
-    pub(super) bytes: bool,
+    /// Bytes and big integers, which JavaScript has to convert before it prints JSON.
+    pub(super) converted: bool,
     pub(super) objects: bool,
 }
 
@@ -74,7 +75,7 @@ impl Beside {
         Self {
             direction,
             seen: HashSet::new(),
-            bytes: false,
+            converted: false,
             objects: false,
         }
     }
@@ -84,7 +85,7 @@ impl Beside {
 impl TypeVisitor for Beside {
     fn visit<T: TS + ?Sized + 'static>(&mut self) {
         match T::CROSSING {
-            Crossing::Bytes => self.bytes = true,
+            Crossing::Bytes | Crossing::BigInt => self.converted = true,
             Crossing::Object => self.objects = true,
             Crossing::Plain if self.seen.insert(TypeId::of::<T>()) => T::visit_dependencies(self),
             Crossing::Plain => {}

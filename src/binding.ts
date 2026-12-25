@@ -207,7 +207,7 @@ export type CallForm = {
   readonly endsItself?: true;
   /** Whether it starts at once, however many calls run. */
   readonly unlimited?: true;
-  /** Whether bytes can lie inside its arguments. */
+  /** Whether bytes or big integers can lie inside its arguments. */
   readonly packs?: true;
 };
 /** One module of a joined table. */

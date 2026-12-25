@@ -8,7 +8,7 @@ use std::{
 };
 
 use native_boundary::{
-    calls::{self, Held},
+    calls::{self, BigInt, Held},
     types::TS,
 };
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,15 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, TS)]
 pub struct Merge {
     merge: bool,
+}
+
+/// Integers a JavaScript number cannot hold.
+#[derive(Clone, Serialize, Deserialize, TS)]
+pub struct Account {
+    id: BigInt<u64>,
+    balances: Vec<BigInt<i128>>,
+    parent: Option<BigInt<u64>>,
+    logins: u64,
 }
 
 /// A struct without field names is a tuple.
@@ -155,7 +164,7 @@ pub struct Visit {
 
 #[calls::export]
 pub mod shapes {
-    use native_boundary::calls::{Bytes, Callback, Stream};
+    use native_boundary::calls::{BigInt, Bytes, Callback, Stream};
 
     use super::*;
 
@@ -267,6 +276,23 @@ pub mod shapes {
     /// Fails where the sum leaves its type.
     pub fn add_exactly(a: u64, b: u64) -> Result<u64, String> {
         a.checked_add(b).ok_or_else(|| format!("{a} + {b}"))
+    }
+
+    pub fn same_id(id: BigInt<u64>) -> BigInt<u64> {
+        id
+    }
+
+    /// Fails with the balance where the sum leaves its type.
+    pub fn pay(account: Account, amount: BigInt<i128>) -> Result<Account, BigInt<i128>> {
+        let mut paid = account.clone();
+        for balance in &mut paid.balances {
+            balance.0 = (balance.0.checked_add(amount.0)).ok_or(*balance)?;
+        }
+        Ok(paid)
+    }
+
+    pub fn ask_id(ask: Callback<(BigInt<u64>,), BigInt<i64>>) -> Result<BigInt<i64>, String> {
+        (ask.call((BigInt(u64::MAX),))).map_err(|error| error.to_string())
     }
 
     pub fn total(sum: Sum) -> i64 {

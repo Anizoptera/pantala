@@ -181,10 +181,10 @@ impl Method {
             || self.arguments.iter().any(argument)
     }
 
-    /// Whether JavaScript has to look for bytes inside the arguments.
+    /// Whether JavaScript has to look for bytes and big integers inside the arguments.
     fn packs(&self) -> bool {
         let mut arguments = self.arguments.iter();
-        arguments.any(|a| a.1.beside(Direction::IntoRust).bytes)
+        arguments.any(|a| a.1.beside(Direction::IntoRust).converted)
     }
 
     fn print(&self, into: &Config, from: &Config, out: &mut String) -> Result<(), ExportError> {

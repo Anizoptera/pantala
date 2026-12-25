@@ -59,7 +59,7 @@ pub use habit::Habit;
 use held::Given;
 #[doc(hidden)]
 pub use held::Object;
-pub use held::{Bytes, Held};
+pub use held::{BigInt, Bytes, Held};
 #[doc(hidden)]
 pub use numbers::{memory, numbers};
 #[doc(hidden)]
@@ -304,7 +304,7 @@ fn exact(magnitude: u128) -> io::Result<()> {
         return Ok(());
     }
     Err(io::Error::other(format!(
-        "the integer {magnitude} is too large for a JavaScript number. Return it as a String"
+        "the integer {magnitude} is too large for a JavaScript number. Return it as a calls::BigInt"
     )))
 }
 

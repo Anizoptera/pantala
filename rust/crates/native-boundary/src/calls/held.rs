@@ -3,9 +3,12 @@
 use std::{
     any::Any,
     cell::{Cell, RefCell},
+    fmt::Display,
     hash::{BuildHasher, Hasher, RandomState},
+    num::ParseIntError,
     ops::Deref,
     ptr::NonNull,
+    str::FromStr,
     sync::{Arc, OnceLock},
 };
 
@@ -74,6 +77,61 @@ impl Deref for Bytes {
 impl From<Vec<u8>> for Bytes {
     fn from(bytes: Vec<u8>) -> Self {
         Self(bytes)
+    }
+}
+
+/// An integer JavaScript holds exactly, as a `bigint`, at any depth of an argument or an answer. A
+/// plain `u64` is a `number` there, and an answer above 2^53 fails after the function ran. Use this
+/// where a value can be that large: a hash, a database key, a time in nanoseconds.
+///
+/// `T` is a 64-bit, 128-bit or pointer-sized integer. An argument outside its range is refused
+/// before the function runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BigInt<T>(pub T);
+
+impl<T> From<T> for BigInt<T> {
+    fn from(integer: T) -> Self {
+        Self(integer)
+    }
+}
+
+/// Integers only: `BigInt(..)` in JavaScript throws on any other text, when the answer is already
+/// there.
+#[doc(hidden)]
+pub trait Integer: Copy + Display + FromStr<Err = ParseIntError> + 'static {}
+macro_rules! integers {
+    ($($ty:ty),*) => { $(impl Integer for $ty {})* };
+}
+integers!(i64, u64, i128, u128, isize, usize);
+
+impl<T: Integer> TS for BigInt<T> {
+    type WithoutGenerics = Self;
+    type OptionInnerType = Self;
+    const CROSSING: Crossing = Crossing::BigInt;
+
+    fn name(_: &Config) -> String {
+        "bigint".to_owned()
+    }
+
+    fn inline(cfg: &Config) -> String {
+        Self::name(cfg)
+    }
+}
+
+impl<T: Integer> Serialize for BigInt<T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        mark(serializer, |_, _| Ok(format!("[{},\"{}\"]", secret(), self.0)))
+    }
+}
+
+impl<'de, T: Integer> Deserialize<'de> for BigInt<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let digits = String::deserialize(deserializer)
+            .map_err(|_| de::Error::custom("pass a bigint, such as 1n"))?;
+        digits
+            .parse()
+            .map(Self)
+            .map_err(|error| de::Error::custom(format!("{digits}n does not fit: {error}")))
     }
 }
 
@@ -240,7 +298,7 @@ fn mark<S: Serializer>(
     serializer: S,
     prepare: impl FnOnce(Option<&Arc<Port>>, &mut Beside) -> Result<String, Failure>,
 ) -> Result<S::Ok, S::Error> {
-    let misplaced = "objects and bytes can only be part of an answer";
+    let misplaced = "objects, bytes and big integers can only be part of an answer";
     let port = WRITING.get().ok_or_else(|| ser::Error::custom(misplaced))?;
     // SAFETY: `writing` borrows the port and removes this before it returns.
     let port = port.as_ref().map(|port| unsafe { port.as_ref() });

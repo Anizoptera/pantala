@@ -17,14 +17,15 @@ const ABSENT = 2;
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 const aligned = (length: number) => Math.ceil(length / 8) * 8;
 
-/** JSON in which arrays that start with a secret number stand for the objects and bytes beside it. */
+/** JSON in which arrays that start with a secret number stand for objects, big integers and the bytes beside it. */
 function readBeside(bytes: Uint8Array, hold: (type: string, id: number) => unknown): unknown {
   const header = new DataView(bytes.buffer, bytes.byteOffset, HEADER);
   const end = HEADER + header.getUint32(4, true);
   const secret = header.getFloat64(8, true);
   return JSON.parse(decoder.decode(bytes.subarray(HEADER, end)), (_, value) => {
     if (!Array.isArray(value) || value[0] !== secret) return value;
-    const [, first, second] = value as [number, number, number | string];
+    const [, first, second] = value as [number, number | string, number | string];
+    if (typeof first === "string") return BigInt(first);
     if (typeof second === "string") return hold(second, first);
     return bytes.slice(end + first, end + first + second);
   });
