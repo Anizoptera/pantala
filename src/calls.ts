@@ -1,5 +1,5 @@
-import type { ArrayForm, Binding, CallForm, CallTable, NativeSymbols } from "./binding";
-import { isNativeError, isPromise } from "node:util/types";
+import type { ArrayForm, Binding, CallForm, CallTable, NativeSymbols, WasmSource } from "./binding";
+import { isNativeError, isPromise, isUint8Array } from "./brands";
 import { hostBinding } from "./acquire";
 import { addon, library } from "./native";
 import { addonPort, nativePort, wasmPort } from "./calls-port";
@@ -198,7 +198,7 @@ type Beside = { parts: Uint8Array[]; length: number };
 function pack(value: unknown, beside: Beside): unknown {
   if (typeof value === "bigint") return String(value);
   if (typeof value !== "object" || value === null) return value;
-  if (ArrayBuffer.isView(value) && (value as Uint8Array)[Symbol.toStringTag] === "Uint8Array") {
+  if (isUint8Array(value)) {
     const place = [beside.length, value.byteLength];
     beside.parts.push(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
     beside.length += value.byteLength;
@@ -972,7 +972,7 @@ export function addonCallsBinding<T extends object>(
 }
 
 export function wasmCallsBinding<T extends object>(
-  bytes: Uint8Array | (() => Uint8Array),
+  source: WasmSource | (() => WasmSource),
   table: CallTable<T>,
 ): Binding<T> {
   const signature = { parameters: ["i32", "i32", "i32", "i32", "i32"], result: "f64" } as const;
@@ -985,7 +985,7 @@ export function wasmCallsBinding<T extends object>(
     call: (slot: number, length: number) => running?.(slot, length),
   } as const;
   return moduleBinding(
-    bytes,
+    source,
     Object.fromEntries(partsOf(table).map(({ symbol }) => [symbol, signature])),
     { native_boundary: { invoke } },
     (exports, instance) => {

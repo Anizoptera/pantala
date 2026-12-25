@@ -77,6 +77,18 @@ export type NativeSymbols = Readonly<
 type ImportedMemory = typeof globalThis extends { WebAssembly: { Memory: { prototype: infer M } } }
   ? M
   : never;
+type CompiledModule = typeof globalThis extends {
+  WebAssembly: { Module: { prototype: infer M } };
+}
+  ? // Its declaration is empty, so without this a promise or a buffer would pass for one.
+    M & { readonly then?: never; readonly byteLength?: never }
+  : never;
+/**
+ * A WebAssembly build: its bytes, or a `WebAssembly.Module`. Cloudflare Workers hand out only the
+ * latter. A browser gets it from `await WebAssembly.compileStreaming(fetch(url))`, which compiles
+ * while it downloads. A module does not tell its signatures, so only names are checked then.
+ */
+export type WasmSource = Uint8Array | CompiledModule;
 type Scalar = "i32" | "i64" | "f32" | "f64";
 export type WasmSignature = {
   readonly parameters: readonly Scalar[];
@@ -118,24 +130,24 @@ type HostImports<I extends WasmImports> = {
 export function wasmBinding<
   const E extends Record<string, WasmSignature>,
   const I extends WasmImports,
->(bytes: Uint8Array, exports: E, imports?: I & HostImports<I>): Binding<WasmMethods<E>>;
+>(source: WasmSource, exports: E, imports?: I & HostImports<I>): Binding<WasmMethods<E>>;
 export function wasmBinding<
   const E extends Record<string, WasmSignature>,
   const I extends WasmImports,
   T extends object,
 >(
-  bytes: Uint8Array,
+  source: WasmSource,
   exports: E,
   imports: I & HostImports<I>,
   project: (methods: WasmMethods<E>) => T & SyncMethods<T>,
 ): Binding<T>;
 export function wasmBinding<E extends Record<string, WasmSignature>>(
-  bytes: Uint8Array,
+  source: WasmSource,
   exports: E,
   imports: WasmImports = {},
   project?: (methods: WasmMethods<E>) => object,
 ): Binding<object> {
-  return moduleBinding(bytes, exports, imports, (raw) => {
+  return moduleBinding(source, exports, imports, (raw) => {
     // The engine and the signature check establish these methods before
     // handoff. Startup may already have written shared memory, so even a
     // native mismatch sentinel from JS must stop selection.
@@ -267,14 +279,14 @@ export function addonCalls<T extends object>(
 }
 
 /**
- * Offer the same generated service from a WebAssembly build. Pass a function that reads the bytes, and
- * it runs only when this route is needed.
+ * Offer the same generated service from a WebAssembly build. Pass a function that reads it, and it
+ * runs only when this route is needed.
  */
 export function wasmCalls<T extends object>(
-  bytes: Uint8Array | (() => Uint8Array),
+  source: WasmSource | (() => WasmSource),
   table: CallTable<T>,
 ): Binding<T> {
-  return wasmCallsBinding(bytes, table);
+  return wasmCallsBinding(source, table);
 }
 
 /** The builds of one Rust library that you ship. Leave out the others, or pass `undefined`. */
@@ -290,7 +302,7 @@ export type ServiceBuilds = {
       }
     | undefined;
   /** What `wasmCalls` takes. */
-  readonly wasm?: Uint8Array | (() => Uint8Array) | undefined;
+  readonly wasm?: WasmSource | (() => WasmSource) | undefined;
 };
 
 /**

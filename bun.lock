@@ -9,10 +9,21 @@
         "oxfmt": "^0.83.0",
         "oxlint": "^1.98.0",
         "typescript": "^7.1.2",
+        "workerd": "^1.20261223.1",
       },
     },
   },
   "packages": {
+    "@cloudflare/workerd-darwin-64": ["@cloudflare/workerd-darwin-64@1.20261223.1", "", { "os": "darwin", "cpu": "x64" }, "sha512-sGENMovmRAW8rb8De4nuD0hL0nXqURxqYrRNXqMOxy92R6iTiKD98kc8/AfsVXkZOPBjm76gnpZuwaFdY/B96Q=="],
+
+    "@cloudflare/workerd-darwin-arm64": ["@cloudflare/workerd-darwin-arm64@1.20261223.1", "", { "os": "darwin", "cpu": "arm64" }, "sha512-8v6VwghCGG/cOcQdX5Q32u8omgEgAGXE+B80YapyKBecT1OUaPj1uPC4coK9q2O/QSDW2MVB4OUg6XR/Fr1Iuw=="],
+
+    "@cloudflare/workerd-linux-64": ["@cloudflare/workerd-linux-64@1.20261223.1", "", { "os": "linux", "cpu": "x64" }, "sha512-zJVTrFy0KpVYHv3nxiOwHVgHs6a47PFPh2IFoQYDSHKVdqBmWQHYQl4ZSvDaEia0oR/Ek4Av8YTIZRRatn5HXA=="],
+
+    "@cloudflare/workerd-linux-arm64": ["@cloudflare/workerd-linux-arm64@1.20261223.1", "", { "os": "linux", "cpu": "arm64" }, "sha512-UgRfAFAA8eVERhyA4+NrsX7OiE0nrjbE+z26bg4SHLKOxJGSZzlitX1XGSDnw7toeR8qO2tErRX3EX73j6AbGQ=="],
+
+    "@cloudflare/workerd-windows-64": ["@cloudflare/workerd-windows-64@1.20261223.1", "", { "os": "win32", "cpu": "x64" }, "sha512-ASkMsMK9AAHG8ztZGI60uv57jS/fYxj+0DT9Rvns+qpsjt7ls2YKgrJAKkiwxFk41e5hWMPG/bh2XeSmlmoItw=="],
+
     "@oxfmt/binding-android-arm-eabi": ["@oxfmt/binding-android-arm-eabi@0.83.0", "", { "os": "android", "cpu": "arm" }, "sha512-4VohJpL1r/O4fGE1jMOQvyDIAw59BTcQP/Y2k4McA+3TuI0xLX8osXPm5q18+B6KrMJ7xhPWiVgcYKQbkCBfPA=="],
 
     "@oxfmt/binding-android-arm64": ["@oxfmt/binding-android-arm64@0.83.0", "", { "os": "android", "cpu": "arm64" }, "sha512-y9lCwMnmua2d4cGHAwPFoYfe+B75i0J9RkvGwHli/kvFxFBRX3RW2Gl0zR5xT8bmtnjt/IR45yL+YHGuD4nJTA=="],
@@ -146,5 +157,7 @@
     "typescript": ["typescript@7.1.2", "", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "7.1.2", "@typescript/typescript-android-arm64": "7.1.2", "@typescript/typescript-darwin-arm64": "7.1.2", "@typescript/typescript-darwin-x64": "7.1.2", "@typescript/typescript-freebsd-arm64": "7.1.2", "@typescript/typescript-freebsd-x64": "7.1.2", "@typescript/typescript-linux-arm": "7.1.2", "@typescript/typescript-linux-arm64": "7.1.2", "@typescript/typescript-linux-loong64": "7.1.2", "@typescript/typescript-linux-mips64el": "7.1.2", "@typescript/typescript-linux-ppc64": "7.1.2", "@typescript/typescript-linux-riscv64": "7.1.2", "@typescript/typescript-linux-s390x": "7.1.2", "@typescript/typescript-linux-x64": "7.1.2", "@typescript/typescript-netbsd-arm64": "7.1.2", "@typescript/typescript-netbsd-x64": "7.1.2", "@typescript/typescript-openbsd-arm64": "7.1.2", "@typescript/typescript-openbsd-x64": "7.1.2", "@typescript/typescript-sunos-x64": "7.1.2", "@typescript/typescript-win32-arm64": "7.1.2", "@typescript/typescript-win32-x64": "7.1.2" }, "bin": { "tsc": "bin/tsc" } }, "sha512-cdQgy9zeZD9/O33DgeCRmRCC2Krndfwy28I/iE3smiIe94nXIxVHOHTWDa/uVFOXVjsUlc6IWAgtn7cGAVIEog=="],
 
     "undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
+
+    "workerd": ["workerd@1.20261223.1", "", { "optionalDependencies": { "@cloudflare/workerd-darwin-64": "1.20261223.1", "@cloudflare/workerd-darwin-arm64": "1.20261223.1", "@cloudflare/workerd-linux-64": "1.20261223.1", "@cloudflare/workerd-linux-arm64": "1.20261223.1", "@cloudflare/workerd-windows-64": "1.20261223.1" }, "hasInstallScript": true, "bin": { "workerd": "bin/workerd" } }, "sha512-L7kUw+Y20Efhgj1vHZS5lF4/pCOjyG2d8HkxqWiq+OWtYMn3jLvnnvt34NC/xuhFgg8Jr45wLKLQO6vIAs68mg=="],
   }
 }

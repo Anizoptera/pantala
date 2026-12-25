@@ -1,34 +1,21 @@
 // Runs on each host against scripts/blood.c, or against scripts/crash.blood built for real.
 import assert from "node:assert/strict";
 import { isMainThread, Worker } from "node:worker_threads";
-import { openService } from "native-boundary/binding";
-import { bloodLibrary } from "native-boundary/blood";
-import type { BloodCrash } from "native-boundary/blood";
+import { readFileSync } from "node:fs";
+import { openService, prefer } from "native-boundary/binding";
+import { bloodLibrary, bloodModule } from "native-boundary/blood";
+import { checkBloodModule, crashed, declarations } from "./blood-module-client.mts";
 
 // A host can end quietly while something is still awaited. Only the last line clears this.
 process.exitCode = 1;
 
-const [file, notBlood] = process.argv.slice(2);
-assert(file && notBlood);
-const declarations = {
-  crash_divide: { args: ["i32", "i32"], returns: "i32" },
-  crash_half: { args: ["f64"], returns: "f64" },
-  crash_fill: { args: ["bytes+usize", "u8", "u64"], returns: "void" },
-  crash_heap: { args: ["u64"], returns: "u64" },
-} as const;
+const [file, notBlood, moduleFile] = process.argv.slice(2);
+assert(file && notBlood && moduleFile);
 
 async function open() {
   const opened = await openService(bloodLibrary(file!, declarations));
   if (!opened.ok) throw new AggregateError(opened.error.causes, opened.error.message);
   return opened.value;
-}
-function crashed(run: () => unknown): BloodCrash {
-  try {
-    run();
-  } catch (error) {
-    return error as BloodCrash;
-  }
-  throw new Error("The crash came back as an answer.");
 }
 
 const first = await open();
@@ -73,10 +60,30 @@ assert.throws(
   /Worker/,
 );
 
+// The other build of the same library. It takes the same declarations and stands in for the first.
+const module = readFileSync(moduleFile);
+await checkBloodModule(module);
+// Node types leave WebAssembly out.
+const { Module } = Reflect.get(globalThis, "WebAssembly");
+await checkBloodModule(new Module(module));
+const either = await openService(
+  prefer(
+    bloodLibrary(file + ".missing", declarations),
+    bloodModule(() => module, declarations),
+  ),
+);
+assert(either.ok && either.route === "Wasm");
+assert.equal(either.value.crash_heap(3n), 3n);
+either.value.close();
+// Only its bytes tell the signatures. A wrong declaration stops there before anything ran.
+const wrong = { crash_half: { args: ["i32"], returns: "f64" } } as const;
+const mistaken = await openService(bloodModule(module, wrong));
+assert(!mistaken.ok && mistaken.error.effect === "none");
+
 // A worker has its own record and ends without taking the process with it.
 if (isMainThread && !("Deno" in globalThis)) {
   const code = await new Promise<number>((resolve, reject) => {
-    const worker = new Worker(new URL(import.meta.url), { argv: [file, notBlood] });
+    const worker = new Worker(new URL(import.meta.url), { argv: [file, notBlood, moduleFile] });
     worker.on("error", reject);
     worker.on("exit", resolve);
   });

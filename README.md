@@ -1,6 +1,6 @@
 # native-boundary
 
-[Call Rust functions](#call-rust-from-javascript) from Bun, Node.js, Deno or WebAssembly with one attribute. Use `native-boundary/binding` for synchronous methods on a cached host or a fresh service on Bun, Node.js or Deno. Use the Rust crate to [generate TypeScript from Rust types](#generate-typescript-from-rust) in place of `ts-rs` and to [copy a finished reply](#copy-a-reply-from-rust) into a JavaScript buffer. Both packages are private.
+[Call Rust functions](#call-rust-from-javascript) from Bun, Node.js and Deno with one attribute, and from [browsers and Cloudflare Workers](#in-a-browser-or-a-cloudflare-worker) through WebAssembly. Use `native-boundary/binding` for synchronous methods on a cached host or a fresh service on Bun, Node.js or Deno. Use the Rust crate to [generate TypeScript from Rust types](#generate-typescript-from-rust) in place of `ts-rs` and to [copy a finished reply](#copy-a-reply-from-rust) into a JavaScript buffer. Both packages are private.
 
 [Call other C libraries](#call-a-c-library) with `native-boundary/c` by declaring what they export. See the [design](docs/boundary.md) and [compatibility targets](docs/compatibility.md) for the intended scope.
 
@@ -60,6 +60,25 @@ const search = cachedBinding(
 - **Stale builds.** The symbol name contains a fingerprint of the signatures. A library built from other signatures fails to open. A changed field inside a type is not part of it, so build the library and the TypeScript together.
 - **After a panic.** A native library keeps working and its message is in the error. WebAssembly cannot recover, so that instance refuses further calls. Open a new one.
 - **Blocking.** An ordinary function runs on the calling thread. Make long work an `async fn`.
+
+### In a browser or a Cloudflare Worker
+
+The same generated table and the same Rust code, built for `wasm32-unknown-unknown`. Only the way to get the module differs:
+
+```ts
+import { openService, wasmCalls } from "native-boundary/binding";
+import { textSearch } from "./generated/textSearch";
+
+// Browser: compiles while it downloads.
+const module = await WebAssembly.compileStreaming(fetch("/search.wasm"));
+// Cloudflare Worker: import module from "./search.wasm";
+const opened = await openService(wasmCalls(module, textSearch));
+```
+
+Every shape of value, object, promise, stream and callback works there as in [WebAssembly on a server](#objects-promises-and-callbacks). It is checked in WebKit, Chrome and `workerd`. Firefox is not checked.
+
+- **Large modules.** Chrome refuses to start a module above 8 MB on the main thread of a page. Open it in a `Worker`, which also keeps long calls off the page.
+- **Signatures.** Browsers and Workers do not tell the signatures of a compiled module. A generated service carries a fingerprint in its symbol, so a stale build is still refused. For `wasmBinding` only names are checked then. Pass the bytes where you can.
 
 ### Choose the route for each call
 
@@ -197,7 +216,18 @@ Copy the declarations from the header Blood writes. They follow the same rules a
 - **No `later` and no callbacks.** The note stays on the thread that ran the call, and a nested call can erase it. For long work open the library in a `Worker`.
 - **Keep the default runtime names.** A library built with `--rt-prefix` does not open.
 - **Some crashes still end the process,** for example a second crash while Blood cleans up after the first.
-- **Checked with Blood 0.0.22** on macOS arm64, on Bun, Node.js and Deno. Blood changes its own source before 1.0.
+- **Checked with Blood 0.0.23** on macOS arm64, on Bun, Node.js and Deno. Blood changes its own source before 1.0.
+
+The WebAssembly build takes the same declarations and gives the same methods, so one can stand in for the other. It also runs in browsers and Cloudflare Workers:
+
+```ts
+// blood build crash --emit cdylib --target wasm32-unknown-unknown -o crash.wasm
+const binding = prefer(bloodLibrary(file, declarations), bloodModule(readModule, declarations));
+```
+
+- **A crash ends that module.** The error carries the same `code`, and later calls throw with `effect: "none"` until you open it again.
+- **A wrong declaration does not open** when you pass the bytes. A native library cannot tell.
+- **Bytes are copied in and back,** also after a crash, so the caller sees what the function changed. `usize` and `pointer` have 32 bits there.
 
 ## Generate TypeScript from Rust
 
@@ -336,7 +366,7 @@ Use an exported interface of named methods, constructors and static or nested fa
 
 ## Bind a Wasm module
 
-Use `wasmBinding` from the same entry point for trusted module bytes. Declare only required exports and the imports the module may use.
+Use `wasmBinding` from the same entry point for a trusted module, passed as bytes or as a `WebAssembly.Module`. Declare only required exports and the imports the module may use.
 
 ```ts
 const scalar = { parameters: ["i32"], result: "i32" } as const;
@@ -354,7 +384,7 @@ try {
 
 The module must define what the callback's failure reply means. A throw, promise or invalid reply sends that value to Wasm and fails the enclosing JS call. Startup can [write memory before trapping](docs/measurements.md#wasm-ownership-and-initialization). Never replay that open.
 
-The binding snapshots the byte span and checks signatures before startup. Use signed i32 numbers, signed i64 bigints, f32 or f64 numbers and single or void results. Imported memory is caller-owned. Refresh views after growth. Compilation can be shared across fresh instances. Startup and calls run synchronously, so isolate unbounded work on a worker.
+The binding snapshots the byte span and checks signatures before startup. Of a compiled module it can check only the names. Use signed i32 numbers, signed i64 bigints, f32 or f64 numbers and single or void results. Imported memory is caller-owned. Refresh views after growth. Compilation can be shared across fresh instances. Startup and calls run synchronously, so isolate unbounded work on a worker.
 
 For offsets or handles, pass a fourth argument to `wasmBinding`, a projection from checked exports to domain methods. Create the handle table **inside** that projection, once per instance. Give the caller opaque objects and resolve them only through that table. Retire a handle before release. A new view after growth cannot prove that the allocation is still live. Startup has already run, so projection failure stops selection.
 

@@ -1,12 +1,11 @@
-import { createRequire } from "node:module";
-import { isAbsolute } from "node:path";
-import { statSync } from "node:fs";
-import { stat } from "node:fs/promises";
 import type { DynamicLibrary } from "node:ffi";
 import type { NativeSymbols } from "./binding";
 
-// Resolve through the host only after admission. In particular, importing
+// Resolve through the host only after admission. Browsers load this file too and have none of it. In particular, importing
 // node:ffi at module scope breaks even an addon-only build with FFI disabled.
+const nodeModule = () => process.getBuiltinModule("node:module");
+const nodeFiles = () => process.getBuiltinModule("node:fs");
+
 interface FfiHost {
   dlopen(
     file: string,
@@ -23,6 +22,7 @@ interface FfiHost {
 }
 
 export function fileAccess(file: string, system = false) {
+  const { isAbsolute } = process.getBuiltinModule("node:path");
   if (typeof file !== "string" || !file || (!system && !isAbsolute(file)) || file.includes("\0")) {
     throw new TypeError("Pass an absolute native library filename.");
   }
@@ -52,7 +52,9 @@ export function fileAccess(file: string, system = false) {
         deferred.push(file);
         return;
       }
-      return statSync(file, { throwIfNoEntry: false })?.isFile() ? undefined : "file unavailable";
+      return nodeFiles().statSync(file, { throwIfNoEntry: false })?.isFile()
+        ? undefined
+        : "file unavailable";
     },
   };
 }
@@ -70,7 +72,7 @@ export function checkFiles(check: (files: string[]) => string | undefined) {
 
 async function inspectFile(file: string) {
   try {
-    return (await stat(file)).isFile() ? undefined : "file unavailable";
+    return (await nodeFiles().promises.stat(file)).isFile() ? undefined : "file unavailable";
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return "file unavailable";
     throw error;
@@ -94,7 +96,8 @@ export function addon(file: string, exportsInUse?: () => unknown) {
       if (exportsInUse) return (loaded = { exports: exportsInUse() });
       // Module resolution reads the filesystem. With only a native grant,
       // use the host's exact-file loader and retain its module for this owner.
-      if (access.canInspect()) return (loaded = { exports: createRequire(file)(file) as unknown });
+      if (access.canInspect())
+        return (loaded = { exports: nodeModule().createRequire(file)(file) as unknown });
       const addonModule = { exports: {} };
       process.dlopen(addonModule, file);
       return (loaded = addonModule);
@@ -136,7 +139,7 @@ export function library(file: string, symbols: NativeSymbols, system = false) {
     acquire() {
       const host: FfiHost = deno
         ? Reflect.get(globalThis, "Deno")
-        : createRequire(import.meta.url)(bun ? "bun:ffi" : "node:ffi");
+        : nodeModule().createRequire(import.meta.url)(bun ? "bun:ffi" : "node:ffi");
       const opened = host.dlopen(file, descriptor);
       if ("lib" in opened)
         return { exports: opened.functions, release: () => opened.lib.close(), node: opened.lib };

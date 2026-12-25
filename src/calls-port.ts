@@ -1,7 +1,6 @@
 import type { DynamicLibrary } from "node:ffi";
 import type { NativeSymbols } from "./binding";
-import { createRequire } from "node:module";
-import { MessageChannel, Worker } from "node:worker_threads";
+import type { Worker } from "node:worker_threads";
 import type { Entry } from "./calls";
 import { CLOSE_PORT, NEXT_EVENT, ROOM, WAIT } from "./calls";
 
@@ -51,11 +50,12 @@ export function nativePort(
 }
 
 function bunPort(hooks: PortHooks, afterwards: (work: () => void) => void): PortHost {
+  const { createRequire } = process.getBuiltinModule("node:module");
   const { JSCallback } = createRequire(import.meta.url)("bun:ffi") as typeof import("bun:ffi");
   const signal = new JSCallback(hooks.drain, { args: [], returns: "void", threadsafe: true });
   let invoke: InstanceType<typeof JSCallback> | undefined;
   // A thread-safe callback does not keep Bun running. An idle channel does, without a timer.
-  const { port1, port2 } = new MessageChannel();
+  const { port1, port2 } = new (process.getBuiltinModule("node:worker_threads").MessageChannel)();
   port1.unref();
   return {
     signal: BigInt(signal.ptr ?? 0),
@@ -199,7 +199,7 @@ function workerPort(hooks: PortHooks, entry: Entry, source: string, library: obj
     signal: 0n,
     listen(port) {
       const call = ((port << 12) | NEXT_EVENT) >>> 0;
-      worker = new Worker(source, {
+      worker = new (process.getBuiltinModule("node:worker_threads").Worker)(source, {
         eval: true,
         workerData: { ...library, call, room: ROOM },
       });

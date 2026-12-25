@@ -1,6 +1,6 @@
 import { isPromise, pendingWork, releaseOnce } from "./release";
 import { stopRetry } from "./retry";
-import { isNativeError } from "node:util/types";
+import { isNativeError } from "./brands";
 
 export type Owner<T> = {
   methods: T;

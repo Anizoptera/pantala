@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { suffix } from "bun:ffi";
 import { name, version } from "../package.json";
+import { checkServerless } from "./check-serverless";
 
 // Keep the importer outside this package's self-reference and paths aliases.
 // Wait for every reader even on failure before removing its inputs.
@@ -29,6 +30,7 @@ try {
   const cClient = join(dir, "c-client.mts");
   const blood = join(dir, "blood." + suffix);
   const bloodClient = join(dir, "blood-client.mts");
+  const bloodModule = join(dir, "blood.wasm");
   const installed = join(dir, "node_modules", name);
   const archive = join(dir, name + "-" + version + ".tgz");
   const compile = [
@@ -49,6 +51,9 @@ try {
     copyFile("scripts/bridge-shapes-client.mts", join(dir, "bridge-shapes-client.mts")),
     copyFile("scripts/c-client.mts", cClient),
     copyFile("scripts/blood-client.mts", bloodClient),
+    copyFile("scripts/blood-module-client.mts", join(dir, "blood-module-client.mts")),
+    copyFile("scripts/browser-client.mts", join(dir, "browser-client.mts")),
+    copyFile("scripts/crash.wasm", bloodModule),
     $`cc -shared -fPIC -O1 -Wall -Werror scripts/blood.c -o ${blood}`,
     $`cc -shared -fPIC -O1 -Wall -Werror scripts/shapes.c -o ${shapes}`,
     // One Cargo call at a time, or each waits for the other's build lock.
@@ -92,14 +97,16 @@ try {
   await $`tar -xzf ${archive} -C ${installed} --strip-components 1`;
   await together([
     $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${client} ${serviceClient} ${cClient} ${bloodClient}`,
+    $`tsc --ignoreConfig --strict --noEmit --target es2022 --module nodenext --lib es2023,dom,dom.iterable --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${join(dir, "browser-client.mts")}`,
     $`bun ${cClient} ${shapes}`,
     $`node ${cClient} ${shapes}`,
     // C needs a pointer to call JavaScript, which Deno grants only for every library.
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi ${cClient} ${shapes}`,
-    $`bun ${bloodClient} ${blood} ${shapes}`,
-    $`node ${bloodClient} ${blood} ${shapes}`,
+    $`bun ${bloodClient} ${blood} ${shapes} ${bloodModule}`,
+    $`node ${bloodClient} ${blood} ${shapes} ${bloodModule}`,
     // It reads the crash message through a pointer, which Deno grants only for every library.
-    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi ${bloodClient} ${blood} ${shapes}`,
+    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi --allow-read ${bloodClient} ${blood} ${shapes} ${bloodModule}`,
+    checkServerless(dir, installed, serviceWasm),
     $`bun ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     $`node ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     // Records must arrive where making code from text is forbidden.

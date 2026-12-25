@@ -1,0 +1,60 @@
+// A real Blood module, on every host with WebAssembly. scripts/crash.wasm is scripts/crash.blood
+// built by Blood 0.0.23 with `--emit cdylib --target wasm32-unknown-unknown`.
+import { strict as assert } from "node:assert";
+import { openService } from "native-boundary/binding";
+import type { WasmSource } from "native-boundary/binding";
+import { bloodModule } from "native-boundary/blood";
+import type { BloodCrash } from "native-boundary/blood";
+
+/** The same for both builds, the native one included. */
+export const declarations = {
+  crash_divide: { args: ["i32", "i32"], returns: "i32" },
+  crash_half: { args: ["f64"], returns: "f64" },
+  crash_fill: { args: ["bytes+usize", "u8", "u64"], returns: "void" },
+  crash_heap: { args: ["u64"], returns: "u64" },
+} as const;
+
+export function crashed(run: () => unknown): BloodCrash {
+  try {
+    run();
+  } catch (error) {
+    return error as BloodCrash;
+  }
+  throw new Error("The crash came back as an answer.");
+}
+
+export async function checkBloodModule(source: WasmSource) {
+  async function open() {
+    const opened = await openService(bloodModule(source, declarations));
+    if (!opened.ok) throw new AggregateError(opened.error.causes, opened.error.message);
+    return opened.value;
+  }
+  const first = await open();
+  const second = await open();
+  assert.equal(first.crash_divide(-7, 2), -3);
+  assert.equal(first.crash_half(5), 2.5);
+  assert.equal(first.crash_heap(100n), 100n);
+  const bytes = new Uint8Array(8).subarray(2, 6);
+  // More calls than its memory could hold at once if the copies were not freed.
+  const large = new Uint8Array(1 << 20);
+  for (let round = 0; round < 5000; round++) first.crash_fill(large, 1, 0n + 2n ** 40n);
+  assert(large.every((byte) => byte === 1));
+  first.crash_fill(bytes, 255, 99);
+  first.crash_fill(new Uint8Array(), 1, 99);
+  assert.deepEqual([...new Uint8Array(bytes.buffer)], [0, 0, 255, 255, 255, 255, 0, 0]);
+  assert.throws(() => first.crash_fill(bytes, 256, 99), TypeError);
+  assert.throws(() => first.crash_divide(2 ** 31, 1), TypeError);
+
+  // The number of the crash is the one the native build reports, and so is what it changed.
+  const byZero = crashed(() => first.crash_divide(1, 0));
+  assert.deepEqual([byZero.effect, byZero.code], ["uncertain", 2]);
+  assert.throws(() => first.crash_divide(4, 2), { effect: "none", message: /Open it again/ });
+  const filling = crashed(() => second.crash_fill(bytes, 7, 2));
+  assert.deepEqual([filling.effect, filling.code], ["uncertain", 9]);
+  assert.deepEqual([...bytes], [7, 7, 255, 255]);
+  first.close();
+  second.close();
+  const third = await open();
+  assert.equal(third.crash_divide(4, 2), 2);
+  third.close();
+}

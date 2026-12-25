@@ -1,8 +1,19 @@
 import { adapted } from "./acquire";
-import type { Binding } from "native-boundary/binding";
+import type { Binding, WasmSource } from "native-boundary/binding";
+import type { WasmSignature } from "./binding";
+import { isUint8Array } from "./brands";
 import { cLibrary } from "./c";
-import type { CArgument, CCallback, CDeclarations, CFunction, CLibrary } from "native-boundary/c";
+import type {
+  CArgument,
+  CCallback,
+  CDeclarations,
+  CFunction,
+  CLibrary,
+  Scalar,
+} from "native-boundary/c";
+import { fromScalar, scalar } from "./layout";
 import { stopRetry } from "./retry";
+import { moduleBinding } from "./wasm";
 
 /** A function a Blood library marks with `@export`. */
 export type BloodFunction = {
@@ -81,9 +92,145 @@ export function bloodLibrary<const D extends BloodDeclarations>(
   }) as Binding<CLibrary<D>>;
 }
 
-function crash(name: string, code: number, message: string | null): BloodCrash {
+function crash(name: string, code: number, message: string | null, cause?: unknown): BloodCrash {
   const error = new Error(
     name + " crashed. Check what it changed before calling it again. " + (message ?? ""),
+    { cause },
   );
   return stopRetry(Object.assign(error, { effect: "uncertain", code } as const));
 }
+
+// The names Blood gives its allocator and its crash record there.
+const moduleRuntime = {
+  blood_alloc: { parameters: ["i32", "i32"], result: "i32" },
+  blood_free: { parameters: ["i32", "i32"], result: "void" },
+  __blood_last_trap_ptr: { parameters: [], result: "i32" },
+} as const satisfies Record<string, WasmSignature>;
+
+/** How one declared type crosses. Addresses and sizes have 32 bits there. */
+function carrier(
+  type: Exclude<BloodFunction["args"][number] | BloodFunction["returns"], "void">,
+  name: string,
+) {
+  if (typeof type !== "string")
+    throw new TypeError(
+      name + " passes a struct by value. A WebAssembly module takes numbers, text and bytes.",
+    );
+  if (type === "f32" || type === "f64") return type;
+  return type === "i64" || type === "u64" ? "i64" : "i32";
+}
+
+/** A WebAssembly integer has no sign of its own. The caller sends signed ones and gets them back. */
+function toModule(type: Scalar, value: unknown) {
+  const raw = scalar(type, value);
+  if (type === "f32" || type === "f64") return raw;
+  if (type === "i64" || type === "u64") return BigInt.asIntN(64, BigInt(raw));
+  const number = Number(raw);
+  if (type === "isize" ? number !== (number | 0) : number >= 2 ** 32)
+    throw new TypeError("Pass a value that fits " + type + " in a 32-bit module, not " + raw + ".");
+  return number | 0;
+}
+function fromModule(type: Scalar, raw: number | bigint) {
+  switch (type) {
+    case "u64":
+      return BigInt.asUintN(64, BigInt(raw));
+    case "u32":
+      return Number(raw) >>> 0;
+    case "usize":
+    case "pointer":
+      return fromScalar(type, BigInt(Number(raw) >>> 0));
+    default:
+      return fromScalar(type, raw);
+  }
+}
+
+/**
+ * Experimental. Bind functions of a library built with
+ * `blood build --emit cdylib --target wasm32-unknown-unknown`. It takes the declarations of
+ * `bloodLibrary` and gives the same methods, so `prefer(bloodLibrary(..), bloodModule(..))` offers
+ * both builds. Bytes are copied in and back, because a module reaches only its own memory.
+ */
+export function bloodModule<const D extends BloodDeclarations>(
+  source: WasmSource | (() => WasmSource),
+  declarations: D,
+): Binding<CLibrary<D>> {
+  const required: Record<string, WasmSignature> = {};
+  for (const [name, { args, returns }] of Object.entries<BloodFunction>(declarations))
+    required[name] = {
+      parameters: args.flatMap((type) =>
+        type === "bytes+usize" || type === "bytes+u32" ? ["i32", "i32"] : [carrier(type, name)],
+      ),
+      result: returns === "void" ? "void" : carrier(returns, name),
+    };
+  // Ours last, for the same reason as above.
+  return moduleBinding(source, { ...required, ...moduleRuntime }, {}, (exports, { memory }) => {
+    if (!memory) throw new Error("The module does not export its memory.");
+    const calls = exports as Record<string, (...raw: unknown[]) => number | bigint | undefined>;
+    const { __blood_last_trap_ptr: lastCrash } = calls;
+    const bytesAt = (at: number, length?: number) => new Uint8Array(memory.buffer, at, length);
+    let crashed = false;
+
+    /** Lay bytes where the module can reach them. */
+    function lend(bytes: Uint8Array) {
+      if (!bytes.length) return 0;
+      const at = Number(calls.blood_alloc?.(bytes.length, 1)) >>> 0;
+      if (!at) throw new RangeError("The module has no room for " + bytes.length + " bytes.");
+      bytesAt(at).set(bytes);
+      return at;
+    }
+
+    function method(name: string, { args, returns }: BloodFunction) {
+      return (...given: unknown[]) => {
+        // A crash leaves its stack and its locks as they were.
+        if (crashed) throw refused(name + " did not run: the module crashed. Open it again.");
+        if (given.length !== args.length)
+          throw new TypeError(name + " takes " + args.length + " arguments, not " + given.length);
+        const lent: { at: number; bytes: Uint8Array; back: boolean }[] = [];
+        try {
+          const raw = args.flatMap((type, i) => {
+            const value = given[i];
+            if (typeof type !== "string") return [];
+            const text = type === "cstring";
+            if (!text && !type.startsWith("bytes")) return toModule(type as Scalar, value);
+            if (value !== null && !(text ? isText(value) : isUint8Array(value)))
+              throw new TypeError("Pass " + name + (text ? cText : " a Uint8Array or null."));
+            const bytes = text
+              ? new TextEncoder().encode(value === null ? "" : value + "\0")
+              : ((value ?? new Uint8Array()) as Uint8Array);
+            const at = lend(bytes);
+            lent.push({ at, bytes, back: !text });
+            return type === "bytes" || text ? at | 0 : [at | 0, bytes.length];
+          });
+          let answer: number | bigint | undefined;
+          try {
+            answer = calls[name]!(...raw);
+          } catch (cause) {
+            crashed = true;
+            // The record starts with the number that `blood_last_trap_code` gives natively.
+            const record = bytesAt(Number(lastCrash?.()) >>> 0, 4).slice();
+            const [code = 0] = new Int32Array(record.buffer);
+            throw crash(name, code, "Open the module again.", cause);
+          } finally {
+            // Also after a crash. What the function changed before it stays changed natively too.
+            for (const { at, bytes, back } of lent)
+              if (back && at) bytes.set(bytesAt(at, bytes.length));
+          }
+          if (returns === "void" || typeof returns !== "string") return undefined;
+          if (returns !== "cstring") return fromModule(returns, answer ?? 0);
+          const text = answer ? bytesAt(Number(answer) >>> 0) : undefined;
+          return text ? new TextDecoder().decode(text.subarray(0, text.indexOf(0))) : null;
+        } finally {
+          if (!crashed)
+            for (const { at, bytes } of lent) if (at) calls.blood_free?.(at, bytes.length);
+        }
+      };
+    }
+    return Object.fromEntries(
+      Object.entries<BloodFunction>(declarations).map(([name, form]) => [name, method(name, form)]),
+    );
+  }) as Binding<CLibrary<D>>;
+}
+
+const cText = " a well-formed string without a zero character.";
+const isText = (value: unknown) => typeof value === "string" && !/\p{Surrogate}|\0/u.test(value);
+const refused = (message: string) => Object.assign(new Error(message), { effect: "none" as const });

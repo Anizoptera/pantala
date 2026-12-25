@@ -6,6 +6,7 @@
     "moduleResolution": "Bundler",
     "paths": {
       "native-boundary/binding": ["./src/binding.ts"],
+      "native-boundary/blood": ["./src/blood.ts"],
       "native-boundary/c": ["./src/c.ts"]
     },
     "noUncheckedIndexedAccess": true,

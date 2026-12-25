@@ -1,9 +1,5 @@
 import type { DynamicLibrary } from "node:ffi";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { Worker } from "node:worker_threads";
+import type { Worker } from "node:worker_threads";
 import type { NativeSymbols } from "./binding";
 import type { Field, Scalar, Struct } from "./c";
 import { sizeOf } from "./layout";
@@ -67,6 +63,7 @@ const bunSignature = ({ args, returns }: { args: RawSignature["args"]; returns: 
 });
 
 function bunHost(): Host {
+  const { createRequire } = process.getBuiltinModule("node:module");
   const ffi = createRequire(import.meta.url)("bun:ffi") as typeof import("bun:ffi");
   return {
     signature: ({ args, returns }) =>
@@ -236,6 +233,9 @@ function byValue(
       ? result + " r = " + call + "; memcpy(out, &r, sizeof r);"
       : (returns === "void" ? "" : "return ") + call + ";";
   source += " }\n";
+  const { mkdtempSync, rmSync, writeFileSync } = process.getBuiltinModule("node:fs");
+  const { join } = process.getBuiltinModule("node:path");
+  const { tmpdir } = process.getBuiltinModule("node:os");
   const dir = mkdtempSync(join(tmpdir(), "native-boundary-c-"));
   try {
     const file = join(dir, "call.c");
@@ -433,7 +433,7 @@ export function awayFromLoop(
     calls.clear();
   }
   function start() {
-    const started = new Worker(waiting, {
+    const started = new (process.getBuiltinModule("node:worker_threads").Worker)(waiting, {
       eval: true,
       workerData: { file, symbols, bun: typeof Bun !== "undefined" },
     });

@@ -1,4 +1,4 @@
-import { isPromise } from "node:util/types";
+import { isPromise } from "./brands";
 import { stopRetry } from "./retry";
 
 export { isPromise };

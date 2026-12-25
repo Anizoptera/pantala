@@ -1,5 +1,5 @@
-import type { WasmImports, WasmSignature } from "./binding";
-import { isNativeError, isUint8Array } from "node:util/types";
+import type { WasmImports, WasmSignature, WasmSource } from "./binding";
+import { isNativeError, isUint8Array } from "./brands";
 import { hostBinding } from "./acquire";
 import { synchronous } from "./release";
 import { stopRetry } from "./retry";
@@ -63,36 +63,57 @@ type WasmInstance = {
   release?: () => void;
 };
 
-/** A mutable subview can be replaced during compilation. Copy only its span. */
-function copy(span: Uint8Array) {
-  if (!isUint8Array(span)) throw new TypeError("Pass the Wasm bytes as a Uint8Array.");
-  return new Uint8Array(span);
+/** The host compiled it before we got it, so its signatures are out of reach. */
+function missingNames(
+  build: WebAssembly.Module,
+  exports: ReadonlyMap<string, WasmSignature>,
+  imports: ReturnType<typeof capture>,
+) {
+  const callable = new Set<string | false>(
+    WebAssembly.Module.exports(build).map(({ kind, name }) => kind === "function" && name),
+  );
+  if ([...exports.keys()].some((name) => !callable.has(name))) return "missing Wasm export";
+  const wanted = WebAssembly.Module.imports(build);
+  if (wanted.some(({ module, name }) => !imports[module]?.[name])) return "missing Wasm import";
 }
 
 export function moduleBinding(
-  bytes: Uint8Array | (() => Uint8Array),
+  given: WasmSource | (() => WasmSource),
   required: Record<string, WasmSignature>,
   imports: WasmImports,
   project: (methods: unknown, instance: WasmInstance) => object,
   later = false,
 ) {
   // A function waits until this route is needed. Most opens never get here.
-  let pending = typeof bytes === "function" ? bytes : undefined;
-  let source = typeof bytes === "function" ? undefined : copy(bytes);
-  /** The bytes until they are verified. A failed read can be repeated. */
-  function unverified() {
-    if (pending) source = copy(pending());
-    pending = undefined;
-    return source;
-  }
+  let pending = typeof given === "function" ? (given as () => WasmSource) : undefined;
+  let source: Uint8Array<ArrayBuffer> | undefined;
+  let compiled: WebAssembly.Module | undefined;
+  let checking: Discovery | undefined;
+  let refusal: string | undefined;
   const fields = capture(imports);
   const exports = new Map<string, WasmSignature>();
   for (const [name, sig] of Object.entries(required)) exports.set(name, signature(sig));
   if (!exports.size || exports.has("close") || exports.has("then"))
     throw new TypeError("Provide at least one callable Wasm export. Reserve close and then.");
-  let compiled: WebAssembly.Module | undefined;
-  let checking: Discovery | undefined;
-  let refusal: string | undefined;
+  function take(build: WasmSource) {
+    if (isUint8Array(build)) {
+      // A mutable subview can be replaced during compilation. Copy only its span.
+      source = new Uint8Array(build);
+    } else if (Object.prototype.toString.call(build) === "[object WebAssembly.Module]") {
+      refusal = missingNames(build, exports, fields);
+      compiled = build;
+    } else
+      throw new TypeError(
+        "Pass the Wasm build as a Uint8Array or a WebAssembly.Module. Await a promise first.",
+      );
+  }
+  if (!pending) take(given as WasmSource);
+  /** The bytes until they are verified. A failed read can be repeated. */
+  function unverified() {
+    if (pending) take(pending());
+    pending = undefined;
+    return source;
+  }
   function verify(module: WebAssembly.Module) {
     // A synchronous reader can finish while asynchronous compilation is pending.
     if (!source) return refusal;

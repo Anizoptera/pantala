@@ -6,7 +6,7 @@ The [maintainer's HLD](HLD.md) sets the floor. Own reusable Rust ↔ JS behavior
 
 Give callers one typed operation per job. Install only what it needs. Automatically choose the richest permitted answer within the caller's limits. Preserve wire behavior, state and control over effects. Keep long work responsive, progressive and cancellable. Never replay uncertainty or lose cleanup. Minimize disclosure and total work through release. [Truth and limiting harm come first](HLD.md#who-decides).
 
-**Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name, a deployment, new public loader callbacks, a universal Wasm port and a browser commitment still need a ruling. Only the maintainer can change caller guarantees, costs, risks or permissions.
+**Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name, a deployment, new public loader callbacks and a universal Wasm port still need a ruling. Only the maintainer can change caller guarantees, costs, risks or permissions.
 
 **Work order.**
 
@@ -58,10 +58,9 @@ Reuse the [installed calls in both directions](docs/measurements.md#installed-bi
 
 ## Blood libraries
 
-[Native calls work](README.md#call-a-blood-library-experimental) as an experimental arm. Keep it out of every other path. The language's own security policy says its ownership checker "still accepts some unsafe programs" (read 2026-12-23), and no caller needs it yet.
+[Its native and WebAssembly builds work](README.md#call-a-blood-library-experimental) as an experimental arm. Keep it out of every other path. The language's own security policy says its ownership checker "still accepts some unsafe programs" (read 2026-12-23), and no caller needs it yet.
 
 **Proposals, not queued.** Promote one when a client ships a Blood library that needs it.
 
 - **Declarations from the header.** Blood writes a C header, and callers copy its signatures by hand. A wrong copy can corrupt memory.
-- **WebAssembly.** A crash stops the instance with `unreachable` instead of returning zero, so the instance must be discarded. Linking needs `wasm-ld`.
 - **Calls on another thread and callbacks.** The worker that runs the call would have to read the crash record itself. On Deno none of our code runs on that thread.

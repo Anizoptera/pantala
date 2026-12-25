@@ -1,4 +1,4 @@
-import { isPromise, isUint8Array } from "node:util/types";
+import { isPromise, isUint8Array } from "./brands";
 import { hostBinding } from "./acquire";
 import type { NativeSymbols } from "./binding";
 import type { Binding } from "native-boundary/binding";

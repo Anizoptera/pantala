@@ -1,6 +1,6 @@
 // What the examples of napi-rs, wasm-bindgen, UniFFI and Neon do, asked of one generated service.
 // Where a value comes back differently from theirs, docs/compatibility.md tells it too.
-import assert from "node:assert/strict";
+import { strict as assert } from "node:assert";
 import { addonCalls, nativeCalls, openService, wasmCalls } from "native-boundary/binding";
 // @ts-ignore The import exists only there.
 import { shapes } from "./shapes.ts";
@@ -8,7 +8,7 @@ import { shapes } from "./shapes.ts";
 import type { Shapes } from "./shapes.ts";
 
 export async function checkBridgeShapes(
-  file: string,
+  file: string | undefined,
   module: Parameters<typeof wasmCalls>[0],
   addonFile?: string,
   /** Deno may open only this library. */
@@ -18,7 +18,7 @@ export async function checkBridgeShapes(
     ...(addonFile
       ? ([[addonCalls(addonFile, "callTextSearch", shapes), "Node-API"]] as const)
       : []),
-    [nativeCalls(file, shapes), "FFI"],
+    ...(file ? ([[nativeCalls(file, shapes), "FFI"]] as const) : []),
     [wasmCalls(module, shapes), "Wasm"],
   ] as const) {
     const opened = await openService(binding);

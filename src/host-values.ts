@@ -1,5 +1,4 @@
 import type { DynamicLibrary } from "node:ffi";
-import { createRequire } from "node:module";
 import { addon, ffiAllowed, fileAccess, nodeFfi } from "./native";
 import { releaseOnce } from "./release";
 import { rollbackBinding } from "./open";
@@ -76,7 +75,9 @@ export function bunValues(file: string, { shim, address }: { shim: string; addre
     authorize: () => typeof Bun !== "undefined" && bridge.authorize(),
   };
   function start() {
-    const { dlopen }: typeof import("bun:ffi") = createRequire(file)("bun:ffi");
+    const { dlopen }: typeof import("bun:ffi") = process
+      .getBuiltinModule("node:module")
+      .createRequire(file)("bun:ffi");
     const table = bunTable(dlopen, file, () => bridge.acquire().exports, { value: address });
     // Even a throwing constructor can publish callbacks.
     return registerOnce(key, key, table.library, table, () => table.create("value"));
