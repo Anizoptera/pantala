@@ -971,7 +971,7 @@ export function addonCallsBinding<T extends object>(
 }
 
 export function wasmCallsBinding<T extends object>(
-  bytes: Uint8Array,
+  bytes: Uint8Array | (() => Uint8Array),
   table: CallTable<T>,
 ): Binding<T> {
   const signature = { parameters: ["i32", "i32", "i32", "i32", "i32"], result: "f64" } as const;

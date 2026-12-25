@@ -63,16 +63,28 @@ type WasmInstance = {
   release?: () => void;
 };
 
+/** A mutable subview can be replaced during compilation. Copy only its span. */
+function copy(span: Uint8Array) {
+  if (!isUint8Array(span)) throw new TypeError("Pass the Wasm bytes as a Uint8Array.");
+  return new Uint8Array(span);
+}
+
 export function moduleBinding(
-  bytes: Uint8Array,
+  bytes: Uint8Array | (() => Uint8Array),
   required: Record<string, WasmSignature>,
   imports: WasmImports,
   project: (methods: unknown, instance: WasmInstance) => object,
   later = false,
 ) {
-  // A mutable subview can be replaced during compilation. Copy only its span.
-  if (!isUint8Array(bytes)) throw new TypeError("Pass the Wasm bytes as a Uint8Array.");
-  let source: Uint8Array<ArrayBuffer> | undefined = new Uint8Array(bytes);
+  // A function waits until this route is needed. Most opens never get here.
+  let pending = typeof bytes === "function" ? bytes : undefined;
+  let source = typeof bytes === "function" ? undefined : copy(bytes);
+  /** The bytes until they are verified. A failed read can be repeated. */
+  function unverified() {
+    if (pending) source = copy(pending());
+    pending = undefined;
+    return source;
+  }
   const fields = capture(imports);
   const exports = new Map<string, WasmSignature>();
   for (const [name, sig] of Object.entries(required)) exports.set(name, signature(sig));
@@ -171,11 +183,17 @@ export function moduleBinding(
     (methods) => project(methods, current ?? { memory: undefined }),
     {
       later,
-      check: () => (source ? verify(new WebAssembly.Module(source)) : refusal),
-      checkAsync: () =>
-        (checking ??= source
-          ? shareCheck(WebAssembly.compile(source).then(verify))
-          : Promise.resolve(refusal)),
+      check() {
+        const unread = unverified();
+        return unread ? verify(new WebAssembly.Module(unread)) : refusal;
+      },
+      checkAsync() {
+        if (checking) return checking;
+        const unread = unverified();
+        return (checking = unread
+          ? shareCheck(WebAssembly.compile(unread).then(verify))
+          : Promise.resolve(refusal));
+      },
     },
   );
 }

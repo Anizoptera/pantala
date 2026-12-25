@@ -342,6 +342,7 @@ pub fn call_text_search(
     [
         text_search::serve_call,
         document_tools::serve_call,
+        word_tools::serve_call,
         bridge_shapes::shapes::serve_call,
     ]
     .into_iter()

@@ -39,9 +39,19 @@ const found = opened.value.findLines({ text: "a" }, "ab\ncd");
 // { ok: true, value: string[] } | { ok: false, error: SearchError }
 ```
 
-Build the same crate for `wasm32-unknown-unknown` and use `wasmCalls(bytes, textSearch)`. Combine both with [`prefer`](#bind-a-service).
+Ship more than one build, for example one for `wasm32-unknown-unknown`, and name them all. The library picks the best one for the runtime and falls back to the next:
 
-- **Order of the routes.** On every runtime write `prefer(nativeCalls(..), addonCalls(..), wasmCalls(..))`, leaving out what you do not ship. Each one can do less than the one before it: an addon refuses `call(..)`, and WebAssembly has one thread and stops for good after a panic. On Node an addon starts a small call [0.1 to 0.3 µs sooner](docs/benchmarks.md#one-service-over-each-route), so put it first there if nothing uses `call(..)`.
+```ts
+const search = cachedBinding(
+  offerBuilds(textSearch, {
+    native: "/abs/libsearch.dylib",
+    addon: { file: "/abs/search.node", serve: "callTextSearch" },
+    wasm: () => readFileSync("/abs/search.wasm"), // runs only when it is needed
+  }),
+);
+```
+
+- **Order of the builds.** FFI comes first, then the addon, then WebAssembly. Each can do less than the one before it: an addon refuses `call(..)`, and WebAssembly has one thread and stops for good after a panic. On Node the addon comes first when no function takes a callback it runs at once, because it starts a small call [0.1 to 0.3 µs sooner](docs/benchmarks.md#one-service-over-each-route) and FFI there is experimental. For another order pass `nativeCalls`, `addonCalls` and `wasmCalls` to [`prefer`](#bind-a-service).
 - **What crosses how.** A lone string and a returned `String` cross unencoded. Everything else is JSON, except lists of numbers.
 - **Lists of numbers.** `&[f64]`, `Vec<f64>` and the lists of `f32` and of integers up to 32 bits cross as memory. JavaScript passes the matching typed array or a plain list, and gets a typed array back. `NaN`, `-0` and infinities survive. A number that does not fit, such as 1.5 for an `i32`, throws before the function runs. Bytes must be a `Uint8Array`. This holds for a whole argument or answer. A list inside a struct or an `Option` stays JSON, and so does one of 64-bit integers. For bytes at any depth use [`calls::Bytes`](#objects-promises-and-callbacks).
 - **Large answers.** Rust keeps an answer that does not fit and JavaScript collects it. The function never runs twice.
@@ -55,11 +65,11 @@ Build the same crate for `wasm32-unknown-unknown` and use `wasmCalls(bytes, text
 When no call depends on an earlier one, promise it with `#[calls::export(stateless)]` and skip opening:
 
 ```ts
-const words = statelessService(wordTools, nativeCalls(file, wordTools), wasmCalls(bytes, wordTools));
+const words = statelessService(wordTools, offerBuilds(wordTools, { native: file, wasm: readModule }));
 words.countWords("a b"); // 2
 ```
 
-Each call takes the first binding that can run it at that moment. The next one loads only when it is needed. If a permission is revoked, or a panic stopped the WebAssembly instance, the next call still gets its answer. A call that already ran is never repeated. When no binding is available, the call throws with `effect: "none"` and the reasons in `errors`. The order is yours.
+Each call takes the first build that can run it at that moment. The next one loads only when it is needed. If a permission is revoked, or a panic stopped the WebAssembly instance, the next call still gets its answer. A call that already ran is never repeated. When none is available, the call throws with `effect: "none"` and the reasons in `errors`.
 
 ### Objects, promises and callbacks
 
@@ -112,7 +122,7 @@ await files.import(["a", "b"], async (done) => show(done), stop.signal);
 - **Closing the service.** New calls are refused at once. Accepted ones still answer. Then every object is dropped. The library itself stays loaded, because its threads outlive their work.
 - **Revealing less.** JavaScript names every function, and both sides name every field that crosses. `#[calls::export(withhold)]` keeps the rest back: the C symbol no longer names the module, and JavaScript learns that a call was refused or failed, but not Rust's message. Debugging gets harder. Calls cost the same. Rust still prints a panic to stderr, and the compiler still puts source paths into the library unless your build removes them.
 - **Exit.** A pending promise keeps the process running. An idle service does not.
-- **Hosts without FFI.** Node 24 has none. Build the same library as a Node-API addon and let one addon function forward its four arguments to the generated `files::serve_call(&symbol, call, request, reply)`. Then use `addonCalls("/abs/files.node", "callFiles", files)`, alone or behind `nativeCalls` in [`prefer`](#bind-a-service). If your code has already loaded the addon, pass `() => itsExports` last, so that it is not loaded twice. Everything works the same except `call(..)`, which is refused with `effect: "none"`.
+- **Hosts without FFI.** Node 24 has none. Build the same library as a Node-API addon and let one addon function forward its four arguments to the generated `files::serve_call(&symbol, call, request, reply)`. Then name it as `addon` in [`offerBuilds`](#call-rust-from-javascript), or use `addonCalls("/abs/files.node", "callFiles", files)` alone. If your code has already loaded the addon, pass `exportsInUse: () => itsExports`, or the function last to `addonCalls`, so that it is not loaded twice. Everything works the same except `call(..)`, which is refused with `effect: "none"`.
 - **Deno.** `--allow-ffi=<file>` is enough, except for `call(..)`. Deno lets native code call a function directly only with `--allow-ffi` for every file. Without it that one call fails with `effect: "none"`.
 - **One package for several platforms.** Pick the file by `process.platform` and `process.arch`. Linux has two C libraries, and only `process.report.getReport().header.glibcVersionRuntime` tells them apart on Bun and Node: Alpine and other musl systems have none. Do not try both files with `prefer`. Alpine can load the glibc file, and elsewhere a musl file fails in a way that ends the search.
 - **WebAssembly.** There is one thread, so an `async fn` runs between JavaScript's own steps and blocks while it computes. A signal can stop it only where it awaits.

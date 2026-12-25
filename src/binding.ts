@@ -3,6 +3,7 @@ import {
   acquireFresh,
   alternatives,
   deniedHandoff,
+  eachRoute,
   failure,
   hostBinding,
   openingSignal,
@@ -200,6 +201,8 @@ export type CallForm = {
   readonly object?: string;
   /** Whether it returns a promise. */
   readonly later?: true;
+  /** Whether it can run a JavaScript function before it returns. */
+  readonly callsBack?: true;
   /** Whether it cleans up after a cancellation and then still answers. */
   readonly endsItself?: true;
   /** Whether it starts at once, however many calls run. */
@@ -263,9 +266,56 @@ export function addonCalls<T extends object>(
   return addonCallsBinding(file, serve, table, exportsInUse);
 }
 
-/** Offer the same generated service from a WebAssembly build. */
-export function wasmCalls<T extends object>(bytes: Uint8Array, table: CallTable<T>): Binding<T> {
+/**
+ * Offer the same generated service from a WebAssembly build. Pass a function that reads the bytes, and
+ * it runs only when this route is needed.
+ */
+export function wasmCalls<T extends object>(
+  bytes: Uint8Array | (() => Uint8Array),
+  table: CallTable<T>,
+): Binding<T> {
   return wasmCallsBinding(bytes, table);
+}
+
+/** The builds of one Rust library that you ship. Leave out the others, or pass `undefined`. */
+export type ServiceBuilds = {
+  /** The absolute path of the library. */
+  readonly native?: string | undefined;
+  /** What `addonCalls` takes. */
+  readonly addon?:
+    | {
+        readonly file: string;
+        readonly serve: string;
+        readonly exportsInUse?: (() => object) | undefined;
+      }
+    | undefined;
+  /** What `wasmCalls` takes. */
+  readonly wasm?: Uint8Array | (() => Uint8Array) | undefined;
+};
+
+/**
+ * Offer a generated service from every build you ship. The best one for this runtime and this service
+ * comes first. Use `prefer` only if you need another order.
+ */
+export function offerBuilds<T extends object>(
+  table: CallTable<T>,
+  builds: ServiceBuilds,
+): Binding<T> {
+  const { native, wasm } = builds;
+  const offers: Binding<T>[] = [];
+  if (native !== undefined) offers.push(nativeCalls(native, table));
+  if (builds.addon) {
+    const { file, serve, exportsInUse } = builds.addon;
+    // Every Node can load an addon, and it starts a small call sooner than the experimental FFI
+    // there. FFI stays first where the service runs a callback at once, which an addon refuses.
+    const node = typeof Bun === "undefined" && !("Deno" in globalThis);
+    const first = node && !table.calls.some(({ callsBack }) => callsBack);
+    offers.splice(first ? 0 : offers.length, 0, addonCalls(file, serve, table, exportsInUse));
+  }
+  // One thread, and a panic ends the module. It can only do less than the others.
+  if (wasm) offers.push(wasmCalls(wasm, table));
+  if (!offers.length) throw new TypeError("Name at least one build: `native`, `addon` or `wasm`.");
+  return alternatives(offers);
 }
 
 export function prefer<T extends object>(
@@ -325,7 +375,10 @@ export function statelessService<T extends object>(
     throw new TypeError(
       "Pass a table from `#[calls::export(stateless)]` and at least one binding.",
     );
-  const routes = bindings.map((binding) => ({ binding, read: cachedBinding(binding) }));
+  // A reader settles on one route. Give each its own, or a composed binding could never move on.
+  const routes = bindings
+    .flatMap(eachRoute)
+    .map((binding) => ({ binding, read: cachedBinding(binding) }));
   function run(name: string, args: unknown[]): unknown {
     const refusals: Error[] = [];
     for (const route of routes) {

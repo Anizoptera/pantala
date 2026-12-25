@@ -342,7 +342,7 @@ For a batch with both implementations, generate both bindings from one operation
 
 What napi-rs, wasm-bindgen, UniFFI, Specta, Koffi and Neon let a caller do that a generated service does differently or not at all.
 
-The value and lifetime shapes of their own examples are ported to one service, [`bridge_shapes.rs`](../rust/crates/native-boundary/examples/service/bridge_shapes.rs). [Its client](../scripts/bridge-shapes-client.mts) calls each one on Bun, Node.js and Deno through FFI, Node-API (not on Deno) and WebAssembly in `bun run check:installed`. Sources: napi-rs `04bac5f9`, wasm-bindgen `8b1d0ff`, UniFFI `3c41e07` and Neon `bb9d461`, read 2026-12-25. Their own bridges were not run, so nothing here compares speed. Specta and Koffi rest on their guides. The last column names the call that shows the behavior here.
+The value and lifetime shapes of their own examples are ported to one service, [`bridge_shapes.rs`](../rust/crates/native-boundary/examples/service/bridge_shapes.rs). [Its client](../scripts/bridge-shapes-client.mts) calls each one on Bun, Node.js and Deno through FFI, Node-API (not on Deno) and WebAssembly in `bun run check:installed`. Sources: napi-rs `04bac5f9`, wasm-bindgen `8b1d0ff`, UniFFI `3c41e07` and Neon `bb9d461`, read 2026-12-25. Their own bridges were not run, so nothing here compares speed. Specta and Koffi rest on their guides. The bridge features that applications built on napi-rs, wasm-bindgen, Koffi and `bun:ffi` use were also matched to this table or to an ordinary argument, by reading and not by running them. Browser interfaces were left out, because no supported host has them all. The last column names the call that shows the behavior here.
 
 | They offer | Here | Why | Run |
 |---|---|---|---|
@@ -366,6 +366,7 @@ The value and lifetime shapes of their own examples are ported to one service, [
 | Waiting for a promise inside an ordinary Wasm function (wasm-bindgen, experimental) | `request(..).await` in an `async fn` | Safari and Node 24 still lack the engine feature by default. | `introduceLater` |
 | Writing into a buffer of the caller (napi-rs, wasm-bindgen, Koffi) | A new array per answer. [C libraries](../README.md#call-a-c-library) can write in place | Rust would hold memory that JavaScript can detach. | `smallNumbers` |
 | A loader that picks the file for the platform (napi-rs) | The caller names the file, as the [README](../README.md#call-rust-from-javascript) shows | The names and places of the files belong to the package that ships them, and so do building and publishing. | nothing to run |
+| UTF-16 text (Koffi `str16`) | `bytes` with `Buffer.from(text + "\0", "utf16le")` | Only Windows interfaces take it, and Windows is not tested. | nothing to run |
 | Variadic C functions (Koffi) | One declaration per list of extra arguments, `"..."` before them. No floats there | On x64 C wants the number of floats in a register, and no runtime promises to set it. | [`gather`](../scripts/c-client.mts) |
 | `errno` beside the answer (Koffi, node-ffi-rs) | Refused | No runtime here keeps it as part of the call. A second call read a wrong one 6 times in 400,000 on Bun 1.5.0, and never on Node 26.15.1 or Deno 2.9.9 (macOS arm64). | nothing to run |
 | Bindings for other languages and schema formats (UniFFI, Specta) | TypeScript only | Outside the [HLD](../HLD.md). | nothing to run |

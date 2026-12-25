@@ -98,6 +98,12 @@ export function alternatives<T extends object>(bindings: Binding<T>[]) {
   });
 }
 
+/** One binding per route, in order. */
+export const eachRoute = <T extends object>(binding: Binding<T>) =>
+  offersFor(binding).routes.map((route) =>
+    plan<T>({ routes: [route], cached: (attempt) => attempt(route) }),
+  );
+
 function history(steps: readonly Attempt[]) {
   // Shared handoffs can fail after publication froze the same attempt list.
   if (Object.isFrozen(steps)) return steps;

@@ -6,6 +6,7 @@ import {
   addonCalls,
   joinCalls,
   nativeCalls,
+  offerBuilds,
   openService,
   prefer,
   statelessService,
@@ -17,6 +18,8 @@ import { wordTools } from "./wordTools.ts";
 import { tokioTools } from "./tokioTools.ts";
 // @ts-ignore The import exists only there.
 import { secretTools } from "./secretTools.ts";
+// @ts-ignore The import exists only there.
+import { shapes } from "./shapes.ts";
 // @ts-ignore The import exists only there.
 import { textSearch } from "./textSearch.ts";
 // @ts-ignore The import exists only there.
@@ -611,11 +614,56 @@ await checkBridgeShapes(file, readFileSync(moduleFile), addonFile, Boolean(scope
   value.close();
 }
 
+async function routeOf(binding: Parameters<typeof openService>[0]) {
+  const opened = await openService(binding);
+  if (!opened.ok) throw opened.error;
+  opened.value.close();
+  return opened.route;
+}
+
+// The library knows the best order, so the caller names only the files.
+{
+  const node = !("Bun" in globalThis) && !("Deno" in globalThis);
+  const addonBuild = addonFile ? { file: addonFile, serve: "callTextSearch" } : undefined;
+  let reads = 0;
+  const readModule = () => (reads++, readFileSync(moduleFile));
+  // An addon starts a call sooner on Node, but only FFI can run a callback at once.
+  const all = { native: file, addon: addonBuild, wasm: readModule };
+  assert.equal(await routeOf(offerBuilds(wordTools, all)), node && addonBuild ? "Node-API" : "FFI");
+  assert.equal(await routeOf(offerBuilds(shapes, all)), "FFI");
+  const joined = joinCalls({ shapes, wordTools });
+  assert.equal(await routeOf(offerBuilds(joined, all)), "FFI");
+  assert.equal(reads, 0, "a module nobody needs is never read");
+  const portable = offerBuilds(wordTools, {
+    native: file + ".missing",
+    addon: undefined,
+    wasm: readModule,
+  });
+  assert.equal(await routeOf(portable), "Wasm");
+  assert.equal(await routeOf(portable), "Wasm");
+  assert.equal(reads, 1);
+  // One composed binding keeps every route for each call.
+  const words = statelessService(wordTools, portable);
+  assert.throws(() => words.countWords("stop"));
+  assert.equal(words.countWords("a b"), 2);
+  const either = statelessService(
+    wordTools,
+    offerBuilds(wordTools, { native: file, wasm: readModule }),
+  );
+  assert.equal(either.build(), "unix");
+  assert.throws(() => offerBuilds(wordTools, {}), TypeError);
+  // Unreadable bytes fail this open and name the file. Deno can refuse before it looks.
+  const unread = await openService(
+    offerBuilds(wordTools, { wasm: () => readFileSync(moduleFile + ".missing") }),
+  );
+  assert(!unread.ok && /\.missing/.test(String(unread.error.causes[0])));
+}
+
 // Each call finds a route that can run it.
 {
   const words = nativeCalls(file, wordTools);
   const module = wasmCalls(readFileSync(moduleFile), wordTools);
-  const tools = statelessService(wordTools, words, module);
+  const tools = statelessService(wordTools, prefer(words, module));
   assert.equal(tools.build(), "unix");
   assert.equal(await tools.longestWord("a bbb cc"), "bbb");
   // A missing library costs nothing, and a stopped module is replaced for the next call.

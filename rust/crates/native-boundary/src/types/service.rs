@@ -358,7 +358,7 @@ impl Service {
         }
         write!(
             out,
-            "}};\n\n/** Pass this to `nativeCalls` or `wasmCalls`. A library built from other source is refused. */\nexport const {}: {table}<{}> = {{\nsymbol: \"{}\",\n{}{}port: {},\ncalls: [\n",
+            "}};\n\n/** Pass this to `offerBuilds`. A library built from other source is refused. */\nexport const {}: {table}<{}> = {{\nsymbol: \"{}\",\n{}{}port: {},\ncalls: [\n",
             self.name,
             self.type_name,
             escape(self.symbol),

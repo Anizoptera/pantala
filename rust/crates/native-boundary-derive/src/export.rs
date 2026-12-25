@@ -554,6 +554,11 @@ fn one_call(
     if sig.asyncness.is_some() {
         form.push_str(", later: true");
     }
+    // Only an ordinary function can run its callback at once, and an addon has no way to.
+    let is_function = |argument: &Argument| matches!(argument.wire, Wire::Function);
+    if sig.asyncness.is_none() && arguments.iter().any(is_function) {
+        form.push_str(", callsBack: true");
+    }
     if cancellation.is_some() {
         form.push_str(", endsItself: true");
     }
