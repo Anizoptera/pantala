@@ -45,7 +45,8 @@ astrolabe = { version = "0.5", optional = true }
 bigdecimal = { version = "0.4", optional = true }
 bson = { version = "3", optional = true }
 bytes = { version = "1", optional = true }
-chrono = { version = "0.4", optional = true }
+# Its default features import browser functions into every WebAssembly module.
+chrono = { version = "0.4", default-features = false, optional = true }
 dprint-plugin-typescript = { version = "0.104", optional = true }
 either = { version = "1", optional = true }
 futures-core = { version = "0.3", default-features = false, optional = true }
@@ -65,7 +66,7 @@ uuid = { version = "1", optional = true }
 [dev-dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
-chrono = { version = "0.4", features = ["serde"] }
+chrono = { version = "0.4", default-features = false, features = ["serde", "clock"] }
 tokio = { version = "1", features = ["sync", "rt"] }
 # Parse declarations only in the offline binding generator. The library stays no_std.
 syn = { version = "3", default-features = false, features = ["full", "parsing"] }
@@ -88,7 +89,7 @@ test = true
 name = "service"
 crate-type = ["cdylib"]
 test = true
-required-features = ["calls"]
+required-features = ["calls", "chrono-impl", "serde-json-impl"]
 
 [[test]]
 name = "types"

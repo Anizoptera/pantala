@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use proc_macro2::{Delimiter, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Group, TokenStream, TokenTree};
 use quote::{ToTokens, format_ident, quote};
 use syn::{
     Attribute, FnArg, GenericArgument, Ident, ImplItem, Item, ItemMod, Meta, MetaNameValue, Pat,
@@ -56,7 +56,7 @@ struct Exported<'a> {
     /// The type that owns the method.
     on: Option<&'a Ident>,
     attrs: &'a [Attribute],
-    sig: &'a Signature,
+    sig: Signature,
 }
 
 struct Argument {
@@ -112,7 +112,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
             Item::Fn(function) if public(&function.vis) => functions.push(Exported {
                 on: None,
                 attrs: &function.attrs,
-                sig: &function.sig,
+                sig: function.sig.clone(),
             }),
             Item::Impl(block) if block.trait_.is_none() => {
                 let Type::Path(path) = &*block.self_ty else {
@@ -135,7 +135,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                         functions.push(Exported {
                             on: Some(on),
                             attrs: &method.attrs,
-                            sig: &method.sig,
+                            sig: name_self(&method.sig, on)?,
                         });
                         if !objects.contains(&on) {
                             objects.push(on);
@@ -174,7 +174,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
     let mut names = HashSet::new();
     for (number, function) in (0u32..).zip(&functions) {
         fingerprint.add(&function.on.to_token_stream().to_string());
-        fingerprint.add_signature(function.sig);
+        fingerprint.add_signature(&function.sig);
         let name = method_name(&function.sig.ident);
         if ["close", "then", "toJSON"].contains(&name.as_str())
             || function.on.is_none() && function.sig.ident == "serve_call"
@@ -343,7 +343,7 @@ fn one_call(
     objects: &[&Ident],
     spawn: &TokenStream,
 ) -> Result<(TokenStream, TokenStream)> {
-    let sig = function.sig;
+    let sig = &function.sig;
     let is_object = |ty: &Type| {
         objects
             .iter()
@@ -451,7 +451,8 @@ fn one_call(
     let create =
         cancellation.map(|_| quote!(let cancellation = #krate::calls::Cancellation::default();));
     let ident = &sig.ident;
-    let path = function.on.map(|on| quote!(#on::));
+    // A bare name would find the argument that carries the same one.
+    let path = function.on.map_or_else(|| quote!(self::), |on| quote!(#on::));
     let wait = sig.asyncness.map(|_| quote!(.await));
     let unit: Type = parse_quote!(());
     let returned = match &sig.output {
@@ -812,6 +813,25 @@ fn type_arguments(ty: &Type, name: &str) -> Vec<Type> {
         },
         _ => vec![],
     }
+}
+
+/// The generated code stands outside the `impl`, where `Self` means nothing.
+fn name_self(sig: &Signature, object: &Ident) -> Result<Signature> {
+    fn replace(tokens: TokenStream, object: &Ident) -> TokenStream {
+        let named = tokens.into_iter().map(|token| match token {
+            TokenTree::Ident(name) if name == "Self" => {
+                let mut object = object.clone();
+                object.set_span(name.span());
+                object.into()
+            }
+            TokenTree::Group(group) => {
+                Group::new(group.delimiter(), replace(group.stream(), object)).into()
+            }
+            other => other,
+        });
+        named.collect()
+    }
+    syn::parse2(replace(sig.to_token_stream(), object))
 }
 
 /// A returned reference has an elided lifetime that a description outside the function cannot name.

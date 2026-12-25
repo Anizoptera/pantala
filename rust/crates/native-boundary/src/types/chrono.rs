@@ -2,7 +2,7 @@
 #![allow(deprecated)]
 
 use chrono::{
-    Date, DateTime, Duration, FixedOffset, Local, Month, NaiveDate, NaiveDateTime, NaiveTime,
+    Date, DateTime, Duration, FixedOffset, Month, NaiveDate, NaiveDateTime, NaiveTime,
     TimeZone, Utc, Weekday,
 };
 
@@ -22,7 +22,7 @@ macro_rules! impl_dummy {
 
 impl_primitives!(NaiveDateTime, NaiveDate, NaiveTime, Month, Weekday => "string");
 impl_primitives!(Duration => "[number, number]");
-impl_dummy!(Utc, Local, FixedOffset);
+impl_dummy!(Utc, FixedOffset);
 
 impl<T: TimeZone + 'static> TS for DateTime<T> {
     type WithoutGenerics = Self;

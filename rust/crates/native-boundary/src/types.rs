@@ -705,7 +705,7 @@ impl Config {
     }
 
     /// Rust only reads what it is given, so a caller can pass a list it must not change itself.
-    fn readonly(&self, modifier: &'static str) -> &'static str {
+    pub fn readonly(&self, modifier: &'static str) -> &'static str {
         match self.direction {
             Some(Direction::IntoRust) => modifier,
             _ => "",

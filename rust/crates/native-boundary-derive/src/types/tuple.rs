@@ -27,7 +27,8 @@ pub(crate) fn tuple(attr: &StructAttr, ts_name: Expr, fields: &FieldsUnnamed) ->
         crate_rename,
         inline: quote! {
             format!(
-                "[{}]",
+                "{}[{}]",
+                cfg.readonly("readonly "),
                 [#(#formatted_fields),*].join(", ")
             )
         },
