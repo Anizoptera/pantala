@@ -359,7 +359,10 @@ export function cLibrary<const D extends CDeclarations>(
   if (!deno)
     for (const { name, declared, signature } of plan)
       if (signature && "later" in declared && declared.later) away[name] = signature;
-  const opener = library(file, symbols, !/[\\/]/.test(file));
+  // macOS keeps its own libraries in one cache, so their paths lead to no file.
+  const system =
+    !/[\\/]/.test(file) || (process.platform === "darwin" && /^\/(usr\/lib|System)\//.test(file));
+  const opener = library(file, symbols, system);
 
   function acquire() {
     const opened = { ...opener.acquire(), file };

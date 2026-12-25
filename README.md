@@ -141,7 +141,7 @@ opened.value.version(); // reads the variable now
 await opened.value.render(pixels); // runs on another thread
 ```
 
-The methods are typed from the declarations. **The declarations must match the library.** Nothing can check them, and a wrong one can corrupt memory. A bare name such as `libc.so.6` lets the system find the file. The result is an ordinary binding, so [`prefer` and the other openers](#bind-a-service) work with it.
+The methods are typed from the declarations. **The declarations must match the library.** Nothing can check them, and a wrong one can corrupt memory. A bare name such as `libc.so.6` lets the system find the file, and so does a path below `/usr/lib` or `/System` on macOS, where no file exists. The result is an ordinary binding, so [`prefer` and the other openers](#bind-a-service) work with it.
 
 - **Numbers.** 64-bit integers and `usize` arrive as `bigint`. A value that does not fit is refused before C runs.
 - **Buffers.** `bytes+usize` and `bytes+u32` turn one `Uint8Array` into the address and the length. `bytes` passes only the address. C writes straight into it.

@@ -282,6 +282,20 @@ const order = new Uint8Array([3, 1, 2]);
 libc.qsort(order, 3, 1, (a, b) => (copyMemory(a!, 1)[0] ?? 0) - (copyMemory(b!, 1)[0] ?? 0));
 assert.deepEqual([...order], [1, 2, 3]);
 
+// macOS names its library by a path that leads to no file. The path of an open file is an answer that
+// only arrives where C looks for the extra argument.
+if (process.platform === "darwin") {
+  const apple = await open(
+    cLibrary("/usr/lib/libSystem.B.dylib", {
+      open: { args: ["cstring", "i32"], returns: "i32" },
+      fcntl: { args: ["i32", "i32", "...", "bytes"], returns: "i32" },
+    }),
+  );
+  const path = new Uint8Array(1024);
+  assert.equal(apple.fcntl(apple.open("/dev/null", 0), 50, path), 0);
+  assert.equal(new TextDecoder().decode(path.subarray(0, 9)), "/dev/null");
+}
+
 // A missing symbol fails while opening, and a closed library answers nothing.
 const missing = await openService(cLibrary(file, { absent: { args: [], returns: "void" } }));
 assert(!missing.ok);
