@@ -61,24 +61,31 @@ assert.throws(
 );
 
 // The other build of the same library. It takes the same declarations and stands in for the first.
-const module = readFileSync(moduleFile);
-await checkBloodModule(module);
+// Blood compiles to SIMD instructions, and Bun has none on an x64 processor without AVX.
+const vector = [1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11];
+const simd = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, ...vector]);
 // Node types leave WebAssembly out.
-const { Module } = Reflect.get(globalThis, "WebAssembly");
-await checkBloodModule(new Module(module));
-const either = await openService(
-  prefer(
-    bloodLibrary(file + ".missing", declarations),
-    bloodModule(() => module, declarations),
-  ),
-);
-assert(either.ok && either.route === "Wasm");
-assert.equal(either.value.crash_heap(3n), 3n);
-either.value.close();
-// Only its bytes tell the signatures. A wrong declaration stops there before anything ran.
-const wrong = { crash_half: { args: ["i32"], returns: "f64" } } as const;
-const mistaken = await openService(bloodModule(module, wrong));
-assert(!mistaken.ok && mistaken.error.effect === "none");
+const { Module, validate } = Reflect.get(globalThis, "WebAssembly");
+if (validate(simd)) await checkBothBuilds(file, readFileSync(moduleFile));
+else console.log("Not run: the Blood module, because this runtime has no WebAssembly SIMD.");
+
+async function checkBothBuilds(library: string, module: Uint8Array) {
+  await checkBloodModule(module);
+  await checkBloodModule(new Module(module));
+  const either = await openService(
+    prefer(
+      bloodLibrary(library + ".missing", declarations),
+      bloodModule(() => module, declarations),
+    ),
+  );
+  assert(either.ok && either.route === "Wasm");
+  assert.equal(either.value.crash_heap(3n), 3n);
+  either.value.close();
+  // Only its bytes tell the signatures. A wrong declaration stops there before anything ran.
+  const wrong = { crash_half: { args: ["i32"], returns: "f64" } } as const;
+  const mistaken = await openService(bloodModule(module, wrong));
+  assert(!mistaken.ok && mistaken.error.effect === "none");
+}
 
 // A worker has its own record and ends without taking the process with it.
 if (isMainThread && !("Deno" in globalThis)) {

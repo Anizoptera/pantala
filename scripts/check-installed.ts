@@ -102,7 +102,10 @@ try {
     $`node ${cClient} ${shapes}`,
     // C needs a pointer to call JavaScript, which Deno grants only for every library.
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi ${cClient} ${shapes}`,
-    $`bun ${bloodClient} ${blood} ${shapes} ${bloodModule}`,
+    // Printed, because it names what a machine could not run.
+    $`bun ${bloodClient} ${blood} ${shapes} ${bloodModule}`
+      .text()
+      .then((said) => said && console.log(said)),
     $`node ${bloodClient} ${blood} ${shapes} ${bloodModule}`,
     // It reads the crash message through a pointer, which Deno grants only for every library.
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi --allow-read ${bloodClient} ${blood} ${shapes} ${bloodModule}`,

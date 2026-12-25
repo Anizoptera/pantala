@@ -228,6 +228,7 @@ const binding = prefer(bloodLibrary(file, declarations), bloodModule(readModule,
 - **A crash ends that module.** The error carries the same `code`, and later calls throw with `effect: "none"` until you open it again.
 - **A wrong declaration does not open** when you pass the bytes. A native library cannot tell.
 - **Bytes are copied in and back,** also after a crash, so the caller sees what the function changed. `usize` and `pointer` have 32 bits there.
+- **It uses SIMD.** Bun cannot compile that on an x64 processor without AVX, so the module does not open there.
 
 ## Generate TypeScript from Rust
 

@@ -46,8 +46,12 @@ try {
       try {
         await $`docker build --quiet --platform ${platform} -t ${image} ${dir}`.quiet();
         // Everything it writes stays in memory and goes with the container.
-        await $`docker run --rm --platform ${platform} -v ${dir}:/in:ro --tmpfs /work:exec,size=8g ${image} bash /in/run.sh`.quiet();
+        const said =
+          await $`docker run --rm --platform ${platform} -v ${dir}:/in:ro --tmpfs /work:exec,size=8g ${image} bash /in/run.sh`.quiet();
         console.log(arch + (arch === emulated ? " (emulated)" : "") + ": passed");
+        // A pass must not hide what that machine could not run.
+        for (const [line] of said.stdout.toString().matchAll(/^Not run: .*/gm))
+          console.log("  " + line);
       } catch (error) {
         const { stdout, stderr } = error as { stdout?: Buffer; stderr?: Buffer };
         console.error(arch + " failed.\n" + stdout + stderr);
