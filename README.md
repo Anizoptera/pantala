@@ -41,6 +41,7 @@ const found = opened.value.findLines({ text: "a" }, "ab\ncd");
 
 Build the same crate for `wasm32-unknown-unknown` and use `wasmCalls(bytes, textSearch)`. Combine both with [`prefer`](#bind-a-service).
 
+- **Order of the routes.** On every runtime write `prefer(nativeCalls(..), addonCalls(..), wasmCalls(..))`, leaving out what you do not ship. Each one can do less than the one before it: an addon refuses `call(..)`, and WebAssembly has one thread and stops for good after a panic. On Node an addon starts a small call [0.1 to 0.3 µs sooner](docs/benchmarks.md#one-service-over-each-route), so put it first there if nothing uses `call(..)`.
 - **What crosses how.** A lone string and a returned `String` cross unencoded. Everything else is JSON, except lists of numbers.
 - **Lists of numbers.** `&[f64]`, `Vec<f64>` and the lists of `f32` and of integers up to 32 bits cross as memory. JavaScript passes the matching typed array or a plain list, and gets a typed array back. `NaN`, `-0` and infinities survive. A number that does not fit, such as 1.5 for an `i32`, throws before the function runs. Bytes must be a `Uint8Array`. This holds for a whole argument or answer. A list inside a struct or an `Option` stays JSON, and so does one of 64-bit integers. For bytes at any depth use [`calls::Bytes`](#objects-promises-and-callbacks).
 - **Large answers.** Rust keeps an answer that does not fit and JavaScript collects it. The function never runs twice.

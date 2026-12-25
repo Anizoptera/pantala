@@ -174,6 +174,24 @@ An order holds two fields, a nested record of three and a list of four records o
 
 **Lists of numbers** as arguments and answers on Bun: 100 `f64` took 4.8 to 6.3 as JSON, 0.6 to 0.7 from a plain list and 0.4 to 0.5 from a typed array. 10,000 took 413 to 584, 13 to 33 and 8 to 12.
 
+### One service over each route
+
+The `service` example, release build, one installed package (Bun 1.5.0, Node 26.15.1, Deno 2.9.9, macOS arm64, 2026-12-25, `bench/routes.mts`). Each cell is the fastest of 1,495 short samples with the routes interleaved, because the machine was heavily loaded and other work can only add time. µs per call, first run.
+
+| Call | Bun: FFI, addon, Wasm | Node: FFI, addon, Wasm | Deno: FFI, Wasm |
+|---|---|---|---|
+| a number | 0.38, 0.63, 0.67 | 1.17, 0.83, 0.96 | 1.46, 0.83 |
+| 10 characters, both ways | 0.21, 0.40, 0.26 | 0.58, 0.47, 0.32 | 1.42, 0.79 |
+| 100,000 characters, both ways | 113, 114, 170 | 87, 89, 106 | 88, 151 |
+| 100 bytes in | 0.23, 0.40, 0.30 | 0.58, 0.48, 0.35 | 0.95, 0.37 |
+| 10,000 bytes, both ways | 1.3, 1.6, 3.8 | 1.8, 1.6, 3.7 | 2.2, 4.6 |
+| 1,000,000 bytes in | 14, 14, 165 | 14, 14, 297 | 15, 309 |
+| 1,000 records out | 238, 240, 261 | 276, 275, 327 | 278, 351 |
+
+A second run ranked FFI and the addon the same way on small calls. On large ones they are level. The second Deno run stopped after 100 bytes in.
+
+**Do not route by input size.** Wasm won only up to about 1,000 bytes, by at most 0.9 µs. The size of the input says nothing about the work behind it, and the same work ran up to 21 times slower there. A small input that starts long work would lose far more than the crossing saves.
+
 ## Records out as JS objects (`objects/objects.ts`; Bun 1.4.5, macOS arm64)
 
 > [!CAUTION]
