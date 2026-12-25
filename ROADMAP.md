@@ -10,7 +10,7 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 **Work order.**
 
-1. The first release. It needs the maintainer's word. Before asking, rerun the [x64 Linux check](AGENTS.md#rules) on the revision to release.
+1. The first release, held until the maintainer says so. The project may get a different name first, so rename nothing before that choice. If the name stays, the npm package is `@anizoptera/native-boundary` and the crates keep theirs. Once released, a new name breaks every import. Before publishing, rerun the [Linux check](AGENTS.md#rules) on the revision to release and test each consumer against the exact packages from a local registry.
 2. After the release: the [UUID bridge](#uuid-bridge) and the [terminal UI](#terminal-ui). Both are finished and tested. Both repositories count as public, and the maintainer wants nothing of this library public earlier.
 
 **Derived design.** The delivery order, interfaces and checks below are proposals. [Injecting a failure after real release](docs/measurements.md#recovery-across-callers) exposed retries in a cached loader and an independent fresh open. Even fixing an inner loader leaves outer callers free to repeat the mistake.
