@@ -147,6 +147,7 @@ The methods are typed from the declarations. **The declarations must match the l
 - **Buffers.** `bytes+usize` and `bytes+u32` turn one `Uint8Array` into the address and the length. `bytes` passes only the address. C writes straight into it.
 - **Text.** `cstring` adds the closing zero byte. A returned one is copied and never freed.
 - **Variadic functions.** Write `"..."` where the C declaration has it, then what this call passes: `fcntl: { args: ["i32", "i32", "...", "bytes"], returns: "i32" }`. Without the marker C reads the wrong memory on Apple silicon and reports no error. After it only integers, pointers, text and buffers can follow. A float or a struct is refused.
+- **Error codes.** Do not read `errno` with a second call. The runtime can change it in between: on Bun 6 of 400,000 readings were wrong. Call a C or Rust function of your own that returns it.
 - **Other names.** `closeFile: { symbol: "close", args: ["i32"], returns: "i32" }` calls `close` as `closeFile`. Use it for `close` and `then`, which the binding needs, and to declare one variadic function several times.
 - **Structs.** `Point.write(value)` and `Point.read(bytes)` convert, with C's padding. Pass the bytes for a pointer, or name `Point` itself as the type to pass it by value.
 - **Variables.** `{ data: type }` reads the value on every call. `{ data: "address" }` gives its place.
