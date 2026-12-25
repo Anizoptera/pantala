@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { blocksBindingFallback, openBinding, openBindingAsync } from "native-boundary/open";
+import { blocksBindingFallback, borrowService } from "native-boundary/open";
 import type { Binding } from "native-boundary/binding";
 import {
   cachedBinding,
@@ -81,13 +81,16 @@ for (const failure of [denied, lost(), lost()]) {
   if (failure.ok) throw Error("Expected failed open");
   assert.equal(blocksBindingFallback(failure.error), failure !== denied);
   let retries = 0;
-  const load = (route: string) => {
-    if (route === "cached") throw failure.error;
-    return ++retries;
-  };
-  openBinding(["cached", "other"], load);
-  await openBindingAsync(["cached", "other"], async (route) => load(route));
-  assert.equal(retries, failure === denied ? 2 : 0);
+  const recover = () =>
+    borrowService(
+      (): object => {
+        throw failure.error;
+      },
+      () => ({ retries: ++retries }),
+    );
+  if (failure === denied) recover();
+  else assert.throws(recover, (error) => error === failure.error);
+  assert.equal(retries, failure === denied ? 1 : 0);
 }
 assert.equal(calls, beforeLoss + 1);
 const read = cachedBinding(wasm);
@@ -111,11 +114,17 @@ const beforePending = calls;
 assert.throws(
   () => pending.value.boundary_scale(input),
   (error) => {
-    const outer = openBinding(["cached", "other"], (route) => {
-      if (route === "cached") throw error;
-      return result.value.boundary_scale(input);
-    });
-    return blocksBindingFallback(error) && !outer.ok && outer.error === error;
+    assert.throws(
+      () =>
+        borrowService(
+          (): object => {
+            throw error;
+          },
+          () => ({ scaled: result.value.boundary_scale(input) }),
+        ),
+      (outer) => outer === error,
+    );
+    return blocksBindingFallback(error);
   },
 );
 assert.equal(calls, beforePending + 1);

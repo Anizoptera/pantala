@@ -643,7 +643,7 @@ Keep a failing test only if correct behavior can satisfy it alongside its contro
 
 Run the same policy alone and through the ordinary call. Trace the loaded artifact, opens, accepted submissions, delivery and releases per input. Force a route to refuse. Require failure. Under automatic selection disable the preferred route, then all routes. Check each cause, cleanup and next use. Count entries in order even on success. Credit only the route that delivered.
 
-For the [existing helpers](../README.md#open-a-binding), distinguish returning an error from throwing it. Replace the alternate inside the preferred loader. Check the original route and result by identity in sync and async calls. A loader can reenter before it yields. Distinguish an omitted dependency check from an invalid callback and an invalid return.
+For [borrowed lookups](../README.md#bind-services-on-a-process-owned-host), distinguish returning an error from throwing it. Check the original route and result by identity. A loader can reenter before it yields.
 
 Offer a cheaper reduced answer beside an exact one. Require exact, then remove it and check the permitted loss on the value with warnings disabled. Reject forbidden combined losses and unresolved trade-offs before consuming input. With equivalent peers withdraw and restore C in the [three-way example](#binding-and-execution). Require B, A, B.
 
@@ -797,4 +797,4 @@ Exercise ordinary selection separately from forced transports. A launcher can fo
 
 Where a host supports independent owners, close one and use another and the borrowed service. Contrast refusal before construction with failure after publication. Check which owner the next lookup reaches and count constructors. A failed wrapper alone cannot show whether construction ran twice.
 
-**Handoff.** Check inferred binding methods in sync and async clients. Reject visible async cleanup on the sync path. Repeat in JS and with widened types. Close during open. Require one release per unclaimed acquisition, no read of the binding's `then` property and continued use of delivered bindings. Keep the [existing helpers](../README.md#open-a-binding) accepting bindings directly.
+**Handoff.** Check inferred binding methods in sync and async clients. Reject visible async cleanup on the sync path. Repeat in JS and with widened types. Close during open. Require one release per unclaimed acquisition, no read of the binding's `then` property and continued use of delivered bindings.

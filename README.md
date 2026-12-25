@@ -351,32 +351,9 @@ Rust can hand JavaScript live values, such as an object whose methods run in Rus
 
 Use `pinService(load)` from `native-boundary/open` for one lazy, synchronous acquisition per installation. Call the returned reader to borrow the original service, including its constructors and async methods. The host owns its lifetime. Use `reader.optional()` only where a clean refusal permits an independent route. Set `retry: "clean"` only when a later call can safely retry a temporary refusal. A sibling's `assertIdle` can guard startup before a dependent reader caches anything.
 
-Use `borrowService(primary, alternate, report)` only for interchangeable, retry-safe lookups. Reporting cannot change the answer. Select the host **before** calling `constructService(create)` for a fresh owner. A throw during construction vetoes outer fallback because native code may already have published the owner. Never put a product operation inside a lookup.
+Use `borrowService(primary, alternate, report)` only for interchangeable, retry-safe lookups. An ordinary throw starts the alternate even if the first lookup wrote data or failed to clean up, and TypeScript cannot check native effects. If a throw can leave an effect behind, acquire inside `constructService`, which stops the search. Reporting cannot change the answer. Select the host **before** calling `constructService(create)` for a fresh owner. A throw during construction vetoes outer fallback because native code may already have published the owner. Never put a product operation inside a lookup.
 
 Return a synchronous service object or throw. A promise or missing service leaves ownership uncertain and stops fallback, even from JavaScript. Check the producer's members in the adapter before returning the object.
-
-## Open a binding
-
-**Pass one route unless every unmarked failure is safe to retry.** Both helpers stop on [`BindingCleanupError`](#when-fallback-is-safe). An ordinary throw permits the alternate even if the loader wrote data or failed to clean up. TypeScript cannot check native effects.
-
-Throw or reject on failure. Both helpers treat a returned failure object as a binding.
-
-- **Ready binding** — use `openBinding`. A returned promise stops selection. The `TypeError` keeps the promise as its cause. On the alternate, this error is the second cause in the aggregate. Await the promise and close any binding it transferred to you. Never retry while the outcome is unknown. The helper does not read `then` to detect custom thenables.
-- **Promise** — use `openBindingAsync`. If the binding might have a `then` property, return `{ binding }` where you create it. A promise can read `then` and [trigger fallback](docs/measurements.md#construction-and-generated-bindings) before the helper receives the binding.
-
-Pass a plain array of one or two distinct permitted routes in preference order. Both helpers reject missing, inherited or accessor slots before opening. Supply trusted arrays. A proxy can intercept descriptor reads.
-
-```ts
-import { openBinding } from "native-boundary/open";
-
-function connect(load: (route: "preferred") => { close(): void }) {
-  const result = openBinding(["preferred"] as const, load);
-  if (!result.ok) throw result.error;
-  return result.value;
-}
-```
-
-Close the binding after its last use if `load` transfers ownership. Leave a borrowed binding with its owner. Keep the operation outside the loader. If the reply is lost, retrying the loader can [repeat the operation](docs/boundary.md#when-another-attempt-is-safe).
 
 ## When fallback is safe
 
@@ -392,15 +369,13 @@ Use `BindingCleanupError.is(error)` only to identify cleanup failures. Existing 
 
 **@deprecated** Automatic retry after incomplete cleanup or an uncertain effect. Use one route if initialization or async handoff can leave uncertain effects or cannot reliably mark failed cleanup. Check outer loaders and later calls too.
 
-The helpers keep no cache. If callers share a binding, mark the open pending before entering the loader. Stop synchronous reentry before calling either helper. Throwing inside a two-route loader can start the alternate. Store the outcome before issuing a warning. Otherwise a loader or warning handler can [open the same resource twice](docs/measurements.md#construction-and-generated-bindings).
+`borrowService` keeps no cache. If callers share a binding, mark the open pending and stop synchronous reentry before calling it. Throwing inside the first lookup can start the alternate. Store the outcome before issuing a warning. Otherwise a loader or warning handler can [open the same resource twice](docs/measurements.md#construction-and-generated-bindings).
 
-Keep reporting failures from interrupting delivery or cleanup. Use known route names. Reading the first error's message through `result.recoveredFrom` can run loader code and throw. Treat the whole result as private diagnostics, even on recovery. For public reporting, [build a separate error](docs/boundary.md#release-exposure) without attaching the original.
+Keep reporting failures from interrupting delivery or cleanup. Reading the message of the error passed to `report` can run loader code and throw. Treat that error as private diagnostics. For public reporting, [build a separate error](docs/boundary.md#release-exposure) without attaching the original.
 
-The optional third argument to `openBinding` checks the alternate’s dependencies after the first open fails. Omit the check or pass a synchronous function. Only a return of `undefined` permits the alternate. Return an `Error` to block it. A malformed check or result, including `null` or a returned promise, stops selection.
+When both lookups fail, `AggregateError.errors` keeps both causes in order, even when identical or nested.
 
-When the helper combines two failures, `AggregateError.errors` keeps both causes in order, even when identical or nested. [Older copies](docs/measurements.md#construction-and-generated-bindings) can drop repeated causes or allow fallback on `false`.
-
-**@deprecated** Inferring attempts from errors. Count entries inside the loader. A blocked dependency and a failed alternate can yield the same two causes. Even one loader can throw its own aggregate.
+**@deprecated** Inferring attempts from errors. Count entries inside the loader. One loader can throw its own aggregate of two causes.
 
 ## Local use
 

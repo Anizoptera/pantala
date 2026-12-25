@@ -45,10 +45,6 @@ On the Rust side switch each authorized consumer per installed feature. For each
 
 - [ ] **Apply the finished replacement** of the text, logic, frame, selection and ticket handling after the first release. It is one saved patch, because it names a local copy of this library and carries its JavaScript. Replace both with the released packages, regenerate, and run that project's full lab check on both runtimes. Keep the writeback of changed state in the consumer: only it knows its records. The maintainer allowed local commits, no pushes. Edits: producer module, generated binding, drivers and lockfile.
 
-### Proposals, not queued
-
-- **Remove `openBinding`, `openBindingAsync` and `emitHostCapture`.** No known project calls them. `openService` with `prefer` opens the same routes without the [unsafe default retry](README.md#open-a-binding), and generated services need no captured interface. Promote it before the first release, while no published caller can break.
-
 ## WebAssembly
 
 Use the [same factory decisions](#typescript-factories) on Bun, Node.js and Deno. Bind [Wasm exports and imports](docs/compatibility.md#wasm-bindings) independently of a native port. A compiled module can be shared without sharing an instance, its authority or its state.
