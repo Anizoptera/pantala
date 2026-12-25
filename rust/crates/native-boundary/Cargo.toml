@@ -1,6 +1,8 @@
 [package]
 name = "native-boundary"
 version = "0.0.0"
+description = "Call Rust from Bun, Node.js and Deno through generated, typed services, and generate TypeScript from Rust types."
+readme = "../../../README.md"
 edition.workspace = true
 rust-version.workspace = true
 # `types` is ported from ts-rs (MIT, see LICENSE-MIT) and extended here. crates.io refuses MITNC as a `license` name.
