@@ -389,9 +389,14 @@ function denoHost(): Host {
 const waiting = `
 const { parentPort, workerData } = require("node:worker_threads");
 const { file, symbols, bun } = workerData;
-const functions = bun
-  ? require("bun:ffi").dlopen(file, symbols).symbols
-  : process.getBuiltinModule("node:ffi").dlopen(file, symbols).functions;
+const functions = {};
+// One open each, because two calls can declare the same C function differently.
+for (const [name, { symbol, signature }] of Object.entries(symbols)) {
+  const wanted = { [symbol]: signature };
+  functions[name] = bun
+    ? require("bun:ffi").dlopen(file, wanted).symbols[symbol]
+    : process.getBuiltinModule("node:ffi").dlopen(file, wanted).functions[symbol];
+}
 parentPort.on("message", ({ id, name, args }) => {
   try {
     parentPort.postMessage({ id, value: functions[name](...args) });
@@ -405,16 +410,18 @@ parentPort.on("message", ({ id, name, args }) => {
  * Run calls on another thread, one after the other. Bun and Node have no such call of their own.
  * Buffers cross as addresses, so C writes into the caller's memory.
  */
-export function awayFromLoop(file: string, signatures: Record<string, RawSignature>) {
+export function awayFromLoop(
+  file: string,
+  wanted: Record<string, { symbol: string; signature: RawSignature }>,
+) {
   const host = cHost();
-  const symbols: Record<string, NativeSymbols[string]> = {};
-  for (const [name, { args, returns }] of Object.entries(signatures)) {
+  const symbols: Record<string, { symbol: string; signature: NativeSymbols[string] }> = {};
+  for (const [name, { symbol, signature }] of Object.entries(wanted)) {
+    const { args, returns } = signature;
     if (isStruct(returns) || args.some(isStruct))
       throw new TypeError("Pass a pointer to the struct. " + name + " runs on another thread.");
-    symbols[name] = host.signature(
-      { args: args.map((type) => (type === "view" ? "u64" : type)), returns },
-      true,
-    );
+    const passed = args.map((type) => (type === "view" ? "u64" : type));
+    symbols[name] = { symbol, signature: host.signature({ args: passed, returns }, true) };
   }
   type Waiting = { resolve(value: unknown): void; reject(error: unknown): void; kept: RawValue[] };
   const calls = new Map<number, Waiting>();

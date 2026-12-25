@@ -107,11 +107,13 @@ export type CFunction = {
   readonly args: readonly (CArgument | "...")[];
   /** A `cstring` is copied. The library still owns the original. */
   readonly returns: Scalar | "cstring" | "void" | Struct<object>;
+  /** The name in C, where the method has another. */
+  readonly symbol?: string;
   /** Run on another thread and return a promise. The buffers belong to C until it settles. */
   readonly later?: true;
 };
 /** An exported variable. Its method reads the current value. `address` gives its place instead. */
-export type CData = { readonly data: Field | "address" };
+export type CData = { readonly data: Field | "address"; readonly symbol?: string };
 export type CDeclarations = Readonly<Record<string, CFunction | CData>>;
 
 type Answer<R> = R extends "void" ? void : R extends "cstring" ? string | null : FromC<R>;
@@ -340,10 +342,20 @@ export function cLibrary<const D extends CDeclarations>(
   const symbols: Record<string, NativeSymbols[string]> = {};
   const plan = Object.entries(declarations as CDeclarations).map(([name, declared]) => {
     if (name === "close" || name === "then")
-      throw new TypeError("The binding needs the name " + name + ".");
+      throw new TypeError(
+        "The binding needs the name " + name + '. Pick another and add `symbol: "' + name + '"`.',
+      );
+    const { symbol = name } = declared;
+    // Deno can rename. Elsewhere only the address of a renamed one is needed.
+    function register(wanted: NativeSymbols[string] | undefined) {
+      if (!wanted) return;
+      if (deno) symbols[name] = Object.assign({ name: symbol }, wanted);
+      else if (symbol === name) symbols[name] = wanted;
+      else if (host.data) symbols[symbol] ??= host.data;
+    }
     if ("data" in declared) {
-      if (host.data) symbols[name] = host.data;
-      return { name, declared: { data: declared.data }, signature: undefined };
+      register(host.data);
+      return { name, symbol, declared: { data: declared.data }, signature: undefined };
     }
     // Copied, so changing the declaration later cannot change a prepared call.
     const own = { ...declared, args: [...declared.args] };
@@ -352,13 +364,13 @@ export function cLibrary<const D extends CDeclarations>(
     const prepared = prepare(own.args);
     const signature = rawSignature(prepared, own.returns);
     // Bun and Node make a later call elsewhere, but a wrong name should fail here, while opening.
-    symbols[name] = host.signature(signature, own.later === true);
-    return { name, declared: { ...own, prepared }, signature };
+    register(host.signature(signature, own.later === true));
+    return { name, symbol, declared: { ...own, prepared }, signature };
   });
-  const away: Record<string, RawSignature> = {};
+  const away: Record<string, { symbol: string; signature: RawSignature }> = {};
   if (!deno)
-    for (const { name, declared, signature } of plan)
-      if (signature && "later" in declared && declared.later) away[name] = signature;
+    for (const { name, symbol, declared, signature } of plan)
+      if (signature && "later" in declared && declared.later) away[name] = { symbol, signature };
   // macOS keeps its own libraries in one cache, so their paths lead to no file.
   const system =
     !/[\\/]/.test(file) || (process.platform === "darwin" && /^\/(usr\/lib|System)\//.test(file));
@@ -370,9 +382,10 @@ export function cLibrary<const D extends CDeclarations>(
     const worker = Object.keys(away).length ? awayFromLoop(file, away) : undefined;
     const kept: { close(): void }[] = [];
     const methods: Record<string, unknown> = Object.create(null);
-    for (const { name, declared, signature } of plan) {
+    for (const { name, symbol, declared, signature } of plan) {
+      const listed = deno ? name : symbol;
       if (!signature) {
-        const address = host.dataAddress(opened, name);
+        const address = host.dataAddress(opened, listed);
         const type = (declared as CData).data;
         // Look again on every read. The library changes it behind our back.
         methods[name] =
@@ -384,8 +397,8 @@ export function cLibrary<const D extends CDeclarations>(
       const wanted = declared as CFunction & { readonly prepared: Prepared };
       const byValue = isStruct(wanted.returns) || wanted.args.some(isStruct);
       const direct =
-        byValue && typeof Bun !== "undefined"
-          ? host.at(host.dataAddress(opened, name), signature)
+        (byValue && typeof Bun !== "undefined") || (listed !== name && !away[name])
+          ? host.at(host.dataAddress(opened, listed), signature)
           : functions[name];
       const enter: RawFunction = away[name]
         ? (...args) => worker?.call(name, args)
