@@ -65,15 +65,30 @@ const config :Workerd.Config = (services = [(name = "main", worker = (
   await $`workerd test ${join(own, "config.capnp")}`.quiet();
 }
 
+// Runs in the page. Its outcome is "passed" or the error.
+const visit = `import("/client.js").then(async (client) => {
+  const compiled = (name) => WebAssembly.compileStreaming(fetch(name));
+  return client.checkWithoutServer(await compiled("/service.wasm"), await compiled("/blood.wasm"));
+}).catch((error) => String(error) + "\\n" + error.stack)`;
+
 async function browsers(own: string) {
+  const reported = Promise.withResolvers<string>();
   using server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
-    fetch({ url }) {
-      const { pathname } = new URL(url);
-      if (pathname === "/")
+    async fetch(request) {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/outcome") {
+        reported.resolve(await request.text());
+        return new Response();
+      }
+      if (pathname === "/" || pathname === "/firefox")
         return new Response(
-          `<script type="importmap">{"imports":{"native-boundary/binding":"/binding.js","native-boundary/blood":"/blood.js"}}</script>`,
+          `<script type="importmap">{"imports":{"native-boundary/binding":"/binding.js","native-boundary/blood":"/blood.js"}}</script>` +
+            // Bun cannot drive Firefox, so there the page itself starts and reports.
+            (pathname === "/"
+              ? ""
+              : `<script type="module">fetch("/outcome", { method: "POST", body: await ${visit} })</script>`),
           { headers: { "content-type": "text/html" } },
         );
       return new Response(open(join(own, pathname)));
@@ -88,15 +103,36 @@ async function browsers(own: string) {
   for (const engine of ["webkit", "chrome"] as const)
     if (!engines.includes(engine as never))
       console.log("Not run: this machine has no " + engine + ".");
-  await Promise.all(
-    engines.map(async (backend) => {
+  const firefox = process.env.FIREFOX ?? "/Applications/Firefox.app/Contents/MacOS/firefox";
+  const hasFirefox = existsSync(firefox);
+  if (!hasFirefox) console.log("Not run: this machine has no firefox. FIREFOX can name its file.");
+  await Promise.all([
+    hasFirefox && inFirefox(firefox, own, page + "firefox", reported.promise),
+    ...engines.map(async (backend) => {
       await using view = new Bun.WebView({ backend });
       await view.navigate(page);
-      const outcome = await view.evaluate<string>(`import("/client.js").then(async (client) => {
-        const compiled = (name) => WebAssembly.compileStreaming(fetch(name));
-        return client.checkWithoutServer(await compiled("/service.wasm"), await compiled("/blood.wasm"));
-      }).catch((error) => String(error) + "\\n" + error.stack)`);
+      const outcome = await view.evaluate<string>(visit);
       if (outcome !== "passed") throw new Error(backend + ": " + outcome);
     }),
+  ]);
+}
+
+async function inFirefox(file: string, own: string, page: string, reported: Promise<string>) {
+  const profile = join(own, "firefox");
+  await mkdir(profile);
+  await using browser = Bun.spawn([file, "--headless", "--no-remote", "--profile", profile, page], {
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  const ended = browser.exited.then(
+    (code) => "it ended with " + code + " before the page answered",
   );
+  // Only a page that hangs takes this long.
+  const hung = Promise.withResolvers<string>();
+  const guard = setTimeout(() => hung.resolve("the page never answered"), 60_000);
+  const outcome = await Promise.race([reported, ended, hung.promise]);
+  clearTimeout(guard);
+  browser.kill();
+  await browser.exited;
+  if (outcome !== "passed") throw new Error("firefox: " + outcome);
 }

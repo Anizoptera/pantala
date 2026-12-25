@@ -75,7 +75,7 @@ const module = await WebAssembly.compileStreaming(fetch("/search.wasm"));
 const opened = await openService(wasmCalls(module, textSearch));
 ```
 
-Every shape of value, object, promise, stream and callback works there as in [WebAssembly on a server](#objects-promises-and-callbacks). It is checked in WebKit, Chrome and `workerd`. Firefox is not checked.
+Every shape of value, object, promise, stream and callback works there as in [WebAssembly on a server](#objects-promises-and-callbacks). It is checked in WebKit, Chrome, Firefox and `workerd`.
 
 - **Large modules.** Chrome refuses to start a module above 8 MB on the main thread of a page. Open it in a `Worker`, which also keeps long calls off the page.
 - **Signatures.** Browsers and Workers do not tell the signatures of a compiled module. A generated service compares its own fingerprints, so a stale build is still refused. For `wasmBinding` only names are checked then. Pass the bytes where you can.
