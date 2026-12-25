@@ -17,6 +17,7 @@ use syn::{
 use crate::{
     attr::{Direction, Repr},
     deps::Dependencies,
+    fingerprint::Fingerprint,
     utils::format_generics,
 };
 
@@ -25,6 +26,7 @@ mod utils;
 mod attr;
 mod deps;
 mod export;
+mod fingerprint;
 mod optional;
 mod types;
 mod values;
@@ -76,7 +78,7 @@ impl DerivedTS {
         self
     }
 
-    fn into_impl(mut self, rust_ty: Ident, generics: Generics) -> TokenStream {
+    fn into_impl(mut self, rust_ty: Ident, generics: Generics, shape: u64) -> TokenStream {
         let export = self
             .export
             .then(|| self.generate_export_test(&rust_ty, &generics));
@@ -138,6 +140,7 @@ impl DerivedTS {
                 type OptionInnerType = Self;
 
                 const IS_ENUM: bool = #is_enum;
+                const SHAPE: u64 = #shape;
 
                 fn ident(cfg: &#crate_rename::Config) -> ::std::string::String {
                     (#ident).to_string()
@@ -612,6 +615,7 @@ pub fn export(
 
 fn entry(input: proc_macro::TokenStream) -> Result<TokenStream> {
     let input = syn::parse::<Item>(input)?;
+    let shape = Fingerprint::of_type(&input);
     let ([legacy, into_rust, from_rust], ident, generics) = match input {
         Item::Struct(s) => {
             let shape = |direction| types::struct_def(&s, direction);
@@ -636,5 +640,5 @@ fn entry(input: proc_macro::TokenStream) -> Result<TokenStream> {
 
     Ok(legacy
         .by_direction(into_rust, from_rust)
-        .into_impl(ident, generics))
+        .into_impl(ident, generics, shape))
 }

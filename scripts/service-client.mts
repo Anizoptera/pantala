@@ -586,6 +586,20 @@ for (const binding of [
   if (binding === staleNative || binding === staleAddon)
     assert.match(String(stale.error.causes[0]), /Rebuild it/);
 }
+// The same signatures with another field inside a type. Every host refuses that too.
+{
+  const renamed = { ...textSearch, types: textSearch.types + 1 };
+  for (const binding of [
+    nativeCalls(file, renamed),
+    wasmCalls(readFileSync(moduleFile), renamed),
+    ...(addonFile ? [addonCalls(addonFile, "callTextSearch", renamed)] : []),
+  ]) {
+    const stale = await openService(binding);
+    assert(!stale.ok && /different source/.test(String(stale.error.causes[0])));
+  }
+  const joined = await openService(nativeCalls(file, joinCalls({ documentTools, renamed })));
+  assert(!joined.ok && /different source/.test(String(joined.error.causes[0])));
+}
 
 await checkBridgeShapes(file, readFileSync(moduleFile), addonFile, Boolean(scoped));
 

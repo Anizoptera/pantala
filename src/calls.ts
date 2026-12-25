@@ -20,6 +20,7 @@ const CANCEL = 0xffa;
 const RELEASE_OBJECT = 0xff9;
 const ANSWER = 0xff8;
 const CONNECT = 0xff7;
+const TYPES = 0xff6;
 // What the reply bytes are, in the two low bits of the returned number.
 const ERROR = 1;
 const REFUSED = 2;
@@ -426,11 +427,11 @@ function turnstile(limit: number) {
 }
 
 /** A table without its interface, which only the compiler reads. */
-type RawTable = Pick<CallTable<object>, "symbol" | "port" | "limit" | "calls" | "parts">;
+type RawTable = Pick<CallTable<object>, "symbol" | "types" | "port" | "limit" | "calls" | "parts">;
 
 /** The modules behind a table. */
-const partsOf = ({ parts, symbol, limit }: RawTable) =>
-  parts ?? [{ name: "", symbol, limit, first: 0 }];
+const partsOf = ({ parts, symbol, types, limit }: RawTable) =>
+  parts ?? [{ name: "", symbol, types, limit, first: 0 }];
 
 /** Streams have a class of their own, which no other module can name. */
 const isClass = (on: string | undefined) => on !== undefined && !on.endsWith("()");
@@ -451,21 +452,32 @@ export function joinedTable(tables: Readonly<Record<string, RawTable>>) {
         throw new TypeError(owner + " and " + name + " both export " + on + ". Rename one.");
       owners.set(on, name);
     }
-    const { symbol, limit } = table;
-    parts.push({ name, symbol, limit, first: calls.length });
+    const { symbol, types, limit } = table;
+    parts.push({ name, symbol, types, limit, first: calls.length });
     calls.push(...table.calls);
   }
-  if (calls.length >= CONNECT)
+  if (calls.length >= TYPES)
     throw new TypeError("These tables hold " + calls.length + " calls. Join fewer.");
   const port = entries.some(([, table]) => table.port);
-  return { symbol: first[1].symbol, port, calls, parts };
+  const { symbol, types } = first[1];
+  return { symbol, types, port, calls, parts };
 }
 
-/** Send each call to the symbol of its module. */
-function joinedEntry(table: RawTable, entries: Entry[]): Entry {
+/**
+ * Send each call to the symbol of its module. Every host gets its entry here, so none can skip the
+ * check. The symbol names only the signatures. A library with a renamed field has the same one, and
+ * its answers would lack that field without a word. `nothing` is an empty buffer on this host.
+ */
+function checkedEntry(table: RawTable, entries: Entry[], nothing: Uint8Array | number): Entry {
+  const parts = partsOf(table);
+  for (const [index, { types }] of parts.entries())
+    // An addon answers NaN when the symbol differs too.
+    if (entries[index]!(TYPES, nothing, 0, nothing, 0) !== types)
+      throw new Error(
+        "This build and its generated TypeScript come from different source. Rebuild it, and run cargo test to write the TypeScript again.",
+      );
   const [only] = entries;
   if (only && entries.length === 1) return only;
-  const parts = partsOf(table);
   const routes = table.calls.map((_, number) => {
     const index = parts.findLastIndex(({ first }) => first <= number);
     return { entry: entries[index]!, first: parts[index]!.first };
@@ -913,7 +925,13 @@ export function nativeCallsBinding<T extends object>(
       );
     }
     const entries = names.map((name) => entryOf(opened.exports, name));
-    const entry = joinedEntry(table, entries);
+    let entry: Entry;
+    try {
+      entry = checkedEntry(table, entries, new Uint8Array(1));
+    } catch (error) {
+      opened.release();
+      throw error;
+    }
     return openService(
       table,
       () => nativeLane(entry),
@@ -950,18 +968,14 @@ export function addonCallsBinding<T extends object>(
     const forward = (exports as Record<string, unknown>)[serve];
     if (typeof forward !== "function") throw new Error("Missing " + serve + " in " + file);
     const entries = partsOf(table).map((part): Entry => {
-      const entry: Entry = (call, request, length, reply, capacity) => {
+      return (call, request, length, reply, capacity) => {
         // Only a WebAssembly caller passes numbers.
         const [from, to] = [request as Uint8Array, reply as Uint8Array];
         const room = to.subarray(0, capacity);
         return forward(part.symbol, call, from.subarray(0, length), room) as number;
       };
-      // The symbol names the source. There is nothing to collect yet, so this only compares it.
-      if (Number.isNaN(entry(COLLECT, new Uint8Array(1), 0, new Uint8Array(1), 0)))
-        throw new Error(file + " was built from other source. Rebuild it.");
-      return entry;
     });
-    const entry = joinedEntry(table, entries);
+    const entry = checkedEntry(table, entries, new Uint8Array(1));
     return openService(
       table,
       () => nativeLane(entry),
@@ -992,7 +1006,7 @@ export function wasmCallsBinding<T extends object>(
       const { memory } = instance;
       if (!memory) throw new Error("The module does not export its memory.");
       const entries = partsOf(table).map(({ symbol }) => entryOf(exports, symbol));
-      const raw = joinedEntry(table, entries);
+      const raw = checkedEntry(table, entries, 0);
       let own: PortHooks["invoke"] | undefined;
       const entry: Entry = (...args) => {
         const outer = running;

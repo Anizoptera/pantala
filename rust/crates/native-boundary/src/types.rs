@@ -290,6 +290,12 @@ pub trait TS {
     #[doc(hidden)]
     const CROSSING: Crossing = Crossing::Plain;
 
+    /// Changes when the source of this type does. The types inside it have their own. A generated
+    /// service compares all of them, so a library with another field is refused. A handwritten
+    /// implementation leaves zero, and its changes go unnoticed.
+    #[doc(hidden)]
+    const SHAPE: u64 = 0;
+
     /// JSDoc comment to describe this type in TypeScript - when `TS` is derived, docs are
     /// automatically read from your doc comments or `#[doc = ".."]` attributes
     fn docs() -> Option<String> {
@@ -452,6 +458,22 @@ pub trait TypeVisitor: Sized {
 
     /// Called with the reason when an attribute hides the JSON of a field in this direction.
     fn unknown_shape(&mut self, _reason: &str) {}
+
+    /// Called for a type whose definition stands in place of its name. Only what it depends on is
+    /// visited then.
+    #[doc(hidden)]
+    fn inlined<T: TS + 'static + ?Sized>(&mut self) {}
+}
+
+/// FNV-1a, small enough to run in the compiler.
+#[doc(hidden)]
+pub const fn shape_of(text: &str) -> u64 {
+    let (bytes, mut hash, mut at) = (text.as_bytes(), 0xcbf2_9ce4_8422_2325_u64, 0);
+    while at < bytes.len() {
+        hash = (hash ^ bytes[at] as u64).wrapping_mul(0x0100_0000_01b3);
+        at += 1;
+    }
+    hash
 }
 
 /// How a value travels in an exported call.
@@ -772,6 +794,7 @@ macro_rules! impl_primitives {
         impl TS for $ty {
             type WithoutGenerics = Self;
             type OptionInnerType = Self;
+            const SHAPE: u64 = $crate::types::shape_of(stringify!($ty));
             fn name(_: &$crate::types::Config) -> String { String::from($l) }
             fn inline(cfg: &$crate::types::Config) -> String { <Self as $crate::types::TS>::name(cfg) }
         }
@@ -784,6 +807,7 @@ macro_rules! impl_large_integers {
         impl TS for $ty {
             type WithoutGenerics = Self;
             type OptionInnerType = Self;
+            const SHAPE: u64 = $crate::types::shape_of(stringify!($ty));
             fn name(cfg: &$crate::types::Config) -> String { cfg.large_int_type.clone() }
             fn inline(cfg: &$crate::types::Config) -> String { <Self as $crate::types::TS>::name(cfg) }
         }
@@ -796,6 +820,7 @@ macro_rules! impl_tuples {
         impl<$($i: TS),*> TS for ($($i,)*) {
             type WithoutGenerics = (Dummy, );
             type OptionInnerType = Self;
+            const SHAPE: u64 = $crate::types::shape_of(stringify!(($($i,)*)));
             fn name(cfg: &$crate::types::Config) -> String {
                 format!("{}[{}]", cfg.readonly("readonly "), [$(<$i as $crate::types::TS>::name(cfg)),*].join(", "))
             }
@@ -829,6 +854,7 @@ macro_rules! impl_wrapper {
         $($t)* {
             type WithoutGenerics = Self;
             type OptionInnerType = Self;
+            const SHAPE: u64 = <T as $crate::types::TS>::SHAPE;
             fn name(cfg: &$crate::types::Config) -> String { <T as $crate::types::TS>::name(cfg) }
             fn inline(cfg: &$crate::types::Config) -> String { <T as $crate::types::TS>::inline(cfg) }
             fn inline_flattened(cfg: &$crate::types::Config) -> String { <T as $crate::types::TS>::inline_flattened(cfg) }
@@ -858,6 +884,7 @@ macro_rules! impl_shadow {
         $($impl)* {
             type WithoutGenerics = <$s as $crate::types::TS>::WithoutGenerics;
             type OptionInnerType = <$s as $crate::types::TS>::OptionInnerType;
+            const SHAPE: u64 = <$s as $crate::types::TS>::SHAPE;
             fn ident(cfg: &$crate::types::Config) -> String { <$s as $crate::types::TS>::ident(cfg) }
             fn name(cfg: &$crate::types::Config) -> String { <$s as $crate::types::TS>::name(cfg) }
             fn inline(cfg: &$crate::types::Config) -> String { <$s as $crate::types::TS>::inline(cfg) }
@@ -885,6 +912,7 @@ impl<T: TS> TS for Option<T> {
     type WithoutGenerics = Self;
     type OptionInnerType = T;
     const IS_OPTION: bool = true;
+    const SHAPE: u64 = shape_of("Option");
 
     fn name(cfg: &Config) -> String {
         format!("{} | null", T::name(cfg))
@@ -913,6 +941,7 @@ impl<T: TS> TS for Option<T> {
 impl<T: TS, E: TS> TS for Result<T, E> {
     type WithoutGenerics = Result<Dummy, Dummy>;
     type OptionInnerType = Self;
+    const SHAPE: u64 = shape_of("Result");
 
     fn name(cfg: &Config) -> String {
         format!("{{ Ok : {} }} | {{ Err : {} }}", T::name(cfg), E::name(cfg))
@@ -948,6 +977,7 @@ impl<T: TS, E: TS> TS for Result<T, E> {
 impl<T: TS> TS for Vec<T> {
     type WithoutGenerics = Vec<Dummy>;
     type OptionInnerType = Self;
+    const SHAPE: u64 = shape_of("Vec");
 
     fn ident(_: &Config) -> String {
         "Array".to_owned()
@@ -980,6 +1010,7 @@ impl<T: TS> TS for Vec<T> {
 impl<T: TS, const N: usize> TS for [T; N] {
     type WithoutGenerics = [Dummy; N];
     type OptionInnerType = Self;
+    const SHAPE: u64 = shape_of("array").wrapping_add(N as u64);
 
     fn name(cfg: &Config) -> String {
         if N > cfg.array_tuple_limit() {
@@ -1030,6 +1061,7 @@ impl<T: TS, const N: usize> TS for [T; N] {
 impl<K: TS, V: TS, H> TS for HashMap<K, V, H> {
     type WithoutGenerics = HashMap<Dummy, Dummy>;
     type OptionInnerType = Self;
+    const SHAPE: u64 = shape_of("HashMap");
 
     fn ident(_: &Config) -> String {
         panic!()
@@ -1081,6 +1113,7 @@ impl<K: TS, V: TS, H> TS for HashMap<K, V, H> {
 impl<I: TS> TS for Range<I> {
     type WithoutGenerics = Range<Dummy>;
     type OptionInnerType = Self;
+    const SHAPE: u64 = shape_of("Range");
 
     fn name(cfg: &Config) -> String {
         let name = I::name(cfg);

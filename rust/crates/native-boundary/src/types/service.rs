@@ -225,6 +225,8 @@ pub struct Service {
     pub docs: Option<String>,
     /// The C symbol, which changes with every signature.
     pub symbol: &'static str,
+    /// Changes with every field of every type in the signatures.
+    pub types: f64,
     /// Whether every call can go to another copy of the code.
     pub stateless: bool,
     /// How many async calls run at once.
@@ -358,10 +360,11 @@ impl Service {
         }
         write!(
             out,
-            "}};\n\n/** Pass this to `offerBuilds`. A library built from other source is refused. */\nexport const {}: {table}<{}> = {{\nsymbol: \"{}\",\n{}{}port: {},\ncalls: [\n",
+            "}};\n\n/** Pass this to `offerBuilds`. A library built from other source is refused. */\nexport const {}: {table}<{}> = {{\nsymbol: \"{}\",\ntypes: {},\n{}{}port: {},\ncalls: [\n",
             self.name,
             self.type_name,
             escape(self.symbol),
+            self.types,
             if self.stateless {
                 "stateless: true,\n"
             } else {

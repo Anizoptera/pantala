@@ -3,8 +3,8 @@
 //!
 //! Every service shares one native signature: request bytes in, reply bytes out. Hosts need no table
 //! per function, so Bun, Node.js, Deno and WebAssembly run the same code. The symbol carries a
-//! fingerprint of all signatures. A library built from other source lacks it and is refused while
-//! opening, before anything ran.
+//! fingerprint of all signatures, and the library answers one of all types in them. A library built
+//! from other source is refused while opening, before anything ran.
 //!
 //! A `pub fn` runs on the calling thread. A `pub async fn` runs on another one and returns a promise.
 //! A type with public `&self` methods becomes an object JavaScript closes. A [`Callback`] argument is
@@ -35,8 +35,9 @@
 #![allow(unsafe_code)] // The only module that touches the caller's buffers and callbacks.
 
 use std::{
-    any::Any,
+    any::{Any, TypeId},
     cell::RefCell,
+    collections::HashSet,
     fmt::Display,
     io,
     mem::MaybeUninit,
@@ -49,6 +50,8 @@ use serde_core::{Deserialize, Serialize};
 use serde_json::ser::{CompactFormatter, Formatter};
 
 pub use native_boundary_derive::export;
+
+use crate::types::{Direction, TS, TypeVisitor};
 
 #[doc(hidden)]
 pub use crate::types::service::{Method, Service, Shape};
@@ -99,8 +102,10 @@ const ANSWER: u32 = 0xff8;
 /// The address that runs a JavaScript function on this thread. Sent before the first direct call
 /// can happen, because a host can demand more permission for creating it.
 const CONNECT: u32 = 0xff7;
+/// Which types this library was compiled with. Returns the number itself, not a reply.
+const TYPES: u32 = 0xff6;
 /// Every number from here up is a request.
-const FIRST_REQUEST: u32 = CONNECT;
+const FIRST_REQUEST: u32 = TYPES;
 
 /// What the reply bytes are. Two low bits of the returned number, below the length.
 #[derive(Clone, Copy)]
@@ -455,6 +460,61 @@ thread_local! {
     static HELD: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
 
+/// One exported module.
+#[doc(hidden)]
+pub struct Served {
+    pub dispatch: Dispatch,
+    /// The [`fingerprint`] of every type in its signatures.
+    pub types: fn() -> f64,
+    /// Whether to keep the reasons of failures from JavaScript.
+    pub withhold: bool,
+}
+
+/// A number that changes with any field at any depth, because the symbol only knows the names in the
+/// signatures. Without it a library with a renamed field opens, and JavaScript reads `undefined`.
+/// Only numbers reach the library, so it reveals no names.
+#[doc(hidden)]
+pub fn fingerprint(visit: fn(&mut Fingerprint)) -> f64 {
+    let mut found = Fingerprint {
+        hash: 0,
+        seen: HashSet::new(),
+        direction: Direction::IntoRust,
+    };
+    // A type can name other types in each direction.
+    visit(&mut found);
+    found.direction = Direction::FromRust;
+    found.seen.clear();
+    visit(&mut found);
+    // JavaScript holds 53 bits exactly.
+    (found.hash >> 11) as f64
+}
+
+#[doc(hidden)]
+pub struct Fingerprint {
+    hash: u64,
+    /// A type can contain itself.
+    seen: HashSet<TypeId>,
+    direction: Direction,
+}
+
+impl TypeVisitor for Fingerprint {
+    fn direction(&self) -> Option<Direction> {
+        Some(self.direction)
+    }
+
+    fn visit<T: TS + 'static + ?Sized>(&mut self) {
+        self.hash = (self.hash.rotate_left(5) ^ T::SHAPE).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        if self.seen.insert(TypeId::of::<T>()) {
+            T::visit_generics(self);
+            T::visit_dependencies(self);
+        }
+    }
+
+    fn inlined<T: TS + 'static + ?Sized>(&mut self) {
+        self.visit::<T>();
+    }
+}
+
 #[doc(hidden)]
 pub type Dispatch = fn(Option<&Arc<Port>>, u32, &[u8], &mut Reply<'_>) -> Result<Outcome, Failure>;
 
@@ -472,13 +532,15 @@ pub unsafe fn answer(
     request_length: u32,
     reply: *mut u8,
     capacity: u32,
-    dispatch: Dispatch,
-    withhold: bool,
+    served: &Served,
 ) -> f64 {
     let (id, call) = (call >> CALL_BITS, call & ((1 << CALL_BITS) - 1));
     #[cfg(target_family = "wasm")]
     if call == RESERVE {
         return reserve(request_length as usize, capacity as usize);
+    }
+    if call == TYPES {
+        return catch_unwind(served.types).unwrap_or(f64::NAN);
     }
     // SAFETY: the caller promised both spans. Uninitialized bytes are allowed in the reply.
     let (request, buffer) = unsafe {
@@ -505,11 +567,11 @@ pub unsafe fn answer(
             return serve(call, id, request, &mut reply);
         }
         let port = if id == 0 { None } else { port::find(id) };
-        dispatch(port.as_ref(), call, request, &mut reply)
+        (served.dispatch)(port.as_ref(), call, request, &mut reply)
     }))
     .unwrap_or_else(|panic| Err(lost(&*panic)));
     let result = result.map_err(|failure| {
-        if withhold {
+        if served.withhold {
             failure.withheld()
         } else {
             failure
@@ -530,8 +592,7 @@ pub fn carried(
     call: u32,
     request: &[u8],
     reply: &mut [u8],
-    dispatch: Dispatch,
-    withhold: bool,
+    served: &Served,
 ) -> f64 {
     let (Ok(length), Ok(capacity)) = (u32::try_from(request.len()), u32::try_from(reply.len()))
     else {
@@ -549,7 +610,7 @@ pub fn carried(
     let (from, to) = (request.as_ptr(), reply.as_mut_ptr());
     // SAFETY: both come from live slices of these lengths, and an exclusive one overlaps nothing.
     // Replies are only ever written with initialized bytes.
-    unsafe { answer(call, from, length, to, capacity, dispatch, withhold) }
+    unsafe { answer(call, from, length, to, capacity, served) }
 }
 
 fn panic_message(panic: &(dyn Any + Send)) -> &str {
@@ -574,4 +635,94 @@ fn reserve(size: usize, which: usize) -> f64 {
         rooms[which] = room;
         start
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TS, TypeVisitor, fingerprint};
+
+    /// The same types with one change below `Page`.
+    macro_rules! source {
+        ($name:ident, $id:ty, { $($spot:tt)* }) => {
+            #[allow(dead_code)]
+            mod $name {
+                use super::TS;
+
+                type Id = $id;
+
+                #[derive(TS)]
+                #[ts(crate = "crate::types")]
+                $($spot)*
+
+                #[derive(TS)]
+                #[ts(crate = "crate::types")]
+                struct Tree { id: Id, children: Vec<Tree> }
+
+                #[derive(TS)]
+                #[ts(crate = "crate::types")]
+                struct Around<T> { inside: Option<T> }
+
+                #[derive(TS)]
+                #[ts(crate = "crate::types")]
+                pub struct Named { around: Around<Spot>, tree: Tree }
+
+                #[derive(TS)]
+                #[ts(crate = "crate::types")]
+                pub struct Inlined { #[ts(inline)] spots: Vec<Spot> }
+            }
+        };
+    }
+
+    source!(first, u32, {
+        pub struct Spot {
+            x: f64,
+        }
+    });
+    source!(renamed, u32, {
+        pub struct Spot {
+            y: f64,
+        }
+    });
+    source!(retyped, u32, {
+        pub struct Spot {
+            x: f32,
+        }
+    });
+    source!(written, u32, {
+        pub struct Spot {
+            #[ts(rename(serialize = "left"))]
+            x: f64,
+        }
+    });
+    source!(aliased, u64, {
+        pub struct Spot {
+            x: f64,
+        }
+    });
+    source!(commented, u32, {
+        /// Where it is.
+        #[derive(Clone)]
+        pub(crate) struct Spot {
+            /// From the left.
+            pub x: f64,
+        }
+    });
+
+    fn named<T: TS + 'static>() -> f64 {
+        fingerprint(|found| found.visit::<T>())
+    }
+
+    #[test]
+    fn a_library_with_another_field_has_another_fingerprint() {
+        let first = named::<first::Named>();
+        assert_ne!(first, named::<renamed::Named>());
+        assert_ne!(first, named::<retyped::Named>());
+        assert_ne!(first, named::<written::Named>());
+        assert_ne!(first, named::<aliased::Named>());
+        assert_eq!(first, named::<commented::Named>());
+        assert_ne!(named::<first::Inlined>(), named::<renamed::Inlined>());
+        assert_eq!(named::<first::Inlined>(), named::<aliased::Inlined>());
+        assert_ne!(named::<Vec<u8>>(), named::<Option<u8>>());
+        assert_ne!(named::<(u8, (u8, u8))>(), named::<((u8, u8), u8)>());
+    }
 }

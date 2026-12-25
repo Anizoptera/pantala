@@ -6,7 +6,7 @@ use chrono::{
     Utc, Weekday,
 };
 
-use super::{Config, TS, impl_primitives};
+use super::{Config, TS, impl_primitives, shape_of};
 
 macro_rules! impl_dummy {
     ($($t:ty),*) => {$(
@@ -27,6 +27,7 @@ impl_dummy!(Utc, FixedOffset);
 impl<T: TimeZone + 'static> TS for DateTime<T> {
     type WithoutGenerics = Self;
     type OptionInnerType = Self;
+    const SHAPE: u64 = shape_of("DateTime");
 
     fn ident(_: &Config) -> String {
         "string".to_owned()
@@ -42,6 +43,7 @@ impl<T: TimeZone + 'static> TS for DateTime<T> {
 impl<T: TimeZone + 'static> TS for Date<T> {
     type WithoutGenerics = Self;
     type OptionInnerType = Self;
+    const SHAPE: u64 = shape_of("Date");
 
     fn ident(_: &Config) -> String {
         "string".to_owned()

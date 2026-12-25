@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use proc_macro2::{Delimiter, Group, TokenStream, TokenTree};
+use proc_macro2::{Group, TokenStream, TokenTree};
 use quote::{ToTokens, format_ident, quote};
 use syn::{
     Attribute, FnArg, GenericArgument, Ident, ImplItem, Item, ItemMod, Meta, MetaNameValue, Pat,
@@ -8,11 +8,11 @@ use syn::{
     ext::IdentExt, parse::Parser, parse_quote, punctuated::Punctuated,
 };
 
-use crate::{attr::Inflection, utils::extract_docs};
+use crate::{attr::Inflection, fingerprint::Fingerprint, utils::extract_docs};
 
 /// Raise this when the meaning of the bytes changes. It is part of every fingerprint, so old
 /// JavaScript refuses a new library instead of misreading it.
-const PROTOCOL: &str = "4";
+const PROTOCOL: &str = "5";
 
 fn method_name(function: &Ident) -> String {
     Inflection::Camel.apply(&function.unraw().to_string())
@@ -172,6 +172,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
     fingerprint.add(PROTOCOL);
     let (mut arms, mut methods, mut reads) = (Vec::new(), Vec::new(), Vec::new());
     let mut names = HashSet::new();
+    let mut types = Vec::new();
     for (number, function) in (0u32..).zip(&functions) {
         fingerprint.add(&function.on.to_token_stream().to_string());
         fingerprint.add_signature(&function.sig);
@@ -182,7 +183,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
         {
             syn_err_spanned!(&function.sig.ident; "TypeScript cannot have this method: `{name}` is reserved or already taken here. Rename the function");
         }
-        let (arm, method) = one_call(&krate, number, function, &objects, &spawn)?;
+        let (arm, method) = one_call(&krate, number, function, &objects, &spawn, &mut types)?;
         arms.push(arm);
         methods.push(method);
         if let Some(item) = streamed(&function.sig.output) {
@@ -228,8 +229,16 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                 request: &[::core::primitive::u8],
                 reply: &mut [::core::primitive::u8],
             ) -> ::core::primitive::f64 {
-                #krate::calls::carried(symbol == #symbol, call, request, reply, __dispatch, #withhold)
+                #krate::calls::carried(symbol == #symbol, call, request, reply, &__SERVED)
             }
+
+            static __SERVED: #krate::calls::Served = #krate::calls::Served {
+                dispatch: __dispatch,
+                types: || #krate::calls::fingerprint(|v| {
+                    #(#krate::types::TypeVisitor::visit::<#types>(v);)*
+                }),
+                withhold: #withhold,
+            };
 
             #(#declared)*
 
@@ -257,7 +266,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                 ) -> ::core::primitive::f64 {
                     // SAFETY: only the generated service calls this symbol, with its own buffers.
                     unsafe {
-                        #krate::calls::answer(call, request, request_length, reply, capacity, __dispatch, #withhold)
+                        #krate::calls::answer(call, request, request_length, reply, capacity, &__SERVED)
                     }
                 }
             };
@@ -270,6 +279,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                     type_name: #type_name,
                     docs: #docs,
                     symbol: #symbol,
+                    types: (__SERVED.types)(),
                     stateless: #stateless,
                     limit: #limit,
                     classes: ::std::vec![#(#classes),*],
@@ -342,6 +352,7 @@ fn one_call(
     function: &Exported<'_>,
     objects: &[&Ident],
     spawn: &TokenStream,
+    types: &mut Vec<Type>,
 ) -> Result<(TokenStream, TokenStream)> {
     let sig = &function.sig;
     let is_object = |ty: &Type| {
@@ -573,17 +584,19 @@ fn one_call(
     };
     let later = sig.asyncness.is_some();
     let received = arguments.iter().skip(usize::from(function.on.is_some()));
-    let described = received.map(|argument| {
-        let name = parameter_name(&argument.name);
-        let shape = shape(krate, &argument.owned, &argument.wire);
-        let optional = argument.optional;
-        quote!((#name, #shape, #optional))
-    });
-    let value = shape(krate, &static_references(&value), &answers(&value));
+    let described: Vec<_> = received
+        .map(|argument| {
+            let name = parameter_name(&argument.name);
+            let shape = shape(krate, &argument.owned, &argument.wire, types);
+            let optional = argument.optional;
+            quote!((#name, #shape, #optional))
+        })
+        .collect();
+    let value = shape(krate, &static_references(&value), &answers(&value), types);
     let error = match error {
         None => quote!(::core::option::Option::None),
         Some(error) => {
-            let shape = shape(krate, &static_references(&error), &Wire::Json);
+            let shape = shape(krate, &static_references(&error), &Wire::Json, types);
             quote!(::core::option::Option::Some(#shape))
         }
     };
@@ -687,7 +700,8 @@ fn write(krate: &TokenStream, wire: &Wire, always: bool) -> TokenStream {
     }
 }
 
-fn shape(krate: &TokenStream, ty: &Type, wire: &Wire) -> TokenStream {
+/// Describes a value for the exporter and adds the types it names to `types`.
+fn shape(krate: &TokenStream, ty: &Type, wire: &Wire, types: &mut Vec<Type>) -> TokenStream {
     match wire {
         Wire::Nothing => quote!(#krate::calls::Shape::VOID),
         Wire::Array(element) => {
@@ -709,7 +723,7 @@ fn shape(krate: &TokenStream, ty: &Type, wire: &Wire) -> TokenStream {
             }
         },
         Wire::Stream(item) => {
-            let item = shape(krate, item, &self::wire(item));
+            let item = shape(krate, item, &self::wire(item), types);
             quote!(#krate::calls::Shape::Stream(const { &#item }))
         }
         Wire::Function => {
@@ -718,10 +732,13 @@ fn shape(krate: &TokenStream, ty: &Type, wire: &Wire) -> TokenStream {
                 Some(Type::Tuple(tuple)) => tuple.elems.into_iter().collect(),
                 other => other.into_iter().collect::<Vec<_>>(),
             };
-            let given = given.iter().map(|ty| shape(krate, ty, &Wire::Json));
+            let given: Vec<_> = given
+                .iter()
+                .map(|ty| shape(krate, ty, &Wire::Json, types))
+                .collect();
             let answer = match parts.next() {
                 Some(ty) if !matches!(self::wire(&ty), Wire::Nothing) => {
-                    shape(krate, &ty, &Wire::Json)
+                    shape(krate, &ty, &Wire::Json, types)
                 }
                 _ => quote!(#krate::calls::Shape::VOID),
             };
@@ -730,7 +747,12 @@ fn shape(krate: &TokenStream, ty: &Type, wire: &Wire) -> TokenStream {
                 value: &#answer,
             })
         }
-        Wire::Text | Wire::List | Wire::Json => quote!(#krate::calls::Shape::of::<#ty>()),
+        Wire::Text | Wire::List | Wire::Json => {
+            if !types.contains(ty) {
+                types.push(ty.clone());
+            }
+            quote!(#krate::calls::Shape::of::<#ty>())
+        }
     }
 }
 
@@ -849,97 +871,5 @@ fn static_references(ty: &Type) -> Type {
             parse_quote!(&'static #elem)
         }
         ty => ty.clone(),
-    }
-}
-
-/// FNV-1a. It only has to change when a signature does, and the same source must always agree.
-struct Fingerprint(u64);
-
-impl Fingerprint {
-    fn new() -> Self {
-        Self(0xcbf2_9ce4_8422_2325)
-    }
-
-    fn add(&mut self, text: &str) {
-        // The zero byte keeps neighbouring texts apart.
-        for byte in text.bytes().chain([0]) {
-            self.0 = (self.0 ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
-        }
-    }
-
-    fn add_signature(&mut self, signature: &Signature) {
-        let mut signature = signature.clone();
-        signature.inputs.pop_punct();
-        self.add_code(signature.into_token_stream());
-    }
-
-    /// Add code by its tokens. Printing it would let a formatter rename the interface: a line
-    /// break adds a trailing comma and changes the spacing between brackets.
-    fn add_code(&mut self, code: TokenStream) {
-        let mut tokens = code.into_iter().peekable();
-        while let Some(token) = tokens.next() {
-            match token {
-                TokenTree::Group(group) => {
-                    // `(T,)` is an array of one value in JavaScript and `(T)` is the value itself, so
-                    // this one trailing comma has a meaning.
-                    let single = matches!(
-                        syn::parse2(TokenTree::Group(group.clone()).into()),
-                        Ok(Type::Tuple(tuple)) if tuple.elems.len() == 1
-                    );
-                    let (open, close) = match group.delimiter() {
-                        Delimiter::Parenthesis if single => ("(,", ")"),
-                        Delimiter::Parenthesis => ("(", ")"),
-                        Delimiter::Brace => ("{", "}"),
-                        Delimiter::Bracket => ("[", "]"),
-                        Delimiter::None => ("", ""),
-                    };
-                    self.add(open);
-                    self.add_code(group.stream());
-                    self.add(close);
-                }
-                TokenTree::Punct(comma)
-                    if comma.as_char() == ','
-                        && match tokens.peek() {
-                            None => true,
-                            Some(TokenTree::Punct(next)) => next.as_char() == '>',
-                            Some(_) => false,
-                        } => {}
-                token => self.add(&token.to_string()),
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Fingerprint;
-
-    fn of(signature: &str) -> u64 {
-        let mut fingerprint = Fingerprint::new();
-        fingerprint.add_signature(&syn::parse_str(signature).unwrap());
-        fingerprint.0
-    }
-
-    #[test]
-    fn a_formatter_cannot_rename_the_interface() {
-        let short =
-            of("fn open(key: &str, after: Option<Vec<u8>>) -> Result<Vec<Vec<u8>>, Failure>");
-        let long = "fn open(
-            key: &str,
-            after: Option<
-                Vec<u8>,
-            >,
-        ) -> Result<
-            Vec<Vec<u8>>,
-            Failure,
-        >";
-        assert_eq!(short, of(long));
-        assert_eq!(of("fn id(&self) -> u32"), of("fn id(\n&self,\n) -> u32"));
-        // These two cross differently: an array of one value and the bare value.
-        assert_ne!(of("fn one() -> (Vec<u8>,)"), of("fn one() -> (Vec<u8>)"));
-        assert_ne!(
-            short,
-            of("fn open(key: &str, after: Option<Vec<u8>>) -> Result<Vec<u8>, Failure>")
-        );
     }
 }

@@ -57,7 +57,7 @@ const search = cachedBinding(
 - **Lists of numbers.** `&[f64]`, `Vec<f64>` and the lists of `f32` and of integers up to 32 bits cross as memory. JavaScript passes the matching typed array or a plain list, and gets a typed array back. `NaN`, `-0` and infinities survive. A number that does not fit, such as 1.5 for an `i32`, throws before the function runs. Bytes must be a `Uint8Array`. This holds for a whole argument or answer. A list inside a struct or an `Option` stays JSON, and so does one of 64-bit integers. For bytes at any depth use [`calls::Bytes`](#objects-promises-and-callbacks).
 - **Large answers.** Rust keeps an answer that does not fit and JavaScript collects it. The function never runs twice.
 - **Errors.** `Result` becomes `{ ok }`. A thrown error has an `effect`. `"none"` means the function never ran, for example because an argument did not fit its type. `"uncertain"` means it ran and its answer is lost, because it panicked, returned an integer JavaScript would round, or gave an answer there was no memory to fetch. For integers above 2^53 use [`calls::BigInt`](#objects-promises-and-callbacks).
-- **Stale builds.** The symbol name contains a fingerprint of the signatures. A library built from other signatures fails to open. A changed field inside a type is not part of it, so build the library and the TypeScript together.
+- **Stale builds.** A library that does not match its TypeScript fails to open, before any function runs. That covers the signatures and every field of the types in them, at any depth. A changed comment is no mismatch. Two things go unnoticed: a handwritten `impl TS`, and a handwritten `Serialize` or `Deserialize`.
 - **After a panic.** A native library keeps working and its message is in the error. WebAssembly cannot recover, so that instance refuses further calls. Open a new one.
 - **Blocking.** An ordinary function runs on the calling thread. Make long work an `async fn`.
 
@@ -78,7 +78,7 @@ const opened = await openService(wasmCalls(module, textSearch));
 Every shape of value, object, promise, stream and callback works there as in [WebAssembly on a server](#objects-promises-and-callbacks). It is checked in WebKit, Chrome and `workerd`. Firefox is not checked.
 
 - **Large modules.** Chrome refuses to start a module above 8 MB on the main thread of a page. Open it in a `Worker`, which also keeps long calls off the page.
-- **Signatures.** Browsers and Workers do not tell the signatures of a compiled module. A generated service carries a fingerprint in its symbol, so a stale build is still refused. For `wasmBinding` only names are checked then. Pass the bytes where you can.
+- **Signatures.** Browsers and Workers do not tell the signatures of a compiled module. A generated service compares its own fingerprints, so a stale build is still refused. For `wasmBinding` only names are checked then. Pass the bytes where you can.
 
 ### Choose the route for each call
 

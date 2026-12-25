@@ -114,7 +114,7 @@ impl ToTokens for Dependency {
     fn to_tokens(&self, tokens: &mut TokenStream) {
         tokens.extend(match self {
             Dependency::Transitive { crate_rename, ty } => {
-                quote![<#ty as #crate_rename::TS>::visit_dependencies(v)]
+                quote!(v.inlined::<#ty>(); <#ty as #crate_rename::TS>::visit_dependencies(v))
             }
             Dependency::Generics { crate_rename, ty } => {
                 quote![<#ty as #crate_rename::TS>::visit_generics(v)]

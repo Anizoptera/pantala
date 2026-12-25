@@ -15,7 +15,7 @@ use std::{
 use serde_core::{Deserialize, Deserializer, Serialize, Serializer, de, ser};
 
 use super::{Failure, port::Port, refused};
-use crate::types::{Config, Crossing, TS};
+use crate::types::{Config, Crossing, TS, shape_of};
 
 /// A Rust object that JavaScript keeps. Unlike a plain `T` or `&T` it can stand anywhere in an
 /// argument or an answer: `Vec<Held<Document>>`, or a field of a record.
@@ -98,7 +98,7 @@ impl<T> From<T> for BigInt<T> {
 /// Integers only: `BigInt(..)` in JavaScript throws on any other text, when the answer is already
 /// there.
 #[doc(hidden)]
-pub trait Integer: Copy + Display + FromStr<Err = ParseIntError> + 'static {}
+pub trait Integer: Copy + Display + FromStr<Err = ParseIntError> + TS + 'static {}
 macro_rules! integers {
     ($($ty:ty),*) => { $(impl Integer for $ty {})* };
 }
@@ -108,6 +108,7 @@ impl<T: Integer> TS for BigInt<T> {
     type WithoutGenerics = Self;
     type OptionInnerType = Self;
     const CROSSING: Crossing = Crossing::BigInt;
+    const SHAPE: u64 = shape_of("BigInt") ^ T::SHAPE;
 
     fn name(_: &Config) -> String {
         "bigint".to_owned()
@@ -120,7 +121,9 @@ impl<T: Integer> TS for BigInt<T> {
 
 impl<T: Integer> Serialize for BigInt<T> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        mark(serializer, |_, _| Ok(format!("[{},\"{}\"]", secret(), self.0)))
+        mark(serializer, |_, _| {
+            Ok(format!("[{},\"{}\"]", secret(), self.0))
+        })
     }
 }
 
@@ -139,6 +142,7 @@ impl TS for Bytes {
     type WithoutGenerics = Self;
     type OptionInnerType = Self;
     const CROSSING: Crossing = Crossing::Bytes;
+    const SHAPE: u64 = shape_of("Bytes");
 
     fn name(_: &Config) -> String {
         "Uint8Array".to_owned()
@@ -153,6 +157,7 @@ impl<T: Object> TS for Held<T> {
     type WithoutGenerics = Self;
     type OptionInnerType = Self;
     const CROSSING: Crossing = Crossing::Object;
+    const SHAPE: u64 = shape_of(T::CLASS);
 
     fn name(cfg: &Config) -> String {
         cfg.local_name(T::CLASS.to_owned(), Self::output_path)

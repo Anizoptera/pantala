@@ -39,7 +39,7 @@ On the Rust side switch each authorized consumer per installed feature. For each
 
 ### UUID bridge
 
-- [ ] **Merge the finished replacement** of the conversion and batch wrappers after the first release. It waits on a branch that must never be pushed, because it names a local copy of this library. Replace that path with the released version, rerun the shared suites on every forced route and merge. The repository is public and its unpushed commits already carry the built JS package, so its main branch waits for the release too. Edits: dependency, lockfile and installed package.
+- [ ] **Merge the finished replacement** of the conversion and batch wrappers after the first release. It waits on a branch that must never be pushed, because it names a local copy of this library. Replace that path with the released version, regenerate, rerun the shared suites on every forced route and merge. The repository is public and its unpushed commits already carry the built JS package, so its main branch waits for the release too. Edits: dependency, lockfile and installed package.
 
 ### Terminal UI
 
