@@ -154,7 +154,7 @@ The methods are typed from the declarations. **The declarations must match the l
 | | Bun | Node.js | Deno |
 |---|---|---|---|
 | Struct by value | through its built-in C compiler | refused | yes |
-| `cFunctionAt` | yes | refused | yes |
+| `cFunctionAt` | yes | yes, from a version with `DynamicLibrary.toFunction` (tested on 26.15.1) | yes |
 | `anyThread` | yes | refused | yes |
 | Permission | none | `--allow-ffi` under the permission model | `--allow-ffi=<file>`, or `--allow-ffi` for callbacks, variables, returned text and memory |
 

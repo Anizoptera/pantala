@@ -271,14 +271,26 @@ const nodeSignature = ({ args, returns }: RawSignature) => ({
   return: nodeType(returns),
 });
 
+/** Node 26.15.1 has the method, but its published types leave it out. */
+type CallsByAddress = DynamicLibrary & {
+  toFunction?(address: bigint, signature: ReturnType<typeof nodeSignature>): RawFunction;
+};
+
 function nodeHost(): Host {
   const ffi = nodeFfi();
   if (!ffi) throw new Error("Start Node with FFI enabled.");
+  let own: CallsByAddress | undefined;
   return {
     signature: nodeSignature,
     dataAddress: ({ node }, symbol) => (node as DynamicLibrary).getSymbol(symbol),
-    at() {
-      throw new Error("Node cannot call a function by its address. Call an exported function.");
+    at(address, wanted) {
+      // Calling by address belongs to no library, so ask through the process itself.
+      own ??= new ffi.DynamicLibrary(null) as CallsByAddress;
+      if (!own.toFunction)
+        throw new Error(
+          "This Node version cannot call a function by its address. Update Node or call an exported function.",
+        );
+      return own.toFunction(address, nodeSignature(wanted));
     },
     callback({ node }, { args, returns, anyThread }, run) {
       if (anyThread)

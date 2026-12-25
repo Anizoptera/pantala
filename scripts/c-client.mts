@@ -149,13 +149,12 @@ assert(turns > 0 && first.every((b) => b === 1) && second.every((b) => b === 2))
 
 const address = c.get_negate();
 assert(address);
+assert.equal(cFunctionAt(address, ["i32"], "i32")(5), -5);
 if (host === "node") {
-  assert.throws(() => cFunctionAt(address, ["i32"], "i32"), /Node cannot/);
   const byValue = await openService(cLibrary(file, { counter: { data: "i32" } }));
   assert(byValue.ok);
   assert.throws(() => cLibrary(file, { twice: { args: [Point], returns: Point } }), /by value/);
 } else {
-  assert.equal(cFunctionAt(address, ["i32"], "i32")(5), -5);
   const s = await open(
     cLibrary(file, {
       twice: { args: [Point], returns: Point },

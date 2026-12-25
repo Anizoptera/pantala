@@ -374,7 +374,6 @@ function callbackError(name: string, thrown: { cause: unknown }) {
 
 /**
  * Call a function by its address, for example one a library returned. The library must stay open.
- * Node cannot do this.
  */
 export function cFunctionAt<
   const P extends readonly Exclude<CArgument, CCallback>[],

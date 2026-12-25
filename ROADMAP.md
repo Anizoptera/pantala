@@ -10,8 +10,10 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 **Work order.**
 
-1. The first release, held until the maintainer says so. The project may get a different name first, so rename nothing before that choice. If the name stays, the npm package is `@anizoptera/native-boundary` and the crates keep theirs. Once released, a new name breaks every import. Before publishing, rerun the [Linux check](AGENTS.md#rules) on the revision to release and test each consumer against the exact packages from a local registry.
-2. After the release: the [UUID bridge](#uuid-bridge) and the [terminal UI](#terminal-ui). Both are finished and tested. Both repositories count as public, and the maintainer wants nothing of this library public earlier.
+1. Close the gaps against the [HLD](HLD.md). What other bridges offer and this one refuses is listed with its reason in [other bridges](docs/compatibility.md#other-bridges).
+   - [ ] **Choose the route per call.** The HLD asks for the best permitted path automatically, adapted to the input. `prefer` follows the order the caller wrote. Done when a caller names only the permitted routes and an input that favours the other route takes it, without losing a guarantee.
+2. The first release, held until the maintainer says so. The project may get a different name first, so rename nothing before that choice. If the name stays, the npm package is `@anizoptera/native-boundary` and the crates keep theirs. Once released, a new name breaks every import. Before publishing, rerun the [Linux check](AGENTS.md#rules) on the revision to release and test each consumer against the exact packages from a local registry.
+3. After the release: the [UUID bridge](#uuid-bridge) and the [terminal UI](#terminal-ui). Both are finished and tested. Both repositories count as public, and the maintainer wants nothing of this library public earlier.
 
 **Derived design.** The delivery order, interfaces and checks below are proposals. [Injecting a failure after real release](docs/measurements.md#recovery-across-callers) exposed retries in a cached loader and an independent fresh open. Even fixing an inner loader leaves outer callers free to repeat the mistake.
 
