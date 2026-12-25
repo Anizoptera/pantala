@@ -8,11 +8,10 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 **Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name, a deployment, new public loader callbacks, a universal Wasm port and a browser commitment still need a ruling. Only the maintainer can change caller guarantees, costs, risks or permissions.
 
-**Work order.** The first release waits for the first two.
+**Work order.** The first release waits for the first.
 
 1. [Move the largest consumer](#largest-consumer) to generated services. It decides whether the library covers a real program.
-2. [Run the examples of the other bridges](#examples-of-other-bridges) here. The comparison so far rests on their guides.
-3. After the release: the [UUID bridge](#uuid-bridge) and the [terminal UI](#terminal-ui). Both are finished and tested. Both repositories count as public, and the maintainer wants nothing of this library public earlier.
+2. After the release: the [UUID bridge](#uuid-bridge) and the [terminal UI](#terminal-ui). Both are finished and tested. Both repositories count as public, and the maintainer wants nothing of this library public earlier.
 
 **Derived design.** The delivery order, interfaces and checks below are proposals. [Injecting a failure after real release](docs/measurements.md#recovery-across-callers) exposed retries in a cached loader and an independent fresh open. Even fixing an inner loader leaves outer callers free to repeat the mistake.
 
@@ -49,10 +48,6 @@ On the Rust side switch each authorized consumer per installed feature. For each
 ### Largest consumer
 
 - [ ] **Move its remaining hand-written Node-API functions to generated services** and delete its own value bridge, cancellation flags and hand-copied types. Join its modules as one service with [`joinCalls`](README.md#objects-promises-and-callbacks). Move whole modules in large groups, those that share an object together. Build and test once per group. Done when its production build needs no Node-API code and its own tests pass on each permitted route. Anything a call needs and the library lacks is fixed here first. Edits: its bridge crate, its binding package and their callers.
-
-### Examples of other bridges
-
-- [ ] **Port each value and lifetime shape of their own examples** to one generated service: napi-rs first, then wasm-bindgen, UniFFI and Neon. Run it on every host. Write a shape that behaves differently or is refused into the [comparison](docs/compatibility.md#other-bridges) with its reason. Fix here what an authorized caller needs. Done when every row there names what was run. Edits: the example service, its client and the comparison.
 
 ### Proposals, not queued
 

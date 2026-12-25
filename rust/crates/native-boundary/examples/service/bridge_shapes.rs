@@ -123,6 +123,15 @@ pub struct Timed {
     took: chrono::Duration,
 }
 
+#[derive(Deserialize, TS)]
+pub struct Line {
+    from: (f32, f32),
+    to: (f32, f32),
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct Nothing {}
+
 /// An expression inside an expression.
 #[derive(Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -159,6 +168,28 @@ pub mod shapes {
             return Labelled(first.0 + &second.0, first.1 + second.1, second.2);
         }
         first
+    }
+
+    pub fn gradient(line: &Line) -> Option<f32> {
+        let run = line.to.0 - line.from.0;
+        (run != 0.0).then(|| (line.to.1 - line.from.1) / run)
+    }
+
+    pub fn join(parts: &[String], separator: &str) -> String {
+        parts.join(separator)
+    }
+
+    pub fn same_nothing(nothing: Nothing) -> Nothing {
+        nothing
+    }
+
+    pub fn half_empty(values: Option<Vec<Option<f64>>>) -> usize {
+        values.map_or(0, |values| values.iter().flatten().count())
+    }
+
+    /// Without the number it adds one.
+    pub fn add_or_one(number: i32, other: Option<i32>) -> i32 {
+        number + other.unwrap_or(1)
     }
 
     pub fn nested_numbers() -> [[[u32; 1]; 1]; 2] {
@@ -275,11 +306,25 @@ pub mod shapes {
         }
     }
 
+    /// What a foreign object would implement, one function each.
+    pub fn introduce(name: Callback<(), String>, greet: Callback<(String,), String>) -> String {
+        name.call(())
+            .and_then(|name| greet.call((name,)))
+            .unwrap_or_default()
+    }
+
+    /// The caller's functions may wait.
+    pub async fn introduce_later(
+        name: Callback<(), String>,
+        greet: Callback<(String,), String>,
+    ) -> Result<String, String> {
+        let failed = |error: calls::CallbackFailed| error.to_string();
+        let name = name.request(()).await.map_err(failed)?;
+        greet.request((name,)).await.map_err(failed)
+    }
+
     /// Asks from several threads at once.
-    pub async fn ask_from_threads(
-        threads: u32,
-        ask: Callback<(u32,), u32>,
-    ) -> Result<u32, String> {
+    pub async fn ask_from_threads(threads: u32, ask: Callback<(u32,), u32>) -> Result<u32, String> {
         let ask = Arc::new(ask);
         let (send, answers) = std::sync::mpsc::channel();
         for number in 0..threads {
@@ -290,8 +335,13 @@ pub mod shapes {
             super::on_a_thread(work);
         }
         drop(send);
-        super::off_this_thread(move || answers.into_iter().map(|answer| answer.unwrap_or(1000)).sum())
-            .await
+        super::off_this_thread(move || {
+            answers
+                .into_iter()
+                .map(|answer| answer.unwrap_or(1000))
+                .sum()
+        })
+        .await
     }
 
     /// An object that JavaScript holds. Its field is private, so each fact has a method.
@@ -326,6 +376,33 @@ pub mod shapes {
         pub async fn name_later(&self) -> String {
             self.name()
         }
+    }
+
+    /// A constructor that can fail, with an error that is itself an object.
+    pub fn hatch_named(name: &str) -> Result<Held<Bird>, Held<Bird>> {
+        let bird = Held::new(hatch(name));
+        if name.is_empty() { Err(bird) } else { Ok(bird) }
+    }
+
+    /// A constructor that waits.
+    pub async fn hatch_later(name: String) -> Held<Bird> {
+        Held::new(hatch(&name))
+    }
+
+    /// Rust compares objects. JavaScript sees only their handles.
+    pub fn same_bird(a: Held<Bird>, b: Held<Bird>) -> bool {
+        std::ptr::eq(&raw const *a, &raw const *b)
+    }
+
+    /// Rust keeps an object of the caller for the whole process.
+    static FAVOURITE: Mutex<Option<Held<Bird>>> = Mutex::new(None);
+
+    pub fn set_favourite(bird: Option<Held<Bird>>) {
+        *FAVOURITE.lock().expect("no panic holds it") = bird;
+    }
+
+    pub fn favourite() -> Option<Held<Bird>> {
+        FAVOURITE.lock().expect("no panic holds it").clone()
     }
 
     /// The same bird each time.

@@ -791,10 +791,15 @@ function openService<T extends object>(
     call.finish();
   }
 
+  // Rust writes `()`, the tuple of a function without arguments, as null.
+  function run(slot: number, json: Uint8Array) {
+    const args = readValue(json, hold) as unknown[] | null;
+    return functions.get(slot)?.(...(args ?? []));
+  }
+
   // Rust waits for this answer on another thread, so the function can take its time.
   function ask(id: number, slot: number, json: Uint8Array) {
-    const args = readValue(json, hold) as unknown[];
-    void (async () => functions.get(slot)?.(...args))().then(
+    void (async () => run(slot, json))().then(
       (value) => answer(id, value),
       (error: unknown) => refuse(id, error),
     );
@@ -822,8 +827,7 @@ function openService<T extends object>(
   // Rust calls this on our own stack. Nothing may be thrown through it.
   function invoke(slot: number, length: number) {
     try {
-      const args = readValue(lane().collect(length), hold) as unknown[];
-      const value = functions.get(slot)?.(...args);
+      const value = run(slot, lane().collect(length));
       if (isPromise(value)) {
         value.catch(() => {});
         throw new TypeError("Rust cannot wait for a promise here. Return the value itself.");

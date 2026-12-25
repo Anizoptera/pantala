@@ -7,7 +7,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     pin::Pin,
     sync::{
-        Arc, Condvar, Mutex, PoisonError,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, AtomicU8, Ordering},
     },
     task::{Context, Poll, Wake, Waker},
@@ -27,7 +27,8 @@ pub(super) struct Task {
     queued: AtomicBool,
     /// `STARTED` and `CANCELLED`. One atomic decides which came first.
     stage: AtomicU8,
-    /// Where it runs instead of on our own threads.
+    /// Where it runs instead of on our own threads. WebAssembly has one thread and runs it there.
+    #[cfg_attr(target_family = "wasm", expect(dead_code))]
     spawn: Option<Spawn>,
     /// Whether JavaScript learns why it failed.
     withhold: bool,
@@ -139,16 +140,21 @@ impl Wake for Task {
 
 struct Queue {
     waiting: VecDeque<Arc<Task>>,
+    #[cfg(not(target_family = "wasm"))]
     idle: usize,
+    #[cfg(not(target_family = "wasm"))]
     threads: usize,
 }
 
 static QUEUE: Mutex<Queue> = Mutex::new(Queue {
     waiting: VecDeque::new(),
+    #[cfg(not(target_family = "wasm"))]
     idle: 0,
+    #[cfg(not(target_family = "wasm"))]
     threads: 0,
 });
-static WAITING: Condvar = Condvar::new();
+#[cfg(not(target_family = "wasm"))]
+static WAITING: std::sync::Condvar = std::sync::Condvar::new();
 
 pub(super) fn submit(task: Arc<Task>) {
     if task.queued.swap(true, Ordering::AcqRel) {

@@ -452,7 +452,9 @@ fn one_call(
         cancellation.map(|_| quote!(let cancellation = #krate::calls::Cancellation::default();));
     let ident = &sig.ident;
     // A bare name would find the argument that carries the same one.
-    let path = function.on.map_or_else(|| quote!(self::), |on| quote!(#on::));
+    let path = function
+        .on
+        .map_or_else(|| quote!(self::), |on| quote!(#on::));
     let wait = sig.asyncness.map(|_| quote!(.await));
     let unit: Type = parse_quote!(());
     let returned = match &sig.output {

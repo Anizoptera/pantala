@@ -2,8 +2,8 @@
 #![allow(deprecated)]
 
 use chrono::{
-    Date, DateTime, Duration, FixedOffset, Month, NaiveDate, NaiveDateTime, NaiveTime,
-    TimeZone, Utc, Weekday,
+    Date, DateTime, Duration, FixedOffset, Month, NaiveDate, NaiveDateTime, NaiveTime, TimeZone,
+    Utc, Weekday,
 };
 
 use super::{Config, TS, impl_primitives};

@@ -340,24 +340,35 @@ For a batch with both implementations, generate both bindings from one operation
 
 ## Other bridges
 
-What napi-rs, wasm-bindgen, UniFFI, Specta, Koffi and Neon let a caller do that a generated service does differently or not at all. Taken from their guides on 2026-12-24. Nothing here was run against them.
+What napi-rs, wasm-bindgen, UniFFI, Specta, Koffi and Neon let a caller do that a generated service does differently or not at all.
 
-| They offer | Here | Why |
-|---|---|---|
-| Returned streams and async iterators (napi-rs) | `calls::Stream` | |
-| A function JavaScript passes once and Rust calls for years (napi-rs, Neon) | Return a `Stream` of the events | The reader sets the speed and leaving the loop ends it. With a stored function events pile up and nobody knows when to let go. |
-| A `ReadableStream` as an argument (napi-rs) | An object with a method that takes `&[u8]`. Await each call | The same back-pressure without tying Rust to one stream class. |
-| `BigInt` for 64-bit integers (napi-rs, wasm-bindgen, Koffi) | A number up to 2^53, or an error that says to return a `String` | JSON has no `BigInt`. [C libraries](../README.md#call-a-c-library) do use it. |
-| `Set` (napi-rs) | What serde writes: text, objects and lists | One owner decides the shape. |
-| Constructors, getters and setters (napi-rs, wasm-bindgen) | A `pub fn` that returns the object, and methods | One way to make an object, which can also fail or wait. |
-| Several objects in one answer, or in one argument (UniFFI) | `calls::Held` at any depth | |
-| One object that implements a Rust trait (UniFFI) | One `Callback` argument per function | Same reach, more arguments. |
-| Any function of the page or of Node from Rust (wasm-bindgen, Neon) | Only the functions the caller passed | Rust reaches nothing the caller did not grant. |
-| Waiting for a promise inside an ordinary Wasm function (wasm-bindgen, experimental) | `request(..).await` in an `async fn` | Safari and Node 24 still lack the engine feature by default. |
-| Writing into a buffer of the caller (napi-rs, wasm-bindgen, Koffi) | A new array per answer. [C libraries](../README.md#call-a-c-library) can write in place | Rust would hold memory that JavaScript can detach. |
-| A loader that picks the file for the platform (napi-rs) | The caller names the file, as the [README](../README.md#call-rust-from-javascript) shows | The names and places of the files belong to the package that ships them, and so do building and publishing. |
-| Variadic C functions (Koffi) | Refused | A generated signature fixes the arguments. |
-| Bindings for other languages and schema formats (UniFFI, Specta) | TypeScript only | Outside the [HLD](../HLD.md). |
+The value and lifetime shapes of their own examples are ported to one service, [`bridge_shapes.rs`](../rust/crates/native-boundary/examples/service/bridge_shapes.rs). [Its client](../scripts/bridge-shapes-client.mts) calls each one on Bun, Node.js and Deno through FFI, Node-API (not on Deno) and WebAssembly in `bun run check:installed`. Sources: napi-rs `04bac5f9`, wasm-bindgen `8b1d0ff`, UniFFI `3c41e07` and Neon `bb9d461`, read 2026-12-25. Their own bridges were not run, so nothing here compares speed. Specta and Koffi rest on their guides. The last column names the call that shows the behavior here.
+
+| They offer | Here | Why | Run |
+|---|---|---|---|
+| Returned streams and async iterators (napi-rs) | `calls::Stream`. It produces ahead of its reader | | `allFibonacci` |
+| A stream that rejects (napi-rs) | Items of `Result`. The failure is the last item | What came before it is kept. | `failingChunks` |
+| A generator steered by `next(value)` (napi-rs) | An object with a method | | `Fibonacci.next` |
+| A function JavaScript passes once and Rust calls for years (napi-rs, Neon) | Return a `Stream` of the events | The reader sets the speed and leaving the loop ends it. With a stored function events pile up and nobody knows when to let go. | `allFibonacci` |
+| A `ReadableStream` as an argument (napi-rs) | An object with a method that takes `&[u8]`. Await each call | The same back-pressure without tying Rust to one stream class. | `Collector.write` |
+| `BigInt` for 64-bit integers (napi-rs, wasm-bindgen, Koffi) | A number up to 2^53, or an error that says to return a `String` | JSON has no `BigInt`. [C libraries](../README.md#call-a-c-library) do use it. | `addExactly` |
+| `Set` (napi-rs, UniFFI, Neon) | What serde writes: a list. A `Set` as an argument is refused | One owner decides the shape. | `sameSet` |
+| `Date` (napi-rs, UniFFI, Neon) | Text with every digit and the time zone | A `Date` keeps neither nanoseconds nor the zone. | `later` |
+| A tagged enum around a tuple or a list (napi-rs, UniFFI) | Name its content with `serde(tag, content)` | Serde has no place for it otherwise. | `samePlaces` |
+| Functions in a record, or a function as the answer (napi-rs) | An argument of its own, or an object with a method | Its lifetime is visible in the signature. | `catch`, `Fibonacci.next` |
+| The same JavaScript object for the same Rust object (napi-rs) | A new handle per answer. Compare in Rust | Closing one handle cannot break another. | `nationalBird`, `sameBird` |
+| An error class of the exporter (napi-rs, UniFFI, Neon) | `{ ok: false, error }` with any fields, a cause or an object | The type shows every failure and a caller cannot miss it. | `refuse`, `hatchNamed` |
+| A failing callback as an error value (UniFFI) | Rust sees the error, and the caller gets the value that was thrown | Nothing of it is lost on the way. | `catch` |
+| Constructors, getters and setters (napi-rs, wasm-bindgen) | A `pub fn` that returns the object, and methods | One way to make an object, which can also fail or wait. | `hatchNamed`, `hatchLater` |
+| Several objects in one answer, or in one argument (UniFFI) | `calls::Held` at any depth | | `buildAviary`, `visit` |
+| One object that implements a Rust trait (UniFFI) | One `Callback` argument per function | Same reach, more arguments. | `introduce` |
+| Any function of the page or of Node from Rust (wasm-bindgen, Neon) | Only the functions the caller passed | Rust reaches nothing the caller did not grant. | nothing to run |
+| Waiting for a promise inside an ordinary Wasm function (wasm-bindgen, experimental) | `request(..).await` in an `async fn` | Safari and Node 24 still lack the engine feature by default. | `introduceLater` |
+| Writing into a buffer of the caller (napi-rs, wasm-bindgen, Koffi) | A new array per answer. [C libraries](../README.md#call-a-c-library) can write in place | Rust would hold memory that JavaScript can detach. | `smallNumbers` |
+| A loader that picks the file for the platform (napi-rs) | The caller names the file, as the [README](../README.md#call-rust-from-javascript) shows | The names and places of the files belong to the package that ships them, and so do building and publishing. | nothing to run |
+| Variadic C functions (Koffi) | Refused | A generated signature fixes the arguments. | nothing to run |
+| Bindings for other languages and schema formats (UniFFI, Specta) | TypeScript only | Outside the [HLD](../HLD.md). | nothing to run |
+| Symbols, `this`, property descriptors, evaluating code (napi-rs, Neon) | Refused | They name things of one JavaScript engine. A value crosses, never the engine. | nothing to run |
 
 ## Proof of coverage
 

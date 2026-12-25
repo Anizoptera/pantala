@@ -41,6 +41,12 @@ function checkValues(service: Shapes) {
     { merge: true },
   ]);
   assert.deepEqual(service.mergeLabelled(labelled, labelled), labelled);
+  assert.equal(service.gradient({ from: [0, 0], to: [2, 1] }), 0.5);
+  assert.equal(service.gradient({ from: [0, 0], to: [0, 1] }), null);
+  assert.equal(service.join(["a", "", "b"], "-"), "a--b");
+  assert.deepEqual(service.sameNothing({}), {});
+  assert.equal(service.halfEmpty([1, null, 0]) + service.halfEmpty(), 2);
+  assert.deepEqual([service.addOrOne(1), service.addOrOne(1, 5)], [2, 6]);
   assert.deepEqual(service.nestedNumbers(), [[[1]], [[1]]]);
 
   // Keys stay data, whatever they mean to JavaScript or C.
@@ -123,6 +129,8 @@ function checkCallback(service: Shapes, refused: boolean) {
     service.catch(() => null),
     "None",
   );
+  const bird = { name: () => "Bob", greet: (name: string) => "Hello, " + name };
+  assert.equal(service.introduce(bird.name, bird.greet), "Hello, Bob");
   // Rust sees the failure and can clean up. The caller gets the very error that was thrown.
   const thrown = new Error("from JavaScript");
   const fail = () => {
@@ -145,10 +153,22 @@ function checkObjects(service: Shapes) {
   assert.equal(service.hatchMaybe(), null);
   assert.equal(service.hatchMaybe("a")!.name(), "a");
 
+  // An error can be an object with methods.
+  const hatched = service.hatchNamed("a");
+  const refused = service.hatchNamed("");
+  assert(hatched.ok && hatched.value.name() === "a");
+  assert(!refused.ok && refused.error.name() === "");
+  service.setFavourite(hatched.value);
+  hatched.value.close();
+  assert.equal(service.favourite()!.name(), "a");
+  service.setFavourite(null);
+  assert.equal(service.favourite(), null);
+
   // One Rust object, but each answer gives JavaScript its own handle for it.
   const first = service.nationalBird();
   const second = service.nationalBird();
   assert.notEqual(first, second);
+  assert(service.sameBird(first, second) && !service.sameBird(first, child));
   first.rename("robin 2");
   first.close();
   assert.equal(second.name(), "robin 2");
@@ -176,8 +196,16 @@ function checkObjects(service: Shapes) {
   assert.deepEqual([numbers.next(), numbers.next(), numbers.next(7), numbers.next()], [1, 1, 7, 8]);
 }
 
+const greetLater = async (name: string) => "Hello, " + name;
+
 async function checkLater(service: Shapes, route: string) {
-  assert.equal(await service.hatch("later").nameLater(), "later");
+  const later = await service.hatchLater("later");
+  assert.equal(await later.nameLater(), "later");
+
+  assert.deepEqual(await service.introduceLater(async () => "Bob", greetLater), {
+    ok: true,
+    value: "Hello, Bob",
+  });
 
   const numbers: number[] = [];
   for await (const number of service.allFibonacci()) {
