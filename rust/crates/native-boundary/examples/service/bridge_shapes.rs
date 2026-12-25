@@ -1,0 +1,463 @@
+//! The values and lifetimes that the examples of napi-rs, wasm-bindgen, UniFFI and Neon show and that the rest of this
+//! service does not. `docs/compatibility.md` tells which of them behave differently here.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    sync::{Arc, Mutex, Weak},
+};
+
+use native_boundary::{
+    calls::{self, Held},
+    types::TS,
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct Merge {
+    merge: bool,
+}
+
+/// A struct without field names is a tuple.
+#[derive(Serialize, Deserialize, TS)]
+pub struct Labelled(String, u32, Option<Merge>);
+
+/// One field without a name is that field.
+#[derive(Serialize, Deserialize, TS)]
+pub struct Mixed(Vec<TextOrNumber>);
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(untagged)]
+pub enum TextOrNumber {
+    Number(u32),
+    Text(String),
+    Truth(bool),
+    Inside { v: Box<Self> },
+}
+
+/// Told apart by their fields alone.
+#[derive(Deserialize, TS)]
+#[serde(untagged)]
+pub enum ByField {
+    First {
+        #[allow(dead_code)]
+        foo: u32,
+    },
+    Second {
+        #[allow(dead_code)]
+        bar: u32,
+    },
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(tag = "type2", rename_all = "lowercase")]
+pub enum Occasion {
+    Hello,
+    Greeting { name: String },
+    Optional { name: Option<String> },
+    Birthday { name: String, age: u8 },
+}
+
+/// A variant with unnamed fields needs a name for its content.
+#[derive(Serialize, Deserialize, TS)]
+#[serde(tag = "kind", content = "at")]
+pub enum Place {
+    Nowhere,
+    Point(u32, u32),
+}
+
+/// Crosses as its number.
+#[derive(Clone, Copy, TS)]
+#[ts(type = "1 | 2 | 6")]
+#[repr(u8)]
+pub enum Step {
+    One = 1,
+    Two = 2,
+    Six = 6,
+}
+
+impl Serialize for Step {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_u8(*self as u8)
+    }
+}
+
+impl<'de> Deserialize<'de> for Step {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match u8::deserialize(deserializer)? {
+            1 => Ok(Self::One),
+            2 => Ok(Self::Two),
+            6 => Ok(Self::Six),
+            other => Err(serde::de::Error::custom(format!("{other} is no step"))),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct OddNames {
+    #[serde(rename = "vite:import-glob")]
+    glob: bool,
+    #[serde(rename = "\0virtual")]
+    hidden: String,
+    #[serde(default = "two")]
+    r#where: u32,
+}
+
+fn two() -> u32 {
+    2
+}
+
+/// An error keeps its cause and any other fact.
+#[derive(Serialize, TS)]
+pub struct Refusal {
+    code: &'static str,
+    message: String,
+    cause: Option<Box<Self>>,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct Timed {
+    at: chrono::DateTime<chrono::Utc>,
+    #[serde(default)]
+    until: Option<chrono::DateTime<chrono::FixedOffset>>,
+    took: chrono::Duration,
+}
+
+/// An expression inside an expression.
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum Sum {
+    Value(i64),
+    Add(Vec<Self>),
+}
+
+#[derive(Serialize, TS)]
+pub struct Aviary {
+    bird: Held<shapes::Bird>,
+    spare: Option<Held<shapes::Bird>>,
+}
+
+#[derive(Deserialize, TS)]
+pub struct Visit {
+    bird: Held<shapes::Bird>,
+    #[serde(default)]
+    others: Vec<Held<shapes::Bird>>,
+}
+
+#[calls::export]
+pub mod shapes {
+    use native_boundary::calls::{Bytes, Callback, Stream};
+
+    use super::*;
+
+    pub fn add_tuple(value: (u32, String, u8)) -> u32 {
+        value.0 + u32::from(value.2)
+    }
+
+    pub fn merge_labelled(first: Labelled, second: Labelled) -> Labelled {
+        if second.2.as_ref().is_some_and(|merge| merge.merge) {
+            return Labelled(first.0 + &second.0, first.1 + second.1, second.2);
+        }
+        first
+    }
+
+    pub fn nested_numbers() -> [[[u32; 1]; 1]; 2] {
+        [[[1]], [[1]]]
+    }
+
+    pub fn same_map(map: BTreeMap<String, u32>) -> BTreeMap<String, u32> {
+        map
+    }
+
+    pub fn number_keys(map: BTreeMap<i32, bool>) -> BTreeMap<i32, bool> {
+        map
+    }
+
+    pub fn same_set(set: BTreeSet<String>) -> BTreeSet<String> {
+        set
+    }
+
+    pub fn same_mixed(mixed: Mixed) -> Mixed {
+        mixed
+    }
+
+    pub fn which(value: ByField) -> char {
+        match value {
+            ByField::First { .. } => 'A',
+            ByField::Second { .. } => 'B',
+        }
+    }
+
+    pub fn same_occasion(occasion: Occasion) -> Occasion {
+        occasion
+    }
+
+    pub fn same_places(places: Vec<Place>) -> Vec<Place> {
+        places
+    }
+
+    pub fn next_step(step: Step) -> Step {
+        match step {
+            Step::One => Step::Two,
+            Step::Two | Step::Six => Step::Six,
+        }
+    }
+
+    pub fn same_odd_names(names: OddNames) -> OddNames {
+        names
+    }
+
+    pub fn same_json(value: serde_json::Value) -> serde_json::Value {
+        value
+    }
+
+    pub fn deep_json(depth: u32) -> serde_json::Value {
+        (0..depth).fold(
+            serde_json::Value::Null,
+            |inside, _| serde_json::json!({ "a": inside }),
+        )
+    }
+
+    pub fn later(times: Timed) -> Timed {
+        Timed {
+            at: times.at + times.took,
+            ..times
+        }
+    }
+
+    pub fn join_path(path: PathBuf, segment: &str) -> PathBuf {
+        path.join(segment)
+    }
+
+    pub fn upper(letter: char) -> char {
+        letter.to_ascii_uppercase()
+    }
+
+    /// Fails where the sum leaves its type.
+    pub fn add_exactly(a: u64, b: u64) -> Result<u64, String> {
+        a.checked_add(b).ok_or_else(|| format!("{a} + {b}"))
+    }
+
+    pub fn total(sum: Sum) -> i64 {
+        match sum {
+            Sum::Value(value) => value,
+            Sum::Add(parts) => parts.into_iter().map(total).sum(),
+        }
+    }
+
+    pub fn small_numbers(signed: Vec<i8>, by: &[u16]) -> Vec<i16> {
+        let by = by.iter().map(|by| i16::try_from(*by).unwrap_or(0));
+        signed.into_iter().map(i16::from).chain(by).collect()
+    }
+
+    pub fn large_numbers(values: Vec<i64>) -> Vec<i64> {
+        values
+    }
+
+    pub fn refuse() -> Result<(), Refusal> {
+        let cause = Refusal {
+            code: "inner",
+            message: "Inner\0Error".to_owned(),
+            cause: None,
+        };
+        Err(Refusal {
+            code: "outer",
+            message: "Manual Error".to_owned(),
+            cause: Some(Box::new(cause)),
+        })
+    }
+
+    /// What Rust learns when the callback throws, and what it returns otherwise.
+    pub fn catch(callback: Callback<(Option<String>, String), Option<u32>>) -> String {
+        match callback.call((None, "World".to_owned())) {
+            Ok(value) => format!("{value:?}"),
+            Err(error) => error.to_string(),
+        }
+    }
+
+    /// Asks from several threads at once.
+    pub async fn ask_from_threads(
+        threads: u32,
+        ask: Callback<(u32,), u32>,
+    ) -> Result<u32, String> {
+        let ask = Arc::new(ask);
+        let (send, answers) = std::sync::mpsc::channel();
+        for number in 0..threads {
+            let (ask, send) = (Arc::clone(&ask), send.clone());
+            let work = async move {
+                let _ = send.send(ask.request((number,)).await);
+            };
+            super::on_a_thread(work);
+        }
+        drop(send);
+        super::off_this_thread(move || answers.into_iter().map(|answer| answer.unwrap_or(1000)).sum())
+            .await
+    }
+
+    /// An object that JavaScript holds. Its field is private, so each fact has a method.
+    pub struct Bird {
+        name: Mutex<String>,
+    }
+
+    pub fn hatch(name: &str) -> Bird {
+        Bird {
+            name: Mutex::new(name.to_owned()),
+        }
+    }
+
+    pub fn hatch_maybe(name: Option<String>) -> Option<Held<Bird>> {
+        name.map(|name| Held::new(hatch(&name)))
+    }
+
+    impl Bird {
+        pub fn name(&self) -> String {
+            self.name.lock().expect("no panic holds it").clone()
+        }
+
+        pub fn rename(&self, name: &str) {
+            name.clone_into(&mut self.name.lock().expect("no panic holds it"));
+        }
+
+        /// Another object from this one.
+        pub fn child(&self) -> Held<Self> {
+            Held::new(hatch(&format!("{} junior", self.name())))
+        }
+
+        pub async fn name_later(&self) -> String {
+            self.name()
+        }
+    }
+
+    /// The same bird each time.
+    pub fn national_bird() -> Held<Bird> {
+        static BIRD: std::sync::LazyLock<Held<Bird>> =
+            std::sync::LazyLock::new(|| Held::new(hatch("robin")));
+        BIRD.clone()
+    }
+
+    pub fn build_aviary() -> Aviary {
+        Aviary {
+            bird: Held::new(hatch("Carolyn")),
+            spare: None,
+        }
+    }
+
+    pub fn visit(visit: Visit) -> Held<Bird> {
+        visit.others.into_iter().next().unwrap_or(visit.bird)
+    }
+
+    /// Lends itself to the remotes it returns.
+    pub struct Repository {
+        directory: String,
+        remotes: Mutex<Vec<Weak<str>>>,
+    }
+
+    /// Keeps the repository alive, also after JavaScript let it go.
+    pub struct Remote {
+        repository: Held<Repository>,
+        name: Arc<str>,
+    }
+
+    pub fn open_repository(directory: &str) -> Repository {
+        Repository {
+            directory: directory.to_owned(),
+            remotes: Mutex::default(),
+        }
+    }
+
+    pub fn open_remote(repository: Held<Repository>, name: &str) -> Remote {
+        let name: Arc<str> = name.into();
+        let mut remotes = repository.remotes.lock().expect("no panic holds it");
+        remotes.push(Arc::downgrade(&name));
+        drop(remotes);
+        Remote { repository, name }
+    }
+
+    impl Repository {
+        /// Only those somebody still holds.
+        pub fn remotes(&self) -> Vec<String> {
+            let remotes = self.remotes.lock().expect("no panic holds it");
+            let alive = remotes.iter().filter_map(Weak::upgrade);
+            alive.map(|name| name.as_ref().to_owned()).collect()
+        }
+    }
+
+    impl Remote {
+        pub fn address(&self) -> String {
+            format!("{}/{}", self.repository.directory, self.name)
+        }
+    }
+
+    /// A generator that JavaScript can steer.
+    pub struct Fibonacci(Mutex<(u32, u32)>);
+
+    pub fn fibonacci() -> Fibonacci {
+        Fibonacci(Mutex::new((0, 1)))
+    }
+
+    impl Fibonacci {
+        pub fn next(&self, from: Option<u32>) -> u32 {
+            let mut state = self.0.lock().expect("no panic holds it");
+            *state = match from {
+                Some(from) => (from, from + 1),
+                // A stream produces ahead of its reader, so this can go past what anyone asked for.
+                None => (state.1, state.0.wrapping_add(state.1)),
+            };
+            state.0
+        }
+    }
+
+    /// Numbers without an end.
+    pub fn all_fibonacci() -> Stream<u32> {
+        let numbers = fibonacci();
+        Stream::from_iterator(std::iter::from_fn(move || Some(numbers.next(None))))
+    }
+
+    /// Fails after the first chunk.
+    pub fn failing_chunks() -> Stream<Result<Bytes, String>> {
+        Stream::from_iterator([Ok(Bytes(b"partial".to_vec())), Err("boom".to_owned())].into_iter())
+    }
+
+    /// Reads the chunks that JavaScript hands over one at a time.
+    #[derive(Default)]
+    pub struct Collector(Mutex<Vec<u8>>);
+
+    pub fn collect_chunks() -> Collector {
+        Collector::default()
+    }
+
+    impl Collector {
+        pub async fn write(&self, chunk: Vec<u8>) {
+            self.0.lock().expect("no panic holds it").extend(chunk);
+        }
+
+        pub fn finish(&self) -> Vec<u8> {
+            std::mem::take(&mut *self.0.lock().expect("no panic holds it"))
+        }
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn on_a_thread(work: impl Future<Output = ()> + Send + 'static) {
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread().build();
+        runtime.expect("no runtime").block_on(work);
+    });
+}
+
+#[cfg(not(target_family = "wasm"))]
+async fn off_this_thread<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    let (send, answer) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || drop(send.send(work())));
+    answer.await.map_err(|error| error.to_string())
+}
+
+#[cfg(target_family = "wasm")]
+fn on_a_thread(_: impl Future<Output = ()>) {}
+
+#[cfg(target_family = "wasm")]
+async fn off_this_thread<T>(_: impl FnOnce() -> T) -> Result<T, String> {
+    Err("WebAssembly has no threads".to_owned())
+}

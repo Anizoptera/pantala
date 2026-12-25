@@ -46,6 +46,7 @@ try {
     mkdir(installed, { recursive: true }),
     copyFile("scripts/installed.mts", client),
     copyFile("scripts/service-client.mts", serviceClient),
+    copyFile("scripts/bridge-shapes-client.mts", join(dir, "bridge-shapes-client.mts")),
     copyFile("scripts/c-client.mts", cClient),
     copyFile("scripts/blood-client.mts", bloodClient),
     $`cc -shared -fPIC -O1 -Wall -Werror scripts/blood.c -o ${blood}`,
@@ -57,7 +58,7 @@ try {
         "-p",
         "native-boundary",
         "--features",
-        "calls",
+        "calls,chrono-impl,serde-json-impl",
         "--example",
         "service",
       ];

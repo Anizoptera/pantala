@@ -25,6 +25,7 @@ import type { TextSearch } from "./textSearch.ts";
 import { documentTools } from "./documentTools.ts";
 // @ts-ignore The import exists only there.
 import type { DocumentTools } from "./documentTools.ts";
+import { checkBridgeShapes } from "./bridge-shapes-client.mts";
 
 // A host can end quietly while something is still awaited. Only the last line clears this.
 process.exitCode = 1;
@@ -582,6 +583,8 @@ for (const binding of [
   if (binding === staleNative || binding === staleAddon)
     assert.match(String(stale.error.causes[0]), /Rebuild it/);
 }
+
+await checkBridgeShapes(file, readFileSync(moduleFile), addonFile, Boolean(scoped));
 
 // One stale module refuses the whole library.
 {

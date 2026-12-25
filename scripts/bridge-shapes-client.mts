@@ -1,0 +1,204 @@
+// What the examples of napi-rs, wasm-bindgen, UniFFI and Neon do, asked of one generated service.
+// Where a value comes back differently from theirs, docs/compatibility.md tells it too.
+import assert from "node:assert/strict";
+import { addonCalls, nativeCalls, openService, wasmCalls } from "native-boundary/binding";
+// @ts-ignore The import exists only there.
+import { shapes } from "./shapes.ts";
+// @ts-ignore The import exists only there.
+import type { Shapes } from "./shapes.ts";
+
+export async function checkBridgeShapes(
+  file: string,
+  module: Parameters<typeof wasmCalls>[0],
+  addonFile?: string,
+  /** Deno may open only this library. */
+  scoped = false,
+) {
+  for (const [binding, route] of [
+    ...(addonFile
+      ? ([[addonCalls(addonFile, "callTextSearch", shapes), "Node-API"]] as const)
+      : []),
+    [nativeCalls(file, shapes), "FFI"],
+    [wasmCalls(module, shapes), "Wasm"],
+  ] as const) {
+    const opened = await openService(binding);
+    if (!opened.ok) throw new AggregateError(opened.error.causes, opened.error.message);
+    assert.equal(opened.route, route);
+    checkValues(opened.value);
+    checkCallback(opened.value, route === "Node-API" || (scoped && route === "FFI"));
+    checkObjects(opened.value);
+    await checkLater(opened.value, route);
+    opened.value.close();
+  }
+}
+
+function checkValues(service: Shapes) {
+  const labelled = ["a", 1, null] as const;
+  assert.equal(service.addTuple([1, "text", 2] as const), 3);
+  assert.deepEqual(service.mergeLabelled(labelled, ["b", 2, { merge: true }]), [
+    "ab",
+    3,
+    { merge: true },
+  ]);
+  assert.deepEqual(service.mergeLabelled(labelled, labelled), labelled);
+  assert.deepEqual(service.nestedNumbers(), [[[1]], [[1]]]);
+
+  // Keys stay data, whatever they mean to JavaScript or C.
+  const map = JSON.parse('{"":1,"__proto__":3,"a\\u0000c":2}');
+  const sameMap = service.sameMap(map);
+  assert.deepEqual(Object.entries(sameMap), Object.entries(map));
+  assert.equal(Object.getPrototypeOf(sameMap), Object.prototype);
+  assert.deepEqual(service.numberKeys({ [-1]: true, 7: false }), { [-1]: true, 7: false });
+  assert.deepEqual(service.sameSet(["b", "a", "b"]), ["a", "b"]);
+  // @ts-expect-error a Set is no list
+  assert.throws(() => service.sameSet(new Set(["a"])), { effect: "none" });
+
+  const mixed = [1, "a", true, { v: { v: "b" } }];
+  assert.deepEqual(service.sameMixed(mixed), mixed);
+  assert.equal(service.which({ foo: 1 }) + service.which({ bar: 1 }), "AB");
+  // @ts-expect-error neither variant has this field
+  assert.throws(() => service.which({ baz: 1 }), { effect: "none" });
+  assert.deepEqual(service.sameOccasion({ type2: "hello" }), { type2: "hello" });
+  assert.deepEqual(service.sameOccasion({ type2: "optional" }), { type2: "optional", name: null });
+  const birthday = { type2: "birthday", name: "a", age: 3 } as const;
+  assert.deepEqual(service.sameOccasion(birthday), birthday);
+  assert.throws(() => service.sameOccasion({ ...birthday, age: 256 }), { effect: "none" });
+  const places = [{ kind: "Nowhere" }, { kind: "Point", at: [1, 2] }] as const;
+  assert.deepEqual(service.samePlaces(places), places);
+  assert.equal(service.nextStep(service.nextStep(1)), 6);
+  // @ts-expect-error not a member
+  assert.throws(() => service.nextStep(3), { effect: "none", message: /3 is no step/ });
+  const odd = { "vite:import-glob": true, "\0virtual": "a" };
+  assert.deepEqual(service.sameOddNames(odd), { ...odd, where: 2 });
+
+  const json = { a: [null, true, -0.5, "ü", { b: [] }], c: 2 ** 53 - 1 };
+  assert.deepEqual(service.sameJson(json), json);
+  let depth = 0;
+  for (let at = service.deepJson(100); at; at = (at as { a: typeof at }).a) depth++;
+  assert.equal(depth, 100);
+
+  // Dates are text, so the caller builds a Date where it wants one. Time zones and nanoseconds survive.
+  const at = new Date(0);
+  const until = "2026-02-28T23:59:59.123456789+05:45";
+  const times = service.later({ at: at.toISOString(), until, took: [90, 0] });
+  assert.equal(new Date(times.at).getTime(), 90_000);
+  assert.deepEqual([times.until, times.took], [until, [90, 0]]);
+  // Node.js on Windows would separate it with a backslash, as Rust does there.
+  assert.match(service.joinPath("a", "b"), /^a[/\\]b$/);
+  assert.equal(service.upper("b"), "B");
+  assert.throws(() => service.upper("bc"), { effect: "none" });
+
+  assert.deepEqual(service.addExactly(1, 2), { ok: true, value: 3 });
+  // An answer that JavaScript would round is refused instead.
+  assert.throws(() => service.addExactly(2 ** 53 - 1, 2), {
+    effect: "uncertain",
+    message: /too large/,
+  });
+  assert.throws(() => service.addExactly(-1, 1), { effect: "none" });
+  // @ts-expect-error a bigint is no number
+  assert.throws(() => service.addExactly(1n, 1), TypeError);
+  assert.equal(service.total({ add: [{ value: 1 }, { add: [{ value: 2 }, { value: -5 }] }] }), -2);
+  const small = service.smallNumbers(new Int8Array([-128, 127]), new Uint16Array([300]));
+  assert.deepEqual([...small], [-128, 127, 300]);
+  const large = [-(2 ** 53 - 1), 0, 2 ** 53 - 1];
+  assert.deepEqual(service.largeNumbers(large), large);
+
+  // An error is a value with whatever fields it has, and nothing is thrown.
+  const inner = { code: "inner", message: "Inner\0Error", cause: null };
+  const error = { code: "outer", message: "Manual Error", cause: inner };
+  assert.deepEqual(service.refuse(), { ok: false, error });
+}
+
+function checkCallback(service: Shapes, refused: boolean) {
+  // Neither an addon nor Deno with one permitted library offers the pointer that a direct call needs.
+  if (refused)
+    return assert.throws(() => service.catch(() => 1), {
+      effect: "none",
+      message: /refused to let Rust call a function directly/,
+    });
+  const seen: unknown[] = [];
+  const answer = service.catch((...given) => (seen.push(given), 3));
+  assert.deepEqual([answer, seen], ["Some(3)", [[null, "World"]]]);
+  assert.equal(
+    service.catch(() => null),
+    "None",
+  );
+  // Rust sees the failure and can clean up. The caller gets the very error that was thrown.
+  const thrown = new Error("from JavaScript");
+  const fail = () => {
+    throw thrown;
+  };
+  assert.throws(
+    () => service.catch(fail),
+    (error) => error === thrown,
+  );
+}
+
+function checkObjects(service: Shapes) {
+  const bird = service.hatch("Carolyn");
+  bird.rename("Bob");
+  const child = bird.child();
+  bird.close();
+  // The new object does not need the one it came from.
+  assert.equal(child.name(), "Bob junior");
+  assert.throws(() => bird.name(), { effect: "none" });
+  assert.equal(service.hatchMaybe(), null);
+  assert.equal(service.hatchMaybe("a")!.name(), "a");
+
+  // One Rust object, but each answer gives JavaScript its own handle for it.
+  const first = service.nationalBird();
+  const second = service.nationalBird();
+  assert.notEqual(first, second);
+  first.rename("robin 2");
+  first.close();
+  assert.equal(second.name(), "robin 2");
+  second.rename("robin");
+
+  const aviary = service.buildAviary();
+  assert.deepEqual([aviary.bird.name(), aviary.spare], ["Carolyn", null]);
+  assert.equal(service.visit({ bird: aviary.bird }).name(), "Carolyn");
+  assert.equal(service.visit({ bird: aviary.bird, others: [child] }).name(), "Bob junior");
+
+  // A child keeps its parent alive, and the parent does not keep the child.
+  const repository = service.openRepository("/tmp");
+  const remote = service.openRemote(repository, "origin");
+  assert.deepEqual(repository.remotes(), ["origin"]);
+  remote.close();
+  assert.deepEqual(repository.remotes(), []);
+  const kept = service.openRemote(repository, "origin");
+  repository.close();
+  assert.equal(kept.address(), "/tmp/origin");
+  // @ts-expect-error a bird is no repository
+  assert.throws(() => service.openRemote(child, "a"), { effect: "none" });
+
+  // What a generator's `next(value)` steers is a method here.
+  const numbers = service.fibonacci();
+  assert.deepEqual([numbers.next(), numbers.next(), numbers.next(7), numbers.next()], [1, 1, 7, 8]);
+}
+
+async function checkLater(service: Shapes, route: string) {
+  assert.equal(await service.hatch("later").nameLater(), "later");
+
+  const numbers: number[] = [];
+  for await (const number of service.allFibonacci()) {
+    if (number > 5) break;
+    numbers.push(number);
+  }
+  assert.deepEqual(numbers, [1, 1, 2, 3, 5]);
+  // A stream that fails says so in an item, after everything it already produced.
+  const chunks = [];
+  for await (const chunk of service.failingChunks()) chunks.push(chunk);
+  assert.deepEqual(chunks, [{ Ok: new TextEncoder().encode("partial") }, { Err: "boom" }]);
+
+  // A ReadableStream goes in one chunk at a time, so nothing piles up.
+  const collector = service.collectChunks();
+  const source = new Blob(["ab", "cd"]).stream();
+  await source.pipeTo(new WritableStream({ write: (chunk) => collector.write(chunk) }));
+  assert.equal(new TextDecoder().decode(collector.finish()), "abcd");
+
+  const asked = await service.askFromThreads(8, async (number) => number);
+  assert.deepEqual(
+    asked,
+    route === "Wasm" ? { ok: false, error: "WebAssembly has no threads" } : { ok: true, value: 28 },
+  );
+}

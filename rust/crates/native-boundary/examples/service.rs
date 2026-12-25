@@ -5,6 +5,9 @@
 use native_boundary::{calls, types::TS};
 use serde::{Deserialize, Serialize};
 
+#[path = "service/bridge_shapes.rs"]
+pub mod bridge_shapes;
+
 /// What to look for.
 #[derive(Serialize, Deserialize, TS)]
 // The service still puts it into its own two folders: it reads and writes different fields.
@@ -332,11 +335,18 @@ pub fn call_text_search(
     request: &[u8],
     mut reply: napi::bindgen_prelude::BufferSlice<'_>,
 ) -> f64 {
-    let search = text_search::serve_call(&symbol, call, request, &mut reply);
-    if !search.is_nan() {
-        return search;
-    }
-    document_tools::serve_call(&symbol, call, request, &mut reply)
+    let serve = |module: fn(&str, u32, &[u8], &mut [u8]) -> f64| {
+        let answer = module(&symbol, call, request, &mut reply);
+        (!answer.is_nan()).then_some(answer)
+    };
+    [
+        text_search::serve_call,
+        document_tools::serve_call,
+        bridge_shapes::shapes::serve_call,
+    ]
+    .into_iter()
+    .find_map(serve)
+    .unwrap_or(f64::NAN)
 }
 
 /// Says no more than it has to.
