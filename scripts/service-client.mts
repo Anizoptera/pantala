@@ -492,12 +492,17 @@ for (const binding of [
   // Each module keeps its own limit.
   const { search, documents } = opened.value;
   const held: Promise<unknown>[] = [];
-  const answer = new Promise<number>((resolve) => setTimeout(resolve, 200, 1));
+  // A shared limit would hold the other module back until this guard ends the wait.
   let answered = false;
-  void answer.then(() => (answered = true));
+  let finish!: () => void;
+  const answer = new Promise<number>((resolve) => {
+    const guard = setTimeout(() => ((answered = true), resolve(1)), 60_000);
+    finish = () => (clearTimeout(guard), resolve(1));
+  });
   for (let call = 0; call < 9; call++) held.push(search.sumAnswers([1], () => answer));
   assert.equal((await documents.trade({ name: "", data: new Uint8Array() }, (f) => f)).ok, true);
   assert.equal(answered, false);
+  finish();
   await Promise.all(held);
   opened.value.close();
 }
