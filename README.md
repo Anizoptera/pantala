@@ -146,6 +146,7 @@ The methods are typed from the declarations. **The declarations must match the l
 - **Numbers.** 64-bit integers and `usize` arrive as `bigint`. A value that does not fit is refused before C runs.
 - **Buffers.** `bytes+usize` and `bytes+u32` turn one `Uint8Array` into the address and the length. `bytes` passes only the address. C writes straight into it.
 - **Text.** `cstring` adds the closing zero byte. A returned one is copied and never freed.
+- **Variadic functions.** Write `"..."` where the C declaration has it, then what this call passes: `fcntl: { args: ["i32", "i32", "...", "bytes"], returns: "i32" }`. Without the marker C reads the wrong memory on Apple silicon and reports no error. After it only integers, pointers, text and buffers can follow. A float or a struct is refused.
 - **Structs.** `Point.write(value)` and `Point.read(bytes)` convert, with C's padding. Pass the bytes for a pointer, or name `Point` itself as the type to pass it by value.
 - **Variables.** `{ data: type }` reads the value on every call. `{ data: "address" }` gives its place.
 - **Callbacks.** A function works during the call. With `keep: true` it works until the library closes. If it throws, C gets `failure`, finishes, and then the call throws. With `anyThread: true` C may call it from its own threads, and it then runs later and returns nothing.

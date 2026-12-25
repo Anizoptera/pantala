@@ -366,7 +366,7 @@ The value and lifetime shapes of their own examples are ported to one service, [
 | Waiting for a promise inside an ordinary Wasm function (wasm-bindgen, experimental) | `request(..).await` in an `async fn` | Safari and Node 24 still lack the engine feature by default. | `introduceLater` |
 | Writing into a buffer of the caller (napi-rs, wasm-bindgen, Koffi) | A new array per answer. [C libraries](../README.md#call-a-c-library) can write in place | Rust would hold memory that JavaScript can detach. | `smallNumbers` |
 | A loader that picks the file for the platform (napi-rs) | The caller names the file, as the [README](../README.md#call-rust-from-javascript) shows | The names and places of the files belong to the package that ships them, and so do building and publishing. | nothing to run |
-| Variadic C functions (Koffi) | Refused | A generated signature fixes the arguments. | nothing to run |
+| Variadic C functions (Koffi) | One declaration per list of extra arguments, `"..."` before them. No floats there | On x64 C wants the number of floats in a register, and no runtime promises to set it. | [`gather`](../scripts/c-client.mts) |
 | Bindings for other languages and schema formats (UniFFI, Specta) | TypeScript only | Outside the [HLD](../HLD.md). | nothing to run |
 | Symbols, `this`, property descriptors, evaluating code (napi-rs, Neon) | Refused | They name things of one JavaScript engine. A value crosses, never the engine. | nothing to run |
 

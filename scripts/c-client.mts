@@ -147,6 +147,70 @@ assert.deepEqual(await Promise.all([c.slow_fill(first, 1), c.slow_fill(second, 2
 clearInterval(timer);
 assert(turns > 0 && first.every((b) => b === 1) && second.every((b) => b === 2));
 
+// The extra arguments of a variadic function, fewer and more than any register set holds.
+const extra = ["cstring", "...", "i32", "u32", "i64", "cstring", "bytes"] as const;
+const variadic = await open(
+  cLibrary(file, {
+    gather: { args: extra, returns: "i64" },
+    gather_late: {
+      args: [
+        ...(["i32", "i32", "i32", "i32", "i32", "i32", "i32", "i32", "f64", "i32"] as const),
+        ...extra,
+        ...(["i32", "i32", "i32", "i32", "i32", "i32"] as const),
+      ],
+      returns: "i64",
+    },
+  }),
+);
+const place = new Uint8Array(1);
+assert.equal(
+  variadic.gather("iulsw", -5, 4_000_000_000, -(2n ** 40n), "four", place),
+  -(2n ** 40n) + 3_999_999_999n,
+);
+assert.equal(place[0], 5);
+assert.equal(
+  variadic.gather_late(
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9.5,
+    10,
+    "iulswiiiiii",
+    -5,
+    7,
+    100n,
+    "four",
+    place,
+    1,
+    2,
+    3,
+    4,
+    5,
+    -6,
+  ),
+  55n + 106n + 9n,
+);
+const later = await open(
+  cLibrary(file, {
+    gather: { args: ["cstring", "...", "i32", "i64"], returns: "i64", later: true },
+  }),
+);
+assert.equal(await later.gather("il", -5, 7n), 2n);
+later.close();
+for (const wrong of ["f64", "f32", Point] as const)
+  assert.throws(
+    () => cLibrary(file, { gather: { args: ["cstring", "...", wrong], returns: "i64" } }),
+    /no struct/,
+  );
+// @ts-expect-error The marker itself takes no argument.
+assert.throws(() => variadic.gather("", null, 1, 2, 3n, "", null), /takes 6/);
+variadic.close();
+
 const address = c.get_negate();
 assert(address);
 assert.equal(cFunctionAt(address, ["i32"], "i32")(5), -5);

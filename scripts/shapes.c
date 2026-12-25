@@ -1,5 +1,6 @@
 // Every way a C library can take, return, keep or call something. scripts/c-client.mts binds it.
 #include <pthread.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -61,6 +62,35 @@ int32_t each(Each run, int32_t times) {
 }
 static int32_t negate(int32_t a) { return -a; }
 void *get_negate(void) { return (void *)negate; }
+
+// The kinds say what follows. `w` writes its argument count where the pointer says.
+static int64_t take(const char *kinds, va_list extra) {
+  int64_t total = 0;
+  for (int32_t i = 0; kinds[i]; i++) {
+    if (kinds[i] == 'i') total += va_arg(extra, int32_t);
+    if (kinds[i] == 'u') total += va_arg(extra, uint32_t);
+    if (kinds[i] == 'l') total += va_arg(extra, int64_t);
+    if (kinds[i] == 's') total += (int64_t)strlen(va_arg(extra, const char *));
+    if (kinds[i] == 'w') *va_arg(extra, uint8_t *) = (uint8_t)(i + 1);
+  }
+  return total;
+}
+int64_t gather(const char *kinds, ...) {
+  va_list extra;
+  va_start(extra, kinds);
+  int64_t total = take(kinds, extra);
+  va_end(extra);
+  return total;
+}
+// The fixed arguments alone already need the stack.
+int64_t gather_late(int32_t a, int32_t b, int32_t c, int32_t d, int32_t e, int32_t f, int32_t g,
+                    int32_t h, double x, int32_t i, const char *kinds, ...) {
+  va_list extra;
+  va_start(extra, kinds);
+  int64_t total = a + b + c + d + e + f + g + h + (int64_t)x + i + take(kinds, extra);
+  va_end(extra);
+  return total;
+}
 
 static void (*listener)(uint32_t);
 void listen(void (*run)(uint32_t)) { listener = run; }

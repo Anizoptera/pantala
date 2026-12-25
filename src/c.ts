@@ -103,7 +103,8 @@ export type CArgument =
   | CCallback;
 
 export type CFunction = {
-  readonly args: readonly CArgument[];
+  /** Put `"..."` where the C declaration has it, then the types this declaration passes there. */
+  readonly args: readonly (CArgument | "...")[];
   /** A `cstring` is copied. The library still owns the original. */
   readonly returns: Scalar | "cstring" | "void" | Struct<object>;
   /** Run on another thread and return a promise. The buffers belong to C until it settles. */
@@ -121,7 +122,13 @@ type Taken<A> = A extends { callback: infer P extends readonly unknown[]; return
     : A extends "bytes" | "bytes+usize" | "bytes+u32"
       ? Uint8Array | null
       : ToC<A>;
-type Given<P extends readonly unknown[]> = { -readonly [I in keyof P]: Taken<P[I]> };
+type Given<P extends readonly unknown[]> = Each<Unmarked<P>>;
+type Unmarked<P extends readonly unknown[]> = P extends readonly ["...", ...infer Extra]
+  ? Extra
+  : P extends readonly [infer First, ...infer Next]
+    ? [First, ...Unmarked<Next>]
+    : P;
+type Each<P extends readonly unknown[]> = { -readonly [I in keyof P]: Taken<P[I]> };
 /** The methods a set of declarations gives. */
 export type CLibrary<D extends CDeclarations> = {
   readonly [K in keyof D]: D[K] extends {
@@ -154,23 +161,70 @@ function rawScalar(type: Scalar): RawType {
   }
 }
 
-function rawSignature({ args, returns }: CFunction): RawSignature {
+function rawArgument(type: CArgument): RawSignature["args"] {
+  if (isStruct(type)) return [type];
+  if (isCallback(type)) return ["u64"];
+  switch (type) {
+    case "cstring":
+    case "bytes":
+      return ["view"];
+    case "bytes+usize":
+      return ["view", "u64"];
+    case "bytes+u32":
+      return ["view", "u32"];
+    default:
+      return [rawScalar(type)];
+  }
+}
+
+/**
+ * How many unused arguments go before those of `"..."`. On Apple silicon C looks for the latter on
+ * the stack, but every host here puts them into registers. With the registers full they get there.
+ */
+function fillers(fixed: RawSignature["args"]): number {
+  if (process.platform !== "darwin" || process.arch !== "arm64") return 0;
+  return Math.max(0, 8 - fixed.filter((type) => type !== "f32" && type !== "f64").length);
+}
+
+type Prepared = {
+  readonly types: readonly CArgument[];
+  readonly raw: RawSignature["args"];
+  /** Where the arguments of `"..."` start in C, and the unused ones before them. */
+  readonly variadic?: { readonly after: number; readonly fillers: number };
+};
+
+/** Decide once how the arguments cross, so a call only converts them. */
+function prepare(args: CFunction["args"]): Prepared {
+  const types = args.filter((type) => type !== "...");
+  if (types.length === args.length) return { types, raw: types.flatMap(rawArgument) };
+  const at = args.indexOf("...");
+  const before = types.slice(0, at).flatMap(rawArgument);
+  if (args.length !== types.length + 1) throw new TypeError('Write "..." once.');
+  const after = types.slice(at).flatMap(rawArgument);
+  // On x64 C also wants the number of floats in a register that no host promises to set.
+  if ([...before, ...after].some(isStruct) || after.includes("f32") || after.includes("f64"))
+    throw new TypeError(
+      'Beside "..." pass no struct, and after it no f32 or f64. Call a C function of your own that takes them one by one.',
+    );
+  const variadic = { after: before.length, fillers: fillers(before) };
+  const raw: RawSignature["args"] = [
+    ...before,
+    ...Array.from({ length: variadic.fillers }, () => "u64" as const),
+    // C takes each from eight bytes and reads the low ones.
+    ...after.map((type) =>
+      type === "view"
+        ? type
+        : type === "i8" || type === "i16" || type === "i32" || type === "i64"
+          ? "i64"
+          : "u64",
+    ),
+  ];
+  return { types, raw, variadic };
+}
+
+function rawSignature({ raw }: Prepared, returns: CFunction["returns"]): RawSignature {
   return {
-    args: args.flatMap((type): RawSignature["args"] => {
-      if (isStruct(type)) return [type];
-      if (isCallback(type)) return ["u64"];
-      switch (type) {
-        case "cstring":
-        case "bytes":
-          return ["view"];
-        case "bytes+usize":
-          return ["view", "u64"];
-        case "bytes+u32":
-          return ["view", "u32"];
-        default:
-          return [rawScalar(type)];
-      }
-    }),
+    args: raw,
     returns: isStruct(returns)
       ? returns
       : returns === "void"
@@ -195,7 +249,12 @@ function readText(raw: number | bigint) {
 type MakeCallback = (type: CCallback, run: (...args: unknown[]) => unknown) => bigint;
 
 /** Turn JavaScript arguments into what the host takes, or throw before anything runs. */
-function pass(name: string, types: readonly CArgument[], args: unknown[], make: MakeCallback) {
+function pass(
+  name: string,
+  { types, variadic }: Prepared,
+  args: unknown[],
+  make: MakeCallback,
+): RawValue[] {
   if (args.length !== types.length)
     throw new TypeError(name + " takes " + types.length + " arguments, not " + args.length + ".");
   const raw: RawValue[] = [];
@@ -219,7 +278,14 @@ function pass(name: string, types: readonly CArgument[], args: unknown[], make: 
       else if (type === "bytes+u32") raw.push(scalar("u32", length));
     } else raw.push(scalar(type, value));
   });
-  return raw;
+  if (!variadic) return raw;
+  return [
+    ...raw.slice(0, variadic.after),
+    ...Array.from({ length: variadic.fillers }, () => 0n),
+    ...raw
+      .slice(variadic.after)
+      .map((value) => (typeof value === "number" ? BigInt(value) : value)),
+  ];
 }
 
 /** The function C gets. Nothing may be thrown into C. */
@@ -283,9 +349,11 @@ export function cLibrary<const D extends CDeclarations>(
     const own = { ...declared, args: [...declared.args] };
     if (own.later && own.args.some((type) => isCallback(type) && !type.keep))
       throw new TypeError("Add `keep: true` to the callback of " + name + ". C outlives the call.");
-    const signature = rawSignature(own);
-    if (!own.later || deno) symbols[name] = host.signature(signature, own.later === true);
-    return { name, declared: own, signature };
+    const prepared = prepare(own.args);
+    const signature = rawSignature(prepared, own.returns);
+    // Bun and Node make a later call elsewhere, but a wrong name should fail here, while opening.
+    symbols[name] = host.signature(signature, own.later === true);
+    return { name, declared: { ...own, prepared }, signature };
   });
   const away: Record<string, RawSignature> = {};
   if (!deno)
@@ -310,7 +378,7 @@ export function cLibrary<const D extends CDeclarations>(
             : () => load(new DataView(host.view(address, sizeOf(type))), 0, type);
         continue;
       }
-      const wanted = declared as CFunction;
+      const wanted = declared as CFunction & { readonly prepared: Prepared };
       const byValue = isStruct(wanted.returns) || wanted.args.some(isStruct);
       const direct =
         byValue && typeof Bun !== "undefined"
@@ -334,7 +402,7 @@ export function cLibrary<const D extends CDeclarations>(
   function method(
     opened: Parameters<typeof host.callback>[0],
     name: string,
-    { args: types, returns }: CFunction,
+    { prepared, returns }: { readonly prepared: Prepared; readonly returns: CFunction["returns"] },
     enter: RawFunction,
     kept: { close(): void }[],
   ) {
@@ -347,7 +415,7 @@ export function cLibrary<const D extends CDeclarations>(
         else report(cause);
       };
       try {
-        const raw = pass(name, types, args, (type, run) => {
+        const raw = pass(name, prepared, args, (type, run) => {
           const callback = host.callback(opened, rawCallback(type), guarded(type, run, failed));
           (type.keep ? kept : lent).push(callback);
           return callback.address;
@@ -376,20 +444,22 @@ function callbackError(name: string, thrown: { cause: unknown }) {
  * Call a function by its address, for example one a library returned. The library must stay open.
  */
 export function cFunctionAt<
-  const P extends readonly Exclude<CArgument, CCallback>[],
+  const P extends readonly (Exclude<CArgument, CCallback> | "...")[],
   const R extends CFunction["returns"],
 >(address: bigint, args: P, returns: R): (...args: Given<P>) => Answer<R> {
   if (!address) throw new TypeError("Pass the address of a function.");
-  const enter = cHost().at(address, rawSignature({ args, returns }));
-  return (...given: unknown[]) =>
+  const prepared = prepare(args);
+  const enter = cHost().at(address, rawSignature(prepared, returns));
+  const call = (...given: unknown[]) =>
     answer(
       returns,
       enter(
-        ...pass("The function", args, given, () => {
+        ...pass("The function", prepared, given, () => {
           throw new TypeError("Pass the address of a function C can call.");
         }),
       ),
-    ) as Answer<R>;
+    );
+  return call as never;
 }
 
 /** Copy memory C owns. The caller must know that the whole range is readable now. */
