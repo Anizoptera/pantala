@@ -16,6 +16,7 @@ The [fingerprint caller](docs/measurements.md#installed-binding-clients) closes 
 
 [Bundled service imports](docs/measurements.md#installed-binding-clients) have withdrawal controls in development and production configurations. The production selection also ran in an isolated executable. The joined client rejects reordered calls before opening.
 
+- [ ] Release transferred handles when registration fails. Edits: shared wrapper, reply decoder and installed client. Interrupt a direct result and a nested batch. Require baseline native counts and a usable sibling before shutdown.
 - [ ] Verify session handoff beyond cancellation receipts. Edits: session client and owner. Interrupt submission, delivery and shutdown independently. Check last access, sibling progress and one release without replay.
 
 ## Isolated adoption

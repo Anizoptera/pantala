@@ -192,6 +192,8 @@ Keep submission outside the loader. Retrying construction could otherwise repeat
 
 **Own each resource as soon as acquisition succeeds.** Before the next fallible step, keep the resource and its release action together. A local variable suffices for one handle. Transfer responsibility at registration or handoff. A failed factory must leave a registered host with the runtime.
 
+Rust hands off all objects when the reply arrives. If JS cannot register one wrapper, return that handle and every other handle in the undelivered reply, including later fields. Check native ownership before garbage collection or port closure. Keep a previously delivered sibling usable.
+
 When a wrapper consumes a handle, release it after its last operation settles, even if the caller keeps the wrapper. A terminal failure must stop queued uses and preserve both the failure and any release error. Closing the handle at submission can invalidate earlier work. Waiting for garbage collection can retain an unusable resource indefinitely.
 
 **Sharing a host does not make its results shareable.** A factory can lend a cached service or create an independent owner on each call. End a borrow without closing the service. Keep a fresh acquisition with its attempt until handoff. Never cache it as the host's result or unload a shared host to undo one failed factory.
