@@ -342,6 +342,8 @@ For a batch with both implementations, generate both bindings from one operation
 
 ## Other bridges
 
+Read each row as a comparison. Count a substitute only for callers whose observations it preserves. A passing example establishes the named call on the routes that ran. It cannot establish that the substitute covers the reference interface.
+
 What napi-rs, wasm-bindgen, UniFFI, Specta, Koffi and Neon let a caller do that a generated service does differently or not at all.
 
 The value and lifetime shapes of their own examples are ported to one service, [`bridge_shapes.rs`](../rust/crates/native-boundary/examples/service/bridge_shapes.rs). [Its client](../scripts/bridge-shapes-client.mts) calls each one on Bun, Node.js and Deno through FFI, Node-API (not on Deno) and WebAssembly in `bun run check:installed`, and in WebKit, Chrome and `workerd` through WebAssembly. Sources: napi-rs `04bac5f9`, wasm-bindgen `8b1d0ff`, UniFFI `3c41e07` and Neon `bb9d461`, read 2026-12-25. Their own bridges were not run, so nothing here compares speed. Specta and Koffi rest on their guides. The bridge features that applications built on napi-rs, wasm-bindgen, Koffi and `bun:ffi` use were also matched to this table or to an ordinary argument, by reading and not by running them. Browser interfaces were left out, because no server has them. The last column names the call that shows the behavior here.
@@ -351,7 +353,7 @@ The value and lifetime shapes of their own examples are ported to one service, [
 | Returned streams and async iterators (napi-rs) | `calls::Stream`. It produces ahead of its reader | | `allFibonacci` |
 | A stream that rejects (napi-rs) | Items of `Result`. The failure is the last item | What came before it is kept. | `failingChunks` |
 | A generator steered by `next(value)` (napi-rs) | An object with a method | | `Fibonacci.next` |
-| A function JavaScript passes once and Rust calls for years (napi-rs, Neon) | Return a `Stream` of the events | The reader sets the speed and leaving the loop ends it. With a stored function events pile up and nobody knows when to let go. | `allFibonacci` |
+| A function JavaScript passes once and Rust calls for years (napi-rs, Neon) | Return a `Stream` for pullable events | A reader can stop pulling. This leaves push sources, callbacks returning decisions and unregister during delivery unproved. Check the last permitted delivery and release separately. | `allFibonacci` proves pull only |
 | A `ReadableStream` as an argument (napi-rs) | An object with a method that takes `&[u8]`. Await each call | The same back-pressure without tying Rust to one stream class. | `Collector.write` |
 | `BigInt` for 64-bit integers (napi-rs, wasm-bindgen, Koffi) | `calls::BigInt<u64>` at any depth, also for 128 bits. A plain `u64` is a number up to 2^53, or an error that names `BigInt` | Most integers are counts, and a `bigint` cannot be mixed with a number in arithmetic. | `sameId`, `pay`, `addExactly` |
 | `Set` (napi-rs, UniFFI, Neon) | What serde writes: a list. A `Set` as an argument is refused | One owner decides the shape. | `sameSet` |
@@ -363,18 +365,20 @@ The value and lifetime shapes of their own examples are ported to one service, [
 | A failing callback as an error value (UniFFI) | Rust sees the error, and the caller gets the value that was thrown | Nothing of it is lost on the way. | `catch` |
 | Constructors, getters and setters (napi-rs, wasm-bindgen) | A `pub fn` that returns the object, and methods | One way to make an object, which can also fail or wait. | `hatchNamed`, `hatchLater` |
 | Several objects in one answer, or in one argument (UniFFI) | `calls::Held` at any depth | | `buildAviary`, `visit` |
-| One object that implements a Rust trait (UniFFI) | One `Callback` argument per function | Same reach, more arguments. | `introduce` |
+| One object that implements a Rust trait (UniFFI) | One `Callback` argument per function | Check shared receiver state, retention past return and destruction before claiming object equivalence. | `introduce` proves separate calls |
 | Any function of the page or of Node from Rust (wasm-bindgen, Neon) | Only the functions the caller passed | Rust reaches nothing the caller did not grant. | nothing to run |
 | Waiting for a promise inside an ordinary Wasm function (wasm-bindgen, experimental) | `request(..).await` in an `async fn` | Safari and Node 24 still lack the engine feature by default. | `introduceLater` |
 | Writing into a buffer of the caller (napi-rs, wasm-bindgen, Koffi) | A new array per answer. [C libraries](../README.md#call-a-c-library) can write in place | Rust would hold memory that JavaScript can detach. | `smallNumbers` |
 | A loader that picks the file for the platform (napi-rs) | The caller names the file, as the [README](../README.md#call-rust-from-javascript) shows | The names and places of the files belong to the package that ships them, and so do building and publishing. | nothing to run |
-| UTF-16 text (Koffi `str16`) | `bytes` with `Buffer.from(text + "\0", "utf16le")` | Only Windows interfaces take it, and Windows is not tested. | nothing to run |
+| UTF-16 text (Koffi `str16`) | For a little-endian terminated input use `bytes` with `Buffer.from(text + "\0", "utf16le")` | This leaves count units, embedded zeros, returned storage and Windows ABI coverage open. | Compare code units at the callee and after return. |
 | Variadic C functions (Koffi) | One declaration per list of extra arguments, `"..."` before them. No floats there | On x64 C wants the number of floats in a register, and no runtime promises to set it. | [`gather`](../scripts/c-client.mts) |
-| `errno` beside the answer (Koffi, node-ffi-rs) | Refused | No runtime here keeps it as part of the call. A second call read a wrong one 6 times in 400,000 on Bun 1.5.0, and never on Node 26.15.1 or Deno 2.9.9 (macOS arm64). | nothing to run |
+| `errno` beside the answer (Koffi, node-ffi-rs) | No paired result in the C binding | A second call read a wrong one 6 times in 400,000 on Bun 1.5.0, and never on Node 26.15.1 or Deno 2.9.9 (macOS arm64). This rules out relying on a later read. | Open proposal: capture both in one native wrapper on the calling thread. Alternate distinct failures and successes on concurrent calls and check each pair. |
 | Bindings for other languages and schema formats (UniFFI, Specta) | TypeScript only | Outside the [HLD](../HLD.md). | nothing to run |
 | Symbols, `this`, property descriptors, evaluating code (napi-rs, Neon) | Refused | They name things of one JavaScript engine. A value crosses, never the engine. | nothing to run |
 
 ## Proof of coverage
+
+Keep the expected cases independent of the installed examples. For each pinned reference operation record the observable result, effects, ownership, host and required permissions. Match it to a consuming call and a failure that changes only that observation. Keep refusals, different contracts, skipped hosts and untested cases separate. Remove a required call from the client and require the comparison to fail even when the remaining tests pass.
 
 **Wire compatibility.** For each existing protocol, feed the new reader messages from the unchanged writer and the old reader messages from the new writer. Cover requests, replies and callbacks where supported. Compare decoded fields, effects and promised bytes with independent examples. Two updated endpoints can agree on a renamed field while an old reader silently uses a default. Use a distinct nondefault value to expose that loss. [Package upgrade checks](boundary.md#package-adoption) alone can rebuild both endpoints together.
 

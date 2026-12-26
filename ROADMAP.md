@@ -10,8 +10,10 @@ Give callers one typed operation per job. Install only what it needs. Automatica
 
 **Work order.**
 
+Before publication, prove [adoption](#adoption) against current consumers in isolation. Keep local validation separate from permission to publish. Check [reference coverage](docs/compatibility.md#proof-of-coverage) independently of the examples that ship.
+
 1. The first release, held until the maintainer says so. The project may get a different name first, so rename nothing before that choice. If the name stays, the npm package is `@anizoptera/native-boundary` and the crates keep theirs. Once released, a new name breaks every import. Before publishing, rerun the [Linux check](AGENTS.md#rules) on the revision to release and test each consumer against the exact packages from a local registry.
-2. After the release: the [UUID bridge](#uuid-bridge) and the [terminal UI](#terminal-ui). Both are finished and tested. Both repositories count as public, and the maintainer wants nothing of this library public earlier.
+2. After release, integrate the [UUID bridge](#uuid-bridge) and [terminal UI](#terminal-ui) using the released packages. Both repositories count as public. Keep this library out of public changes until then.
 
 **Derived design.** The delivery order, interfaces and checks below are proposals. [Injecting a failure after real release](docs/measurements.md#recovery-across-callers) exposed retries in a cached loader and an independent fresh open. Even fixing an inner loader leaves outer callers free to repeat the mistake.
 
@@ -33,17 +35,19 @@ Reuse the [installed reader and bridge](docs/measurements.md#installed-binding-c
 
 ## Adoption
 
+Before counting a replacement, check its branch or patch against the current consumer. Inspect three-way conflicts even when the check exits successfully. A trial can pass against an older interface. Trace the resolved package and binary, run the ordinary client and withhold each delegated operation in turn.
+
 In authorized installations [migrate connected retries together](docs/boundary.md#package-adoption). Rebuild embedded copies. [Prove each decision moved](docs/boundary.md#what-to-share), including when a fallback succeeds. Edits: migration tooling, manifests, builds and adopting clients.
 
 On the Rust side switch each authorized consumer per installed feature. For each [exact write](docs/boundary.md#validate-the-final-write), delegate length validation and copying after the producer checks ownership and handles discard. Force refusal in the installed writer alone and require the producer to retain the claim without writing. Keep discard and release local. Edits: manifests, producers, decoders and generated outputs.
 
 ### UUID bridge
 
-- [ ] **Merge the finished replacement** of the conversion and batch wrappers after the first release. It waits on a branch that must never be pushed, because it names a local copy of this library. Replace that path with the released version, regenerate, rerun the shared suites on every forced route and merge. The repository is public and its unpushed commits already carry the built JS package, so its main branch waits for the release too. Edits: dependency, lockfile and installed package.
+- [ ] **Verify the conversion and batch replacement** on every forced route. The trial branch names a local copy and must never be pushed. After release replace that path with the released version, regenerate and rerun the shared suites before an authorized merge. The repository is public and its unpushed commits already carry the built JS package, so its main branch waits for the release too. Edits: dependency, lockfile and installed package.
 
 ### Terminal UI
 
-- [ ] **Apply the finished replacement** of the text, logic, frame, selection and ticket handling after the first release. It is one saved patch, because it names a local copy of this library and carries its JavaScript. Replace both with the released packages, regenerate, and run that project's full lab check on both runtimes. Keep the writeback of changed state in the consumer: only it knows its records. The maintainer allowed local commits, no pushes. Edits: producer module, generated binding, drivers and lockfile.
+- [ ] **Reconcile the saved patch** for text, logic, frames, selection and tickets with the current manifest, FFI wrapper and Rust guidance before relying on its tests. Keep the local path and bundled JavaScript private. After release replace both with the released packages, regenerate and run the full lab check on both runtimes. Keep writeback of changed state in the consumer because only it knows its records. The maintainer allowed local commits, no pushes. Edits: manifest, producer module, generated binding, drivers and lockfile.
 
 ## WebAssembly
 
