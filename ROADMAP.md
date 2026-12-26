@@ -11,7 +11,7 @@ Read top down. Dependencies precede users. Among ready tasks, prefer the most ca
 ## Native worker startup
 
 - [ ] Isolate the [last startup failure](docs/boundary.md#execution-and-lifetime) without changing policy. Edits: task pool and tests. Overlap failed starts with zero and one surviving worker. Count every poll and terminal outcome.
-- [ ] Remove inline execution on worker exhaustion. Edits: task pool and installed contract. The maintainer decides whether a failed first start gets one extra attempt. Require no stranded call, no double settlement and successful later submission.
+- [ ] Keep JS responsive if no worker starts. Edits: task pool and installed contract. Require one pre-entry refusal per waiting call, no inline poll and successful later submission. Preserve work when another worker survives.
 
 ## Evidence for installed calls
 

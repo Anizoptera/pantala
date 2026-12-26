@@ -329,7 +329,7 @@ Classify each selected signature once. Keep the Rust spelling and scope, ordered
 
 ### Execution and lifetime
 
-**A worker reservation is not a running worker.** The executor owns starting and ready workers separately. Only a ready worker or an executor that accepted the task can guarantee a path to execution. On last startup failure, account for every waiting call. A call known never to have started can be refused after rollback. A suspended task needs its existing owner through cleanup. Running arbitrary work on the submitting thread can block the event loop or wait on its own callback.
+**Keep work off the submitting thread.** A worker can wait for a JS callback, so polling it inline can block its own answer. The default pool keeps its workers for the process lifetime. Its count includes outstanding starts. On failed startup, leave the queue with any surviving worker or start. Only the last failure can take the whole queue. At zero workers no task in that pool has ever run. Refuse each unstarted call after releasing the queue lock. A later submission can start a worker again. If workers can retire, this invariant no longer holds. A suspended task needs its existing owner through cleanup.
 
 **Choose storage by lifetime.** A fresh open keeps its attempt local, even across `await`. For a shared acquisition keep one slot on the owner per dependency and generation. Use a field for a fixed dependency. A path alone cannot identify an owner. Two independent opens can use the same file.
 
