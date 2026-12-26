@@ -591,7 +591,9 @@ Keep facts separate in the entry where they can differ. Record what the executor
 
 **An [early wake](measurements.md#callback-delivery) cannot prove acceptance.** With a known request key, mark readiness on the reserved attempt. Resume collection once both readiness and acceptance hold. With a receipt returned synchronously, install its waiter before yielding. An inline wake can defer lookup once if the host guarantees registration runs first. Otherwise require readiness to survive until registration. Drop stale wakes without saving unmatched IDs.
 
-Only a live call may read its result. Keep fallible reads inside its cleanup path. Reject unknown completion states even when the bytes look valid. An accepted call with an unreadable outcome is unsafe to replay. Validate the event kind and header before dispatch. A damaged completion must never invoke JS as a callback. If the recipient cannot be identified, report interrupted delivery to the affected port's outstanding callers.
+Only a live call may read its result. Keep fallible reads inside its cleanup path. Reject unknown completion states even when the bytes look valid. An accepted call with an unreadable outcome is unsafe to replay.
+
+Validate the event kind and header before dispatch. A damaged completion must never invoke JS as a callback. A live receipt identifies one caller. A callback request has a separate ID and can receive a negative answer without entering JS. Keep draining for siblings. If the recipient cannot be identified, report interrupted delivery to the affected port's outstanding callers.
 
 Route cancellation to the pending request until acceptance, then to the accepted work. If acceptance wins the race, carry the stop request across that handoff. Never queue a stop behind the call it must unblock. A delayed stop for a retired attempt must leave its replacement alone.
 
