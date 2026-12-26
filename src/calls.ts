@@ -8,7 +8,8 @@ import {
   isUint8Array,
 } from "./brands";
 import { hostBinding } from "./acquire";
-import { addon, library } from "./native";
+import { addon, library, prepareLibrary } from "./native";
+import type { OpenLibrary } from "./native";
 import { addonPort, nativePort, wasmPort } from "./calls-port";
 import type { PortHost, PortHooks } from "./calls-port";
 import { readValue } from "./calls-values";
@@ -972,15 +973,15 @@ export function nativeCallsBinding<T extends object>(
         ? { parameters: ["u32", "buffer", "u32", "buffer", "u32"], result: "f64" }
         : { arguments: ["uint32", "buffer", "uint32", "buffer", "uint32"], return: "float64" };
   const names = declaredModules(table).map(({ symbol }) => symbol);
-  const symbols: Record<string, NativeSymbols[string]> = Object.fromEntries(
+  const descriptor: Record<string, NativeSymbols[string]> = Object.fromEntries(
     names.map((name) => [name, signature]),
   );
   // Deno can wait on another thread without a callback, and so without a wider grant.
   if ("parameters" in signature) {
     const wait = { ...signature, name: table.symbol, nonblocking: true };
-    symbols[WAIT] = wait;
+    descriptor[WAIT] = wait;
   }
-  const host = library(file, symbols);
+  const host = library(file, descriptor);
   function acquire() {
     let opened: ReturnType<typeof host.acquire>;
     try {
@@ -991,14 +992,12 @@ export function nativeCallsBinding<T extends object>(
         { cause },
       );
     }
-    const entries = names.map((name) => entryOf(opened.exports, name));
-    let entry: Entry;
-    try {
-      entry = checkedEntry(table, entries, new Uint8Array(1));
-    } catch (error) {
-      opened.release();
-      throw error;
-    }
+    return prepareLibrary(opened, prepare);
+  }
+  function prepare(opened: OpenLibrary) {
+    const symbols = opened.exports;
+    const entries = names.map((name) => entryOf(symbols, name));
+    const entry = checkedEntry(table, entries, new Uint8Array(1));
     return openService(
       table,
       () => nativeLane(entry),
@@ -1007,9 +1006,9 @@ export function nativeCallsBinding<T extends object>(
           hooks,
           {
             file,
-            symbols,
+            symbols: descriptor,
             symbol: table.symbol,
-            exports: opened.exports,
+            exports: symbols,
             entry,
             node: opened.node,
           },

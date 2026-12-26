@@ -665,6 +665,56 @@ for (const binding of [
   if (binding === staleNative || binding === staleAddon)
     assert.match(String(stale.error.causes[0]), /Rebuild it/);
 }
+// Fail after a real load, before the selector owns release. A terminal
+// result alone cannot show whether setup leaked the handle or lost its cause.
+if ("Bun" in globalThis) {
+  const { cLibrary } = await import("native-boundary/c");
+  const ffi: {
+    dlopen(path: string, symbols: object): { symbols: object; close(): void };
+  } = createRequire(import.meta.url)("bun:ffi");
+  const load = ffi.dlopen;
+  const cleanup = Error("close failed after release");
+  try {
+    for (const [plan, reason, fault] of [
+      [nativeCalls(file, textSearch), /symbol read failed/, "throw"],
+      [nativeCalls(file, textSearch), /Missing/, "missing"],
+      [
+        nativeCalls(file, { ...textSearch, types: textSearch.types + 1 }),
+        /different source/,
+        "stale",
+      ],
+      [
+        cLibrary(file, { address: { symbol: textSearch.symbol, data: "address" } }),
+        /Missing/,
+        "missing",
+      ],
+    ] as const) {
+      let closes = 0;
+      ffi.dlopen = (path, symbols) => {
+        const opened = load(path, symbols);
+        return {
+          get symbols() {
+            if (fault === "throw") throw Error("symbol read failed");
+            return fault === "missing" ? {} : opened.symbols;
+          },
+          close() {
+            closes++;
+            opened.close();
+            throw cleanup;
+          },
+        };
+      };
+      const result = await openService<object>(plan);
+      assert(!result.ok && result.error.effect === "uncertain");
+      assert.equal(closes, 1, "Missing release after " + reason);
+      const cause = result.error.causes[0];
+      assert(cause instanceof AggregateError && cause.errors[1] === cleanup);
+      assert.match(String(cause.errors[0]), reason);
+    }
+  } finally {
+    ffi.dlopen = load;
+  }
+}
 // The same signatures with another field inside a type. Every host refuses that too.
 {
   const renamed = { ...textSearch, types: textSearch.types + 1 };

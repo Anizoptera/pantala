@@ -1,5 +1,6 @@
 import type { DynamicLibrary } from "node:ffi";
 import type { NativeSymbols } from "./binding";
+import { rollbackBinding } from "./open";
 
 // Resolve through the host only after admission. Browsers load this file too and have none of it. In particular, importing
 // node:ffi at module scope breaks even an addon-only build with FFI disabled.
@@ -113,6 +114,21 @@ export function nodeFfi() {
   return process.getBuiltinModule?.("node:ffi");
 }
 
+export type OpenLibrary = { readonly exports: unknown; release(): void; node?: DynamicLibrary };
+
+// Until the adapter returns a releasable service, the selector owns nothing.
+// Only synchronous preparation can safely relinquish the library on throw.
+export function prepareLibrary<Service extends { exports: unknown; release(): void }>(
+  opened: OpenLibrary,
+  prepare: (library: OpenLibrary) => Service,
+): Service {
+  try {
+    return prepare(opened);
+  } catch (failure) {
+    return rollbackBinding(failure, opened.release);
+  }
+}
+
 export function library(file: string, symbols: NativeSymbols, system = false) {
   const access = fileAccess(file, system);
   const bun = typeof Bun !== "undefined";
@@ -136,14 +152,27 @@ export function library(file: string, symbols: NativeSymbols, system = false) {
         authorize: ffiAllowed,
         check: (files?: string[]) => (nodeFfi() ? access.check(files) : "FFI unavailable"),
       }),
-    acquire() {
+    acquire(): OpenLibrary {
       const host: FfiHost = deno
         ? Reflect.get(globalThis, "Deno")
         : nodeModule().createRequire(import.meta.url)(bun ? "bun:ffi" : "node:ffi");
       const opened = host.dlopen(file, descriptor);
+      // Hand over close before reading host-owned symbols. Even a failed
+      // getter must leave the adapter or selector able to release the load.
       if ("lib" in opened)
-        return { exports: opened.functions, release: () => opened.lib.close(), node: opened.lib };
-      return { exports: opened.symbols, release: () => opened.close() };
+        return {
+          get exports() {
+            return opened.functions;
+          },
+          release: () => opened.lib.close(),
+          node: opened.lib,
+        };
+      return {
+        get exports() {
+          return opened.symbols;
+        },
+        release: () => opened.close(),
+      };
     },
   };
 }

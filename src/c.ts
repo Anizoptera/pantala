@@ -5,7 +5,8 @@ import type { Binding } from "native-boundary/binding";
 import { awayFromLoop, cHost } from "./c-hosts";
 import type { RawFunction, RawSignature, RawType, RawValue } from "./c-hosts";
 import { fromScalar, layout, load, scalar, sizeOf } from "./layout";
-import { library } from "./native";
+import { library, prepareLibrary } from "./native";
+import type { OpenLibrary } from "./native";
 import { stopRetry } from "./retry";
 
 /** A single C value. `pointer` is an address and `usize` is `size_t`. */
@@ -378,7 +379,10 @@ export function cLibrary<const D extends CDeclarations>(
   const opener = library(file, symbols, system);
 
   function acquire() {
-    const opened = { ...opener.acquire(), file };
+    return prepareLibrary(opener.acquire(), prepareMethods);
+  }
+  function prepareMethods(library: OpenLibrary) {
+    const opened = { ...library, file };
     const functions = opened.exports as Record<string, RawFunction>;
     const worker = Object.keys(away).length ? awayFromLoop(file, away) : undefined;
     const kept: { close(): void }[] = [];
