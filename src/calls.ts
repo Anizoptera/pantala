@@ -663,13 +663,20 @@ function openService<T extends object>(
   }
 
   function method(form: CallForm, number: number, part: Part, identify?: () => number) {
+    // Conversion can run getters. An abort event already delivered there will never
+    // reach a new waiter, and a closed service may already have released its port.
+    function checkAdmission(signal?: AbortSignal) {
+      if (signal?.aborted) throw cancelled(form, false, signal.reason);
+      if (closing) throw callFailure("The service is closed.", "none");
+      return identify?.();
+    }
     const call = (
       args: unknown[],
       use: (outcome: number, bytes: Uint8Array) => unknown,
       prepared?: Request,
+      signal?: AbortSignal,
     ) => {
-      if (closing) throw callFailure("The service is closed.", "none");
-      const object = identify?.();
+      const object = checkAdmission(signal);
       const outer = thrown;
       thrown = undefined;
       const current = lane();
@@ -677,6 +684,7 @@ function openService<T extends object>(
       try {
         const { length, bytes } =
           prepared ?? encode(service, form, args, object, () => current.request());
+        if (!prepared) checkAdmission(signal);
         const packed = current.enter(((port << CALL_BITS) | number) >>> 0, length, bytes);
         rethrow(form.name);
         const outcome = packed % 4;
@@ -721,7 +729,7 @@ function openService<T extends object>(
       const [signal] = args.splice(position, 1) as [AbortSignal | undefined];
       if (signal !== undefined && typeof signal?.aborted !== "boolean")
         throw new TypeError("Pass an AbortSignal to " + form.name + " last, or nothing.");
-      if (signal?.aborted) throw cancelled(form, false, signal.reason);
+      checkAdmission(signal);
       const release = lend(args);
       const limits = form.unlimited ? undefined : part.limits;
       let admitted = false;
@@ -734,15 +742,15 @@ function openService<T extends object>(
         let prepared: Request | undefined;
         if (limits?.isFull()) {
           prepared = encodeForLater(service, form, args, identify?.());
+          checkAdmission(signal);
           admitted = await limits.untilAdmitted(signal);
-          if (signal?.aborted) throw cancelled(form, false, signal.reason);
         } else if (limits) {
           limits.enter();
           admitted = true;
         }
         const start = (outcome: number, bytes: Uint8Array) =>
           outcome ? settle(form, outcome, bytes, part) : JSON.parse(decoder.decode(bytes));
-        id = call(args, start, prepared) as number;
+        id = call(args, start, prepared, signal) as number;
       } catch (error) {
         free();
         throw error;

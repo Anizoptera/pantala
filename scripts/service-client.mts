@@ -293,15 +293,32 @@ async function checkLater(service: TextSearch, route: string) {
   );
   assert.deepEqual([(await late).name, (await late).effect], ["AbortError", "uncertain"]);
 
+  // An abort during conversion has already fired by the time a waiter could subscribe.
+  let entered = 0;
+  const abortOnRead = () => {
+    const stop = new AbortController();
+    const values = Object.defineProperty([1], 0, {
+      get() {
+        stop.abort("during conversion");
+        return 1;
+      },
+    });
+    return service.sumAnswers(values, () => ++entered, stop.signal).catch((error) => error);
+  };
+  const immediate = await abortOnRead();
+
   // Calls above the limit wait with the arguments they were given.
-  const gate = new EventTarget();
-  const asked: Promise<number>[] = [];
+  let release!: (value: number) => void;
+  const gate = new Promise<number>((resolve) => (release = resolve));
+  let full!: () => void;
+  const saturated = new Promise<void>((resolve) => (full = resolve));
+  let asked = 0;
   const ask = () => {
-    const reply = new Promise<number>((done) => gate.addEventListener("open", () => done(1)));
-    asked.push(reply);
-    return reply;
+    if (++asked === 8) full();
+    return gate;
   };
   const held = Array.from({ length: 10 }, () => service.sumAnswers([1], ask));
+  const cancelledWhileFull = abortOnRead();
   const mine = new Float32Array([1, 2]);
   const queued = service.runningTotal(mine);
   mine.fill(9);
@@ -309,14 +326,20 @@ async function checkLater(service: TextSearch, route: string) {
   const left = settled(service.runningTotal(mine, leaving.signal));
   leaving.abort();
   assert.equal((await left).effect, "none");
-  while (asked.length < 8) await new Promise((done) => setTimeout(done, 1));
-  await new Promise((done) => setTimeout(done, 5));
-  assert.equal(asked.length, 8);
-  const opening = setInterval(() => gate.dispatchEvent(new Event("open")), 1);
+  await saturated;
+  // Neither cancellation may depend on one of the running calls finishing.
+  const queuedFailure = await cancelledWhileFull;
+  assert.equal(asked, 8);
+  release(1);
   assert.equal((await Promise.all(held)).length, 10);
-  clearInterval(opening);
   same(await queued, [1, 3]);
-  assert.equal(asked.length, 10);
+  assert.equal(asked, 10);
+  assert.equal(entered, 0);
+  for (const error of [immediate, queuedFailure])
+    assert.deepEqual(
+      [error.name, error.effect, error.cause],
+      ["AbortError", "none", "during conversion"],
+    );
 
   // A stream works only for its reader, and leaving the loop ends it.
   assert.deepEqual(service.countUp(0), { ok: false, error: "nothing to count" });
