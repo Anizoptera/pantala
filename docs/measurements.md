@@ -767,7 +767,13 @@ On the same Bun host, failing just the first ancestry factory still returned anc
 
 ### Session handoff
 
-Count accepted calls between two known receipts in an isolated process. A rejected promise alone hid a submission. These observations use a local development library on macOS arm64 (2026-12-12), opening real sessions without sending a turn.
+Count starts and releases per session alongside active native jobs. A rejected promise can hide a submission. A zero job count can hide duplicate releases.
+
+**Installed service, Bun on macOS arm64 (2026-12-26).** On both FFI and Node-API, cancellation in the model getter admitted no start. An injected registration failure admitted one start, reported uncertain effect and released its key once. Wait for native job changes until the sibling alone remains. Two concurrent closes during a traffic read sent one shutdown and released the conversation once. The pending read returned null. A fresh read failed because the scope was closing. The sibling still returned measurements and closing it left no active children. These counts cover conversation keys, not independent traffic readers. No turn was sent.
+
+**Nested transfer, same host.** Interrupt registration on a direct document or at any position in a three-document result. Before rollback the native count grew by one or three respectively. With rollback it returned to baseline before service close and the original document remained readable.
+
+**Earlier bridge, local development library on macOS arm64 (2026-12-12).** Bracket the open with two known receipts in isolation, without sending a turn.
 
 - **Bun 1.4.5, value path.** Cancelling inside an input getter or on an injected refusal previously admitted one call each. Both now admit zero. An injected empty receipt stops with unknown outcome. An explicit zero without cancellation admits one call through direct FFI, with one input read.
 - **After acceptance.** Interrupt delivery on the same Bun path by cancelling after the read, throwing at wrapper registration or throwing after reply release. Each ran both releases once and a subsequent native read rejected the abandoned key as stale. Injecting a second error after reference release preserved both errors in order.
