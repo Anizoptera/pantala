@@ -429,7 +429,8 @@ export function cLibrary<const D extends CDeclarations>(
     kept: { close(): void }[],
   ) {
     return (...args: unknown[]) => {
-      const lent: { close(): void }[] = [];
+      let lent: typeof kept | undefined;
+      let retained: typeof kept | undefined;
       let thrown: { cause: unknown } | undefined;
       let running = true;
       const failed = (cause: unknown) => {
@@ -438,17 +439,25 @@ export function cLibrary<const D extends CDeclarations>(
       };
       try {
         const raw = pass(name, prepared, args, (type, run) => {
+          const registrations = type.keep ? (retained ??= []) : (lent ??= []);
           const callback = host.callback(opened, rawCallback(type), guarded(type, run, failed));
-          (type.keep ? kept : lent).push(callback);
+          registrations.push(callback);
           return callback.address;
         });
+        // Conversion can fail after registration or reenter a successful call.
+        // Transfer only this invocation's callbacks before C can retain them.
+        if (retained) {
+          kept.push(...retained);
+          retained = undefined;
+        }
         const result = enter(...raw);
         if (thrown) throw stopRetry(callbackError(name, thrown));
         if (isPromise(result)) return result.then((value) => answer(returns, value));
         return answer(returns, result);
       } finally {
         running = false;
-        for (const callback of lent) callback.close();
+        if (retained) for (const callback of retained) callback.close();
+        if (lent) for (const callback of lent) callback.close();
       }
     };
   }
