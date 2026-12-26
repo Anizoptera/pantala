@@ -28,10 +28,13 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 - [x] Late worker refusal closes the allocated Rust port. Installed clients verify delivery and exit without transferring buffers.
 - [x] Early worker denial skips both Node carriers. The separate portless metadata table still answers.
 - [x] Both joined Node carriers serve each first read on the baseline binary and refuse cached and detached calls after revocation.
-- [ ] Rebuild the final consumer revision. Edits: isolated package and binary. Verify the packed repair through the public entry independently of concurrent source moves.
-- [ ] Reject [service signature drift](README.md#bind-a-service) even when lookup succeeds. Edits: generator and installed client. Change one nested type under the same name.
-- [ ] Preserve wrapper inference. Edits: generator and outside client. Emit and consume declarations without private adapter types or compiler dependencies.
-- [ ] Verify ordered session commands and replies. Edits: installed session client and producer. Fail conversion before a valid command and cancel during delivery. Preserve order and distinguish refusal from a damaged reply.
+- [x] Isolated and live builds match packed reads after the Node repair.
+- [x] A [nested rename](docs/measurements.md#installed-binding-clients) changes the type fingerprint under the same symbol. Both crossed pairs fail on all three FFI hosts.
+- [x] A strict outside client consumes inferred open and cached wrapper declarations and rejects the stale nested field.
+- [x] Queued session conversion failure, protocol rejection, start, event, cancel acknowledgement and cancelled terminal arrive in order on both builds.
+- [ ] Keep direct and queued decoding failures terminal. Edits: call settlement and installed client. Corrupt an actual async reply and check effect and next call.
+- [ ] Reject malformed UTF-8. Edits: text and value decoders. Preserve a genuine replacement character and byte order mark.
+- [ ] Bound nested reads to the current view. Edits: column, side data and array readers. Truncate a reply with its complete bytes still in memory.
 - [ ] Delegate [exact writes](docs/boundary.md#validate-the-final-write) on each authorized Rust path. Edits: producers and decoders. Refuse the installed writer alone. Require no write, retained ownership and local discard.
 
 ### UUID bridge
