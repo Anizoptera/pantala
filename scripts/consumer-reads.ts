@@ -5,6 +5,11 @@ export type ConsumerReads = {
   observed: string[];
   legacy?: boolean;
   refusedLegacy?: true;
+  known?: object;
+  unknown?: object;
+  routes?: readonly object[];
+  matrix?: Record<string, object>;
+  details?: Record<string, object>;
 };
 
 export function requireMatchingReads(current: ConsumerReads, candidate: ConsumerReads) {
@@ -25,7 +30,13 @@ export function requireMatchingReads(current: ConsumerReads, candidate: Consumer
       "Bun FFI substitution failed. Installed reads passed, but the packed runtime refused legacy tables before any read. Upgrade Rust and JS together, rebuild the library and regenerate the tables with cargo test.",
     );
   }
-  for (const key of ["known", "matrix", "unknown", "routes"])
-    assert(Object.hasOwn(current, key), "Missing installed answer for " + key);
+  for (const key of ["known", "matrix", "unknown", "routes", "details"] as const)
+    assert(
+      Object.hasOwn(current, key) && current[key] != null,
+      "Missing installed answer for " + key,
+    );
+  // The client enumerates detail reads from the caller's roster. Comparing
+  // runtimes alone lets both drop the same row or swap two members.
+  assert.deepEqual(current.matrix, current.details, "Matrix differs from required detail reads");
   assert.deepEqual(candidate, current, "Packed service reads differ from the installed consumer");
 }
