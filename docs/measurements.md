@@ -459,6 +459,8 @@ With the shared function alone, copying the entire ordinary compiler output left
 
 ### Installed binding clients
 
+For Blood buffer reuse, bound the module instead of exhausting the host. The fixture starts at 17 Wasm pages and caps memory at 48 (3 MB). On Bun a 1 MB loan grew memory to 33 pages. Without freeing it the next allocation returned zero. With release the allocator reused the address. Recheck both cases when replacing the compiler output. This distinguishes failure to return whole loans, not smaller leaks.
+
 On Linux, take source, tool pins and dependency manifests from the same commit. Reuse locked JS dependencies and compilation only. Keep one Cargo cache per architecture. Replace it when the Rust toolchain, build recipe or Cargo dependency graph changes. A source edit must invalidate workspace outputs on native and Wasm even if file dates go backwards, while retaining unchanged dependencies. Run every installed client and Rust test on cache hits. Break a client alone to expose a cached verdict. Measure cold, source edit and warm runs separately through cleanup.
 
 The compiler can run on the build CPU. Check the target separately in the Rust tests and each JS runtime. Load both C and Rust libraries there. Exercise Bun's inline C calls too. They need the target headers at runtime even when GCC built the library successfully. A successful cross-build alone says nothing about register layout or callback delivery.

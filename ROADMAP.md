@@ -123,6 +123,8 @@ Investigate only when the named operation needs it. Keep required capabilities o
 
 ## Blood libraries
 
+- [ ] Bound the real Wasm fixture and replace the multi-gigabyte fill loop. Edits: crash module and installed client. Withhold release and require allocation failure before accepting the shorter check.
+
 Keep [Blood experimental](README.md#call-a-blood-library-experimental). These proposals depend on a caller needing the operation.
 
 - [ ] Generate declarations from the emitted header. Edits: generator and Blood client. Change one width and reject a stale binding.
