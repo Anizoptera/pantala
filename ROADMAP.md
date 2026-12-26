@@ -20,6 +20,9 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 ## Independent coverage
 
+- [ ] Keep Blood Wasm dispatch aligned with the verified signature after caller mutation. Edits: src/blood.ts and scripts/blood-client.mts. Require the original fractional answer.
+- [ ] Prevent native Blood declarations changing between validation and binding. Edits: src/blood.ts and scripts/blood-client.mts. Fail on a second getter read.
+
 Use [source requirements](docs/compatibility.md#proof-of-coverage) for the operation under review. Extend the existing outside clients. Do not build a parallel registry of implementation names.
 
 The [development service inventory](docs/measurements.md#installed-binding-clients) matches Rust modules, tables and binary exports, including the separately opened highlighter. The consumer workspace retains external legacy trait users.

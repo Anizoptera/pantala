@@ -215,6 +215,7 @@ opened.value.crash_divide(1, 0); // throws, effect: "uncertain", code: 2
 
 Copy the declarations from the header Blood writes. They follow the same rules as [a C library](#call-a-c-library), and a slice `[u8]` is `bytes+usize`. After a crash, whatever the function already changed stays changed, and the next call works.
 
+- **Both builds capture the declaration when you create the binding.** Create a new binding to change a signature. A later edit must never change how a checked call reads its answer.
 - **No `later` and no callbacks.** The note stays on the thread that ran the call, and a nested call can erase it. For long work open the library in a `Worker`.
 - **Keep the default runtime names.** A library built with `--rt-prefix` does not open.
 - **Some crashes still end the process,** for example a second crash while Blood cleans up after the first.
