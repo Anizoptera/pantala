@@ -381,8 +381,8 @@ export function cLibrary<const D extends CDeclarations>(
   function acquire() {
     return prepareLibrary(opener.acquire(), prepareMethods);
   }
-  function prepareMethods(library: OpenLibrary) {
-    const opened = { ...library, file };
+  function prepareMethods(handle: OpenLibrary) {
+    const opened = { ...handle, file };
     const functions = opened.exports as Record<string, RawFunction>;
     const worker = Object.keys(away).length ? awayFromLoop(file, away) : undefined;
     const kept: { close(): void }[] = [];
