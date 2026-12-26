@@ -784,6 +784,8 @@ An installed consumer must be able to produce and use [each requested output](#w
 
 **Keep the Cargo key when replacing the sole dependency.** Change the package it resolves to for [all its compatible users](compatibility.md#when-declarations-feed-another-generator). If the client already uses the replacement for values or core functions, reuse that key and migrate references to it. [Two keys for one package can fail before compilation](measurements.md#rust-wire-values). Retain the old dependency only while old users remain. Enable required derive, export and integration features explicitly, including with defaults off. Honor explicit crate paths through re-exports. Check removal by resolved package identity in build and test graphs.
 
+Keep a shared revision in the workspace manifest and select features at each use. Follow path dependents into separate workspaces. Each resolves its own lockfile, so a successful application build can leave a verifier unable to start. Check locked resolution in each workspace.
+
 **Fixed factory.** Keep validation, ownership and cleanup. Resolve no selector imports, even types. An unconditional generator import breaks fixed generation even if bundling removes selection.
 
 For alternatives, check constructor links before publishing. Keep selection private. Emit repeated support once per output tree with relative imports or share a dependency when ownership requires it. Ship matching code and types. Keep consumer constructors, paths and permitted routes out of the reusable archive.
