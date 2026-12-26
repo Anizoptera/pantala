@@ -392,6 +392,21 @@ function openService<T extends object>(
   let host: PortHost | undefined;
   let closing = false;
   const pending = new Map<number, Pending>();
+  function submissionId(outcome: number, bytes: Uint8Array): number {
+    if (outcome >= REFUSED) throw new ProducerFailure(decoder.decode(bytes));
+    // Rust writes a positive u32 in decimal. Rounding or truncating a damaged
+    // key could cancel another call, as could replacing its live recipient.
+    let id = 0;
+    if (outcome === 0 && bytes.length <= 10 && bytes[0] !== 48) {
+      for (const byte of bytes) {
+        if (byte < 48 || byte > 57) throw new RangeError("Expected a decimal native call ID.");
+        id = id * 10 + byte - 48;
+      }
+    }
+    if (!id || id > 0xffff_ffff || pending.has(id))
+      throw new RangeError("Invalid or duplicate native call ID.");
+    return id;
+  }
   const functions = new Map<number, (...args: unknown[]) => unknown>();
   let lastFunction = 0;
   /** Stands for this service while arguments are printed. */
@@ -534,9 +549,9 @@ function openService<T extends object>(
       if (closing) throw callFailure("The service is closed.", "none");
       return identify?.();
     }
-    const call = (
+    const call = <T>(
       args: unknown[],
-      use: (outcome: number, bytes: Uint8Array) => unknown,
+      use: (outcome: number, bytes: Uint8Array) => T,
       prepared?: Request,
       signal?: Withdrawal,
     ) => {
@@ -555,6 +570,12 @@ function openService<T extends object>(
         try {
           return use(outcome, current.reply((packed - outcome) / 4));
         } catch (cause) {
+          if (form.later && outcome < REFUSED)
+            throw callFailure(
+              form.name + " returned an invalid call ID. Do not retry.",
+              "uncertain",
+              { cause },
+            );
           throw replyFailure(form.name, outcome, cause);
         }
       } finally {
@@ -613,9 +634,7 @@ function openService<T extends object>(
           args.length = 0;
           await turn.ready;
         }
-        const start = (outcome: number, bytes: Uint8Array) =>
-          outcome ? settle(form, outcome, bytes, part) : JSON.parse(decoder.decode(bytes));
-        id = call(args, start, prepared, signal) as number;
+        id = call(args, submissionId, prepared, signal);
       } catch (error) {
         free();
         throw error;

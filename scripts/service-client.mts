@@ -607,12 +607,32 @@ assert.throws(() => joinCalls({ a: textSearch, b: textSearch }), /both export Do
 if (addonFile) {
   const held = createRequire(addonFile)(addonFile);
   let entered = 0;
+  let stops = 0;
   // Corrupt a real reply after Rust writes it. Keep the bytes beyond a
   // shortened view intact so reading the backing allocation looks plausible.
-  let fault: "column" | "array" | "text" | "event" | "status" | "length" | "cancel" | undefined;
+  let fault:
+    | "column"
+    | "array"
+    | "text"
+    | "event"
+    | "status"
+    | "length"
+    | "cancel"
+    | "repeat"
+    | Uint8Array
+    | undefined;
   const callTextSearch = (symbol: string, call: number, input: Uint8Array, output: Uint8Array) => {
     entered++;
     const result: number = held.callTextSearch(symbol, call, input, output);
+    if (fault === "repeat") {
+      fault = output.slice(0, result / 4);
+    } else if (typeof fault === "object") {
+      const receipt = fault;
+      fault = undefined;
+      output.set(receipt);
+      return receipt.length * 4;
+    }
+    if ((call & 0xfff) === 0xffa) stops++;
     if (fault === "cancel" && (call & 0xfff) === 0xffa) {
       assert.equal(new TextDecoder().decode(output.subarray(0, result / 4)), "true");
       output[0] = 0x3f;
@@ -638,6 +658,19 @@ if (addonFile) {
   assert.equal(opened.value.reverse("ab"), "ba");
   assert.equal(entered, before + 1);
   const lost = { effect: "uncertain" };
+  // Withdraw in the submission turn, before either native answer can arrive.
+  // A damaged ID must never become the target of a stop, even if it is live.
+  for (const receipt of ["repeat", "0", "4294967297", "1e2"]) {
+    const withdraw = new AbortController();
+    fault = receipt === "repeat" ? "repeat" : new TextEncoder().encode(receipt);
+    const original: ReturnType<TextSearch["listRowsLater"]> | undefined =
+      receipt === "repeat" ? opened.value.listRowsLater(1) : undefined;
+    const damaged = settled(opened.value.listRowsLater(2, withdraw.signal));
+    withdraw.abort();
+    assert.equal(stops, 0, "Cancellation used damaged receipt " + receipt);
+    assert.equal((await damaged).effect, "uncertain");
+    if (original) assert.deepEqual(await original, opened.value.listRows(1));
+  }
   const stop = new AbortController();
   fault = "cancel";
   await assert.rejects(
@@ -645,6 +678,7 @@ if (addonFile) {
     lost,
   );
   assert.equal(fault, undefined);
+  assert.equal(stops, 1);
   for (const damage of ["event", "status"] as const) {
     fault = damage;
     await assert.rejects(opened.value.listRowsLater(3), lost);
