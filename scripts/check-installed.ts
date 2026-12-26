@@ -55,6 +55,10 @@ try {
   const bloodModule = join(dir, "blood.wasm");
   const installed = join(dir, "node_modules", name);
   const archive = join(dir, name + "-" + version + ".tgz");
+  // The standalone fixture bypasses Cargo, so it needs the same target and linker explicitly.
+  const nativeTarget = process.env.CARGO_BUILD_TARGET;
+  const cc = nativeTarget && process.env.CC ? process.env.CC : "cc";
+  const nativeFlags = nativeTarget ? ["--target", nativeTarget, "-C", "linker=" + cc] : [];
   const compile = [
     "rustc",
     "scripts/scale.rs",
@@ -65,7 +69,7 @@ try {
   ];
   await together([
     $`bun run pack:local ${dir}`.quiet(),
-    $`${compile} -o ${library}`,
+    $`${compile} ${nativeFlags} -o ${library}`,
     $`${compile} --target wasm32-unknown-unknown -o ${wasm}`,
     mkdir(installed, { recursive: true }),
     copyFile("scripts/installed.mts", client),
@@ -77,8 +81,8 @@ try {
     copyFile("scripts/blood-module-client.mts", join(dir, "blood-module-client.mts")),
     copyFile("scripts/browser-client.mts", join(dir, "browser-client.mts")),
     copyFile("scripts/crash.wasm", bloodModule),
-    $`cc -shared -fPIC -O1 -Wall -Werror scripts/blood.c -o ${blood}`,
-    $`cc -shared -fPIC -O1 -Wall -Werror scripts/shapes.c -o ${shapes}`,
+    $`${cc} -shared -fPIC -O1 -Wall -Werror scripts/blood.c -o ${blood}`,
+    $`${cc} -shared -fPIC -O1 -Wall -Werror scripts/shapes.c -o ${shapes}`,
     // One Cargo call at a time, or each waits for the other's build lock.
     (async () => {
       const example = [
