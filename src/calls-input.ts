@@ -74,13 +74,17 @@ function pack(value: unknown, beside: Beside): unknown {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, pack(item, beside)]));
 }
 
-/** Four zero bytes, which no JSON has, the length of the JSON, the JSON and the bytes. */
-function framed(text: string, beside: Beside): Uint8Array {
+function framed(text: string, beside?: Beside, offset = 0): Uint8Array {
   const json = encoder.encode(text);
-  const frame = new Uint8Array(8 + json.length + beside.length);
-  new DataView(frame.buffer).setUint32(4, json.length, true);
-  frame.set(json, 8);
-  let at = 8 + json.length;
+  if (!beside && !offset) return json;
+  // Reserve the aligned array prefix here so large nested bytes move only once.
+  const start = beside ? offset + 8 : offset;
+  const frame = new Uint8Array(start + json.length + (beside?.length ?? 0));
+  frame.set(json, start);
+  if (!beside) return frame;
+  // Four zero bytes distinguish a packed payload from plain JSON.
+  new DataView(frame.buffer).setUint32(offset + 4, json.length, true);
+  let at = start + json.length;
   for (const part of beside.parts) {
     frame.set(part, at);
     at += part.length;
@@ -118,7 +122,7 @@ export function encode(
       form.name + " takes " + takes.length + " arguments, not " + args.length + ".",
     );
   let text = "";
-  let frame: Uint8Array | undefined;
+  let beside: Beside | undefined;
   const arrays: Uint8Array[] = [];
   if (takes[0] === "text") {
     const [only] = args;
@@ -136,39 +140,44 @@ export function encode(
       else if (crosses !== "text")
         arrays.push(arrayBytes(form.name, crosses, args[index], lifetime));
     }
-    const beside: Beside = { parts: [], length: 0 };
-    if (json.length) text = print(service, form.packs ? pack(json, beside) : json) ?? "";
-    if (beside.parts.length) frame = framed(text, beside);
+    if (json.length) {
+      if (form.packs) beside = { parts: [], length: 0 };
+      text = print(service, beside ? pack(json, beside) : json) ?? "";
+      if (!beside?.parts.length) beside = undefined;
+    }
   }
   const [array] = arrays;
   if (!array) {
-    if (frame) return { length: frame.length, bytes: frame };
-    if (share && text.length * 3 <= ROOM)
+    if (!beside && share && text.length * 3 <= ROOM)
       return { length: encoder.encodeInto(text, share()).written };
-    const bytes = encoder.encode(text);
+    const bytes = framed(text, beside);
     return { length: bytes.length, bytes };
   }
   // Rust can read a lone array where it is.
   if (!text && arrays.length === 1) return { length: array.length, bytes: array };
   // The lengths of the arrays, the arrays and the JSON. Each starts at a multiple of eight, so Rust
   // can read numbers in place.
-  // Size the queued frame exactly. The UTF-8 upper bound could retain triple
-  // the JSON bytes for the entire wait.
-  if (!share && text) frame ??= encoder.encode(text);
-  let at = aligned(4 * arrays.length);
-  let room = at + (frame?.length ?? 3 * text.length);
-  for (const part of arrays) room += aligned(part.length);
-  const shared = share && room <= ROOM ? share() : undefined;
-  const target = shared ?? new Uint8Array(room);
+  const header = 4 * arrays.length;
+  let at = aligned(header);
+  let prefix = at;
+  for (const part of arrays) prefix += aligned(part.length);
+  // Direct calls encode into the destination. A queued call must not
+  // retain the worst-case UTF-8 capacity for its entire wait.
+  const frame = beside || (!share && text) ? framed(text, beside, prefix) : undefined;
+  const room = prefix + 3 * text.length;
+  const shared = !frame && share && room <= ROOM ? share() : undefined;
+  const target = frame ?? shared ?? new Uint8Array(room);
+  // Rust skips alignment gaps, but they cross the boundary with the input.
+  if (shared && header < at) shared.fill(0, header, at);
   for (const [index, part] of arrays.entries()) {
     for (let byte = 0; byte < 4; byte++) target[4 * index + byte] = part.length >>> (8 * byte);
     target.set(part, at);
-    at += aligned(part.length);
+    const end = at + part.length;
+    at = aligned(end);
+    if (shared && end < at) shared.fill(0, end, at);
   }
-  if (frame) {
-    target.set(frame, at);
-    at += frame.length;
-  } else if (text) at += encoder.encodeInto(text, target.subarray(at)).written;
+  if (frame) return { length: frame.length, bytes: frame };
+  if (text) at += encoder.encodeInto(text, target.subarray(at)).written;
   return { length: at, bytes: shared ? undefined : at === room ? target : target.subarray(0, at) };
 }
 

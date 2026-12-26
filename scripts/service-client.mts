@@ -598,7 +598,7 @@ assert.throws(() => joinCalls({ a: textSearch, b: textSearch }), /both export Do
 // Exports the program already holds are used as they are.
 if (addonFile) {
   const held = createRequire(addonFile)(addonFile);
-  let entered = 0;
+  let submissions: Uint8Array[] | undefined;
   let stops = 0;
   // Corrupt a real reply after Rust writes it. Keep the bytes beyond a
   // shortened view intact so reading the backing allocation looks plausible.
@@ -618,7 +618,7 @@ if (addonFile) {
     | Uint8Array
     | undefined;
   const callTextSearch = (symbol: string, call: number, input: Uint8Array, output: Uint8Array) => {
-    entered++;
+    submissions?.push(input.slice());
     const result: number = held.callTextSearch(symbol, call, input, output);
     if (fault === "repeat") {
       fault = output.slice(0, result / 4);
@@ -661,9 +661,17 @@ if (addonFile) {
   const inUse = addonCalls(addonFile, "callTextSearch", textSearch, () => ({ callTextSearch }));
   const receipts = await openService(inUse);
   assert(receipts.ok);
-  const before = entered;
-  assert.equal(receipts.value.reverse("ab"), "ba");
-  assert.equal(entered, before + 1);
+  // Rust ignores alignment gaps, but the addon sees every byte in them.
+  const maskInput = (prior: string) => {
+    receipts.value.reverse(prior.repeat(32));
+    submissions = [];
+    assert.deepEqual(receipts.value.mask(1, new Uint8Array([3])), new Uint8Array([2]));
+    assert.equal(submissions.length, 1);
+    const [input] = submissions;
+    submissions = undefined;
+    return input;
+  };
+  assert.deepEqual(maskInput("A"), maskInput("B"));
   const lost = { effect: "uncertain" };
   // Withdraw in the submission turn, before either native answer can arrive.
   // A damaged ID must never become the target of a stop, even if it is live.
