@@ -13,6 +13,8 @@ Compare from identical producer state. Include the incumbent, equivalent local o
 
 ## Avoidable work
 
+Compare the full input reaching the addon for identical array calls after different prior requests. Alignment gaps count as transmitted bytes even when Rust skips them. Clear only reused gaps and count copies of nested bytes separately from the numeric arrays.
+
 **Waiting inputs.** Compare a queued request to direct encoding of the same input. Mutate the original before inspecting the snapshot. Count explicit scratch allocations, slices and retained buffer sizes separately. At `ddf60d1` even an eight-byte floating-point subview allocated 16 KB of scratch and an eight-byte slice. At `bfdaf0a` it required only the slice. Converted lists, text, empty requests, mixed arrays and framed JSON needed neither that scratch nor a final slice. Mixed JSON encodes its text separately to avoid retaining worst-case UTF-8 capacity. These observations cover request buffers, not total memory or latency.
 
 **Queue handoff.** Hold one place, enqueue a burst, then return each place in order. Repeat after withdrawing alternate waiters. Measure enqueue, withdrawal and drain separately. At `6d3cb08`, doubling from 8,192 to 16,384 waiters more than tripled median drain time on Bun, Node and Deno. Starting a fresh Set iterator per handoff revisits deleted entries. This measures synchronous queue work alone. Use installed calls to check FIFO under reentry and refilling.
