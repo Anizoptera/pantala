@@ -53,6 +53,10 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 
 Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole owner through release. Preserve direct calls. Compare [Asupersync and Beacon](docs/measurements.md#lifecycle-sources) where their ownership rules differ.
 
+- [ ] Protect running calls against synthetic and suppressed abort events. Edits: shared withdrawal and installed callback client. Require the actual signal to decide cancellation.
+- [ ] Protect queued snapshots. Edits: admission and installed saturation control. Require no bypass on synthetic abort and prompt withdrawal on real abort.
+- [ ] Reject damaged cancellation acknowledgements. Edits: cancel decoding and installed addon. Corrupt a started call's reply and require uncertainty.
+- [ ] Refresh embedded JS and isolated trials. Edits: consumer runtime and private patches. Repeat caller checks on the packed runtime.
 - [ ] Decide overload behavior from caller guarantees before changing admission. Edits: call contract. Distinguish a required immediate snapshot from an input that may be read later. Escalate any new refusal or cost.
 - [ ] Separate call ownership from queue and receipt lookup without changing behavior. Edits: calls, port and installed service client. Preserve FIFO, per-module limits and accepted work across close.
 - [ ] Bound waiting snapshots before copying. Edits: call admission and encoder. Saturate count and bytes separately. Check mutation after submission, reentry and rollback on conversion failure.
