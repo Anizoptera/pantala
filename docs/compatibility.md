@@ -362,7 +362,7 @@ Read each row as a comparison. Count a substitute only for callers whose observa
 |---|---|---|---|
 | Returned streams and async iterators (napi-rs) | `calls::Stream` polls on demand and can batch ready items | JS drains the batch before requesting another. This bounds one read, not an independent producer's backlog. | `allFibonacci` |
 | A stream that rejects (napi-rs) | `failingChunks` yields an `Err` item after the preceding bytes | An error item does not reject the iterator or force the source to stop. Consumers must handle the item. | `failingChunks` |
-| A generator steered by `next(value)` (napi-rs) | An object with a method | | `Fibonacci.next` |
+| A generator steered by `next(value)` (napi-rs) | An object with a method | Compare input, completion and early return separately. A method alone does not supply the iterator protocol. | `Fibonacci.next` |
 | A function JavaScript passes once and Rust calls for years (napi-rs, Neon) | Return a `Stream` for pullable events | A reader can stop pulling. This leaves push sources, callbacks returning decisions and unregister during delivery unproved. Check the last permitted delivery and release separately. | `allFibonacci` proves pull only |
 | A `ReadableStream` as an argument (napi-rs) | Await each `&[u8]` write | The example retains the entire payload. Awaiting a write alone proves neither bounded memory nor cancellation. | `Collector.write` |
 | `BigInt` for 64-bit integers (napi-rs, wasm-bindgen, Koffi) | `calls::BigInt<u64>` at any depth, also for 128 bits. A plain `u64` is a number up to 2^53, or an error that names `BigInt` | Most integers are counts, and a `bigint` cannot be mixed with a number in arithmetic. | `sameId`, `pay`, `addExactly` |
@@ -372,9 +372,9 @@ Read each row as a comparison. Count a substitute only for callers whose observa
 | Functions in a record, or a function as the answer (napi-rs) | An argument of its own, or an object with a method | Its lifetime is visible in the signature. | `catch`, `Fibonacci.next` |
 | The same JavaScript object for the same Rust object (napi-rs) | A new handle per answer. Compare in Rust | Closing one handle cannot break another. | `nationalBird`, `sameBird` |
 | An error class of the exporter (napi-rs, UniFFI, Neon) | `{ ok: false, error }` with fields, a cause or an object | A discriminant represents a domain failure. Thrown transport errors and class identity are separate. | `refuse`, `hatchNamed` |
-| A failing callback as an error value (UniFFI) | Rust sees the error, and the caller gets the value that was thrown | Nothing of it is lost on the way. | `catch` |
+| A failing callback as an error value (UniFFI) | Rust observes failure. Check the original thrown value at the JS caller. | Preserving the JS cause does not give Rust the same object. | `catch` |
 | Constructors, getters and setters (napi-rs, wasm-bindgen) | A `pub fn` that returns the object, and methods | One way to make an object, which can also fail or wait. | `hatchNamed`, `hatchLater` |
-| Several objects in one answer, or in one argument (UniFFI) | `calls::Held` at any depth | | `buildAviary`, `visit` |
+| Several objects in one answer, or in one argument (UniFFI) | `calls::Held` at any depth | Check release of each handle after partial delivery and reuse of its siblings. | `buildAviary`, `visit` |
 | One object that implements a Rust trait (UniFFI) | One `Callback` argument per function | Check shared receiver state, retention past return and destruction before claiming object equivalence. | `introduce` proves separate calls |
 | Any function of the page or of Node from Rust (wasm-bindgen, Neon) | The generated callback interface exposes functions the caller passes | This restricts that interface. Native code still has process access. | No general host access test |
 | Waiting for a promise inside an ordinary Wasm function (wasm-bindgen, experimental) | `request(..).await` in an `async fn` | Safari and Node 24 still lack the engine feature by default. | `introduceLater` |
@@ -390,7 +390,9 @@ Read each row as a comparison. Count a substitute only for callers whose observa
 
 **Derive each expected outcome independently of the implementation.** A case comes from a caller contract, pinned reference or host interface. Keep reference comparisons distinct from [requirements](../HLD.md). A refusal can satisfy a negative control while failing the caller’s job.
 
-**Proposed evidence model.** Key each case by operation, direction and the conditions that change the promise, including target, permissions and forced or automatic selection. Attach the required answer or refusal, effects, ownership and recovery once.
+**Define the scope before counting results.** Start from the consumer's ordinary entry points, each pinned reference's public capabilities and the supported hosts' interfaces. Follow declarations through downstream generators as well as runtime calls. Keep the source of each requirement. A shared operation can serve several sources. A reference technique alone creates no requirement. Explain which observable need a substitute preserves or what evidence rules that need out. An unresolved comparison cannot count as covered.
+
+**Keep expectations separate from observations.** Key each case by operation, direction and the conditions that change the promise, including installation, target, build, permissions and forced or automatic selection. Attach the required answer or refusal, effects, ownership and recovery once. An unexamined source leaves the scope unknown even if every listed case passes.
 
 An outside client supplies observations under that key from the resolved package and binary. Only the comparison can award coverage. Start from expectations so missing observations survive. Reject duplicates, unexpected results and a wrong answer of the right type. Preserve skipped hosts, refusals, different contracts and missing cases as distinct outcomes. Removing a required call and its test together must still fail the claim. A consumer adopts a decision only when [withholding that use](boundary.md#what-to-share) changes the ordinary path.
 
@@ -400,7 +402,7 @@ Check every generated module's type fingerprint before loading any offered build
 
 Cross the foreign calls above with the host's public interfaces. Include [Bun](https://bun.com/docs/runtime/ffi) function pointers, linked symbols, view lengths and runtime C compilation, [Node](https://nodejs.org/api/ffi.html) callback liveness, memory access and executable-memory restrictions, and [Deno](https://docs.deno.com/runtime/fundamentals/ffi/) structs, callbacks and permissions (read 2026-12-19). Track runtime, execution target, OS, architecture, ABI and permitted dependencies separately.
 
-Derive the report from the pinned interfaces, upstream clients and each supported host version. Include a consuming call, target, prerequisites and expected result. For each additional reference case identify the caller need or host capability it checks. Keep unmatched cases visible as comparisons. A required result missing from both the implementation and its tests must still block parity.
+Report [feature coverage, adoption and removal](#binding-compatibility) separately. Include the upstream client, each supported host version, prerequisites and expected outcome. Keep unmatched cases visible. Distinguish a demonstrated mismatch from a missing observation. Neither closes a requirement.
 
 Count direct or recovered results only when equivalent to the required result. Report [permitted losses](boundary.md#how-a-call-chooses-its-path) separately. A refusal proves a limit, even when required for safety.
 

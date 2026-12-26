@@ -667,7 +667,7 @@ Trace each [caller requirement](../HLD.md) to an installed client that would exp
 
 Use the event that distinguishes the alternatives. A timer can tick before native entry or after return. Record the executing thread for placement and require JS progress while work is outstanding for responsiveness. A promise can settle before destruction. Inspect the resource owner for release. A freeze guard must report a stalled check without supplying the missing answer.
 
-**Start from required calls, even when no output exists.** Take them from [independent inputs](compatibility.md#proof-of-coverage) and the caller's launch configuration. Match observations by installation, operation, direction, target, build and permitted mode where these change the promise. Keep absent results visible. A forced call cannot fill an automatic result. Omit a required host or client together with its tests and require the missing use to surface. Removing an optional input must preserve the promised alternatives.
+**Challenge the [coverage comparison](compatibility.md#proof-of-coverage) against the caller's launch configuration.** Remove a required host or client together with its tests. The missing use must still surface. A forced call cannot fill an automatic result. Removing an optional input must preserve the promised alternatives. If the check sees only the cases it runs, report those examples alone.
 
 **Check effects per call and owner.** A combined count can hide two attempts by one caller and none by another. Trace the arguments the ordinary caller actually supplies. A handle-free read cannot exercise authority transfer. A call without cancellation cannot prove a pending stop. Require the intended transfer and forbid duplicates.
 
@@ -683,7 +683,7 @@ Keep a check only if it fits the feedback limits below and catches a material ca
 
 For generated compile checks, compile the same output against matching and incompatible producers. A matching build alone succeeds even with empty output. Change only the disputed type and require a type mismatch. A broken fixture or missing compiler proves nothing.
 
-**Known defects.** Mark the affected [usage](../README.md#when-fallback-is-safe) or [benchmark claim](benchmarks.md) with `@deprecated`. A file can contain both safe and unsafe cases. Clear the warning only when the affected case passes there or the path is gone. A replacement can work while an old bundle still retries.
+**Known defects.** Fix the faulty check or fixture immediately. Otherwise exclude its verdict from success and mark the affected symbol, [usage](../README.md#when-fallback-is-safe) or [benchmark claim](benchmarks.md) with `@deprecated` where readers use it. Name the lost distinction and the safe alternative. Preserve valid cases. Clear the warning only when the affected case passes there or the path is gone. A replacement can work while an old bundle still retries.
 
 Keep a failing test only if correct behavior can satisfy it alongside its controls. Requiring a getter's error forces a forbidden read. Check refusal, reads and loader entries separately. In Bun use `test.todo` and inspect the mismatch with `bun test --todo <file>`. An unrelated throw can satisfy `test.failing`.
 

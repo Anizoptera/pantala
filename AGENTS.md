@@ -1,6 +1,8 @@
 # native-boundary
 
-Read [HLD](HLD.md) first. **Check goals and success criteria against the maintainer's words.** An example can expose a missing capability. It cannot require a package, input form or user count. Derive mechanisms from the HLD and caller evidence. Before escalating, name the unresolved user trade-off. Never delegate a parameter choice. Ask before changing caller impact, risks, commitments or permissions. Fix guidance and contracts before plans, then code.
+Read [HLD](HLD.md) first. **Before choosing work or saying “done”, trace the maintainer's goal to an operation and an independent source that exposes its loss.** For library-wide claims reconcile [consumer needs, reference capabilities and host interfaces](docs/compatibility.md#proof-of-coverage) separately. Passing checks cannot expose cases omitted from the checks themselves.
+
+An example can reveal a need but cannot require a package, input form or user count. Derive mechanisms from the HLD and caller evidence. Escalate unresolved user trade-offs, never parameter choices. Ask before changing caller impact, risks, commitments or permissions. Fix guidance and contracts before plans, then code.
 
 **Every tracked file and commit message is public.** Keep private names, local paths, machine details and personal data in ignored `.private/`. Cite private sources by stable alias only. Map each alias in `.private/consumers.md`. Register private names and distinctive path fragments in `.private/leak-tokens`. Relative links can omit the project name. Review the commit for details no token covers.
 
@@ -17,9 +19,9 @@ Read [HLD](HLD.md) first. **Check goals and success criteria against the maintai
 
 ## Choose work by what callers gain
 
-**Before choosing or reporting priorities**, open the sole root task list. Lead with the first unresolved failure on a permitted adoption path. Name the typed operation, independent callers and decisions they can delete. Check [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
+**For implementation order**, open the sole root task list. Trace ordinary entry points and permissions (`.private/consumers.md` if present). Lead with the first unresolved failure on a permitted adoption path. Name independent callers and decisions they can delete. Paused and prospective callers inform design only. When a decision blocks one path, take the next independent gap. Never trade missing behavior, recovery or coverage for a local speedup. Required capabilities survive even without an adopter.
 
-**At each finding**, correct guidance and contracts first. Update the roadmap in place before code or a report. Give each independent failure or open decision one checkbox with its caller, edit targets and a check that separates failure from success. Keep reasons and evidence with the rule. Research grants no migration rights.
+**At each finding**, correct the guidance that loads at the decision and the contract first. Then update the root task list in place before code or a report. Give each independent failure or decision one checkbox with caller, edit targets and a distinguishing check. Move prerequisites and dependent work together. Replace finished tasks with brief evidence links. Keep enduring reasons at the rule. Research grants no migration rights.
 
 **Write the ordinary call first.** Trace its answer, effects and owner from the installed entry through [open](docs/boundary.md#opening-a-binding), delivery, rollback and release. Before adding a path, name the unmet promise. Where a client exists, run it under the same restrictions. A working alternative proves no gap.
 
