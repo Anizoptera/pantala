@@ -13,7 +13,7 @@ Read top down. Dependencies precede users. Among ready tasks, prefer the most ca
 Use the [outside clients](docs/measurements.md#installed-binding-clients). Build once per input set and run isolated clients in parallel against that archive. A passing example covers only its observed route.
 
 - [ ] Derive [expected calls](docs/compatibility.md#proof-of-coverage) from the metadata and catalog entry points and pinned interfaces first. Edits: installed checks. Remove a required call with its test and reject the omission. Allow an unrelated missing export.
-- [ ] Reject legacy service tables before touching any host. Edits: call bindings and installed service client. A missing fingerprint in a later module must identify the upgrade without loading FFI, addon or Wasm. Keep valid zero fingerprints.
+- [x] FFI, addon and Wasm reject a missing module fingerprint at binding construction. Zero remains valid.
 - [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish skipped engines and SIMD, refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
 - [ ] Enforce [exposure limits](docs/boundary.md#release-exposure) before choosing routes. Edits: generation and artifact checks. Inspect JS, native paths, stderr, errors and unused fallback code separately.
 - [ ] Verify automatic choices on live inputs. Edits: selector and installed clients. Change permission, size and available capacity without reopening. Compare forced routes, fidelity and owner continuity.

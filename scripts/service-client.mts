@@ -623,6 +623,19 @@ if (addonFile) {
   // Left open on purpose. An idle service must not keep the process alive.
 }
 
+// JS can still supply an old generated table. Even a later module must stop
+// construction before an older dispatcher sees a request it does not reserve.
+{
+  const legacy = { ...documentTools };
+  Reflect.deleteProperty(legacy, "types");
+  const mixed = joinCalls({ textSearch, legacy });
+  const upgrade = /fingerprint for legacy.*cargo test/;
+  assert.throws(() => nativeCalls(file, mixed), upgrade);
+  assert.throws(() => wasmCalls(() => assert.fail("loaded Wasm"), mixed), upgrade);
+  if (addonFile) assert.throws(() => addonCalls(addonFile, "callTextSearch", mixed), upgrade);
+  nativeCalls(file, { ...textSearch, types: 0 });
+}
+
 // A library built from other source fails to open instead of misreading a call.
 const staleNative = nativeCalls(file, { ...textSearch, symbol: "nb_text_search_old" });
 const staleAddon =

@@ -441,6 +441,19 @@ type RawTable = Pick<CallTable<object>, "symbol" | "types" | "port" | "limit" | 
 const partsOf = ({ parts, symbol, types, limit }: RawTable) =>
   parts ?? [{ name: "", symbol, types, limit, first: 0 }];
 
+function declaredModules(table: RawTable) {
+  // Old tables have no fingerprint. Their runtime could dispatch TYPES as a
+  // user call, so reject the entire offer before any host can initialize.
+  const modules = partsOf(table);
+  for (const { name, types } of modules) {
+    if (!Number.isSafeInteger(types) || types < 0)
+      throw new TypeError(
+        `Invalid or missing type fingerprint for ${name || "this service"}. Update the Rust crate and JS runtime together, rebuild the library and run cargo test to regenerate the tables.`,
+      );
+  }
+  return modules;
+}
+
 /** Streams have a class of their own, which no other module can name. */
 const isClass = (on: string | undefined) => on !== undefined && !on.endsWith("()");
 
@@ -920,7 +933,7 @@ export function nativeCallsBinding<T extends object>(
       : "Deno" in globalThis
         ? { parameters: ["u32", "buffer", "u32", "buffer", "u32"], result: "f64" }
         : { arguments: ["uint32", "buffer", "uint32", "buffer", "uint32"], return: "float64" };
-  const names = partsOf(table).map(({ symbol }) => symbol);
+  const names = declaredModules(table).map(({ symbol }) => symbol);
   const symbols: Record<string, NativeSymbols[string]> = Object.fromEntries(
     names.map((name) => [name, signature]),
   );
@@ -977,13 +990,14 @@ export function addonCallsBinding<T extends object>(
   table: CallTable<T>,
   exportsInUse?: () => object,
 ): Binding<T> {
+  const modules = declaredModules(table);
   const host = addon(file, exportsInUse);
   const { symbol } = table;
   function acquire() {
     const { exports } = host.acquire();
     const forward = (exports as Record<string, unknown>)[serve];
     if (typeof forward !== "function") throw new Error("Missing " + serve + " in " + file);
-    const entries = partsOf(table).map((part): Entry => {
+    const entries = modules.map((part): Entry => {
       return (call, request, length, reply, capacity) => {
         // Only a WebAssembly caller passes numbers.
         const [from, to] = [request as Uint8Array, reply as Uint8Array];
@@ -1014,14 +1028,15 @@ export function wasmCallsBinding<T extends object>(
     failure: undefined,
     call: (slot: number, length: number) => running?.(slot, length),
   } as const;
+  const modules = declaredModules(table);
   return moduleBinding(
     source,
-    Object.fromEntries(partsOf(table).map(({ symbol }) => [symbol, signature])),
+    Object.fromEntries(modules.map(({ symbol }) => [symbol, signature])),
     { native_boundary: { invoke } },
     (exports, instance) => {
       const { memory } = instance;
       if (!memory) throw new Error("The module does not export its memory.");
-      const entries = partsOf(table).map(({ symbol }) => entryOf(exports, symbol));
+      const entries = modules.map(({ symbol }) => entryOf(exports, symbol));
       const raw = checkedEntry(table, entries, 0);
       let own: PortHooks["invoke"] | undefined;
       const entry: Entry = (...args) => {
