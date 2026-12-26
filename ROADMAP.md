@@ -15,7 +15,9 @@ Use the [outside clients](docs/measurements.md#installed-binding-clients). Build
 - [x] [Installed consumer checks](docs/measurements.md#installed-binding-clients) require both metadata readers and the catalog on Bun FFI. Removing the catalog and its assertions fails. The candidate rejects the consumer's legacy tables before dispatch.
 - [x] FFI, addon and Wasm reject a missing module fingerprint at binding construction. Zero remains valid.
 - [x] Returning a stream releases unread nested handles. The installed client checks native counts, queued reads, repeated return and use of the delivered item.
-- [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish skipped engines and SIMD, refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
+- [ ] Identify skipped Blood calls by runtime and thread. Edits: Blood client. Distinguish worker and main skips on emulated Linux.
+- [ ] Report which browser launch condition failed. Edits: serverless driver. Distinguish platform selection from a missing executable.
+- [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
 - [ ] Enforce [exposure limits](docs/boundary.md#release-exposure) before choosing routes. Edits: generation and artifact checks. Inspect JS, native paths, stderr, errors and unused fallback code separately.
 - [ ] Verify automatic choices on live inputs. Edits: selector and installed clients. Change permission, size and available capacity without reopening. Compare forced routes, fidelity and owner continuity.
 - [x] C worker placement and JS progress have a synchronous control and a native release gate.

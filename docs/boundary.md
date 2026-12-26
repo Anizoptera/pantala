@@ -255,6 +255,8 @@ For the [host-value comparison](measurements.md#runtime-permissions), key depend
 
 Trace the [installed caller](measurements.md#installed-binding-clients) before selecting dependencies. The generated metadata readers and catalog share one service. The [older host-value comparison](measurements.md#runtime-permissions) tests different dependencies. Order alone establishes neither speed nor a requirement to migrate.
 
+Identify a skipped call by runtime, execution context and failed prerequisite. A worker can repeat its parent’s skip. A missing launcher at one path says nothing about other installations.
+
 | JS host | Cached metadata | Fresh batch bridge |
 |---|---|---|
 | Bun | Direct FFI in production. Development prefers FFI, then Node-API. | Direct FFI without a shim, then Node-API. |
