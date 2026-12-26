@@ -665,6 +665,8 @@ Direct symbols can preserve fast typed calls. Opaque names still reveal arity, l
 
 ## Verification
 
+Keep browser profiles inside the disposable installation and launch a fresh browser for each check. Closing a Bun WebView can leave Chrome's default profile behind, and connecting to an existing browser would run the test in someone else's session.
+
 Trace each [caller requirement](../HLD.md) to an installed client that would expose its loss. Apply each check below where the client can encounter that failure. A declaration export needs a consuming compiler. Only a call can expose replay. Check independent uses and [promised combinations](compatibility.md#shared-types-in-installed-calls). Verify installed use and deletion separately.
 
 Use the event that distinguishes the alternatives. A timer can tick before native entry or after return. Record the executing thread for placement and require JS progress while work is outstanding for responsiveness. A promise can settle before destruction. Inspect the resource owner for release. A freeze guard must report a stalled check without supplying the missing answer.

@@ -2,6 +2,7 @@ import { $, file as open } from "bun";
 import { copyFile, mkdir, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { together } from "./together";
 
 const javascript = new Bun.Transpiler({ loader: "js" });
 
@@ -49,7 +50,7 @@ export async function checkServerless(dir: string, installed: string, serviceWas
           " by name, so no browser or Worker can load the package. In src/, call process.getBuiltinModule where the module is used.",
       );
   }
-  await Promise.all([worker(own, modules), browsers(own)]);
+  await together([worker(own, modules), browsers(own, dir)]);
 }
 
 async function worker(own: string, modules: string[]) {
@@ -82,22 +83,53 @@ const visit = `import("/client.js").then(async (client) => {
   return client.checkWithoutServer(await compiled("/service.wasm"), await compiled("/blood.wasm"));
 }).catch((error) => String(error) + "\\n" + error.stack)`;
 
-async function browsers(own: string) {
+async function browsers(own: string, dir: string) {
+  const jobs: Promise<void>[] = [];
+  if (process.platform === "darwin") jobs.push(inBrowser(own, "webkit"));
+  else console.log("Not run: WebKit. This driver selects WebKit only on macOS.");
+  const chrome =
+    process.env.BUN_CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  if (existsSync(chrome))
+    jobs.push(
+      inBrowser(own, "chrome", [
+        chrome,
+        "--headless",
+        "--remote-debugging-pipe",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--user-data-dir=" + join(dir, "chrome"),
+      ]),
+    );
+  else console.log("Not run: Chrome. Set BUN_CHROME_PATH to an installed executable.");
+  const firefox = process.env.FIREFOX ?? "/Applications/Firefox.app/Contents/MacOS/firefox";
+  if (existsSync(firefox)) {
+    const profile = join(dir, "firefox");
+    jobs.push(
+      mkdir(profile).then(() =>
+        inBrowser(own, "firefox", [firefox, "--headless", "--no-remote", "--profile", profile]),
+      ),
+    );
+  } else console.log("Not run: Firefox. Set FIREFOX to an installed executable.");
+  await together(jobs);
+}
+
+// Separate loopback ports prevent one engine's result from satisfying another.
+async function inBrowser(own: string, ...target: ["webkit"] | ["chrome" | "firefox", string[]]) {
+  const [engine, command] = target;
   const reported = Promise.withResolvers<string>();
   using server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
     async fetch(request) {
       const { pathname } = new URL(request.url);
-      if (pathname === "/outcome") {
+      if (command && pathname === "/outcome" && request.method === "POST") {
         reported.resolve(await request.text());
         return new Response();
       }
-      if (pathname === "/" || pathname === "/firefox")
+      if (pathname === "/")
         return new Response(
           `<script type="importmap">{"imports":{"native-boundary/binding":"/binding.js","native-boundary/blood":"/blood.js"}}</script>` +
-            // Bun cannot drive Firefox, so there the page itself starts and reports.
-            (pathname === "/"
+            (!command
               ? ""
               : `<script type="module">fetch("/outcome", { method: "POST", body: await ${visit} })</script>`),
           { headers: { "content-type": "text/html" } },
@@ -106,34 +138,21 @@ async function browsers(own: string) {
     },
   });
   const page = server.url.href;
-  const engines: ("webkit" | "chrome")[] = [];
-  if (process.platform === "darwin") engines.push("webkit");
-  else console.log("Not run: WebKit. This driver selects WebKit only on macOS.");
-  if (existsSync("/Applications/Google Chrome.app")) engines.push("chrome");
-  else console.log("Not run: Chrome. No app at /Applications/Google Chrome.app.");
-  const firefox = process.env.FIREFOX ?? "/Applications/Firefox.app/Contents/MacOS/firefox";
-  const hasFirefox = existsSync(firefox);
-  if (!hasFirefox)
-    console.log(
-      "Not run: Firefox. Set FIREFOX to an existing executable. The configured or default path was not found.",
-    );
-  await Promise.all([
-    hasFirefox && inFirefox(firefox, own, page + "firefox", reported.promise),
-    ...engines.map(async (backend) => {
-      await using view = new Bun.WebView({ backend });
-      await view.navigate(page);
-      const outcome = await view.evaluate<string>(visit);
-      if (outcome !== "passed") throw new Error(backend + ": " + outcome);
-    }),
-  ]);
-}
+  if (!command) {
+    await using view = new Bun.WebView({ backend: "webkit" });
+    await view.navigate(page);
+    const outcome = await view.evaluate<string>(visit);
+    if (outcome !== "passed") throw new Error(engine + ": " + outcome);
+    return;
+  }
 
-async function inFirefox(file: string, own: string, page: string, reported: Promise<string>) {
-  const profile = join(own, "firefox");
-  await mkdir(profile);
-  await using browser = Bun.spawn([file, "--headless", "--no-remote", "--profile", profile, page], {
-    stdout: "ignore",
-    stderr: "ignore",
+  // Closing a WebView leaves Chrome running. Wait for the process before removing its profile.
+  await using browser = Bun.spawn([...command, page], {
+    // Chrome exits on EOF on fd 3 even when the runner dies before its finally block.
+    stdio:
+      engine === "chrome"
+        ? ["ignore", "ignore", "ignore", "pipe", "pipe"]
+        : ["ignore", "ignore", "ignore"],
   });
   const ended = browser.exited.then(
     (code) => "it ended with " + code + " before the page answered",
@@ -141,9 +160,9 @@ async function inFirefox(file: string, own: string, page: string, reported: Prom
   // Only a page that hangs takes this long.
   const hung = Promise.withResolvers<string>();
   const guard = setTimeout(() => hung.resolve("the page never answered"), 60_000);
-  const outcome = await Promise.race([reported, ended, hung.promise]);
+  const outcome = await Promise.race([reported.promise, ended, hung.promise]);
   clearTimeout(guard);
   browser.kill();
   await browser.exited;
-  if (outcome !== "passed") throw new Error("firefox: " + outcome);
+  if (outcome !== "passed") throw new Error(engine + ": " + outcome);
 }
