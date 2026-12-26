@@ -265,7 +265,7 @@ Trace the [installed caller](measurements.md#installed-binding-clients) before s
 
 Identify a skipped call by runtime, execution context and failed prerequisite. A worker can repeat its parent’s skip. A missing launcher at one path says nothing about other installations.
 
-Try the actual build before attributing a refusal to a host feature. A feature probe can explain a failure but cannot establish it. When another build is allowed, check recovery separately from execution of the refused build.
+Try the actual build before attributing failure to a host feature. A feature probe cannot establish the outcome. A compilation error must stop selection even before effects. Check recovery separately with a valid build that explicitly refuses the requested signature.
 
 | JS host | Cached metadata | Fresh batch bridge |
 |---|---|---|
