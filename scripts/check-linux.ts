@@ -28,6 +28,9 @@ RUN ln -s bun /usr/local/bin/bunx && rustup target add wasm32-unknown-unknown
 const run = `
 set -e
 export RUSTUP_TOOLCHAIN=${rust} CARGO_HOME=/work/cargo CARGO_TARGET_DIR=/work/target TMPDIR=/work/tmp
+# No build survives the container. Keep source locations for failures without
+# emitting incremental caches or full debugger information under emulation.
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=line-tables-only
 export BUN_INSTALL_CACHE_DIR=/work/bun PATH=/work/src/node_modules/.bin:$PATH
 mkdir -p /work/src /work/tmp && cd /work/src && tar xf /in/src.tar
 bun install --frozen-lockfile --ignore-scripts
