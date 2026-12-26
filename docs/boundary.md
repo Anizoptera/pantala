@@ -247,18 +247,18 @@ Format warnings from trusted route labels, failure codes and remedies. Keep orig
 
 Keep direct factory signatures independent of the selector. Preserve existing exports for compatible callers. Use distinct named imports for incompatible contracts. An [old helper](measurements.md#construction-and-generated-bindings) can accept a returned refusal as a binding. [Migrate](#package-adoption) only proven clean refusals automatically. Flag uncertain cleanup. Removal requires a separate maintainer ruling and automated migration for all affected callers.
 
-Report the [failed dependency](measurements.md#shared-dependencies) at its actual scope. The general loader and direct schema reader share a process-owned file check. A failed file blocks both. A clean shim refusal still allows direct schema FFI. Denial of their shared FFI runtime blocks both FFI paths. A successful read does not say which path will [accept work](#state-and-lifetime).
+Report the [failed dependency](measurements.md#shared-dependencies) at its actual scope. In the separate-loader comparison, the general loader and direct schema reader share a process-owned file check. A failed file blocks both. A clean shim refusal still allows direct schema FFI. Denial of their shared FFI runtime blocks both FFI paths. A successful read does not say which path will [accept work](#state-and-lifetime).
 
-For the [metadata installation](measurements.md#runtime-permissions), key dependencies by what actually loads. Bun's host values require both FFI and an addon shim. Direct batch FFI needs no addon. Node's linked values require FFI, the matching module ABI and an active environment. Before registration, unwind the bridge then the library on clean refusal. Successful registration pins both to that environment even if creating or validating exports fails. Cache that failure without registering again. Never share JS exports across environments.
+For the [host-value comparison](measurements.md#runtime-permissions), key dependencies by what actually loads. Bun's host values require both FFI and an addon shim. Generated services and direct batch FFI need no addon. Node's linked values require FFI, the matching module ABI and an active environment. Before registration, unwind the bridge then the library on clean refusal. Successful registration pins both to that environment even if creating or validating exports fails. Cache that failure without registering again. Never share JS exports across environments.
 
 ### Runtime coverage
 
-Preserve these [client choices](measurements.md#runtime-permissions) for equivalent permitted routes. The order describes compatibility. It establishes neither relative speed nor a requirement to port either client.
+Trace the [installed caller](measurements.md#installed-binding-clients) before selecting dependencies. The generated metadata readers and catalog share one service. The [older host-value comparison](measurements.md#runtime-permissions) tests different dependencies. Order alone establishes neither speed nor a requirement to migrate.
 
 | JS host | Cached metadata | Fresh batch bridge |
 |---|---|---|
-| Bun | Fixed production FFI with its shim. Development prefers that path, then Node-API. | Direct FFI without a shim, then Node-API. |
-| Node.js | Development prefers Node-API, then enabled FFI with the registered value bridge. | Node-API, then enabled FFI with this bridge's 64-bit size mapping. |
+| Bun | Direct FFI in production. Development prefers FFI, then Node-API. | Direct FFI without a shim, then Node-API. |
+| Node.js | Development prefers Node-API unless the service needs an immediate callback. Check enabled FFI independently. | Node-API, then enabled FFI with this bridge's 64-bit size mapping. |
 | Deno | Exercise borrowing with a portable installed reader. No metadata deployment assumed. | Node-API, then Deno FFI. Check the grant for each file separately. |
 
 On each host exercise fixed and selectable acquisition, sync and async setup, independent release and [both Wasm directions](compatibility.md#wasm-bindings). Cross only legal combinations. Keep a negative control for an unavailable route. A forbidden route gets no probe. A permitted route denied by its host gets the actual failed step. Never widen permissions or prompt to make a fallback work. Separate discovery, initialization, symbol resolution, protocol checks and first use in the [evidence](#selection-and-recovery-checks).
@@ -801,7 +801,7 @@ Check type inference and require the compiler to reject invalid calls. Test plai
 
 **Migrate the decision through its last retry.** An additive factory can replace one caller while others keep a compatible helper. Switch callers together wherever a mixed path can retry an uncertain effect, bypass ownership or misread a result. Moving schema lookup into dispatch also moves every caller that passes a numeric command or decodes a raw status against that schema.
 
-For the [shared host](measurements.md#recovery-across-callers), carry one acquisition outcome from the value bridge through general binding, service lookup and catalog fallback. Replace local retries there together. Keep the throwing interface at the outside of that choice. Stop before a second open or submission on failed cleanup, including cached failure. Keep the direct catalog path independent when it needs no value binding. The fresh batch bridge shares recovery rules but no acquisition or retry with that host.
+Share one acquisition across the generated metadata and catalog calls. For the [older split loaders](measurements.md#recovery-across-callers), carry one acquisition outcome from the value bridge through general binding, service lookup and catalog fallback. Replace local retries there together. Keep the throwing interface at the outside of that choice. Stop before a second open or submission on failed cleanup, including cached failure. Keep the direct catalog path independent when it needs no value binding. The fresh batch bridge shares recovery rules but no acquisition or retry with that host.
 
 When an export breaks compatibility, migrate affected callers together per installation. Resolve aliases and derived types with the compiler. If a use cannot be resolved, name its location and leave the client untouched. Stage connected edits together. Running migration again must change nothing. Cross old and new clients with both package versions. Compatible pairs must give the usual result. Incompatible pairs must fail before any effect.
 
