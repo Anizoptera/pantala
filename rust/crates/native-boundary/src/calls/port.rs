@@ -14,6 +14,9 @@ use std::{
 
 use super::{Cancellation, Failure, Outcome, Reply, Settled, held::Given, pool, refused};
 
+#[cfg(test)]
+mod tests;
+
 /// Tells JavaScript to drain the port. It carries nothing, so a host can merge several.
 type Signal = extern "C" fn();
 /// Runs a JavaScript function on this thread. It collects its arguments and leaves its answer
@@ -56,16 +59,30 @@ struct State {
 
 /// Something JavaScript has not heard yet.
 struct Event {
-    /// The call nobody waits for once it was cancelled, or zero.
-    call: u32,
+    recipient: Recipient,
     bytes: Vec<u8>,
     given: Given,
 }
 
+#[derive(PartialEq)]
+enum Recipient {
+    Call(u32),
+    Question(u32),
+    // Cooperative cancellation still owes the caller a terminal answer.
+    Required,
+}
+
 #[derive(Default)]
 struct Question {
-    answer: Option<Answer>,
+    delivery: Delivery,
     waker: Option<Waker>,
+}
+
+#[derive(Default)]
+enum Delivery {
+    #[default]
+    Queued,
+    Delivered(Option<Answer>),
 }
 
 /// The JSON a JavaScript function returned, or the message it threw.
@@ -180,6 +197,15 @@ pub(super) fn close(id: u32) {
 }
 
 impl State {
+    fn withdraw(&mut self, recipient: Recipient) -> Option<Event> {
+        // Keep FIFO for surviving calls. Only withdrawal searches the queue.
+        let at = self
+            .events
+            .iter()
+            .position(|event| event.recipient == recipient)?;
+        self.events.remove(at)
+    }
+
     fn next_id(&mut self) -> u32 {
         self.last_id = self
             .last_id
@@ -227,7 +253,20 @@ impl Port {
     pub(super) fn next(&self) -> Option<Vec<u8>> {
         #[cfg(target_family = "wasm")]
         pool::run_all();
-        let mut event = unpoisoned(&self.state).events.pop_front()?;
+        // Dequeue and withdrawal compete for the same handles. Once dequeued
+        // only JS can release them, even if Rust stops waiting for the answer.
+        let mut event = loop {
+            let mut state = unpoisoned(&self.state);
+            let event = state.events.pop_front()?;
+            if let Recipient::Question(id) = event.recipient {
+                let Some(question) = state.questions.get_mut(&id) else {
+                    drop(state);
+                    continue;
+                };
+                question.delivery = Delivery::Delivered(None);
+            }
+            break event;
+        };
         event.given.arrived();
         Some(event.bytes)
     }
@@ -266,7 +305,11 @@ impl Port {
             Box::new(move |settled: Settled| {
                 let Some(port) = port.upgrade() else { return };
                 let event = Event {
-                    call: if owes_answer { 0 } else { id },
+                    recipient: if owes_answer {
+                        Recipient::Required
+                    } else {
+                        Recipient::Call(id)
+                    },
                     bytes: Vec::new(),
                     given: settled.given,
                 };
@@ -298,8 +341,11 @@ impl Port {
             _ => state.tasks.remove(&id),
         };
         // Nobody will read an answer that is already on its way.
-        let unread = state.events.iter().position(|event| event.call == id);
-        let unread = unread.and_then(|at| state.events.remove(at));
+        let unread = if task.is_none() {
+            state.withdraw(Recipient::Call(id))
+        } else {
+            None
+        };
         // This may have been the last answer the waiting thread was there for.
         state.rung = true;
         self.ready.notify_one();
@@ -357,13 +403,13 @@ impl Port {
 
     /// Ask JavaScript to run a function and wait for its answer without blocking a thread.
     pub(super) fn ask(self: &Arc<Self>, slot: u32, arguments: Reply<'static>) -> Asking {
+        let mut state = unpoisoned(&self.state);
+        let id = state.next_id();
         let event = Event {
-            call: 0,
+            recipient: Recipient::Question(id),
             bytes: Vec::new(),
             given: arguments.given,
         };
-        let mut state = unpoisoned(&self.state);
-        let id = state.next_id();
         if !state.closed {
             state.questions.insert(id, Question::default());
             let parts = [&slot.to_le_bytes()[..], &arguments.spilled];
@@ -382,7 +428,10 @@ impl Port {
         let mut state = unpoisoned(&self.state);
         // A question whose call was cancelled is gone, and its answer with it.
         let waker = state.questions.get_mut(&id).and_then(|question| {
-            question.answer = Some(answer);
+            if !matches!(question.delivery, Delivery::Delivered(None)) {
+                return None;
+            }
+            question.delivery = Delivery::Delivered(Some(answer));
             question.waker.take()
         });
         drop(state);
@@ -407,22 +456,38 @@ impl Future for Asking {
     type Output = Answer;
 
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Answer> {
+        // Executor hooks can reenter this port. Clone and drop outside the lock.
+        let waker = context.waker().clone();
         let mut state = unpoisoned(&self.port.state);
         let Some(question) = state.questions.get_mut(&self.id) else {
             return Poll::Ready(Err("the service is closed".into()));
         };
-        match question.answer.take() {
-            Some(answer) => Poll::Ready(answer),
-            None => {
-                question.waker = Some(context.waker().clone());
-                Poll::Pending
-            }
+        if let Delivery::Delivered(reply) = &mut question.delivery
+            && let Some(answer) = reply.take()
+        {
+            state.questions.remove(&self.id);
+            return Poll::Ready(answer);
         }
+        let previous = question.waker.replace(waker);
+        drop(state);
+        drop(previous);
+        Poll::Pending
     }
 }
 
 impl Drop for Asking {
     fn drop(&mut self) {
-        unpoisoned(&self.port.state).questions.remove(&self.id);
+        let mut state = unpoisoned(&self.port.state);
+        let Some(question) = state.questions.remove(&self.id) else {
+            return;
+        };
+        let unread = if matches!(question.delivery, Delivery::Queued) {
+            state.withdraw(Recipient::Question(self.id))
+        } else {
+            None
+        };
+        // Undelivered handles release through this same port.
+        drop(state);
+        drop(unread);
     }
 }
