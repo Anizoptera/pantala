@@ -447,6 +447,8 @@ Check aggregate answers against the caller's independent list of required member
 
 If concurrent edits break the baseline, build both pairs from one committed snapshot in isolation. Resolve the public entry, generated tables, runtime and binary inside that snapshot. A result there applies only to that revision. Keep the live checkout’s freshness check intact.
 
+Check the snapshot against the commit tree. Archive rules can omit example and test directories that Cargo needs even for unrelated builds. Read missing inputs from the same commit, since a live file can already belong to a different crate.
+
 **Establish identity before counting calls.** With a competing private path alias, the public import and the client's package import alias resolved to the same binding on all three hosts. Redirecting the public package name itself with TypeScript paths selected the substitute on Bun. Removing the JS entry stopped all three hosts. Removing just its declaration failed strict NodeNext with TS7016. Native clients compiled with Node types and ES2023 alone.
 
 **Choose the [reader contract](#metadata-reads) before generating.** On Bun and Node, the two-reader capture preserved every listed key's groups and labels, unknown keys, a null suffix and independence after reply mutation. The general capture rejected 136 required omissions one at a time, accepted the absent optional member and served metadata and a schema version from the same open. The two captures were 512 and 6,236 bytes respectively under Bun's minified Node build. Only use the smaller one where no other borrower needs the wider interface. Neither checks the [producer's result types](#binding-type-differences).

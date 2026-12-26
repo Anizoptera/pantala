@@ -146,6 +146,7 @@ await files.import(["a", "b"], async (done) => show(done), stop.signal);
 - **Deno.** `--allow-ffi=<file>` is enough, except for `call(..)`. Deno lets native code call a function directly only with `--allow-ffi` for every file. Without it that one call fails with `effect: "none"`.
 - **One package for several platforms.** Pick the file by `process.platform` and `process.arch`. Linux has two C libraries, and only `process.report.getReport().header.glibcVersionRuntime` tells them apart on Bun and Node: Alpine and other musl systems have none. Do not try both files with `prefer`. Alpine can load the glibc file, and elsewhere a musl file fails in a way that ends the search.
 - **Worker startup failure.** If the default native pool cannot start any worker, each waiting call rejects with `effect: "none"`. No function ran. A later call can try again. A failed extra worker leaves the queue with the existing workers.
+- **Node permissions.** A generated table with `port: true` needs worker access as well as FFI or addon access, even for its synchronous methods. Without worker access the binding skips that build before loading it. A separate table with `port: false` needs no worker. Finish calls and close owned services before dropping access. After FFI revocation an idle cached service can exit, but Node can deny explicit native cleanup.
 - **WebAssembly.** This build polls futures on the JS thread. A signal cannot interrupt a running poll.
 
 ## Call a C library
