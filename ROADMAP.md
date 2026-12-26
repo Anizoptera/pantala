@@ -81,7 +81,7 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 - [x] Installed silent reads wait for Rust to poll before cancellation and observe release without a timer.
 - [x] Wasm releases the cancelled stream before another submission and on immediate port close.
 - [x] A callback tagged as a completion receives a refusal. The enclosing installed call finishes without running the damaged callback.
-- [ ] Replace the document spin and timer loop with cancellation across dequeue. Edits: Rust port tests, service example and installed client. Detect both a leaked unread object and early release after transfer.
+- [x] A fresh Rust port distinguishes leaked unread objects from early release after transfer without spinning or polling.
 - [ ] Confirm caller recovery on overload before adding refusals. Edits: call contract. The saturation client requires submission-time values. Deferred reads would change them.
 - [ ] Bound waiting snapshots before copying. Edits: call admission and encoder. Saturate count and bytes separately. Check mutation after submission, reentry and rollback on conversion failure.
 - [ ] Carry each reservation through execution and unread delivery. Edits: port and Rust executor. Saturate each stage separately. Retries share the budget and restore it once.

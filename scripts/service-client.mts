@@ -447,28 +447,6 @@ async function checkLater(service: TextSearch, route: string) {
   const never = settled(service.readUntilStopped("x", () => {}, AbortSignal.abort()));
   assert.equal((await never).effect, "none");
 
-  // Keep JS in this turn until the native owner reports creation. Yielding earlier
-  // could deliver the object before withdrawal. Creation does not prove completion.
-  if (route !== "Wasm") {
-    const before = service.openDocuments();
-    const abandoned = new AbortController();
-    const lost = settled(service.openDocumentLater("x", abandoned.signal));
-    const frozen = performance.now() + 60_000;
-    while (service.openDocuments() === before) {
-      if (performance.now() > frozen) assert.fail("Freeze waiting for native document creation");
-    }
-    assert.equal(service.openDocuments(), before + 1);
-    abandoned.abort();
-    assert.equal((await lost).effect, "uncertain");
-    // Rust can still own the abandoned reply after the caller sees cancellation.
-    const stalled = performance.now() + 60_000;
-    for (let delay = 1; service.openDocuments() > before; delay = Math.min(2 * delay, 64)) {
-      if (performance.now() > stalled) assert.fail("Freeze waiting for abandoned document release");
-      await new Promise((done) => setTimeout(done, delay));
-    }
-    assert.equal(service.openDocuments(), before);
-  }
-
   document.close();
   document.close();
   assert.throws(() => document.append(new Uint8Array()), { effect: "none" });

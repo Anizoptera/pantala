@@ -643,10 +643,6 @@ pub mod text_search {
         })
     }
 
-    pub async fn open_document_later(text: String) -> Result<Document, SearchError> {
-        open_document(&text)
-    }
-
     pub fn open_documents() -> u32 {
         OPEN.load(Ordering::SeqCst)
     }
