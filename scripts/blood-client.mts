@@ -50,7 +50,15 @@ const refused = await openService(bloodLibrary(notBlood, { bump: { args: [], ret
 assert(!refused.ok);
 assert.equal(refused.error.effect, "uncertain");
 
-const half = { args: ["f64"], returns: "f64" } as const;
+const half = declarations.crash_half;
+// A second read could replace a checked declaration with a thread-hopping call.
+let reads = 0;
+const guarded = bloodLibrary(file, {
+  get crash_half() {
+    assert.equal(++reads, 1);
+    return half;
+  },
+});
 // @ts-expect-error A call on another thread would lose the record.
 assert.throws(() => bloodLibrary(file, { crash_half: { ...half, later: true } }), /Worker/);
 const callback = { callback: ["i32"], returns: "void" } as const;
@@ -101,9 +109,7 @@ async function checkBothBuilds(library: string, module: Uint8Array) {
   const mistaken = await openService(mismatch);
   assert(!mistaken.ok && mistaken.error.kind === "refused" && mistaken.error.effect === "none");
   // Both signatures take JS numbers. Only the native declaration below matches its ABI.
-  const recovered = await openService(
-    prefer(mismatch, bloodLibrary(library, { crash_half: half })),
-  );
+  const recovered = await openService(prefer(mismatch, guarded));
   assert(recovered.ok && recovered.route === "FFI");
   assert.equal(recovered.value.crash_half(5), 2.5);
   recovered.value.close();

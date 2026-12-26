@@ -26,8 +26,15 @@ export function crashed(run: () => unknown): BloodCrash {
 }
 
 export async function checkBloodModule(source: WasmSource) {
+  const mutable = { args: [...declarations.crash_half.args], returns: "f64" as "f64" | "void" };
+  const forms = { ...declarations, crash_half: mutable };
+  const binding = bloodModule(source, forms);
+  // Neither opening nor calling may reinterpret a signature already supplied.
+  mutable.returns = "void";
+  mutable.args.length = 0;
+  Reflect.deleteProperty(forms, "crash_heap");
   async function open() {
-    const opened = await openService(bloodModule(source, declarations));
+    const opened = await openService(binding);
     if (!opened.ok) throw new AggregateError(opened.error.causes, opened.error.message);
     return opened.value;
   }
