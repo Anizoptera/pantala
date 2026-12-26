@@ -17,8 +17,8 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 - [x] [Runtime substitution](docs/measurements.md#installed-binding-clients) rejects refusal, binary mismatch, missing calls and shared omissions in the public regression test.
 - [x] The isolated upgrade preserves all four reads with vendored and packed JS. Both isolated and live substitution reject the old tables before the first read.
 - [x] Both mixed binary and table pairs fail symbol lookup with rebuild instructions. Loading effects remain uncertain.
-- [ ] Restore the previous pair in isolation. Edits: private workspace, tables, runtime and build. Compare all four reads with the baseline.
-- [ ] Share the Rust revision across service crates. Edits: consumer workspace and dependency manifests. Preserve features per crate and verify one resolved library and derive.
+- [x] Rebuilding the previous pair in isolation restores all four answers.
+- [x] A single workspace pin preserves per-crate features and resolves one library and derive.
 - [ ] Refresh independent consumers of the Rust pin. Edits: dependent lockfiles. Require locked resolution in each workspace, including the separate verifier.
 - [ ] Migrate the live service as a unit. Edits: authorized pins, bindings and embedded copies. Require clean regeneration, installed runtime identity and the same public reads.
 - [ ] Check [shared recovery](docs/boundary.md#runtime-coverage) through both metadata readers and the catalog in either opening order. Edits: joined service and installed client. Vary missing members, permission and rollback. Preserve fixed selection and block outer retries on uncertainty.
