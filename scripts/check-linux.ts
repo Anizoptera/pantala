@@ -41,14 +41,21 @@ export RUSTUP_TOOLCHAIN=${rust} TMPDIR=/work/tmp
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=line-tables-only
 export BUN_INSTALL_CACHE_DIR=/work/bun PATH=/work/src/node_modules/.bin:$PATH
 mkdir -p /work/src /work/tmp && cd /work/src && tar xf /in/src.tar
-# Archive dates cannot prove freshness across checkouts. Keep one generation
-# under the exclusive mount, with the compiler and build recipe in its key.
-key=$(tar --sort=name --mtime=@0 -cf - rust rust-toolchain.toml -C /in run.sh Dockerfile | sha256sum | cut -d' ' -f1)
+# Replace the whole build only when dependencies or tools can change.
+shopt -s globstar
+key=$(sha256sum rust/Cargo.lock rust/**/Cargo.toml rust-toolchain.toml /in/run.sh /in/Dockerfile | sha256sum | cut -d' ' -f1)
 export CARGO_HOME=/build/$key
 export CARGO_TARGET_DIR=$CARGO_HOME/target
-if [ ! -d "$CARGO_HOME" ]; then
+# Archive dates cannot prove freshness across checkouts. The lock covers
+# invalidation and both builds, so no reader sees a partially cleaned tree.
+sources=$(tar --sort=name --mtime=@0 -cf - rust | sha256sum)
+if [ ! -f "$CARGO_HOME/sources" ]; then
   rm -rf /build/*
   mkdir "$CARGO_HOME"
+  echo "$sources" > "$CARGO_HOME/sources"
+elif [[ "$sources" != "$(< "$CARGO_HOME/sources")" ]]; then
+  (cd rust && cargo clean --locked --workspace --target wasm32-unknown-unknown)
+  echo "$sources" > "$CARGO_HOME/sources"
 fi
 bun install --frozen-lockfile --ignore-scripts
 bun run check:installed
