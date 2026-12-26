@@ -39,6 +39,12 @@ if (capacity < 2)
 
 const [file, moduleFile, addonFile] = process.argv.slice(2);
 assert(file && moduleFile);
+// The host determines the required routes. A dropped launcher argument
+// would otherwise skip every Node-API case and still report success.
+assert(
+  addonFile || "Deno" in globalThis,
+  "Bun and Node must exercise Node-API. Pass the service addon after the native and Wasm files.",
+);
 const native = nativeCalls(file, textSearch);
 const wasm = wasmCalls(readFileSync(moduleFile), textSearch);
 
@@ -460,7 +466,6 @@ async function checkLater(service: TextSearch, route: string) {
   assert.equal(service.openDocuments(), 0);
 }
 
-// Deno has FFI everywhere, so it gets no addon.
 const addon = addonFile && addonCalls(addonFile, "callTextSearch", textSearch);
 for (const [binding, route] of [
   ...(addon ? ([[addon, "Node-API"]] as const) : []),

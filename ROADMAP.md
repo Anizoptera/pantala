@@ -27,7 +27,6 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 Use [source requirements](docs/compatibility.md#proof-of-coverage) for the operation under review. Extend the existing outside clients. Do not build a parallel registry of implementation names.
 
-- [ ] Check the installed service client with its addon argument omitted. Edits: service client. Require Node-API on Bun and Node, preserve both Deno permission modes without it.
 - [ ] Reconcile the consumer inventory with ordinary launchers, Cargo exports and downstream readers. Edits: caller requirements. Keep missing projects, held uses and unexamined entry points visible. An omitted caller must not disappear with its adapter.
 - [ ] Reconcile pinned references with their public interfaces and upstream examples. Edits: [bridge comparisons](docs/compatibility.md#other-bridges). For each capability identify the preserved outcome, counterexample or evidence for exclusion. Removing a local example cannot remove the obligation.
 - [ ] Reconcile host capabilities independently of available bindings. Edits: host expectations. Vary permissions and target builds. Separate unavailable prerequisites from unsupported operations.
@@ -35,7 +34,7 @@ Use [source requirements](docs/compatibility.md#proof-of-coverage) for the opera
 - [ ] Enforce [exposure limits](docs/boundary.md#release-exposure) before choosing routes. Edits: generation and artifact checks. Inspect JS, native paths, stderr, errors and unused fallback code separately.
 - [ ] Verify automatic choices on live inputs. Edits: selector and installed clients. Change permission, size and available capacity without reopening. Compare forced routes, fidelity and owner continuity.
 
-[Installed checks](docs/measurements.md#installed-binding-clients) cover selected declarations, calls, refusals, cleanup and Linux target execution. Compare only observed routes. Build once per input set and run isolated clients in parallel.
+[Installed checks](docs/measurements.md#installed-binding-clients) cover selected declarations, calls, refusals, cleanup and Linux target execution. The [service client](scripts/service-client.mts) rejects a missing addon on Bun and Node. Compare only observed routes. Build once per input set and run isolated clients in parallel.
 
 ## Calls under load
 
