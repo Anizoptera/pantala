@@ -1,5 +1,4 @@
-//! Runs exported `async fn`s away from the JavaScript thread. A function can block its thread or
-//! await, whichever suits it.
+//! Schedule exported futures on a native pool, a supplied executor or the Wasm port.
 
 use std::{
     collections::VecDeque,
@@ -27,7 +26,7 @@ pub(super) struct Task {
     queued: AtomicBool,
     /// `STARTED` and `CANCELLED`. One atomic decides which came first.
     stage: AtomicU8,
-    /// Where it runs instead of on our own threads. WebAssembly has one thread and runs it there.
+    /// Only native builds delegate polling to a supplied executor.
     #[cfg_attr(target_family = "wasm", expect(dead_code))]
     spawn: Option<Spawn>,
     /// Whether JavaScript learns why it failed.
@@ -181,17 +180,22 @@ pub(super) fn submit(task: Arc<Task>) {
             .name("native-boundary".into())
             .spawn(serve);
         if spawned.is_err() {
-            let mut queue = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
-            queue.threads -= 1;
-            // Other threads will get to it. With none, block this one instead of never answering.
-            let stranded = (queue.threads == 0)
-                .then(|| queue.waiting.pop_back())
-                .flatten();
-            drop(queue);
-            if let Some(task) = stranded {
-                task.run();
-            }
+            worker_start_failed(&QUEUE);
         }
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn worker_start_failed(pool: &Mutex<Queue>) {
+    let mut queue = pool.lock().unwrap_or_else(PoisonError::into_inner);
+    queue.threads -= 1;
+    // Other threads will get to it. With none, block this one instead of never answering.
+    let stranded = (queue.threads == 0)
+        .then(|| queue.waiting.pop_back())
+        .flatten();
+    drop(queue);
+    if let Some(task) = stranded {
+        task.run();
     }
 }
 
@@ -218,7 +222,7 @@ fn serve() {
     }
 }
 
-/// WebAssembly has one thread, so work runs when JavaScript drains the port.
+// The Wasm port has no pool workers. Draining the port drives its futures.
 #[cfg(target_family = "wasm")]
 pub(super) fn run_all() {
     loop {
