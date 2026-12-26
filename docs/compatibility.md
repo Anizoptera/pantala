@@ -6,6 +6,8 @@ Test [replacement](../HLD.md) in a client using the installed package. The desig
 - **Adoption.** Follow the ordinary launcher to the resolved artifact and final reader. Withhold the specific library decision and observe the caller lose it. The local copy must be gone. A packed trial alone proves only availability. Other features may still use the old crate.
 - **Full removal.** Report the package and features checked. Their resolved build and test dependencies must exclude `ts-rs` and its macros, even indirectly. Check each package separately. A shared lockfile cannot tell which caller reaches the legacy crate.
 
+For inherited code, trace each output to a reader in the embedding application, including build tools and tests. Withhold generation while preserving the underlying values. If an application reader breaks, preserve its contract. If only upstream needs the output, exclude generation from the embedded build. Count that as removal alone. An untraced reader keeps the decision open.
+
 ## One owner per fact
 
 | What the caller needs | Authoritative input | Derived output |
