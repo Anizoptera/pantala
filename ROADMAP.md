@@ -14,10 +14,8 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 The [fingerprint caller](docs/measurements.md#installed-binding-clients) closes after finalization or a failed update. The service package emits declarations against the packed dependency and rejects a changed nested update parameter.
 
-[Bundled service imports](docs/measurements.md#installed-binding-clients) have independent withdrawal controls for development, addon recovery and production selection.
+[Bundled service imports](docs/measurements.md#installed-binding-clients) have withdrawal controls in development and production configurations. The production selection also ran in an isolated executable. The joined client rejects reordered calls before opening.
 
-- [ ] Preserve module call numbers through joining. Edits: local service client and shared dispatch. Reject swapped calls before use. Exercise both sides of module boundaries and runtime requests on installed hosts.
-- [ ] Trace the service through the executable launcher. Edits: isolated executable client and authorized wrappers. Withhold each [delegated decision](docs/boundary.md#what-to-share) in the embedded copy. Preserve the other borrowers.
 - [ ] Verify session handoff beyond cancellation receipts. Edits: session client and owner. Interrupt submission, delivery and shutdown independently. Check last access, sibling progress and one release without replay.
 
 ## Isolated adoption
@@ -144,6 +142,8 @@ Keep [Blood experimental](README.md#call-a-blood-library-experimental). These pr
 - [ ] Compare direct calls, fusion, batching, columns and retained replies. Edits: measured routes. Charge startup, conversions, first useful result, recovery, release and retained bytes. Check held-out inputs before changing defaults.
 
 ## Release and public integration
+
+- [ ] Check the actual CLI with its combined native library. Edits: isolated release build. Verify the packed dependency at the ordinary launcher and reject a missing embedded asset.
 
 - [ ] Confirm package names with the maintainer. Edits: package metadata and imports. Compile outside clients with the confirmed names before preparing a release.
 - [ ] Verify the exact candidate from an isolated registry in each consumer. Edits: release inputs. Resolve actual artifacts, build all affected outputs and rerun [Linux checks](AGENTS.md#rules) on the release revision.
