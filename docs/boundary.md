@@ -134,6 +134,8 @@ Filter by permission and known prerequisites before probing. Cover every [requir
 
 Hold acquisitions privately. On [clean refusal](#acquisition-outcomes), keep usable prerequisites and release abandoned resources before their dependencies. Uncertain effects or rollback failures stop selection. Recheck admission, owners and protocols on the actual instances. Publish the entire interface together or unwind. Close stops admission through every entry and releases each owned acquisition once after its last use.
 
+The native adapter owns the library from successful load until it returns a service with a release operation. During that interval the selector has nothing to close. Cover symbol reads, fingerprint checks and method construction with the same rollback. If close also fails, preserve both causes in order and forbid retry.
+
 **Keep the promise independent of the candidates.** Inferring requirements from available exports makes a missing one invisible.
 
 | When | Evidence and decision |
