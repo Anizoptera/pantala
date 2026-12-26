@@ -354,11 +354,11 @@ Read each row as a comparison. Count a substitute only for callers whose observa
 
 | They offer | Here | Why | Run |
 |---|---|---|---|
-| Returned streams and async iterators (napi-rs) | `calls::Stream`. It produces ahead of its reader | | `allFibonacci` |
-| A stream that rejects (napi-rs) | Items of `Result`. The failure is the last item | What came before it is kept. | `failingChunks` |
+| Returned streams and async iterators (napi-rs) | `calls::Stream` polls on demand and can batch ready items | JS drains the batch before requesting another. This bounds one read, not an independent producer's backlog. | `allFibonacci` |
+| A stream that rejects (napi-rs) | `failingChunks` yields an `Err` item after the preceding bytes | An error item does not reject the iterator or force the source to stop. Consumers must handle the item. | `failingChunks` |
 | A generator steered by `next(value)` (napi-rs) | An object with a method | | `Fibonacci.next` |
 | A function JavaScript passes once and Rust calls for years (napi-rs, Neon) | Return a `Stream` for pullable events | A reader can stop pulling. This leaves push sources, callbacks returning decisions and unregister during delivery unproved. Check the last permitted delivery and release separately. | `allFibonacci` proves pull only |
-| A `ReadableStream` as an argument (napi-rs) | Await each `&[u8]` write | This paces the writer. It says nothing about buffering upstream or cancellation during a write. | `Collector.write` |
+| A `ReadableStream` as an argument (napi-rs) | Await each `&[u8]` write | The example retains the entire payload. Awaiting a write alone proves neither bounded memory nor cancellation. | `Collector.write` |
 | `BigInt` for 64-bit integers (napi-rs, wasm-bindgen, Koffi) | `calls::BigInt<u64>` at any depth, also for 128 bits. A plain `u64` is a number up to 2^53, or an error that names `BigInt` | Most integers are counts, and a `bigint` cannot be mixed with a number in arithmetic. | `sameId`, `pay`, `addExactly` |
 | `Set` (napi-rs, UniFFI, Neon) | What serde writes: a list. A `Set` as an argument is refused | One owner decides the shape. | `sameSet` |
 | `Date` (napi-rs, UniFFI, Neon) | Text with every digit and the time zone | A `Date` keeps neither nanoseconds nor the zone. | `later` |
