@@ -10,11 +10,15 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 ## Consumer adoption
 
-Start at the service workspace. Resolve each migrated package separately, then trace the CLI from its build inputs through the embedded binary to a returned answer. A development addon can pass while the shipped path fails. Batch affected package checks. Use the same candidate for all readers.
+Start with the service's generated contracts. [Dependency removal and protocol tests](docs/measurements.md#installed-binding-clients) cover the release graph, database test graph, request schemas and session replay. Keep the upstream generator excluded. Reopen that decision only for a demonstrated service need.
 
-- [ ] Reconcile the consumer inventory with ordinary launchers, Cargo exports and downstream readers. Edits: caller requirements. Keep missing projects, held uses and unexamined entry points visible. An omitted caller must not disappear with its adapter.
-- [ ] Check the service's generated exports and downstream readers with inherited generation disabled. Edits: affected service readers and exports. Keep held consumers separate. [Removal from build and test dependencies](docs/measurements.md#installed-binding-clients) alone cannot prove wire compatibility.
-- [ ] Rebuild the stale combined library in isolation. Edits: CLI release inputs. Verify the packed dependency and a returned answer at the ordinary launcher. Reject stale and missing embedded assets.
+- [ ] Trace service export roots from the writers to application imports. Edits: caller requirements. An omitted root must remain visible even if its adapter disappears.
+- [ ] Regenerate those exports together in isolation. Edits: affected declarations and generators. Compare clean output against the committed contracts with inherited generation disabled.
+- [ ] Compile the downstream readers against that output. Edits: service readers. Withhold a required field and locate the failing reader.
+- [ ] Verify the ordinary CLI with the combined library. Edits: release inputs. Resolve the isolated packages before bundling. Require a native integrity result on a disposable database.
+- [ ] Omit the combined asset at bundle time. Edits: isolated CLI build. Require failure at native resolution even with a working development addon.
+- [ ] Reconcile remaining projects against ordinary launchers and downstream readers. Edits: caller requirements. Keep held uses and missing entry points visible.
+- [ ] Fix the service test feedback loop. Edits: test invocation and build reuse. Compare identical inputs through cleanup under the local budgets. Cold compilation exceeded five minutes. A warm rerun cannot clear it.
 
 [Installed service evidence](docs/measurements.md#installed-binding-clients) covers metadata, catalog, fingerprint lifetime and palette reads on Bun FFI and development addon recovery. Keep declaration, join-order and bundled import checks separate from runtime coverage.
 

@@ -461,6 +461,10 @@ With the shared function alone, copying the entire ordinary compiler output left
 
 ### Installed binding clients
 
+Before compiling an isolated consumer, resolve its workspace imports and vendored library to real paths inside the copy. A shared dependency directory can silently redirect both to the live checkout. Keep build caches and output directories private to the copy. Verify each native input against its recorded patch before starting the release build.
+
+**Service protocol (macOS arm64, 2026-12-26).** With inherited generation disabled, the installed source dependencies passed the service's request schema and session replay tests, including refusal of incomplete history. These exercise protocol behavior, not generated TypeScript readers. Cold test compilation exceeded the routine budget. Report it separately even when running the resulting tests is fast.
+
 **Service dependency removal (macOS arm64, 2026-12-26).** Resolve each migrated package with `cargo tree --locked -p <package> -e normal,build`, then include `dev` separately. Repeat with the launcher's exact target and feature flags. Require the intended root and replacement in each graph before checking for both `ts-rs` and `ts-rs-macros`. Invert surviving edges to find who still needs the trait. A workspace lockfile cannot tell which caller pays for it.
 
 The release graph and database test graph both retain the external protocol without either legacy crate. The inherited derive accepts annotations without emitting trait implementations. The manual implementation is disabled. The previous generator reached the release graph and entered the database graph through development edges alone. This comparison proves removal, not adoption. Check freshness before embedding the combined library. A development addon cannot establish what the CLI loads.
