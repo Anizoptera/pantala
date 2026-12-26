@@ -57,7 +57,7 @@ Withhold each dependency before ordering work. Put prerequisites first, then ran
 
 ## Rules
 
-- **Run `bun run check` alone.** Never pipe it. Only its direct exit status counts. Keep automatic discovery even when Rust has no tests. Run `bun run check:installed` separately for bindings. Name empty suites and skipped hosts. Neither command establishes [parity](docs/compatibility.md#proof-of-coverage) or adoption by itself.
+- **Run `bun run check` alone.** Never pipe it. Only its direct exit status counts. Keep automatic discovery even when Rust has no tests. Run `bun run check:installed` separately for bindings. For the service consumer add `--consumer` and apply the [installed caller checks](docs/measurements.md#installed-binding-clients). Name empty suites and skipped hosts. Neither command establishes [parity](docs/compatibility.md#proof-of-coverage) or adoption by itself.
 - **Run `bun run check:linux` after changing how values, structs or threads cross, and before any release.** It needs Docker and covers ARM and x64. A wrong register returns a wrong value without an error, and a Mac cannot show it.
 - Observe completion directly. A delay or passing retry proves nothing. Fix a misleading check or mark the unsupported verdict `@deprecated` at use. Preserve archived benchmark inputs.
 - **No exception or panic crosses the boundary.** Keep `unsafe` in one audited module.
