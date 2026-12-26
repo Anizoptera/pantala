@@ -83,15 +83,16 @@ const visit = `import("/client.js").then(async (client) => {
   return client.checkWithoutServer(await compiled("/service.wasm"), await compiled("/blood.wasm"));
 }).catch((error) => String(error) + "\\n" + error.stack)`;
 
+// Missing optional browsers can skip. A configured executable must run or fail visibly.
+const installedBrowser = (file: string) => (existsSync(file) ? file : undefined);
+
 async function browsers(own: string, dir: string) {
   const jobs: Promise<void>[] = [];
   if (process.platform === "darwin") jobs.push(inBrowser(own, "webkit"));
   else console.log("Not run: WebKit. This driver selects WebKit only on macOS.");
-  // Missing optional browsers can skip. A configured executable must run or fail visibly.
-  const installed = (file: string) => (existsSync(file) ? file : undefined);
   const chrome =
     process.env.BUN_CHROME_PATH ??
-    installed("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+    installedBrowser("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
   if (chrome !== undefined)
     jobs.push(
       inBrowser(own, "chrome", [
@@ -105,7 +106,7 @@ async function browsers(own: string, dir: string) {
     );
   else console.log("Not run: Chrome. Set BUN_CHROME_PATH to an installed executable.");
   const firefox =
-    process.env.FIREFOX ?? installed("/Applications/Firefox.app/Contents/MacOS/firefox");
+    process.env.FIREFOX ?? installedBrowser("/Applications/Firefox.app/Contents/MacOS/firefox");
   if (firefox !== undefined) {
     const profile = join(dir, "firefox");
     jobs.push(
