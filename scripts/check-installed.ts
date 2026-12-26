@@ -1,4 +1,5 @@
 import { $ } from "bun";
+import assert from "node:assert/strict";
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,19 +11,29 @@ import { requireMatchingReads } from "./consumer-reads";
 
 // Separate processes keep the module cache and native host of one install
 // from satisfying the other. The caller owns the answers and private names.
-async function consumerReads(...install: [] | [string]) {
-  return (await $`bun --no-addons .private/consumer.mts ${install}`
-    .quiet()
-    .json()) as ConsumerReads;
+async function consumerReads(...install: [] | [string] | [string, "recover"]) {
+  const flags = install[1] === "recover" ? [] : ["--no-addons"];
+  return (await $`bun ${flags} .private/consumer.mts ${install}`.quiet().json()) as ConsumerReads;
 }
 
 async function checkConsumer(dir: string) {
   const baseline = consumerReads();
   const packed = consumerReads(dir);
-  await together([baseline, packed]);
+  const recovered = consumerReads(dir, "recover");
+  await together([baseline, packed, recovered]);
   requireMatchingReads(await baseline, await packed);
+  const { recovery, ...answers } = await recovered;
+  assert.deepEqual(
+    recovery,
+    [
+      ["FFI", "blocked"],
+      ["Node-API", "ready"],
+    ],
+    "The local client must exercise Node-API with FFI unavailable.",
+  );
+  requireMatchingReads(await baseline, answers);
   console.log(
-    "Bun FFI: packed reads, fingerprint and close sequence match the installed consumer.",
+    "Bun FFI and Node-API recovery: packed reads, fingerprint and close sequence match the installed consumer.",
   );
 }
 
