@@ -777,7 +777,7 @@ Count starts and releases per session alongside active native jobs. A rejected p
 
 **Installed service, Bun on macOS arm64 (2026-12-26).** On both FFI and Node-API, cancellation in the model getter admitted no start. An injected registration failure admitted one start, reported uncertain effect and released its key once. Wait for native job changes until the sibling alone remains. Two concurrent closes during a traffic read sent one shutdown and released the conversation once. The pending read returned null. A fresh read failed because the scope was closing. The sibling still returned measurements and closing it left no active children. These counts cover conversation keys, not independent traffic readers. No turn was sent.
 
-**Nested transfer, same host.** Interrupt registration on a direct document or at any position in a three-document result. Before rollback the native count grew by one or three respectively. With rollback it returned to baseline before service close and the original document remained readable.
+**Nested transfer, same host.** Interrupt registration on a direct document or in a result with three documents and a ticket. Before rollback the native document count grew by one or three respectively. With rollback it returned to baseline before service close and the original document remained readable. Keep registration unavailable after the first failure. A one-shot fault missed repeated attempts that buried the cause in an aggregate on Bun, Node and Deno.
 
 **Earlier bridge, local development library on macOS arm64 (2026-12-12).** Bracket the open with two known receipts in isolation, without sending a turn.
 

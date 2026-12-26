@@ -10,27 +10,19 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 ## Service coverage
 
-[Installed service calls](docs/measurements.md#installed-binding-clients) match on Bun FFI and development Node-API recovery for metadata, catalog and incremental fingerprinting through release. A stale join names its module. Removing an instance method and its exercise still fails against declarations. Other methods have shape evidence only.
+[Installed service evidence](docs/measurements.md#installed-binding-clients) covers metadata, catalog, fingerprint lifetime and palette reads on Bun FFI and development addon recovery. Keep declaration, join-order and bundled import checks separate from runtime coverage.
 
-The [fingerprint caller](docs/measurements.md#installed-binding-clients) closes after finalization or a failed update. The service package emits declarations against the packed dependency and rejects a changed nested update parameter.
-
-[Bundled service imports](docs/measurements.md#installed-binding-clients) have withdrawal controls in development and production configurations. The production selection also ran in an isolated executable. The joined client rejects reordered calls before opening.
-
-- [ ] Stop constructing abandoned replies on persistent registration failure. Edits: decoder, service and installed client. Preserve the first cause and baseline handle count.
+[Interrupted handoff](docs/measurements.md#session-handoff) returns unclaimed keys without repeating failed registration. Concurrent session closes preserve sibling access.
 
 ## Isolated adoption
 
-[UUID and terminal trials](docs/measurements.md#complete-replies) establish isolated results. Use [isolated installs](docs/boundary.md#package-adoption), check three-way conflicts and rebuild embedded copies. Keep public changes behind release.
-
-The [isolated UUID bridge](docs/measurements.md#complete-replies) depends on packed opening and dispatch. Bun and Node preserved synchronous conversion and generator state across lost replies. The JS archive passed dependency and payload checks.
-
-The [terminal trial](docs/measurements.md#complete-replies) uses packed calls in paired tests. The interactive launcher bypasses that bridge by design. Early and post-frame Quit restored keyboard and screen in both builds.
+[Isolated trials](docs/measurements.md#complete-replies) cover synchronous UUID conversion, lost replies and paired terminal drivers. The interactive launcher uses the renderer directly. Check three-way conflicts and rebuild embedded copies on [adoption](docs/boundary.md#package-adoption). Keep public changes behind release.
 
 ## Independent coverage
 
 Use [source requirements](docs/compatibility.md#proof-of-coverage) for the operation under review. Extend the existing outside clients. Do not build a parallel registry of implementation names.
 
-The [fixed-size service result](docs/measurements.md#installed-binding-clients) reached the public reader in order with provenance. Incomplete settings returned absence. The consumer workspace retains external legacy trait users.
+The consumer workspace retains external legacy trait users.
 
 - [ ] Reconcile the consumer inventory with ordinary launchers, Cargo exports and downstream readers. Edits: caller requirements. Keep missing projects, held uses and unexamined entry points visible. An omitted caller must not disappear with its adapter.
 - [ ] Reconcile pinned references with their public interfaces and upstream examples. Edits: [bridge comparisons](docs/compatibility.md#other-bridges). For each capability identify the preserved outcome, counterexample or evidence for exclusion. Removing a local example cannot remove the obligation.
