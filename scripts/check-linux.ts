@@ -1,5 +1,5 @@
 import { $ } from "bun";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtempDisposable } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,17 +10,31 @@ const platforms = ["arm64", "amd64"];
 const [only] = process.argv.slice(2);
 if (process.argv.length > 3 || (only !== undefined && !platforms.includes(only)))
   throw new Error("Use bun run check:linux [arm64|amd64]. Omit the architecture to run both.");
+// A local pin edit must never change which runtimes verify the archived commit.
+await using scratch = await mkdtempDisposable(join(tmpdir(), "native-boundary-linux-"));
+const dir = scratch.path;
+await $`git archive --mtime=2000-01-01T00:00:00Z HEAD -o ${join(dir, "src.tar")}`;
+await $`tar xf src.tar .tool-versions rust-toolchain.toml package.json bun.lock`.cwd(dir);
+const [tools, toolchain] = await Promise.all([
+  Bun.file(join(dir, ".tool-versions")).text(),
+  Bun.file(join(dir, "rust-toolchain.toml")).text(),
+]);
 const versions = Object.fromEntries(
-  (await Bun.file(".tool-versions").text())
+  tools
     .trim()
     .split("\n")
     .map((line) => line.split(" ")),
 );
-const rust = /channel = "(.+)"/.exec(await Bun.file("rust-toolchain.toml").text())?.[1];
+const rust = (Bun.TOML.parse(toolchain) as { toolchain: { channel: string } }).toolchain.channel;
 const dockerfile = `
 FROM node:${versions["nodejs"]}-bookworm-slim AS node
 FROM denoland/deno:bin-${versions["deno"]} AS deno
 FROM oven/bun:${versions["bun"]}-slim AS bun
+FROM bun AS dependencies
+WORKDIR /deps
+COPY package.json bun.lock ./
+RUN --mount=type=tmpfs,target=/cache BUN_INSTALL_CACHE_DIR=/cache bun install --frozen-lockfile --ignore-scripts
+
 FROM rust:${rust}-slim-bookworm AS target
 FROM --platform=$BUILDPLATFORM rust:${rust}-slim-bookworm AS compiler
 RUN rustup target add wasm32-unknown-unknown
@@ -40,6 +54,7 @@ FROM tools AS verify
 ARG TARGETARCH
 ARG BUILDARCH
 RUN --mount=type=bind,target=/in \
+    --mount=from=dependencies,source=/deps/node_modules,target=/modules \
     --mount=from=target,target=/target \
     --mount=type=tmpfs,target=/work,size=8g \
     --mount=type=cache,id=native-boundary-$TARGETARCH,target=/build,sharing=locked \
@@ -50,7 +65,7 @@ const run = `
 set -eo pipefail
 export RUSTUP_TOOLCHAIN=${rust} TMPDIR=/work/tmp
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=line-tables-only
-export BUN_INSTALL_CACHE_DIR=/work/bun PATH=/work/src/node_modules/.bin:$PATH
+export PATH=/modules/.bin:$PATH
 mkdir -p /work/src /work/tmp && cd /work/src && tar xf /in/src.tar
 # Run rustc and build scripts natively. Keep the target image's loader,
 # libc and GCC together: without -B, GCC can pick the build CPU's assembler.
@@ -83,41 +98,32 @@ elif [[ "$sources" != "$(< "$CARGO_HOME/sources")" ]]; then
   (cd rust && cargo clean --locked --workspace --target wasm32-unknown-unknown \${CARGO_BUILD_TARGET:+--target $CARGO_BUILD_TARGET})
   echo "$sources" > "$CARGO_HOME/sources"
 fi
-bun install --frozen-lockfile --ignore-scripts
+ln -s /modules node_modules
 bun run check:installed
 cd rust && cargo test --locked -p native-boundary --features calls
 `;
-const dir = await mkdtemp(join(tmpdir(), "native-boundary-linux-"));
-try {
-  await Promise.all([
-    $`git archive --mtime=2000-01-01T00:00:00Z HEAD -o ${join(dir, "src.tar")}`,
-    Bun.write(join(dir, "Dockerfile"), dockerfile),
-    Bun.write(join(dir, "run.sh"), run),
-    // Change the bound input every run. --no-cache-filter also clears the Cargo mount.
-    Bun.write(join(dir, "run-id"), crypto.randomUUID()),
-  ]);
-  const failed: string[] = [];
-  await Promise.all(
-    (only ? [only] : platforms).map(async (arch) => {
-      const start = performance.now();
-      try {
-        const said =
-          await $`docker build --output type=cacheonly --progress plain --platform linux/${arch} ${dir}`.quiet();
-        const seconds = ((performance.now() - start) / 1000).toFixed(1);
-        console.log(
-          arch + (arch === emulated ? " (emulated)" : "") + ": passed in " + seconds + "s",
-        );
-        // A pass must not hide what that machine could not run.
-        for (const [line] of said.stderr.toString().matchAll(/Not run: .*/g))
-          console.log("  " + line);
-      } catch (error) {
-        const { stdout, stderr } = error as { stdout?: Buffer; stderr?: Buffer };
-        console.error(arch + " failed.\n" + stdout + stderr);
-        failed.push(arch);
-      }
-    }),
-  );
-  if (failed.length) process.exitCode = 1;
-} finally {
-  await rm(dir, { recursive: true, force: true });
-}
+await Promise.all([
+  Bun.write(join(dir, "Dockerfile"), dockerfile),
+  Bun.write(join(dir, "run.sh"), run),
+  // Change the bound input every run. --no-cache-filter also clears the Cargo mount.
+  Bun.write(join(dir, "run-id"), crypto.randomUUID()),
+]);
+await Promise.all(
+  (only ? [only] : platforms).map(async (arch) => {
+    const start = performance.now();
+    const result =
+      await $`docker build --output type=cacheonly --progress plain --platform linux/${arch} ${dir}`
+        .quiet()
+        .nothrow();
+    if (result.exitCode) {
+      console.error(arch + " failed.\n" + result.stdout + result.stderr);
+      process.exitCode = 1;
+      return;
+    }
+    const seconds = ((performance.now() - start) / 1000).toFixed(1);
+    console.log(arch + (arch === emulated ? " (emulated)" : "") + ": passed in " + seconds + "s");
+    // A pass must not hide what that machine could not run.
+    for (const [line] of result.stderr.toString().matchAll(/Not run: .*/g))
+      console.log("  " + line);
+  }),
+);
