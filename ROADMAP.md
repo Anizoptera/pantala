@@ -22,7 +22,7 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 Use [source requirements](docs/compatibility.md#proof-of-coverage) for the operation under review. Extend the existing outside clients. Do not build a parallel registry of implementation names.
 
-The consumer workspace retains external legacy trait users.
+The [development service inventory](docs/measurements.md#installed-binding-clients) matches Rust modules, tables and binary exports, including the separately opened highlighter. The consumer workspace retains external legacy trait users.
 
 - [ ] Reconcile the consumer inventory with ordinary launchers, Cargo exports and downstream readers. Edits: caller requirements. Keep missing projects, held uses and unexamined entry points visible. An omitted caller must not disappear with its adapter.
 - [ ] Reconcile pinned references with their public interfaces and upstream examples. Edits: [bridge comparisons](docs/compatibility.md#other-bridges). For each capability identify the preserved outcome, counterexample or evidence for exclusion. Removing a local example cannot remove the obligation.

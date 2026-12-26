@@ -459,6 +459,8 @@ With the shared function alone, copying the entire ordinary compiler output left
 
 ### Installed binding clients
 
+**Independent development service (Bun, macOS arm64, 2026-12-26).** Rust service module names matched the emitted tables and each table symbol matched a native export in both directions. The joined client alone omits the independently opened syntax highlighter. With the packed binding and addons disabled, the downstream reader located the function name after a comment containing a non-BMP character. Withhold just that dispatch and the reader fails. This checks JS string offsets and name lookup on the development path. Symbol agreement alone proves neither argument compatibility nor execution.
+
 For Blood buffer reuse, bound the module instead of exhausting the host. The fixture starts at 17 Wasm pages and caps memory at 48 (3 MB). On Bun a 1 MB loan grew memory to 33 pages. Without freeing it the next allocation returned zero. With release the allocator reused the address. Recheck both cases when replacing the compiler output. This distinguishes failure to return whole loans, not smaller leaks.
 
 On Linux, take source, tool pins and dependency manifests from the same commit. Reuse locked JS dependencies and compilation only. Keep one Cargo cache per architecture. Replace it when the Rust toolchain, build recipe or Cargo dependency graph changes. A source edit must invalidate workspace outputs on native and Wasm even if file dates go backwards, while retaining unchanged dependencies. Run every installed client and Rust test on cache hits. Break a client alone to expose a cached verdict. Measure cold, source edit and warm runs separately through cleanup.
