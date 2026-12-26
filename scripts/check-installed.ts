@@ -7,24 +7,27 @@ import { suffix } from "bun:ffi";
 import { name, version } from "../package.json";
 import { checkServerless } from "./check-serverless";
 
+// Separate processes keep the module cache and native host of one install
+// from satisfying the other. The caller owns the answers and private names.
+async function consumerReads(...install: [] | [string]) {
+  return (await $`bun --no-addons .private/consumer.mts ${install}`.quiet().json()) as {
+    binary: string;
+    observed: string[];
+    legacy?: boolean;
+    refusedLegacy?: true;
+  };
+}
+
 async function checkConsumer(dir: string) {
-  // Separate processes keep the module cache and native host of one install
-  // from satisfying the other. The caller owns the answers and private names.
-  const read = async (...install: string[]) =>
-    (await $`bun --no-addons .private/consumer.mts ${install}`.quiet().json()) as {
-      binary: string;
-      observed: string[];
-      legacy: boolean;
-      refusedLegacy?: true;
-    };
-  const baseline = read();
-  const packed = read(dir);
+  const baseline = consumerReads();
+  const packed = consumerReads(dir);
   await together([baseline, packed]);
   const current = await baseline;
   const candidate = await packed;
   // Independent of the exercises in the client. Dropping a call and its
   // assertion together must still fail, even if both installations agree.
   assert.deepEqual(current.observed, ["metadata", "matrix", "metadata", "catalog"]);
+  assert.equal(typeof current.legacy, "boolean", "Missing installed table version evidence");
   assert(
     current.binary && candidate.binary === current.binary,
     "Native library changed between runs",
