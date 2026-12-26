@@ -20,9 +20,7 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 ## Independent coverage
 
-- [ ] Batch distinct symbols in each C worker without merging aliases. Edits: src/c-hosts.ts and scripts/c-client.mts. Count loader calls and verify mixed variadic answers.
-
-The [installed C client](scripts/c-client.mts) compares offsets with C after declaration changes. It checks view bounds, sparse writes, inherited field names, single argument reads and immediate and retained callbacks after revoking the caller’s declarations.
+The [installed C client](scripts/c-client.mts) exercises competing variadic aliases on one worker and compares offsets with C after declaration changes. It checks view bounds, sparse writes, inherited field names, single argument reads and immediate and retained callbacks after revoking the caller’s declarations.
 
 Use [source requirements](docs/compatibility.md#proof-of-coverage) for the operation under review. Extend the existing outside clients. Do not build a parallel registry of implementation names.
 
