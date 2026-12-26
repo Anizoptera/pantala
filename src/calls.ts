@@ -356,7 +356,7 @@ function checkedEntry(table: RawTable, entries: Entry[], nothing: Uint8Array | n
     // An addon answers NaN when the symbol differs too.
     if (entries[index]!(TYPES, nothing, 0, nothing, 0) !== types)
       throw new Error(
-        `Type mismatch for ${name || "this service"}. The library and TypeScript came from different source. Check the loaded library, rebuild it and run cargo test to regenerate the tables.`,
+        `Type mismatch for ${name || "this service"}. The library and TypeScript came from different source. Check which library loaded. Rebuild it and run cargo test to regenerate the tables.`,
       );
   const [only] = entries;
   if (only && entries.length === 1) return only;
