@@ -68,8 +68,8 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 - [x] Repeating a live ID leaves its original caller's answer intact.
 - [x] Installed callbacks finish in forced reverse order. Saturation follows the generated limit.
 - [x] Callback-free calls skip slot allocation. Installed callers cover direct and async callbacks, cancellation and extra arguments.
-- [ ] Release retired cancellation waits. Edits: cancellation registry. Repoll with another executor and drop one of two shared waits. Only the live registration may wake.
-- [ ] Bound executor turns per task. Edits: task pool. Wake repeatedly during polling, disposal and completion. Require one successor after pending and none after retirement.
+- [x] Dropped and migrated waits release the old executor before cancellation. The live wait receives the stop.
+- [x] Repeated wakes schedule one successor after a pending poll and none after completion.
 - [ ] Confirm caller recovery on overload before adding refusals. Edits: call contract. The saturation client requires submission-time values. Deferred reads would change them.
 - [ ] Separate call ownership from queue and receipt lookup without changing behavior. Edits: calls, port and installed service client. Preserve FIFO, per-module limits and accepted work across close.
 - [ ] Bound waiting snapshots before copying. Edits: call admission and encoder. Saturate count and bytes separately. Check mutation after submission, reentry and rollback on conversion failure.
