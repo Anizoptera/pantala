@@ -2,7 +2,8 @@ import type { DynamicLibrary } from "node:ffi";
 import type { NativeSymbols } from "./binding";
 import type { Worker } from "node:worker_threads";
 import type { Entry } from "./calls";
-import { CLOSE_PORT, NEXT_EVENT, ROOM, WAIT } from "./calls";
+import { CLOSE_PORT, NEXT_EVENT, WAIT } from "./calls";
+import { ROOM } from "./calls-input";
 import { ffiAllowed } from "./native";
 
 /** What Rust makes JavaScript do. */
