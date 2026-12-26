@@ -13,12 +13,16 @@ Read top down. Dependencies precede users. Among ready tasks, prefer the most ca
 Use the [outside clients](docs/measurements.md#installed-binding-clients). Build once per input set and run isolated clients in parallel against that archive. A passing example covers only its observed route.
 
 - [ ] Derive [expected calls](docs/compatibility.md#proof-of-coverage) from the metadata and catalog entry points and pinned interfaces first. Edits: installed checks. Remove a required call with its test and reject the omission. Allow an unrelated missing export.
+- [ ] Resolve [worker startup failure](docs/boundary.md#execution-and-lifetime) before relying on off-thread execution. Edits: Rust pool, port and service client. Fail overlapping starts with zero and one ready worker. Require no inline poll on JS, no stranded call and no double settlement. Confirm any changed refusal contract first.
 - [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish skipped engines and SIMD, refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
 - [ ] Enforce [exposure limits](docs/boundary.md#release-exposure) before choosing routes. Edits: generation and artifact checks. Inspect JS, native paths, stderr, errors and unused fallback code separately.
 - [ ] Verify automatic choices on live inputs. Edits: selector and installed clients. Change permission, size and available capacity without reopening. Compare forced routes, fidelity and owner continuity.
 - [x] C worker placement and JS progress have a synchronous control and a native release gate.
 - [x] Abandoned document delivery checks the native count before abort and after destruction.
 - [x] Close with accepted work checks destruction from a sibling after the last accepted turn.
+- [x] Array conversion uses the actual view type and span, including shadowed properties.
+- [x] Aborting during conversion stops immediate and queued calls before dispatch.
+- [x] Browser import checks parse static imports and re-exports separately from dynamic loading.
 
 ## Adoption
 
@@ -72,7 +76,8 @@ Compare [host interfaces](docs/compatibility.md#foreign-calls) in Bun, Node.js, 
 
 - [ ] Bind [signature evidence](docs/compatibility.md#wasm-bindings) to compiled artifacts. Edits: Wasm loader and generator. Change a return width under identical names. Reject before startup where signatures are promised.
 - [ ] Verify imports and exports independently on each server. Edits: Wasm clients. Share code across instances, grow memory, withdraw one caller and trap during startup. Preserve the sibling without replay.
-- [ ] Extend browser and edge checks beyond value examples. Edits: browser client and Worker tests. Compare wasm-bindgen callbacks, suspension, progress, cancellation and trap recovery on each available engine.
+- [ ] Compare wasm-bindgen callbacks and suspension on browser and edge hosts. Edits: browser client and Worker tests. Verify the return reaches Wasm before dependent work.
+- [ ] Verify browser and edge progress under load. Edits: browser client and Worker tests. Distinguish cancellation from still-running work, then trap one instance and reuse a sibling.
 
 ## Reference decisions
 

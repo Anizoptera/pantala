@@ -176,7 +176,7 @@ An order holds two fields, a nested record of three and a list of four records o
 
 ### One service over each route
 
-The `service` example, release build, one installed package (Bun 1.5.0, Node 26.15.1, Deno 2.9.9, macOS arm64, 2026-12-25, `bench/routes.mts`). Each cell is the fastest of 1,495 short samples with the routes interleaved, because the machine was heavily loaded and other work can only add time. µs per call, first run.
+The `service` example, release build, one installed package (Bun 1.5.0, Node 26.15.1, Deno 2.9.9, macOS arm64, 2026-12-25, `bench/routes.mts`). Each cell is the fastest of 1,495 short samples with the routes interleaved on a heavily loaded machine. These minima describe observed calls, not typical latency or startup cost. µs per call, first run.
 
 | Call | Bun: FFI, addon, Wasm | Node: FFI, addon, Wasm | Deno: FFI, Wasm |
 |---|---|---|---|
@@ -190,7 +190,7 @@ The `service` example, release build, one installed package (Bun 1.5.0, Node 26.
 
 A second run ranked FFI and the addon the same way on small calls. On large ones they are level. The second Deno run stopped after 100 bytes in.
 
-**Do not route by input size.** Wasm won only up to about 1,000 bytes, by at most 0.9 µs. The size of the input says nothing about the work behind it, and the same work ran up to 21 times slower there. A small input that starts long work would lose far more than the crossing saves.
+**Do not rank routes by input size alone.** In these cases Wasm won only up to about 1,000 bytes, by at most 0.9 µs. The same work ran up to 21 times slower there. A small input can start long work. Include the operation and its actual work before treating size as predictive.
 
 ## Records out as JS objects (`objects/objects.ts`; Bun 1.4.5, macOS arm64)
 

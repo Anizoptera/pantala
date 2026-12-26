@@ -329,6 +329,8 @@ Classify each selected signature once. Keep the Rust spelling and scope, ordered
 
 ### Execution and lifetime
 
+**A worker reservation is not a running worker.** The executor owns starting and ready workers separately. Only a ready worker or an executor that accepted the task can guarantee a path to execution. On last startup failure, account for every waiting call. A call known never to have started can be refused after rollback. A suspended task needs its existing owner through cleanup. Running arbitrary work on the submitting thread can block the event loop or wait on its own callback.
+
 **Choose storage by lifetime.** A fresh open keeps its attempt local, even across `await`. For a shared acquisition keep one slot on the owner per dependency and generation. Use a field for a fixed dependency. A path alone cannot identify an owner. Two independent opens can use the same file.
 
 **Only the matching attempt can settle a pending slot.** Reserve the empty slot before checking dependencies. Keep it pending across attempts, then publish the binding, clean refusal or failure [before reporting](#opening-a-binding). A displaced completion releases its own acquisition. Reentrant close starts shutdown and returns the pending close without blocking the loader.
