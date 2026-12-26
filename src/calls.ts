@@ -567,9 +567,9 @@ function openService<T extends object>(
       if (closing) throw callFailure("The service is closed.", "none");
       return identify?.();
     }
-    const call = <T>(
+    const call = <Result>(
       args: unknown[],
-      use: (outcome: number, bytes: Uint8Array) => T,
+      use: (outcome: number, bytes: Uint8Array) => Result,
       prepared?: Request,
       signal?: Withdrawal,
     ) => {
@@ -602,11 +602,12 @@ function openService<T extends object>(
       }
     };
     if (!form.later) {
-      const answer = (outcome: number, bytes: Uint8Array) => settle(form, outcome, bytes, part);
+      const directReply = (outcome: number, bytes: Uint8Array) =>
+        settle(form, outcome, bytes, part);
       return (...args: unknown[]) => {
         const slots = lend(form, args);
         try {
-          return call(args, answer);
+          return call(args, directReply);
         } finally {
           reclaim(slots);
         }

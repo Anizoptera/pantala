@@ -33,8 +33,8 @@ import { checkBridgeShapes } from "./bridge-shapes-client.mts";
 // A host can end quietly while something is still awaited. Only the last line clears this.
 process.exitCode = 1;
 
-const capacity = textSearch.limit;
-if (!capacity || capacity < 2)
+const capacity = textSearch.limit ?? 0;
+if (capacity < 2)
   throw Error("The callback fixture needs two concurrent callers and a finite limit.");
 
 const [file, moduleFile, addonFile] = process.argv.slice(2);
