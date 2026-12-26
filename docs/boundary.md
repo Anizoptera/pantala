@@ -419,7 +419,7 @@ Before posting, reserve the [pending call](#closing-with-work-in-flight) under t
 
 **Close needs three facts.** The producer has withdrawn the pointer, native invocations have returned and posted JS work has drained. Track native use around the call in the producer or bridge unless withdrawal already guarantees return. A JS `finally` runs too early. Conversely, joining the producer can leave a wake queued. Keep its target alive until the host confirms last access. Close inside JS requests shutdown without waiting for its own return. Keep borrowed results through the producer's last use. [Isolate](#closing-with-work-in-flight) resources whose release cannot be established.
 
-Contain a throw or invalid return at the callback boundary. Use only a failure response the producer defines. If the required failure cannot be represented, exclude that path before dispatch. A fabricated zero can be a valid answer.
+Contain a throw or invalid return at the callback boundary. Use only a failure response the producer defines. If the required failure cannot be represented, exclude that path before dispatch. A fabricated zero can be a valid answer. Test a thrown value whose own conversion throws. Rust still needs a failure reply, and the direct JS caller needs the original cause.
 
 ### Handle arguments
 
@@ -591,7 +591,7 @@ Keep facts separate in the entry where they can differ. Record what the executor
 
 **An [early wake](measurements.md#callback-delivery) cannot prove acceptance.** With a known request key, mark readiness on the reserved attempt. Resume collection once both readiness and acceptance hold. With a receipt returned synchronously, install its waiter before yielding. An inline wake can defer lookup once if the host guarantees registration runs first. Otherwise require readiness to survive until registration. Drop stale wakes without saving unmatched IDs.
 
-Only a live call may read its result. Keep fallible reads inside its cleanup path. Reject unknown completion states even when the bytes look valid. An accepted call with an unreadable outcome is unsafe to replay.
+Only a live call may read its result. Keep fallible reads inside its cleanup path. Reject unknown completion states even when the bytes look valid. An accepted call with an unreadable outcome is unsafe to replay. Validate the event kind and header before dispatch. A damaged completion must never invoke JS as a callback. If the recipient cannot be identified, report interrupted delivery to the affected port's outstanding callers.
 
 Route cancellation to the pending request until acceptance, then to the accepted work. If acceptance wins the race, carry the stop request across that handoff. Never queue a stop behind the call it must unblock. A delayed stop for a retired attempt must leave its replacement alone.
 
