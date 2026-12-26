@@ -20,6 +20,9 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 ## Independent coverage
 
+- [ ] Read C argument getters once. Edits: src/c.ts and scripts/c-client.mts. Reject a second read before native entry.
+- [ ] Keep callback decoding and retention fixed after construction. Edits: src/c.ts and scripts/c-client.mts. Exercise native delivery with the original descriptor withdrawn.
+
 Use [source requirements](docs/compatibility.md#proof-of-coverage) for the operation under review. Extend the existing outside clients. Do not build a parallel registry of implementation names.
 
 The [development service inventory](docs/measurements.md#installed-binding-clients) matches Rust modules, tables and binary exports, including the separately opened highlighter. The consumer workspace retains external legacy trait users.
