@@ -10,18 +10,16 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 ## Service coverage
 
-[Installed service reads](docs/measurements.md#installed-binding-clients) establish Bun FFI substitution for metadata and catalog on a matched build. [UUID and terminal trials](docs/measurements.md#complete-replies) establish isolated results. None establishes whole-project adoption. Use [isolated installs](docs/boundary.md#package-adoption), check three-way conflicts and rebuild embedded copies. Keep public changes behind release.
+[Installed service calls](docs/measurements.md#installed-binding-clients) match on Bun FFI and development Node-API recovery for metadata, catalog and incremental fingerprinting through release. A stale join names its module. Removing an instance method and its exercise still fails against declarations. Other methods have shape evidence only.
 
 The [fingerprint caller](docs/measurements.md#installed-binding-clients) closes after finalization or a failed update. The service package emits declarations against the packed dependency and rejects a changed nested update parameter.
 
-- [ ] Identify a stale module on a joined open. Edits: shared entry check and installed client. Refuse before dispatch and name the affected join key in the trusted cause.
-- [ ] Catch a dropped method before the consumer invokes the damaged table. Edits: local comparison client. Keep symbol and fingerprint fixed, delete an instance method and require its name in the failure. Preserve separately opened services.
-- [ ] Trace the service's ordinary entry points beyond the read comparison. Edits: consumer client and binding requirements. Compare declared roots, callable paths and instance members against the actual loaded binary. Remove one required member and its exercise together. Reject the omission but accept an unrelated missing export.
-- [ ] Check the development service fallback. Edits: installed comparison and local client. Lose only FFI and require Node-API to deliver the same reads, digest and release.
 - [ ] Verify service adoption per [delegated decision](docs/boundary.md#what-to-share). Edits: installed client and authorized wrappers. Withhold each packed use separately through fallback and embedded builds. Replace surviving reusable copies and preserve the other borrowers.
 - [ ] Verify session handoff beyond cancellation receipts. Edits: session client and owner. Interrupt submission, delivery and shutdown independently. Check last access, sibling progress and one release without replay.
 
 ## Isolated adoption
+
+[UUID and terminal trials](docs/measurements.md#complete-replies) establish isolated results. Use [isolated installs](docs/boundary.md#package-adoption), check three-way conflicts and rebuild embedded copies. Keep public changes behind release.
 
 - [ ] Check UUID conversion and generation through the ordinary bridge. Edits: isolated bridge client. Withhold opening and dispatch separately. Preserve synchronous calls, next ID after lost delivery and a JS package free of native dependencies.
 - [ ] Check terminal adoption through the actual launcher. Edits: isolated lab client. Withhold the packed operation behind each input form. Require renderer, selection, frame and error behavior on both runtimes.
