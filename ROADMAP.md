@@ -75,7 +75,7 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 - [x] One recipient returns each JS queue place. Installed clients preserve FIFO, per-module limits and accepted work across close.
 - [x] Unprintable throws retain their direct cause and reach Rust on rejection.
 - [x] Truncated event headers report uncertainty. The next installed operation succeeds.
-- [ ] Isolate damaged receipts in the installed service client. Edits: service client. Late completions must not intercept callback faults. Keep the enclosing call alive through both kinds of damage.
+- [x] The installed client checks reuse after damaged receipts, then isolates late completions from event faults. The enclosing call survives both damaged event kinds.
 - [x] [Queue handoff](docs/measurements.md#avoidable-work) touches only neighbors. FIFO and withdrawal match a separate queue model across refills.
 - [x] With one stalled survivor, repeated withdrawals show stable post-collection heap on Bun and Node.
 - [x] Installed silent reads wait for Rust to poll before cancellation and observe release without a timer.
@@ -98,8 +98,8 @@ Use the [outside clients](docs/measurements.md#installed-binding-clients). Build
 - [x] The installed foreign callback client observes both native return and JS delivery before withdrawal.
 - [x] Refused Node posts leave no live port. Losing a worker rejects both outstanding calls with uncertain effects. A fresh call succeeds.
 - [x] Node module input starts both C and service workers. The restricted installed client checks service delivery.
-- [ ] Reuse Linux compilation across client changes. Edits: Linux driver. [Invalidate changed Rust inputs and expose a broken client on a warm build](docs/measurements.md#installed-binding-clients). Keep native and Wasm incremental caches off.
-- [ ] **@deprecated as routine closure** — the Linux check exceeded the local ceiling under concurrent builds. Edits: Linux driver. Separate compilation and execution costs on an uncontended host. Require installed clients and Rust suites on both architectures through cleanup within budget.
+- [x] Both Linux architectures [reuse compilation and rerun tests](docs/measurements.md#installed-binding-clients) within budget on warm builds. An older Rust edit and a broken installed client fail independently on ARM64.
+- [ ] **@deprecated as routine closure** — cold Linux builds exceeded the local ceiling under contention. Edits: Linux driver. Separate compilation and execution costs on an uncontended host. Require installed clients and Rust suites on both architectures through cleanup within budget.
 - [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
 - [ ] Enforce [exposure limits](docs/boundary.md#release-exposure) before choosing routes. Edits: generation and artifact checks. Inspect JS, native paths, stderr, errors and unused fallback code separately.
 - [ ] Verify automatic choices on live inputs. Edits: selector and installed clients. Change permission, size and available capacity without reopening. Compare forced routes, fidelity and owner continuity.
