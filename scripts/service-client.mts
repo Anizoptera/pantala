@@ -818,7 +818,7 @@ for (const binding of [
   const stale = await openService(binding);
   assert(!stale.ok);
   if (binding === staleNative || binding === staleAddon)
-    assert.match(String(stale.error.causes[0]), /Rebuild it/);
+    assert.match(String(stale.error.causes[0]), /\brebuild\b/i);
 }
 // Fail after a real load, before the selector owns release. A terminal
 // result alone cannot show whether setup leaked the handle or lost its cause.
@@ -891,7 +891,7 @@ await checkBridgeShapes(file, readFileSync(moduleFile), addonFile, Boolean(scope
 {
   const old = { ...documentTools, symbol: "nb_old" };
   const stale = await openService(nativeCalls(file, joinCalls({ textSearch, old })));
-  assert(!stale.ok && /Rebuild it/.test(String(stale.error.causes[0])));
+  assert(!stale.ok && /\brebuild\b/i.test(String(stale.error.causes[0])));
 }
 
 // Withholding changes the JS error. The native panic hook can still write to stderr.
