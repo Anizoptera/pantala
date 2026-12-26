@@ -31,6 +31,10 @@ Compare automatic selection with the best eligible fixed path on fresh inputs. I
 
 For Wasm, separate compilation, instantiation and calls on a live instance. Count transfers across memories, growth and retained pages. Compare with native calls under the same permissions and delivery guarantees. No default target ranking (not run).
 
+**Event loop under a burst.** Submit all calls in one turn, then time every following turn of the host until the last answer. At `a153193` 2,000 answers of 200 rows blocked one turn for 61 ms on Bun 1.5.0, 120 ms on Node 26.15.1 and 99 ms on Deno 2.9.9 (macOS arm64, release build, one run each). Rust signals once per filled queue, so a delivery that stops early must schedule its own return. With 2 ms per turn, 10,000 one-row answers blocked for 2.6, 8.5 and 5.7 ms against 12, 38 and 26 ms in one piece (medians of nine alternating pairs under heavy foreign load). The 2,000 larger answers took longer in total on Bun and Node. Their best runs were 149 against 105 ms and 200 against 178 ms. The load makes these numbers unfit for ranking hosts.
+
+On Wasm a function that asks JavaScript in a loop chained microtasks. 20,000 questions gave a 1 ms timer no turn on any host. Budget the whole turn, never the single step.
+
 ## Ordered delivery
 
 **Finite model, 2026-12-20.** For [ordered streams](boundary.md#closing-with-work-in-flight), take three results of sizes 1, 2 and 1 with room for two bytes. Hold the last result first. The first fits and drains. The middle now needs two bytes and only one is free. The last cannot drain before the middle. Reserving for the first alone still allows this stall.

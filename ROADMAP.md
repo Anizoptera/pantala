@@ -59,26 +59,19 @@ The [Blood client](scripts/blood-client.mts) checks single-read native declarati
 ## Calls under load
 
 Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole owner through release. Preserve direct calls. Compare [Asupersync and Beacon](docs/measurements.md#lifecycle-sources) where their ownership rules differ.
-[Installed queue cases](docs/measurements.md#avoidable-work) exercise FIFO, cancellation, snapshot stability and callback delivery. These do not bound retained bytes or establish executor stop.
+[Installed queue cases](docs/measurements.md#avoidable-work) exercise FIFO, cancellation, snapshot stability, callback delivery, places held until work ends and turns of at most about 2 ms. They do not bound retained bytes.
 
-- [ ] Separate withdrawal from executor stop and last access. Edits: calls, task pool and port. Cancel before acceptance, during delivery and after commit. Require no replay, premature reuse or lost cleanup failure.
 - [ ] Preserve progress under pressure. Edits: stream and callback delivery. Stall the reader, fill the queue and close without cancellation. Require the last promised item and independent shutdown.
 - [ ] Settle caller recovery on overload before adding refusals. Edits: call contract. Preserve FIFO and submission-time values under mutation. A new caller-visible rejection needs a maintainer decision. This holds only behavior that changes what callers receive.
 - [ ] Bound waiting snapshots before copying. Edits: call admission and encoder. Saturate count and bytes separately. Check mutation after submission, reentry and rollback on conversion failure.
 - [ ] Carry each reservation through execution and unread delivery. Edits: port and Rust executor. Saturate each stage separately. Retries share the budget and restore it once.
-- [ ] Check event-loop responsiveness through conversion and delivery under load. Edits: installed workload and call path. Measure stalls while work is outstanding against the [frame budget](HLD.md). Preserve submission-time values.
 
 ## Foreign calls
 
-Compare [host interfaces](docs/compatibility.md#foreign-calls) in Bun, Node.js, Deno order. Use the actual callee and both Linux architectures. A refusal documents a limit. It does not settle whether a different implementation can preserve the call.
+Compare [host interfaces](docs/compatibility.md#foreign-calls) in Bun, Node.js, Deno order. Use the actual callee and both Linux architectures. A refusal documents a limit. It does not settle whether a different implementation can preserve the call. Where a host refuses a C call, a [Rust function around it](README.md#call-a-c-library) is the route.
 
 - [ ] Resolve code and exported data independently. Edits: C bindings and clients. Check library and process lookup with missing symbols and denied access.
 - [ ] Verify runtime C compilation. Edits: host adapter and client. Disable compilation while keeping ordinary library calls available.
-- [ ] Verify pointer calls. Edits: C bindings and clients. Check null, a live function and refusal after owner close.
-- [ ] Resolve by-value layouts including Node refusals. Edits: host adapters and C fixtures. Compare nested offsets, register returns and writeback against target C.
-- [ ] Resolve variadic floats and structs. Edits: host adapters and C fixtures. Cross the register boundary with mixed fixed and extra arguments and compare a typed native wrapper.
-- [ ] Pair errors with results for Koffi and node-ffi-rs cases. Edits: native call adapters and C client. Compare a same-thread wrapper with direct host capture under interleaved successes and failures.
-- [ ] Check Koffi wide text. Edits: C client and conversions. Distinguish units, terminators, embedded zeros and returned storage. Keep Windows claims separate.
 - [ ] Verify [foreign-thread callbacks](docs/boundary.md#native-calls-to-js), including Node restrictions. Edits: C hosts and callback client. Separate notification from returning an answer. Close during registration, delivery and return.
 - [ ] Verify caller memory against Koffi, napi-rs and wasm-bindgen cases. Edits: span bindings and installed clients. Require explicit copy or live semantics through detachment, growth, cancellation and release.
 
@@ -87,32 +80,21 @@ Compare [host interfaces](docs/compatibility.md#foreign-calls) in Bun, Node.js, 
 - [ ] Bind [signature evidence](docs/compatibility.md#wasm-bindings) to compiled artifacts. Edits: Wasm loader and generator. Change a return width under identical names. Reject before startup where signatures are promised.
 - [ ] Verify imports and exports independently on each server. Edits: Wasm clients. Share code across instances, grow memory, withdraw one caller and trap during startup. Preserve the sibling without replay.
 - [ ] Compare wasm-bindgen callbacks and suspension on browser and edge hosts. Edits: browser client and Worker tests. Verify the return reaches Wasm before dependent work.
-- [ ] Verify browser and edge progress under load. Edits: browser client and Worker tests. Distinguish cancellation from still-running work, then trap one instance and reuse a sibling.
 
 ## Reference decisions
 
 Use the [observable differences](docs/compatibility.md#other-bridges) to decide whether a caller needs a new path. Compare eliminating the cost with improving the reference mechanism. Measure the same outcome, including failure and cleanup. Edits: the corresponding installed comparison and its contract. Keep private callers under their aliases. These comparisons grant no migration rights.
 
-- [ ] napi-rs and Neon retained callbacks. Require push delivery after registration returns, a decision where needed and no invocation after withdrawal.
-- [ ] napi-rs stream failure. Edits: installed iterator comparison. After valid bytes, distinguish a rejected read from an error item followed by another value. Check cleanup in both cases.
-- [ ] napi-rs streamed input. Edits: installed writer comparison. Stall and cancel a write. Count retained bytes at both ends and require release without consuming more input.
 - [ ] napi-rs generator input. Compare a steered iterator with the method client through completion and early return. Check producer release and the last accepted input.
 - [ ] napi-rs function values. Compare callbacks inside records and returned functions with separate arguments and methods. Check capture, invocation after return and withdrawal.
-- [ ] napi-rs object identity. Compare repeated handles, equality, constructors and independent closure against shared state.
 - [ ] napi-rs and wasm-bindgen properties. Compare construction failure, getter reads and setter effects with factory and method calls.
 - [ ] napi-rs, UniFFI and Neon errors. Distinguish domain values, thrown class identity and transport failure. Check what both Rust and JS receive on callback failure.
-- [ ] Compare large integers with napi-rs, wasm-bindgen and Koffi. Round-trip values outside JS number precision without rounding.
-- [ ] Compare set projections with napi-rs, UniFFI and Neon. Distinguish membership from duplicate list entries in both directions.
-- [ ] Compare time projections with napi-rs, UniFFI and Neon. Vary precision and zone independently and check the receiving value.
-- [ ] Compare tagged tuples and lists with napi-rs and UniFFI. Cross writers and readers to expose renamed or lost payloads.
-- [ ] UniFFI nested objects. Interrupt delivery after one handle transfers. Check release counts and the next use of each surviving sibling.
 - [ ] Neon host values. Check receivers, descriptors, thrown identity and environment lifetime where a plain value loses behavior.
 - [ ] wasm-bindgen and Neon host calls. Compare an explicit callback with host access under the same permissions. Check the returned answer and refusal of unauthorized calls.
 - [ ] UniFFI traits. Compare shared mutable state across methods, retained receivers and exactly one destructor.
 - [ ] Specta declarations. Compile equivalent Rust projections through both generators and compare installed TypeScript use.
 - [ ] OpenTUI conversions. Check signed zero, integer widths and subviews at the receiving function.
 - [ ] Termless replies. Feed bytes separately from draining. Preserve partial output, ordering and end of stream.
-- [ ] oh-my-pi match delivery. Pause the callback and compare queued and delivered matches on cancellation.
 - [ ] Atomic match delivery. Cancel mid-traversal with a stalled reader. Check final delivery and release against its own producer.
 - [ ] openai-oxide push delivery. Stall the receiver and close with a blocked producer. Check progress and final delivery.
 - [ ] noumena-ncode pull delivery. Stop reads, fill the producer queue and cancel. Check bounded retention and independent close.
