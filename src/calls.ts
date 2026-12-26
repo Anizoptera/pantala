@@ -448,7 +448,7 @@ function openService<T extends object>(
   function settle(form: CallForm, outcome: number, bytes: Uint8Array, part: Part): unknown {
     if (outcome > LOST) throw new RangeError("Unknown call outcome " + outcome);
     if (outcome >= REFUSED) throw new ProducerFailure(decoder.decode(bytes));
-    if (outcome === ERROR) return { ok: false, error: readValue(bytes, hold) };
+    if (outcome === ERROR) return { ok: false, error: readValue(bytes, handles) };
     const value = read(form, bytes, part);
     return form.fails ? { ok: true, value } : value;
   }
@@ -460,7 +460,7 @@ function openService<T extends object>(
       case "text":
         return decoder.decode(bytes);
       case "json":
-        return readValue(bytes, hold);
+        return readValue(bytes, handles);
       case "object": {
         const id = JSON.parse(decoder.decode(bytes)) as number | null;
         return id === null ? null : wrap(form.object, id, part.classes);
@@ -495,7 +495,10 @@ function openService<T extends object>(
   }
 
   /** An object from anywhere in an answer. Its class can belong to any joined module. */
-  const hold = (type: string, id: number) => wrap(type, id, classes);
+  const handles = {
+    wrap: (type: string, id: number) => wrap(type, id, classes),
+    release: releaseObject,
+  };
 
   function wrap(type = "", id: number, from: typeof classes) {
     let open = true;
@@ -737,7 +740,7 @@ function openService<T extends object>(
 
   // Rust writes `()`, the tuple of a function without arguments, as null.
   function run(slot: number, json: Uint8Array) {
-    const args = readValue(json, hold) as unknown[] | null;
+    const args = readValue(json, handles) as unknown[] | null;
     return functions.get(slot)?.(...(args ?? []));
   }
 

@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
 import { readValue } from "./calls-values";
 
+function unexpectedHandle(): never {
+  throw Error("unexpected object");
+}
 const decode = (bytes: Uint8Array) =>
-  readValue(bytes, () => {
-    throw Error("unexpected object");
-  });
+  readValue(bytes, { wrap: unexpectedHandle, release: unexpectedHandle });
 
 test("side bytes belong to the reply, not the rest of the receive buffer", () => {
   // The marker names two bytes after the JSON. A short view must not

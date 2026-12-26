@@ -504,7 +504,7 @@ async function checkJoined(service: { search: TextSearch; documents: DocumentToo
   let registrations = 0;
   try {
     registry.register = function (...args) {
-      if (++registrations === 2) throw interrupted;
+      if (++registrations >= 2) throw interrupted;
       return register.apply(this, args);
     };
     assert.throws(() => documents.cutDocument(opened.value, true), {

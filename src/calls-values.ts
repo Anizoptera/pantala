@@ -50,8 +50,13 @@ export function discardUnread(batch: unknown[], at: number, interrupted?: unknow
     throw new AggregateError(failures, "Could not release unread stream objects.");
 }
 
+type ReplyHandles = {
+  wrap(type: string, id: number): unknown;
+  release(id: number): void;
+};
+
 /** JSON in which arrays that start with a secret number stand for objects, big integers and the bytes beside it. */
-function readBeside(bytes: Uint8Array, hold: (type: string, id: number) => unknown): unknown {
+function readBeside(bytes: Uint8Array, handles: ReplyHandles): unknown {
   if (bytes.length < HEADER) invalidReply();
   const header = new DataView(bytes.buffer, bytes.byteOffset, HEADER);
   const end = HEADER + header.getUint32(4, true);
@@ -74,9 +79,11 @@ function readBeside(bytes: Uint8Array, hold: (type: string, id: number) => unkno
 
   function revive(value: unknown[]) {
     const [, first, second] = value as [number, number | string, number | string];
-    if (typeof first === "string") return BigInt(first);
+    if (typeof first === "string") return failures ? null : BigInt(first);
     if (!Number.isSafeInteger(first) || first < 0) invalidReply();
-    if (typeof second === "string") return hold(second, first);
+    if (typeof second === "string")
+      return failures ? handles.release(first) : handles.wrap(second, first);
+    if (failures) return null;
     if (!Number.isSafeInteger(second) || second < 0 || first + second > bytes.length - end)
       invalidReply();
     return bytes.slice(end + first, end + first + second);
@@ -88,9 +95,8 @@ type Cells = ArrayLike<unknown>;
 type Column = { cells: Cells; hasAbsent: boolean };
 type Shape = { keys: string[]; build: ((columns: Cells[], rows: number) => unknown[]) | undefined };
 
-/** Read what Rust wrote, in any encoding. `hold` makes an object from its class and number. */
-export function readValue(bytes: Uint8Array, hold: (type: string, id: number) => unknown): unknown {
-  if (bytes[0] === BESIDE) return readBeside(bytes, hold);
+export function readValue(bytes: Uint8Array, handles: ReplyHandles): unknown {
+  if (bytes[0] === BESIDE) return readBeside(bytes, handles);
   if (bytes[0] !== COLUMNS) return JSON.parse(decoder.decode(bytes));
   // Numbers are read in place, and WebAssembly memory can put the reply anywhere.
   const { buffer, byteOffset } = bytes.byteOffset % 8 ? bytes.slice() : bytes;
