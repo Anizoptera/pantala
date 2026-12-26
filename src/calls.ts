@@ -360,10 +360,11 @@ function checkedEntry(table: RawTable, entries: Entry[], nothing: Uint8Array | n
       );
   const [only] = entries;
   if (only && entries.length === 1) return only;
-  const routes = table.calls.map((_, number) => {
-    const index = parts.findLastIndex(({ first }) => first <= number);
-    return { entry: entries[index]!, first: parts[index]!.first };
-  });
+  // The join already grouped consecutive call numbers. Share one route per
+  // module and leave the port bits intact when translating to local numbers.
+  const routes = new Array<{ entry: Entry; first: number }>(table.calls.length);
+  for (const [index, { first }] of parts.entries())
+    routes.fill({ entry: entries[index]!, first }, first, parts[index + 1]?.first);
   // Every module answers the requests of the runtime.
   const shared = { entry: entries[0]!, first: 0 };
   return (call, request, length, reply, capacity) => {
