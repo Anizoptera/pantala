@@ -33,6 +33,10 @@ import { checkBridgeShapes } from "./bridge-shapes-client.mts";
 // A host can end quietly while something is still awaited. Only the last line clears this.
 process.exitCode = 1;
 
+const capacity = textSearch.limit;
+if (!capacity || capacity < 2)
+  throw Error("The callback fixture needs two concurrent callers and a finite limit.");
+
 const [file, moduleFile, addonFile] = process.argv.slice(2);
 assert(file && moduleFile);
 const native = nativeCalls(file, textSearch);
@@ -268,19 +272,14 @@ async function checkLater(service: TextSearch, route: string) {
 
   assert.deepStrictEqual(await service.listRowsLater(5000), service.listRows(5000));
 
-  // Many at once, answered in any order.
-  const sums = await Promise.all(
-    Array.from({ length: 50 }, (_, i) =>
-      service.sumAnswers([i, i], async (n) => {
-        if (n % 2) await new Promise((done) => setTimeout(done, 1));
-        return n * 2;
-      }),
-    ),
-  );
-  assert.deepEqual(
-    sums,
-    Array.from({ length: 50 }, (_, i) => ({ ok: true, value: i * 4 })),
-  );
+  // The younger call must finish first. Distinct answers expose crossed recipients.
+  let releaseOlder!: (answer: number) => void;
+  const delayed = new Promise<number>((resolve) => (releaseOlder = resolve));
+  const older = service.sumAnswers([1], () => delayed);
+  const younger = await service.sumAnswers([2, 3], (n) => n * 2);
+  releaseOlder(7);
+  assert.deepEqual(younger, { ok: true, value: 10 });
+  assert.deepEqual(await older, { ok: true, value: 7 });
   const failed = await service.sumAnswers([1], () => Promise.reject(own));
   assert(!failed.ok && failed.error.includes("mine"));
 
@@ -321,10 +320,10 @@ async function checkLater(service: TextSearch, route: string) {
   const saturated = new Promise<void>((resolve) => (full = resolve));
   let asked = 0;
   const ask = () => {
-    if (++asked === 8) full();
+    if (++asked === capacity) full();
     return asked === 1 ? firstPlace : gate;
   };
-  const held = Array.from({ length: 8 }, () => service.sumAnswers([1], ask));
+  const held = Array.from({ length: capacity }, () => service.sumAnswers([1], ask));
   const cancelledWhileFull = abortOnRead();
   // A throw after reserving a position must not consume the next vacancy.
   const invalid = assert.rejects(service.sumAnswers([1.5], ask), TypeError);
@@ -352,7 +351,7 @@ async function checkLater(service: TextSearch, route: string) {
   await saturated;
   // Neither cancellation may depend on one of the running calls finishing.
   const [queuedFailure] = await Promise.all([cancelledWhileFull, invalid]);
-  assert.equal(asked, 8);
+  assert.equal(asked, capacity);
   admitOne(1);
   await outer;
   same(await queued, [1, 3]);
@@ -587,7 +586,7 @@ for (const binding of [
   const answer = new Promise<number>((resolve) => {
     finish = () => resolve(1);
   });
-  for (let call = 0; call < 9; call++) held.push(search.sumAnswers([1], () => answer));
+  for (let call = 0; call <= capacity; call++) held.push(search.sumAnswers([1], () => answer));
   const guard = setTimeout(
     () => assert.fail("Freeze waiting for independent module admission"),
     60_000,
@@ -729,7 +728,9 @@ if (addonFile) {
     message: /another opened service/,
   });
   other.value.close();
-  const accepted = Array.from({ length: 8 }, () => first.value.sumAnswers([1, 2], async (n) => n));
+  const accepted = Array.from({ length: capacity }, () =>
+    first.value.sumAnswers([1, 2], async (n) => n),
+  );
   // It still waits for its turn, but it was accepted too.
   const queued = first.value.runningTotal([1, 2]);
   first.value.close();
