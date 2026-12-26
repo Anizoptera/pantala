@@ -10,10 +10,13 @@ export function moduleQueue(limit: number) {
     if (next) next();
     else running--;
   }
-  function enter(signal?: Withdrawal) {
+  // Immediate calls need no per-call allocation. Only the queue can hand
+  // out a release action, so callers never infer ownership from a wait.
+  const immediate = { ready: undefined, release: leave };
+  return function reserve(signal?: Withdrawal) {
     if (running < limit) {
       running++;
-      return;
+      return immediate;
     }
     // Reserve before conversion. A getter can submit a younger call or
     // cancel an older one, handing us its place even if conversion throws.
@@ -31,6 +34,5 @@ export function moduleQueue(limit: number) {
     waiting.add(grant);
     signal?.watch(finishWaiting);
     return { ready: promise, release: () => (admitted ? leave() : finishWaiting()) };
-  }
-  return { enter, leave };
+  };
 }

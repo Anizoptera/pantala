@@ -193,7 +193,7 @@ const afterwards = (work: () => void) => void setImmediate(work);
 /** One module of an opened service. */
 type Part = {
   name: string;
-  limits: ReturnType<typeof moduleQueue> | undefined;
+  reserve: ReturnType<typeof moduleQueue> | undefined;
   /** The calls of each class. Those of the module itself have no class. */
   classes: Map<string, [CallForm, number, Part][]>;
 };
@@ -416,7 +416,7 @@ function openService<T extends object>(
   const parts = partsOf(table).map(({ name, limit, first }, index, all) => {
     const part: Part = {
       name,
-      limits: limit === undefined ? undefined : moduleQueue(limit),
+      reserve: limit === undefined ? undefined : moduleQueue(limit),
       classes: new Map(),
     };
     for (let number = first; number < (all[index + 1]?.first ?? table.calls.length); number++) {
@@ -614,7 +614,7 @@ function openService<T extends object>(
       };
     }
     const position = form.takes.length;
-    const limits = form.unlimited ? undefined : part.limits;
+    const reserve = form.unlimited ? undefined : part.reserve;
     // Reject instead of throwing, so a caller handles every failure in one place.
     return async (...args: unknown[]) => {
       const source =
@@ -629,16 +629,15 @@ function openService<T extends object>(
       }
       checkAdmission(signal);
       const slots = lend(form, args);
-      const turn = limits?.enter(signal);
+      const turn = reserve?.(signal);
       const free = () => {
         reclaim(slots);
-        if (turn) turn.release();
-        else limits?.leave();
+        turn?.release();
       };
       let id: number;
       try {
         let prepared: Request | undefined;
-        if (turn) {
+        if (turn?.ready) {
           prepared = encode(service, form, args, identify?.());
           // A small subview may keep a much larger caller buffer alive.
           args.length = 0;
@@ -651,7 +650,7 @@ function openService<T extends object>(
       }
       return new Promise((resolve, reject) => {
         const abort = () => {
-          if (!pending.has(id)) return;
+          if (pending.get(id) !== recipient) return;
           let didStart: boolean;
           try {
             // Read before reentry. Only an explicit false proves no execution.
@@ -661,7 +660,7 @@ function openService<T extends object>(
             didStart = reply === "true";
           } catch (cause) {
             // An unconfirmed stop must not interrupt other users of this signal.
-            pending.get(id)?.finish();
+            recipient.finish();
             reject(
               Object.assign(
                 callFailure(
@@ -678,15 +677,18 @@ function openService<T extends object>(
             host?.poke?.();
             return;
           }
-          pending.get(id)?.finish();
+          recipient.finish();
           reject(cancelled(form, didStart, signal?.reason));
         };
-        pending.set(id, {
+        const recipient: Pending = {
           form,
           part,
           resolve,
           reject,
           finish() {
+            // A cancellation request can reenter delivery. Only the owner
+            // still registered for this receipt can return the place.
+            if (pending.get(id) !== recipient) return;
             pending.delete(id);
             free();
             signal?.forget(abort);
@@ -694,7 +696,8 @@ function openService<T extends object>(
             host?.idle();
             if (closing) shut();
           },
-        });
+        };
+        pending.set(id, recipient);
         signal?.watch(abort);
         host?.busy();
         if (signal?.aborted) abort();
