@@ -30,7 +30,8 @@ The [terminal trial](docs/measurements.md#complete-replies) uses packed calls in
 
 Use [source requirements](docs/compatibility.md#proof-of-coverage) for the operation under review. Extend the existing outside clients. Do not build a parallel registry of implementation names.
 
-- [ ] Check the service's fixed-size colour result through the public reader. Edits: isolated client. Vary one missing slot and withhold the packed call. Require ordered values, provenance and absence on incomplete input.
+The [fixed-size service result](docs/measurements.md#installed-binding-clients) reached the public reader in order with provenance. Incomplete settings returned absence. The consumer workspace retains external legacy trait users.
+
 - [ ] Reconcile the consumer inventory with ordinary launchers, Cargo exports and downstream readers. Edits: caller requirements. Keep missing projects, held uses and unexamined entry points visible. An omitted caller must not disappear with its adapter.
 - [ ] Reconcile pinned references with their public interfaces and upstream examples. Edits: [bridge comparisons](docs/compatibility.md#other-bridges). For each capability identify the preserved outcome, counterexample or evidence for exclusion. Removing a local example cannot remove the obligation.
 - [ ] Reconcile host capabilities independently of available bindings. Edits: host expectations. Vary permissions and target builds. Separate unavailable prerequisites from unsupported operations.
