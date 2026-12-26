@@ -93,6 +93,7 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 
 Use the [outside clients](docs/measurements.md#installed-binding-clients). Build once per input set and run isolated clients in parallel against that archive. A passing example covers only its observed route.
 
+- [ ] Preserve C alias names across worker dispatch. Edits: C binding, hosts and installed client. Call the same variadic symbol with different signatures and prototype names on both paths.
 - [x] Disposable Linux builds leave both native and Wasm incremental caches empty.
 - [ ] **@deprecated as routine closure** — the Linux check exceeded the local ceiling under concurrent builds. Edits: Linux driver. Separate compilation and execution costs on an uncontended host. Require installed clients and Rust suites on both architectures through cleanup within budget.
 - [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
@@ -104,7 +105,6 @@ Use the [outside clients](docs/measurements.md#installed-binding-clients). Build
 - [x] Blood SIMD skips distinguish the Bun main thread and worker on emulated Linux.
 - [x] Browser skips identify platform selection and missing launcher paths separately.
 - [x] C worker placement and JS progress have a synchronous control and a native release gate.
-- [x] Abandoned document delivery checks the native count before abort and after destruction.
 - [x] Close with accepted work checks destruction from a sibling after the last accepted turn.
 - [x] Array conversion uses the actual view type and span, including shadowed properties.
 - [x] Aborting during conversion stops immediate and queued calls before dispatch.
