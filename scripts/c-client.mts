@@ -127,7 +127,8 @@ live[0] = 40;
 assert.equal(c.counter(), 40);
 
 // A JS round trip can agree on the wrong layout. Ask the C compiler.
-assert.deepEqual(c.nested_layout().map(Number), [Nested.size, ...Object.values(Nested.offsets)]);
+const { tag, at, tail: tailOffset, next } = Nested.offsets;
+assert.deepEqual(c.nested_layout().map(Number), [Nested.size, tag, at, tailOffset, next]);
 const keepAlive = new Uint8Array([1]);
 const nested = { tag: 1, at: { x: 1, y: -2 }, tail: [1, 2, 3], next: addressOf(keepAlive) };
 const reused = Nested.write(nested);

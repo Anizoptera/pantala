@@ -55,7 +55,18 @@ export function layout(declaration: Readonly<Record<string, Field>>): Struct<obj
     read(bytes: ArrayBufferView, at = 0) {
       const view = structView(bytes, at, size);
       const value: Record<string, unknown> = {};
-      for (const [name, field] of fields) value[name] = load(view, offsets[name] ?? 0, field);
+      for (const [name, field] of fields) {
+        const decoded = load(view, offsets[name] ?? 0, field);
+        // A C field must shadow inherited setters such as __proto__.
+        if (name in value)
+          Object.defineProperty(value, name, {
+            value: decoded,
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
+        else value[name] = decoded;
+      }
       return value;
     },
     write(value: object, bytes = new Uint8Array(size), at = 0) {
@@ -128,7 +139,9 @@ function store(view: DataView, at: number, field: Field, value: unknown): void {
     if (!Array.isArray(value) || value.length !== count)
       throw new TypeError("Pass exactly " + count + " elements.");
     const step = sizeOf(element);
-    return value.forEach((one, i) => store(view, at + i * step, element, one));
+    // forEach skips holes, silently passing stale bytes from a previous write.
+    for (let i = 0; i < count; i++) store(view, at + i * step, element, value[i]);
+    return;
   }
   const raw = scalar(field, value);
   if (typeof raw === "bigint") {
