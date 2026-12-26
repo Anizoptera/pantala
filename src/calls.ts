@@ -710,9 +710,9 @@ function openService<T extends object>(
   function drain() {
     try {
       // Handling an event can close the port.
-      while (port) {
-        const event = request(NEXT_EVENT, new Uint8Array([0]));
-        if (!event.length) return;
+      for (;;) {
+        const event = port ? request(NEXT_EVENT, new Uint8Array([0])) : undefined;
+        if (!event?.length) return;
         receive(event);
       }
     } catch (cause) {
