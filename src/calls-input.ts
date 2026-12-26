@@ -3,7 +3,7 @@ import { arrayKind, byteSpan, elementCount, isUint8Array } from "./brands";
 
 // Ordinary requests and replies fit without an allocation. Larger ones get their own buffer.
 export const ROOM = 16_384;
-export const encoder = new TextEncoder();
+const encoder = new TextEncoder();
 
 export const ARRAYS = {
   u8: Uint8Array,
@@ -176,4 +176,14 @@ export function callbackAnswer(service: object, value: unknown) {
   const beside: Beside = { parts: [], length: 0 };
   const text = print(service, pack(value, beside)) ?? "null";
   return beside.parts.length ? framed(text, beside) : encoder.encode(text);
+}
+
+export function callbackFailure(error: unknown) {
+  // Even a plain object with no prototype can throw during conversion.
+  // Rust still needs its failure reply or the pending call never resumes.
+  try {
+    return encoder.encode(String(error));
+  } catch {
+    return encoder.encode("The JS callback threw a value without a printable message.");
+  }
 }

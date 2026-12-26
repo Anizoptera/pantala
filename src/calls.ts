@@ -1,6 +1,6 @@
 import type { Binding, CallForm, CallTable, NativeSymbols, WasmSource } from "./binding";
 import { isNativeError, isPromise } from "./brands";
-import { ARRAYS, ROOM, callbackAnswer, encode, encoder, printing } from "./calls-input";
+import { ARRAYS, ROOM, callbackAnswer, callbackFailure, encode, printing } from "./calls-input";
 import type { Request } from "./calls-input";
 import { callerWithdrawal, hostBinding } from "./acquire";
 import type { Withdrawal } from "./withdrawal";
@@ -764,7 +764,7 @@ function openService<T extends object>(
   }
 
   function refuse(id: number, error: unknown) {
-    const message = encoder.encode(String(error));
+    const message = callbackFailure(error);
     if (port) request(ANSWER, numbered(id, new Uint8Array([0]), message));
     host?.poke?.();
   }
