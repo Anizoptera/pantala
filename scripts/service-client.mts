@@ -385,8 +385,13 @@ async function checkLater(service: TextSearch, route: string) {
   const all: number[] = [];
   for await (const number of count(500)) all.push(number);
   same(all, Array.from(Array(500).keys()));
-  for await (const number of count(500)) if (number === 3) break;
-  assert(service.counted()[0]! <= 64);
+  // Only the first item guarantees one pull. A slow poll can end a batch early.
+  for await (const number of count(500)) {
+    assert.equal(number, 0);
+    break;
+  }
+  const made = service.counted()[0]!;
+  assert(made >= 1 && made <= (route === "Wasm" ? 1 : 64), `${route} made ${made} on one pull`);
   // What Rust made before it failed still arrives.
   const failing = count(2000);
   all.length = 0;
