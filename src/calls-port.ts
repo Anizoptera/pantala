@@ -3,6 +3,7 @@ import type { NativeSymbols } from "./binding";
 import type { Worker } from "node:worker_threads";
 import type { Entry } from "./calls";
 import { CLOSE_PORT, NEXT_EVENT, ROOM, WAIT } from "./calls";
+import { ffiAllowed } from "./native";
 
 /** What Rust makes JavaScript do. */
 export type PortHooks = {
@@ -141,7 +142,12 @@ const { file, symbols, serve, symbol, call, room } = workerData;
 const wait = new Uint8Array([1]);
 const reply = new Uint8Array(room);
 ${enter}
-while (enter() % 4 === 0) parentPort.postMessage(0);
+if (workerData.onDemand) {
+  parentPort.on("message", wait => {
+    if (wait && enter() % 4 === 0) parentPort.postMessage(0);
+    else parentPort.close();
+  });
+} else while (enter() % 4 === 0) parentPort.postMessage(0);
 `;
 const ffiWaiter = waiter(`
 const { functions } = process.getBuiltinModule("node:ffi").dlopen(file, symbols);
@@ -163,7 +169,13 @@ function nodePort(
 ): PortHost {
   if (!node) throw new Error("Node FFI did not return its library.");
   let invoke: bigint | undefined;
-  const port = workerPort(hooks, entry, ffiWaiter, { file, symbols, symbol });
+  const port = workerPort(
+    hooks,
+    entry,
+    ffiWaiter,
+    { file, symbols, symbol },
+    process.permission && ffiAllowed,
+  );
   return {
     ...port,
     invoke: () =>
@@ -192,28 +204,60 @@ export function addonPort(
   };
 }
 
-function workerPort(hooks: PortHooks, entry: Entry, source: string, library: object): PortHost {
+function workerPort(
+  hooks: PortHooks,
+  entry: Entry,
+  source: string,
+  library: object,
+  canClose?: () => boolean,
+): PortHost {
   let worker: Worker | undefined;
   let stop: (() => void) | undefined;
+  // Node can revoke FFI between the last answer and exit. A blocked worker
+  // then has no wakeup. Allow one outstanding wait, rearmed only after drain.
+  let busy = false;
+  let waiting = false;
+  function arm() {
+    if (!busy || waiting) return;
+    waiting = true;
+    worker?.postMessage(true);
+  }
+  function deliver() {
+    hooks.drain();
+    waiting = false;
+    arm();
+  }
   return {
     signal: 0n,
     listen(port) {
       const call = ((port << 12) | NEXT_EVENT) >>> 0;
       worker = new (process.getBuiltinModule("node:worker_threads").Worker)(source, {
         eval: true,
-        workerData: { ...library, call, room: ROOM },
+        workerData: { ...library, call, room: ROOM, onDemand: !!canClose },
       });
-      worker.on("message", hooks.drain);
+      worker.on("message", canClose ? deliver : hooks.drain);
       worker.unref();
       // Node waits for its workers before it exits, and this one waits for Rust.
       const close = ((port << 12) | CLOSE_PORT) >>> 0;
-      stop = () => void entry(close, new Uint8Array(1), 0, new Uint8Array(ROOM), ROOM);
+      stop = () => {
+        if (!canClose || canClose()) entry(close, new Uint8Array(1), 0, new Uint8Array(ROOM), ROOM);
+      };
       if (!atExit.size) process.once("exit", closeAll);
       atExit.add(stop);
     },
-    busy: () => worker?.ref(),
-    idle: () => worker?.unref(),
+    busy() {
+      worker?.ref();
+      if (canClose) {
+        busy = true;
+        arm();
+      }
+    },
+    idle() {
+      busy = false;
+      worker?.unref();
+    },
     close() {
+      if (canClose) worker?.postMessage(false);
       if (stop) atExit.delete(stop);
       if (!atExit.size) process.off("exit", closeAll);
     },

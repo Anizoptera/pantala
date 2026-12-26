@@ -962,6 +962,23 @@ function cancelled(form: CallForm, started: boolean, cause: unknown) {
 
 const loaded = (exports: unknown) => exports as never;
 
+// Node starts a waiter for a port even if the first caller is synchronous.
+// Check before dlopen. A missing grant after initialization is too late to
+// offer another build safely. Existing workers need no new creation grant.
+function serviceAccess(
+  host: { check(files?: string[]): string | undefined; authorize?: () => boolean },
+  port: boolean,
+) {
+  if (!port || typeof Bun !== "undefined" || "Deno" in globalThis || !process.permission)
+    return { ...host, later: true };
+  return {
+    ...host,
+    later: true,
+    check: (files?: string[]) =>
+      process.permission?.has("worker") ? host.check(files) : "worker permission denied",
+  };
+}
+
 export function nativeCallsBinding<T extends object>(
   file: string,
   table: CallTable<T>,
@@ -1017,7 +1034,7 @@ export function nativeCallsBinding<T extends object>(
       opened.release,
     );
   }
-  return hostBinding<T>("FFI", acquire, loaded, { ...host, later: true });
+  return hostBinding<T>("FFI", acquire, loaded, serviceAccess(host, table.port));
 }
 
 /** The library is loaded as an addon, and its function `serve` forwards each call. */
@@ -1049,7 +1066,7 @@ export function addonCallsBinding<T extends object>(
       (hooks) => addonPort(hooks, entry, { file, serve, symbol }),
     );
   }
-  return hostBinding<T>("Node-API", acquire, loaded, { ...host, later: true });
+  return hostBinding<T>("Node-API", acquire, loaded, serviceAccess(host, table.port));
 }
 
 export function wasmCallsBinding<T extends object>(

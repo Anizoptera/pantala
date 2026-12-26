@@ -47,6 +47,7 @@ try {
   const serviceAddon = join(dir, "service.node");
   const serviceWasm = join(dir, "service.wasm");
   const serviceClient = join(dir, "service-client.mts");
+  const permissions = join(dir, "worker-permission.mts");
   const shapes = join(dir, "shapes." + suffix);
   const cClient = join(dir, "c-client.mts");
   const blood = join(dir, "blood." + suffix);
@@ -69,6 +70,7 @@ try {
     mkdir(installed, { recursive: true }),
     copyFile("scripts/installed.mts", client),
     copyFile("scripts/service-client.mts", serviceClient),
+    copyFile("scripts/worker-permission.mts", permissions),
     copyFile("scripts/bridge-shapes-client.mts", join(dir, "bridge-shapes-client.mts")),
     copyFile("scripts/c-client.mts", cClient),
     copyFile("scripts/blood-client.mts", bloodClient),
@@ -118,7 +120,9 @@ try {
   await $`tar -xzf ${archive} -C ${installed} --strip-components 1`;
   await together([
     ...(args.length ? [checkConsumer(dir)] : []),
-    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${client} ${serviceClient} ${cClient} ${bloodClient}`,
+    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${client} ${serviceClient} ${cClient} ${bloodClient} ${permissions}`,
+    $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-addons ${permissions} ${service} ${serviceAddon}`,
+    $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-worker ${permissions} ${service} ${serviceAddon}`,
     $`tsc --ignoreConfig --strict --noEmit --target es2022 --module nodenext --lib es2023,dom,dom.iterable --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${join(dir, "browser-client.mts")}`,
     $`bun ${cClient} ${shapes}`,
     $`node ${cClient} ${shapes}`,
