@@ -461,6 +461,10 @@ With the shared function alone, copying the entire ordinary compiler output left
 
 ### Installed binding clients
 
+**Service dependency removal (macOS arm64, 2026-12-26).** Resolve each migrated package with `cargo tree --locked -p <package> -e normal,build`, then include `dev` separately. Repeat with the launcher's exact target and feature flags. Require the intended root and replacement in each graph before checking for both `ts-rs` and `ts-rs-macros`. Invert surviving edges to find who still needs the trait. A workspace lockfile cannot tell which caller pays for it.
+
+The combined release library still reaches both crates through external protocol dependencies. The session database reaches them only with development edges. This establishes build dependencies, not code retained in the binary. Check freshness before embedding the combined library. A development addon cannot establish what the CLI loads.
+
 **Independent development service (Bun, macOS arm64, 2026-12-26).** Rust service module names matched the emitted tables and each table symbol matched a native export in both directions. The joined client alone omits the independently opened syntax highlighter. With the packed binding and addons disabled, the downstream reader located the function name after a comment containing a non-BMP character. Withhold just that dispatch and the reader fails. This checks JS string offsets and name lookup on the development path. Symbol agreement alone proves neither argument compatibility nor execution.
 
 For Blood buffer reuse, bound the module instead of exhausting the host. The fixture starts at 17 Wasm pages and caps memory at 48 (3 MB). On Bun a 1 MB loan grew memory to 33 pages. Without freeing it the next allocation returned zero. With release the allocator reused the address. Recheck both cases when replacing the compiler output. This distinguishes failure to return whole loans, not smaller leaks.
