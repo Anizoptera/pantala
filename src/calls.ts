@@ -541,6 +541,24 @@ function openService<T extends object>(
     return Object.freeze(object);
   }
 
+  // Only calls lending functions need slots. One service owns the registry
+  // across reentrant calls, but each call releases only its own numbers.
+  function lend(form: CallForm, args: unknown[]) {
+    let slots: number[] | undefined;
+    for (let index = 0; index < args.length; index++) {
+      const argument = args[index];
+      if (typeof argument !== "function") continue;
+      if (!slots && !form.later) connect(form.name);
+      functions.set(++lastFunction, argument as (...args: unknown[]) => unknown);
+      args[index] = lastFunction;
+      (slots ??= []).push(lastFunction);
+    }
+    return slots;
+  }
+  function reclaim(slots?: number[]) {
+    if (slots) for (const slot of slots) functions.delete(slot);
+  }
+
   function method(form: CallForm, number: number, part: Part, identify?: () => number) {
     // Conversion can run getters. An abort event already delivered there will never
     // reach a new waiter, and a closed service may already have released its port.
@@ -583,31 +601,23 @@ function openService<T extends object>(
         thrown = outer;
       }
     };
-    /** Replace functions by numbers. They live as long as the call. */
-    const lend = (args: unknown[]) => {
-      if (!form.later && args.some((argument) => typeof argument === "function"))
-        connect(form.name);
-      const lent: number[] = [];
-      for (const [index, argument] of args.entries())
-        if (typeof argument === "function") {
-          functions.set(++lastFunction, argument as (...args: unknown[]) => unknown);
-          lent.push((args[index] = lastFunction));
-        }
-      return () => lent.forEach((slot) => functions.delete(slot));
-    };
-    if (!form.later)
+    if (!form.later) {
+      const answer = (outcome: number, bytes: Uint8Array) => settle(form, outcome, bytes, part);
       return (...args: unknown[]) => {
-        const finish = lend(args);
+        const slots = lend(form, args);
         try {
-          return call(args, (outcome, bytes) => settle(form, outcome, bytes, part));
+          return call(args, answer);
         } finally {
-          finish();
+          reclaim(slots);
         }
       };
+    }
     const position = form.takes.length;
+    const limits = form.unlimited ? undefined : part.limits;
     // Reject instead of throwing, so a caller handles every failure in one place.
     return async (...args: unknown[]) => {
-      const [source] = args.splice(position, 1) as [AbortSignal | undefined];
+      const source =
+        args.length === position + 1 ? (args.pop() as AbortSignal | undefined) : undefined;
       let signal: Withdrawal | undefined;
       try {
         if (source !== undefined) signal = callerWithdrawal(source);
@@ -617,11 +627,10 @@ function openService<T extends object>(
         });
       }
       checkAdmission(signal);
-      const release = lend(args);
-      const limits = form.unlimited ? undefined : part.limits;
+      const slots = lend(form, args);
       const turn = limits?.enter(signal);
       const free = () => {
-        release();
+        reclaim(slots);
         if (turn) turn.release();
         else limits?.leave();
       };
