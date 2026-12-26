@@ -122,7 +122,7 @@ try {
     ...(args.length ? [checkConsumer(dir)] : []),
     $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${client} ${serviceClient} ${cClient} ${bloodClient} ${permissions}`,
     $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-addons ${permissions} ${service} ${serviceAddon}`,
-    $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-worker ${permissions} ${service} ${serviceAddon}`,
+    $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-worker --allow-addons ${permissions} ${service} ${serviceAddon}`,
     $`tsc --ignoreConfig --strict --noEmit --target es2022 --module nodenext --lib es2023,dom,dom.iterable --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${join(dir, "browser-client.mts")}`,
     $`bun ${cClient} ${shapes}`,
     $`node ${cClient} ${shapes}`,

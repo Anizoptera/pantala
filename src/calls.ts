@@ -13,6 +13,7 @@ import type { OpenLibrary } from "./native";
 import { addonPort, nativePort, wasmPort } from "./calls-port";
 import type { PortHost, PortHooks } from "./calls-port";
 import { readValue } from "./calls-values";
+import { rollbackBinding } from "./open";
 import { stopRetry } from "./retry";
 import { moduleBinding } from "./wasm";
 
@@ -604,17 +605,6 @@ function openService<T extends object>(
     return reply;
   }
 
-  if (table.port) {
-    host = makePort({ drain, invoke });
-    try {
-      port = JSON.parse(decoder.decode(request(OPEN_PORT, address(host.signal))));
-      host.listen(port);
-    } catch (error) {
-      host.close();
-      throw error;
-    }
-  }
-
   let connected = false;
   function connect(name: string) {
     if (connected || !host?.invoke) return;
@@ -935,8 +925,20 @@ function openService<T extends object>(
     return Object.freeze(methods);
   });
   const joined = [exports, ...others].map((methods, index) => [parts[index]?.name, methods]);
+  // Finish all fallible projection before Rust retains a callback. Listener
+  // startup can still fail after OPEN_PORT, so unwind in normal close order.
+  const methods = table.parts ? Object.freeze(Object.fromEntries(joined)) : exports!;
+  if (table.port) {
+    host = makePort({ drain, invoke });
+    try {
+      port = JSON.parse(decoder.decode(request(OPEN_PORT, address(host.signal))));
+      host.listen(port);
+    } catch (error) {
+      return rollbackBinding(error, shut);
+    }
+  }
   return {
-    exports: table.parts ? Object.freeze(Object.fromEntries(joined)) : exports!,
+    exports: methods,
     /** Refuse new calls now. Release everything once the accepted ones have answered. */
     release() {
       closing = true;

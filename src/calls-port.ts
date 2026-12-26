@@ -158,6 +158,8 @@ process.dlopen(addon, file);
 const enter = () => addon.exports[serve](symbol, call, wait, reply);`);
 
 const atExit = new Set<() => void>();
+// Wait commands carry only a boolean. The host retains all reply storage.
+const noTransfers: never[] = [];
 function closeAll() {
   for (const close of atExit) close();
 }
@@ -220,7 +222,7 @@ function workerPort(
   function arm() {
     if (!busy || waiting) return;
     waiting = true;
-    worker?.postMessage(true);
+    worker?.postMessage(true, noTransfers);
   }
   function deliver() {
     hooks.drain();
@@ -257,7 +259,7 @@ function workerPort(
       worker?.unref();
     },
     close() {
-      if (canClose) worker?.postMessage(false);
+      if (canClose) worker?.postMessage(false, noTransfers);
       if (stop) atExit.delete(stop);
       if (!atExit.size) process.off("exit", closeAll);
     },
