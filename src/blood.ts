@@ -1,7 +1,7 @@
 import { adapted } from "./acquire";
 import type { Binding, WasmSource } from "native-boundary/binding";
 import type { WasmSignature } from "./binding";
-import { isUint8Array } from "./brands";
+import { byteSpan, isUint8Array } from "./brands";
 import { cLibrary } from "./c";
 import type {
   CArgument,
@@ -196,7 +196,9 @@ export function bloodModule<const D extends BloodDeclarations>(
               throw new TypeError("Pass " + name + (text ? cText : " a Uint8Array or null."));
             const bytes = text
               ? new TextEncoder().encode(value === null ? "" : value + "\0")
-              : ((value ?? new Uint8Array()) as Uint8Array);
+              : value === null
+                ? new Uint8Array()
+                : byteSpan(value as Uint8Array);
             const at = lend(bytes);
             lent.push({ at, bytes, back: !text });
             return type === "bytes" || text ? at | 0 : [at | 0, bytes.length];

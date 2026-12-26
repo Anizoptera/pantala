@@ -35,6 +35,7 @@ export async function checkBloodModule(source: WasmSource) {
   assert.equal(first.crash_half(5), 2.5);
   assert.equal(first.crash_heap(100n), 100n);
   const bytes = new Uint8Array(8).subarray(2, 6);
+  Object.defineProperty(bytes, "length", { value: 1 });
   // More calls than its memory could hold at once if the copies were not freed.
   const large = new Uint8Array(1 << 20);
   for (let round = 0; round < 5000; round++) first.crash_fill(large, 1, 0n + 2n ** 40n);

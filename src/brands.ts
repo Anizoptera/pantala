@@ -13,6 +13,22 @@ export const isPromise: (value: unknown) => value is Promise<unknown> =
 export const isNativeError: (value: unknown) => value is Error =
   types?.isNativeError ?? ((value): value is Error => tag(value) === "Error");
 
-/** Also from another realm, and also a subclass such as `Buffer`. */
+// Read internal slots even across realms and on subclasses such as Buffer. A view can
+// shadow its name and extent independently of the address a native host uses.
+const typedArray = Object.getPrototypeOf(Uint8Array.prototype);
+const slot = (key: PropertyKey) => Object.getOwnPropertyDescriptor(typedArray, key)!.get!;
+const kind = slot(Symbol.toStringTag);
+const buffer = slot("buffer");
+const offset = slot("byteOffset");
+const extent = slot("byteLength");
+const count = slot("length");
+
+export const arrayKind = (value: unknown): string | undefined => kind.call(value);
+export const elementCount = (value: ArrayBufferView): number => count.call(value);
+
+/** Alias just the live span so native writes still reach the original storage. */
+export const byteSpan = (value: ArrayBufferView) =>
+  new Uint8Array(buffer.call(value), offset.call(value), extent.call(value));
+
 export const isUint8Array = (value: unknown): value is Uint8Array =>
-  ArrayBuffer.isView(value) && (value as Uint8Array)[Symbol.toStringTag] === "Uint8Array";
+  arrayKind(value) === "Uint8Array";

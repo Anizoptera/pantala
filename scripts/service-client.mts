@@ -89,6 +89,20 @@ function check(service: TextSearch, route: string) {
     assert.throws(() => service.shift(wrong as number[], 0, []), TypeError);
   // @ts-expect-error a list of numbers is no byte array
   assert.throws(() => service.checksum([1, 2]), TypeError);
+  // Only the underlying typed array decides which bytes Rust may read.
+  const disguised = Object.defineProperty(new Uint16Array([257]), Symbol.toStringTag, {
+    value: "Uint8Array",
+  });
+  assert.throws(() => service.checksum(disguised as unknown as Uint8Array), TypeError);
+  assert.throws(
+    () => service.scale(new DataView(new ArrayBuffer(8)) as unknown as number[], 1),
+    TypeError,
+  );
+  const slice = new Uint8Array([99, 7, 99]).subarray(1, 2);
+  Object.defineProperties(slice, { byteOffset: { value: 0 }, byteLength: { value: 3 } });
+  assert.equal(service.checksum(slice), 7);
+  const converted = Object.defineProperty(new Int16Array([3, 5]), "length", { value: 0 });
+  same(service.scale(converted as unknown as number[], 2), [6, 10]);
 
   // Records cross as columns when they are flat. The caller must see what JSON would have given.
   const json = (count: number, change?: "noNote" | "nested" | "notFinite" | "ratio") =>

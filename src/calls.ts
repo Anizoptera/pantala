@@ -1,5 +1,12 @@
 import type { ArrayForm, Binding, CallForm, CallTable, NativeSymbols, WasmSource } from "./binding";
-import { isNativeError, isPromise, isUint8Array } from "./brands";
+import {
+  arrayKind,
+  byteSpan,
+  elementCount,
+  isNativeError,
+  isPromise,
+  isUint8Array,
+} from "./brands";
 import { hostBinding } from "./acquire";
 import { addon, library } from "./native";
 import { addonPort, nativePort, wasmPort } from "./calls-port";
@@ -165,14 +172,14 @@ const ARRAYS = {
 /** The memory of an array of these numbers. A list of another kind is copied and checked. */
 function arrayBytes(name: string, form: ArrayForm, value: unknown): Uint8Array {
   const Numbers = ARRAYS[form];
-  const typed = ArrayBuffer.isView(value);
-  if (typed && (value as Uint8Array)[Symbol.toStringTag] === Numbers.name)
-    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  const kind = arrayKind(value);
+  const typed = kind !== undefined && ArrayBuffer.isView(value);
+  if (typed && kind === Numbers.name) return byteSpan(value);
   // Text or a list in place of bytes is nearly always a mistake.
   if (form === "u8" || !(typed || Array.isArray(value)))
     throw new TypeError("Pass a " + Numbers.name + " to " + name + ".");
   const list = value as ArrayLike<unknown>;
-  const copy = new Numbers(list.length);
+  const copy = new Numbers(typed ? elementCount(value) : list.length);
   for (let index = 0; index < copy.length; index++) {
     // Read once, because reading can run the caller's code.
     const number = list[index];
@@ -200,9 +207,10 @@ function pack(value: unknown, beside: Beside): unknown {
   if (typeof value === "bigint") return String(value);
   if (typeof value !== "object" || value === null) return value;
   if (isUint8Array(value)) {
-    const place = [beside.length, value.byteLength];
-    beside.parts.push(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
-    beside.length += value.byteLength;
+    const bytes = byteSpan(value);
+    const place = [beside.length, bytes.length];
+    beside.parts.push(bytes);
+    beside.length += bytes.length;
     return place;
   }
   if (Array.isArray(value)) return value.map((item) => pack(item, beside));

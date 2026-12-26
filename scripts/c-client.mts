@@ -83,6 +83,8 @@ const bytes = new Uint8Array(10).subarray(2, 6);
 c.fill(bytes, 3);
 assert.deepEqual([...new Uint8Array(bytes.buffer)], [0, 0, 3, 3, 3, 3, 0, 0, 0, 0]);
 assert.equal(c.sum(bytes), 12n);
+// A caller can shadow length without shortening the view that supplies the pointer.
+assert.equal(c.sum(Object.defineProperty(new Uint8Array([3, 5]), "length", { value: 1 })), 8n);
 assert.deepEqual([c.sum(new Uint8Array()), c.sum(null)], [0n, 0n]);
 assert.deepEqual([c.text_length("é"), c.text_length(""), c.text_length(null)], [2n, 0n, 99n]);
 assert.throws(() => c.text_length("a\0b"), TypeError);

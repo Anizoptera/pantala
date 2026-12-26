@@ -1,4 +1,4 @@
-import { isPromise, isUint8Array } from "./brands";
+import { byteSpan, isPromise, isUint8Array } from "./brands";
 import { hostBinding } from "./acquire";
 import type { NativeSymbols } from "./binding";
 import type { Binding } from "native-boundary/binding";
@@ -274,8 +274,9 @@ function pass(
     } else if (type === "bytes" || type === "bytes+usize" || type === "bytes+u32") {
       if (value !== null && !isUint8Array(value))
         throw new TypeError("Pass a Uint8Array or null to " + name + ".");
-      raw.push(value);
-      const length = value?.length ?? 0;
+      const span = value === null ? null : byteSpan(value);
+      raw.push(span);
+      const length = span?.length ?? 0;
       if (type === "bytes+usize") raw.push(BigInt(length));
       else if (type === "bytes+u32") raw.push(scalar("u32", length));
     } else raw.push(scalar(type, value));
@@ -494,7 +495,7 @@ export function viewMemory(address: bigint, length: number): Uint8Array {
 
 /** The address of a buffer, to store inside a struct. Keep the buffer reachable while C uses it. */
 export function addressOf(bytes: Uint8Array): bigint {
-  if (!isUint8Array(bytes) || !bytes.length)
-    throw new TypeError("Pass a Uint8Array that is not empty.");
-  return cHost().addressOf(bytes);
+  const span = isUint8Array(bytes) && byteSpan(bytes);
+  if (!span || !span.length) throw new TypeError("Pass a Uint8Array that is not empty.");
+  return cHost().addressOf(span);
 }

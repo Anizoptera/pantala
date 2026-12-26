@@ -274,6 +274,8 @@ Check a two-argument sum beside a unary function. Swap the tuples without changi
 
 ### Buffer arguments
 
+Read the element kind, buffer, offset and extent through the typed array prototype getters. A view can shadow all four. Pairing its real address with a larger claimed length can take a native read outside the allocation. In installed clients shadow the length with a **smaller** value to detect the mismatch safely. Reject a DataView where a numeric list is required because it has no element type.
+
 Bind a span to its allocation, offset, extent, access and lifetime. The signature gives the count's width. The operation supplies its unit, source and rule for zero. Derive the TS argument, native pointer or [Wasm offset](#wasm-bindings), count and checks together. Keep an independent scalar size explicit.
 
 | What the callee needs | Source of the count |
