@@ -20,8 +20,7 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 ## Independent coverage
 
-- [ ] Read C argument getters once. Edits: src/c.ts and scripts/c-client.mts. Reject a second read before native entry.
-- [ ] Keep callback decoding and retention fixed after construction. Edits: src/c.ts and scripts/c-client.mts. Exercise native delivery with the original descriptor withdrawn.
+The [installed C client](scripts/c-client.mts) rejects repeated argument reads and exercises immediate and retained callbacks after revoking the caller’s declarations.
 
 Use [source requirements](docs/compatibility.md#proof-of-coverage) for the operation under review. Extend the existing outside clients. Do not build a parallel registry of implementation names.
 
