@@ -15,13 +15,12 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 ### Service upgrade
 
 - [x] [Runtime substitution](docs/measurements.md#installed-binding-clients) rejects refusal, binary mismatch, missing calls and shared omissions in the public regression test.
-- [ ] Rebuild the joined service in isolation. Edits: private installation, Rust dependency, generated tables and vendored JS. Require both metadata readers and the catalog to match the old pair. The old tables lack fingerprints.
-- [x] Isolated substitution rejects the old tables before any candidate read. The installed pair answers all four calls.
+- [x] The isolated upgrade preserves all four reads with vendored and packed JS. Both isolated and live substitution reject the old tables before the first read.
+- [x] Both mixed binary and table pairs fail symbol lookup with rebuild instructions. Loading effects remain uncertain.
+- [ ] Restore the previous pair in isolation. Edits: private workspace, tables, runtime and build. Compare all four reads with the baseline.
 - [ ] Share the Rust revision across service crates. Edits: consumer workspace and dependency manifests. Preserve features per crate and verify one resolved library and derive.
 - [ ] Refresh independent consumers of the Rust pin. Edits: dependent lockfiles. Require locked resolution in each workspace, including the separate verifier.
-- [ ] Rebuild the live consumer before testing substitution. Edits: private build outputs. Concurrent Rust edits prevent a fresh baseline. Keep its verdict separate from the isolated pair.
-- [ ] Cross old and new service endpoints in both directions. Edits: installed client. Require compatible answers or refusal before dispatch with upgrade instructions.
-- [ ] Migrate the service as a unit after the paired checks. Edits: authorized pins, bindings and embedded copies. Repeat the public reads and verify rollback to the old pair.
+- [ ] Migrate the live service as a unit. Edits: authorized pins, bindings and embedded copies. Require clean regeneration, installed runtime identity and the same public reads.
 - [ ] Check [shared recovery](docs/boundary.md#runtime-coverage) through both metadata readers and the catalog in either opening order. Edits: joined service and installed client. Vary missing members, permission and rollback. Preserve fixed selection and block outer retries on uncertainty.
 - [ ] Reject [service signature drift](README.md#bind-a-service) even when lookup succeeds. Edits: generator and installed client. Change one nested type under the same name.
 - [ ] Preserve wrapper inference. Edits: generator and outside client. Emit and consume declarations without private adapter types or compiler dependencies.
