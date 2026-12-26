@@ -534,7 +534,8 @@ pub mod text_search {
         sync::atomic::{AtomicU32, Ordering},
     };
 
-    use native_boundary::calls::{Callback, Cancellation, Stream};
+    use native_boundary::calls::{Callback, Cancellation, Held, Stream};
+    use tokio::sync::Notify;
 
     use super::{
         Anything, Dice, Group, Link, Page, Query, Row, RowChange, SearchError, Sheet, StoredSpot,
@@ -792,20 +793,49 @@ pub mod text_search {
         Stream::from_iterator((0..count).map(|n| vec![n; if n == 2 { 0 } else { 20_000 }]))
     }
 
-    /// Never gives anything.
-    pub fn stay_silent() -> Stream<u32> {
-        struct Silent(#[allow(dead_code)] OpenStream);
+    // Each signal survives an early notification without waking a different reader.
+    pub struct SilentRead {
+        polled: Notify,
+        released: Notify,
+    }
+
+    pub fn observe_read() -> SilentRead {
+        SilentRead {
+            polled: Notify::new(),
+            released: Notify::new(),
+        }
+    }
+
+    impl SilentRead {
+        pub async fn polled(&self) {
+            self.polled.notified().await;
+        }
+
+        pub async fn released(&self) {
+            self.released.notified().await;
+        }
+    }
+
+    pub fn stay_silent(read: Held<SilentRead>) -> Stream<u32> {
+        struct Silent(Held<SilentRead>);
+        impl Drop for Silent {
+            fn drop(&mut self) {
+                STREAMS.fetch_sub(1, Ordering::SeqCst);
+                self.0.released.notify_one();
+            }
+        }
         impl futures_core::Stream for Silent {
             type Item = u32;
             fn poll_next(
                 self: std::pin::Pin<&mut Self>,
                 _: &mut std::task::Context<'_>,
             ) -> std::task::Poll<Option<u32>> {
+                self.0.polled.notify_one();
                 std::task::Poll::Pending
             }
         }
         STREAMS.fetch_add(1, Ordering::SeqCst);
-        Stream::new(Silent(OpenStream))
+        Stream::new(Silent(read))
     }
 
     /// Asks JavaScript about each number and adds up the answers.

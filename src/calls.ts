@@ -673,11 +673,11 @@ function openService<T extends object>(
               ),
             );
             return;
-          }
-          if (didStart && form.endsItself) {
+          } finally {
+            // Even a lost acknowledgement can leave a destructor queued on Wasm.
             host?.poke?.();
-            return;
           }
+          if (didStart && form.endsItself) return;
           recipient.finish();
           reject(cancelled(form, didStart, signal?.reason));
         };

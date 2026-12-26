@@ -419,11 +419,16 @@ async function checkLater(service: TextSearch, route: string) {
     { done: false, value: 1 },
     { done: true, value: undefined },
   ]);
-  const silent = service.staySilent();
+  const observer = service.observeRead();
+  const silent = service.staySilent(observer);
   const waiting = silent.next();
+  await observer.polled();
   await silent.return!();
   assert.deepEqual(await waiting, { done: true, value: undefined });
-  while (service.counted()[1]) await new Promise((done) => setTimeout(done, 1));
+  // An async observation would itself drive the Wasm executor.
+  if (route !== "Wasm") await observer.released();
+  assert.equal(service.counted()[1], 0);
+  observer.close();
   const rows: unknown[] = [];
   for await (const row of await service.streamRows(300)) rows.push(row);
   assert.deepStrictEqual(rows, service.listRows(300));

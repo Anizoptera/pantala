@@ -194,6 +194,10 @@ pub(super) fn close(id: u32) {
         }
     }
     // Objects can run any code while they are dropped, so no lock is held here.
+    // The Wasm instance has no worker. Closing before the next JS microtask
+    // removes the only port that could drive queued cancellation drops.
+    #[cfg(target_family = "wasm")]
+    pool::run_all();
 }
 
 impl State {
