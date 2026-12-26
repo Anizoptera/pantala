@@ -563,6 +563,8 @@ Decide what transfers from the operation and its result together. An empty reply
 
 The binding owns admission and the remaining capacity. Each admitted call owns its charges. A queue position and a receipt index refer to that call. Neither owns another copy of its state. Only the binding grants or returns capacity. Transfer a charge between stages without a gap or double counting. Keep a direct call local when it retains nothing.
 
+FIFO starts before conversion. A getter can submit a younger call. Leave exactly one place available for the pair and observe which callback enters first. A failed conversion must surrender its position. Capture the submitted value once. Copy a borrowed view before yielding, but keep bytes the encoder already owns. A waiting call has no use for a transient native scratch buffer.
+
 | Transition | Evidence and consequence |
 |---|---|
 | Reserve → prepare | The owner is open and the input fits. Charge each additional retained range before copying. Roll back on conversion failure. |

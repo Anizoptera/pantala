@@ -17,7 +17,7 @@ Read [HLD](HLD.md) first. **Check goals and success criteria against the maintai
 
 ## Choose work by what callers gain
 
-**Before choosing or reporting priorities**, open [ROADMAP.md](ROADMAP.md), the sole task list. Lead with the first unresolved failure on a permitted adoption path. Name the typed operation, independent callers and decisions they can delete. Check [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
+**Before choosing or reporting priorities**, open the sole root task list. Lead with the first unresolved failure on a permitted adoption path. Name the typed operation, independent callers and decisions they can delete. Check [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
 
 **At each finding**, correct guidance and contracts first. Update the roadmap in place before code or a report. Give each independent failure or open decision one checkbox with its caller, edit targets and a check that separates failure from success. Keep reasons and evidence with the rule. Research grants no migration rights.
 
@@ -57,6 +57,7 @@ Withhold each dependency before ordering work. Put prerequisites first, then ran
 
 ## Rules
 
+- **Protect the local feedback loop.** Target / warn / fail in seconds for a unit case 0.3 / 1 / 5, fast lane 3 / 20 / 30, hook 1 / 10 / 20 and routine complete lane 30 / 240 / 300. Measure whole lanes through cleanup. Allow 8–15× headroom in CI. Keep benchmarks, release and exhaustive runs separate. Never trade away failure detection or close work on a slow lane.
 - **Run `bun run check` alone.** Never pipe it. Only its direct exit status counts. Keep automatic discovery even without Rust tests. Run `bun run check:installed` separately for bindings. For the service consumer add `--consumer`. Require [candidate answers](docs/measurements.md#installed-binding-clients) for every required call. A safe refusal passes only a refusal test. Name empty suites and skipped hosts. Neither command proves [parity](docs/compatibility.md#proof-of-coverage) or adoption by itself.
 - **Run `bun run check:linux` after changing how values, structs or threads cross, and before any release.** It needs Docker and covers ARM and x64. A wrong register returns a wrong value without an error, and a Mac cannot show it.
 - Observe completion directly. A delay or passing retry proves nothing. Fix a misleading check or mark the unsupported verdict `@deprecated` at use. Preserve archived benchmark inputs.
