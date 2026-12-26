@@ -430,6 +430,8 @@ Run `bun run pack:local` with an absolute output directory. Install the archive 
 
 Run `bun run check:installed` separately from `bun run check`. It compiles outside clients against the packed declarations and exercises native FFI and Wasm on all three server hosts, Node-API on Bun and Node, and Wasm in available browsers and `workerd`. This requires the pinned toolchains and a native linker. A skipped host gives no evidence about that host.
 
+With the [local service client](docs/measurements.md#installed-binding-clients), add `--consumer` to check whether the packed JS runtime can replace the installed one against the same binary. A fingerprint refusal means that replacement failed. Follow [the service upgrade instructions](#call-rust-from-javascript) before using the new runtime.
+
 Check the [excluded cases](docs/measurements.md) before [reproducing a benchmark](docs/benchmarks.md#rerunning). A driver can omit failed cases and still exit successfully.
 
 ## License

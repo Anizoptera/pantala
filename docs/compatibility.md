@@ -384,7 +384,9 @@ Read each row as a comparison. Count a substitute only for callers whose observa
 
 ## Proof of coverage
 
-**Proposed evidence model.** An expected case comes from a caller contract, pinned reference or host interface. Key it by operation, direction and the conditions that change the promise, including target, permissions and forced or automatic selection. Attach the required answer, effects, ownership and recovery once. Keep reference comparisons distinct from [requirements](../HLD.md).
+**Derive each expected outcome independently of the implementation.** A case comes from a caller contract, pinned reference or host interface. Keep reference comparisons distinct from [requirements](../HLD.md). A refusal can satisfy a negative control while failing the caller’s job.
+
+**Proposed evidence model.** Key each case by operation, direction and the conditions that change the promise, including target, permissions and forced or automatic selection. Attach the required answer or refusal, effects, ownership and recovery once.
 
 An outside client supplies observations under that key from the resolved package and binary. Only the comparison can award coverage. Start from expectations so missing observations survive. Reject duplicates, unexpected results and a wrong answer of the right type. Preserve skipped hosts, refusals, different contracts and missing cases as distinct outcomes. Removing a required call and its test together must still fail the claim. A consumer adopts a decision only when [withholding that use](boundary.md#what-to-share) changes the ordinary path.
 

@@ -437,7 +437,9 @@ With the shared function alone, copying the entire ordinary compiler output left
 
 Use the unpacked local archive outside the checkout. The following checks used Bun 1.5.0, Node 26.15.1 and Deno 2.9.9 on macOS arm64 with TypeScript 7.1.2 (2026-12-20). These are isolated clients. They establish neither adoption nor a speed ranking.
 
-For the service consumer run `bun run check:installed --consumer` with the local client in `.private/consumer.mts`. Keep private inputs outside the archive. From the public entry, require the single metadata read, the matrix and the route catalog independently. Match each to the service method used. Check known and unknown keys, agreement with individual rows and the route inventory. Omit an unrelated export as a control. Compare the installed and candidate runtimes on the same fresh binary. A mixed-version refusal proves only the upgrade boundary. Report it separately from calls that ran.
+For the service consumer run `bun run check:installed --consumer` with the local client in `.private/consumer.mts`. Keep private inputs outside the archive. From the public entry require the known key, matrix, unknown key and route catalog. Check the actual methods, row agreement and route inventory. Omit an unrelated export as a control.
+
+Compare the installed and packed runtimes on the same fresh binary. Fail this substitution check if either side omits a call, even on a correct refusal. The [legacy table test](../scripts/service-client.mts) checks refusal separately. For a coordinated upgrade compare the old and rebuilt pairs against the same caller expectations. Record each pair’s binary separately because rebuilding changes it.
 
 **Establish identity before counting calls.** With a competing private path alias, the public import and the client's package import alias resolved to the same binding on all three hosts. Redirecting the public package name itself with TypeScript paths selected the substitute on Bun. Removing the JS entry stopped all three hosts. Removing just its declaration failed strict NodeNext with TS7016. Native clients compiled with Node types and ES2023 alone.
 
