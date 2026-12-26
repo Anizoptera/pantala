@@ -64,10 +64,10 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 - [x] Module admission lives separately from dispatch.
 - [x] Installed callbacks enter in FIFO order through getter reentry, conversion failure and cancellation.
 - [x] [Waiting inputs](docs/measurements.md#avoidable-work) retain exact bytes after mutation without per-call scratch.
-- [ ] Reject invalid submission IDs before cancellation. Edits: installed addon and dispatch. Damage a real receipt and require uncertainty with no stop sent.
-- [ ] Preserve the first recipient on duplicate IDs. Edits: installed addon and pending calls. Require the original answer after the second withdrawal.
-- [ ] Remove timer-driven callback ordering and copied module limits. Edits: installed service client. Prove reversed completion and distinct answers under the generated limit.
-- [ ] Avoid work on callback-free calls. Edits: service methods. Check direct callbacks, async reentry, cleanup and invalid arity through the installed client.
+- [x] Invalid submission IDs report uncertainty without sending a stop to Rust.
+- [x] Repeating a live ID leaves its original caller's answer intact.
+- [x] Installed callbacks finish in forced reverse order. Saturation follows the generated limit.
+- [x] Callback-free calls skip slot allocation. Installed callers cover direct and async callbacks, cancellation and extra arguments.
 - [ ] Confirm caller recovery on overload before adding refusals. Edits: call contract. The saturation client requires submission-time values. Deferred reads would change them.
 - [ ] Separate call ownership from queue and receipt lookup without changing behavior. Edits: calls, port and installed service client. Preserve FIFO, per-module limits and accepted work across close.
 - [ ] Bound waiting snapshots before copying. Edits: call admission and encoder. Saturate count and bytes separately. Check mutation after submission, reentry and rollback on conversion failure.
