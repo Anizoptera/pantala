@@ -12,9 +12,10 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 [Installed service reads](docs/measurements.md#installed-binding-clients) establish Bun FFI substitution for metadata and catalog on a matched build. [UUID and terminal trials](docs/measurements.md#complete-replies) establish isolated results. None establishes whole-project adoption. Use [isolated installs](docs/boundary.md#package-adoption), check three-way conflicts and rebuild embedded copies. Keep public changes behind release.
 
-- [ ] Release the service consumer's fingerprint handle after finalization or the first failed update. Edits: consumer wrapper and installed client. Queue a final read behind mutable chunks. Require the exact answer or original failure, one close and no subsequent entry.
+The [fingerprint caller](docs/measurements.md#installed-binding-clients) closes after finalization or a failed update. The service package emits declarations against the packed dependency and rejects a changed nested update parameter.
+
+- [ ] Catch a dropped method before the consumer invokes the damaged table. Edits: local comparison client. Keep symbol and fingerprint fixed, delete an instance method and require its name in the failure. Preserve separately opened services.
 - [ ] Trace the service's ordinary entry points beyond the read comparison. Edits: consumer client and binding requirements. Compare declared roots, callable paths and instance members against the actual loaded binary. Remove one required member and its exercise together. Reject the omission but accept an unrelated missing export.
-- [ ] Resolve [binding type differences](docs/measurements.md#binding-type-differences) on the current service. Edits: binding declarations and external client. Compile actual arguments and inferred wrapper declarations. Refuse an incompatible nested method even if the root is callable.
 - [ ] Verify service adoption per [delegated decision](docs/boundary.md#what-to-share). Edits: installed client and authorized wrappers. Withhold each packed use separately through fallback and embedded builds. Replace surviving reusable copies and preserve the other borrowers.
 - [ ] Verify session handoff beyond cancellation receipts. Edits: session client and owner. Interrupt submission, delivery and shutdown independently. Check last access, sibling progress and one release without replay.
 
