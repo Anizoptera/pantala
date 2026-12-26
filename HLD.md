@@ -9,6 +9,8 @@ Own the reusable boundary between Rust and JavaScript in one place so improvemen
 
 WebAssembly and Blood are there mainly to stress the design. It must become more scalable, efficient and adaptive than one that survives only calls straight from Rust to TypeScript.
 
+Use references to discover what callers need. Preserve those capabilities and improve on how callers get them. Aim for an order of magnitude better than the reference where possible.
+
 Keep the TypeScript side as simple as possible. Require a runtime installation only when the requested functionality needs it. Generation may cover the TypeScript side entirely.
 
 ## What callers get
