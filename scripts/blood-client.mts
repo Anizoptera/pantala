@@ -74,13 +74,18 @@ else {
   assert(!rejected.ok && rejected.error.effect === "none");
   const recovered = await openService(prefer(wasm, bloodLibrary(file, declarations)));
   assert(recovered.ok && recovered.route === "FFI");
-  assert.deepEqual(recovered.steps.map((step) => step.route), ["Wasm", "FFI"]);
+  assert.deepEqual(
+    recovered.steps.map((step) => step.route),
+    ["Wasm", "FFI"],
+  );
   assert.equal(recovered.value.crash_heap(3n), 3n);
   recovered.value.close();
   // The worker repeats this client. Count its coverage separately from its host's.
   const host = "Deno" in globalThis ? "Deno" : "Bun" in globalThis ? "Bun" : "Node.js";
   const thread = isMainThread ? "main" : "worker";
-  console.log(`Not run: ${host} ${thread} Blood Wasm execution. SIMD validation failed. FFI recovery passed.`);
+  console.log(
+    `Not run: ${host} ${thread} Blood Wasm execution. SIMD validation failed. FFI recovery passed.`,
+  );
 }
 
 async function checkBothBuilds(library: string, module: Uint8Array) {
