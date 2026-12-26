@@ -48,6 +48,7 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 
 - [x] The isolated patch applies cleanly with launch options, all four input forms and the current renderer build. The modifier fixture draws an unbound key from the key table.
 - [x] Both runtimes pass the lab suite. [Frame loss](docs/measurements.md#complete-replies) preserves the next read and sibling access. Blocked writeback preserves caller state.
+- [ ] Isolate the intermittent terminal startup timeout. Edits: private program fixture. Wait for the first presented frame before testing keyboard release. Confirm both real programs exit without relying on elapsed time.
 
 ## Calls under load
 
