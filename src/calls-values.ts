@@ -14,19 +14,30 @@ const LISTS = 5;
 const NULL = 1;
 const ABSENT = 2;
 
-const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+// A leading BOM is data. Replacement decoding would turn damage into an
+// apparently valid field name or value that the producer never sent.
+export const decoder = new TextDecoder("utf-8", { ignoreBOM: true, fatal: true });
 const aligned = (length: number) => Math.ceil(length / 8) * 8;
+
+function invalidReply(): never {
+  throw new RangeError("Invalid native reply layout.");
+}
 
 /** JSON in which arrays that start with a secret number stand for objects, big integers and the bytes beside it. */
 function readBeside(bytes: Uint8Array, hold: (type: string, id: number) => unknown): unknown {
+  if (bytes.length < HEADER) invalidReply();
   const header = new DataView(bytes.buffer, bytes.byteOffset, HEADER);
   const end = HEADER + header.getUint32(4, true);
+  if (end > bytes.length) invalidReply();
   const secret = header.getFloat64(8, true);
   return JSON.parse(decoder.decode(bytes.subarray(HEADER, end)), (_, value) => {
     if (!Array.isArray(value) || value[0] !== secret) return value;
     const [, first, second] = value as [number, number | string, number | string];
     if (typeof first === "string") return BigInt(first);
+    if (!Number.isSafeInteger(first) || first < 0) invalidReply();
     if (typeof second === "string") return hold(second, first);
+    if (!Number.isSafeInteger(second) || second < 0 || first + second > bytes.length - end)
+      invalidReply();
     return bytes.slice(end + first, end + first + second);
   });
 }
@@ -43,13 +54,17 @@ export function readValue(bytes: Uint8Array, hold: (type: string, id: number) =>
   // Numbers are read in place, and WebAssembly memory can put the reply anywhere.
   const { buffer, byteOffset } = bytes.byteOffset % 8 ? bytes.slice() : bytes;
   let at = byteOffset + 8;
+  const end = byteOffset + bytes.byteLength;
   function part<T>(
     View: new (from: ArrayBufferLike, at: number, length: number) => T,
     length: number,
     size: number,
   ) {
+    // The allocation can contain a complete older reply past this view.
+    const next = at + aligned(length * size);
+    if (next > end) invalidReply();
     const view = new View(buffer, at, length);
-    at += aligned(length * size);
+    at = next;
     return view;
   }
   const text = (length: number) => decoder.decode(part(Uint8Array, length, 1));
@@ -65,10 +80,16 @@ export function readValue(bytes: Uint8Array, hold: (type: string, id: number) =>
     const cells = values(kind, filled, size);
     if (!gaps) return { cells, hasAbsent: false };
     let next = 0;
-    const spread = Array.from(gaps, (gap) =>
-      gap === NULL ? null : gap === ABSENT ? undefined : cells[next++],
-    );
-    return { cells: spread, hasAbsent: gaps.includes(ABSENT) };
+    let hasAbsent = false;
+    const spread = Array.from(gaps, (gap) => {
+      if (!gap) return cells[next++];
+      if (gap === NULL) return null;
+      if (gap !== ABSENT) invalidReply();
+      hasAbsent = true;
+      return undefined;
+    });
+    if (next !== filled) invalidReply();
+    return { cells: spread, hasAbsent };
   }
 
   function values(kind: number, filled: number, size: number): Cells {
@@ -84,26 +105,39 @@ export function readValue(bytes: Uint8Array, hold: (type: string, id: number) =>
       }
       case RECORDS: {
         const shape = shapeOf(text(size));
-        return records(shape, shape.keys.map(column), filled);
+        const fields = shape.keys.map(() => {
+          const field = column();
+          if (field.cells.length !== filled) invalidReply();
+          return field;
+        });
+        return records(shape, fields, filled);
       }
       case LISTS: {
         const lengths = part(Uint32Array, filled, 4);
         const { cells } = column();
         const all = Array.isArray(cells) ? cells : Array.from(cells);
-        return filled === 1 ? [all] : cut(all, lengths);
+        if (filled !== 1) return cut(all, lengths);
+        if (all.length !== lengths[0]) invalidReply();
+        return [all];
       }
-      default:
+      case 0:
+        if (filled) invalidReply();
         return [];
+      default:
+        return invalidReply();
     }
   }
 
-  return column().cells[0];
+  const root = column();
+  if (root.cells.length !== 1 || at !== end) invalidReply();
+  return root.cells[0];
 }
 
 function cut<T extends string | unknown[]>(whole: T, lengths: Uint32Array): T[] {
   const parts: T[] = [];
   let at = 0;
   for (const length of lengths) parts.push(whole.slice(at, (at += length)) as T);
+  if (at !== whole.length) invalidReply();
   return parts;
 }
 

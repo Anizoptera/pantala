@@ -12,7 +12,7 @@ import { addon, library, prepareLibrary } from "./native";
 import type { OpenLibrary } from "./native";
 import { addonPort, nativePort, wasmPort } from "./calls-port";
 import type { PortHost, PortHooks } from "./calls-port";
-import { readValue } from "./calls-values";
+import { decoder, readValue } from "./calls-values";
 import { rollbackBinding } from "./open";
 import { stopRetry } from "./retry";
 import { moduleBinding } from "./wasm";
@@ -53,8 +53,6 @@ interface Lane {
 }
 
 const encoder = new TextEncoder();
-// Rust strings can start with a byte order mark. The default decoder drops it.
-const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /** Fetch what Rust kept. Any later call on this thread replaces it. */
 function collectInto(
@@ -330,6 +328,15 @@ export const moduleStopped = (error: unknown) => isNativeError(error) && stopped
 function callFailure(message: string, effect: "none" | "uncertain", options?: ErrorOptions) {
   const error = Object.assign(new Error(message, options), { effect });
   return effect === "none" ? error : stopRetry(error);
+}
+
+// Direct calls and queued completions carry the same receipt. A decoding
+// failure cannot turn execution into a safe refusal, or authorize replay.
+function replyFailure(name: string, outcome: number, cause: unknown) {
+  if (isNativeError(cause) && "effect" in cause) return cause;
+  return outcome === REFUSED
+    ? callFailure(name + " did not run.", "none", { cause })
+    : callFailure(name + " ran, but its answer is lost.", "uncertain", { cause });
 }
 
 // Close after the running callback returned. A host may still be inside the one being closed.
@@ -656,6 +663,7 @@ function openService<T extends object>(
       default: {
         const Numbers = ARRAYS[form.returns];
         const size = Numbers.BYTES_PER_ELEMENT;
+        if (bytes.length % size) throw new RangeError("Incomplete native array element.");
         // A large answer has its own memory. A small one sits in a buffer the next call overwrites.
         const own = bytes.length > ROOM && bytes.byteOffset % size === 0 ? bytes : bytes.slice();
         return new Numbers(own.buffer as ArrayBuffer, own.byteOffset, own.length / size);
@@ -733,11 +741,7 @@ function openService<T extends object>(
         try {
           return use(outcome, current.reply((packed - outcome) / 4));
         } catch (cause) {
-          if (isNativeError(cause) && "effect" in cause) throw cause;
-          // Rust is done. Only fetching its answer failed, for example for lack of memory.
-          if (outcome === REFUSED)
-            throw callFailure(form.name + " did not run.", "none", { cause });
-          throw callFailure(form.name + " ran, but its answer is lost.", "uncertain", { cause });
+          throw replyFailure(form.name, outcome, cause);
         }
       } finally {
         depth--;
@@ -854,10 +858,11 @@ function openService<T extends object>(
     if (event[0] !== DONE) return void ask(id, header.getUint32(8, true), event.subarray(12));
     const call = pending.get(id);
     if (!call) return;
+    const outcome = event[1] ?? LOST;
     try {
-      call.resolve(settle(call.form, event[1] ?? LOST, event.subarray(8), call.part));
+      call.resolve(settle(call.form, outcome, event.subarray(8), call.part));
     } catch (error) {
-      call.reject(error);
+      call.reject(replyFailure(call.form.name, outcome, error));
     }
     call.finish();
   }

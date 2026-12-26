@@ -582,13 +582,43 @@ assert.throws(() => joinCalls({ a: textSearch, b: textSearch }), /both export Do
 if (addonFile) {
   const held = createRequire(addonFile)(addonFile);
   let entered = 0;
-  const callTextSearch = (...call: unknown[]) => (entered++, held.callTextSearch(...call));
+  // Corrupt a real reply after Rust writes it. Keep the bytes beyond a
+  // shortened view intact so reading the backing allocation looks plausible.
+  let fault: "column" | "array" | "text" | "event" | undefined;
+  const callTextSearch = (symbol: string, call: number, input: Uint8Array, output: Uint8Array) => {
+    entered++;
+    const result: number = held.callTextSearch(symbol, call, input, output);
+    if (fault === "event") {
+      if ((call & 0xfff) === 0xffb && result > 32 && output[0] === 1) {
+        output[8] = 0xff;
+        fault = undefined;
+      }
+    } else if (fault === "text") output[0] = 0xff;
+    else if (fault === "column" || fault === "array") {
+      if (fault === "column") assert.equal(output[0], 1);
+      return result - (fault === "column" ? 32 : 4);
+    }
+    return result;
+  };
   const inUse = addonCalls(addonFile, "callTextSearch", textSearch, () => ({ callTextSearch }));
   const opened = await openService(inUse);
   assert(opened.ok);
   const before = entered;
   assert.equal(opened.value.reverse("ab"), "ba");
   assert.equal(entered, before + 1);
+  const lost = { effect: "uncertain" };
+  fault = "event";
+  await assert.rejects(opened.value.listRowsLater(3), lost);
+  assert.equal(fault, undefined);
+  fault = "column";
+  assert.throws(() => opened.value.listRows(9), lost);
+  fault = "array";
+  assert.throws(() => opened.value.shift([1], 0, []), lost);
+  fault = "text";
+  assert.throws(() => opened.value.reverse("x"), lost);
+  fault = undefined;
+  assert.equal(opened.value.reverse("\ufffd\ufeff"), "\ufeff\ufffd");
+  assert.deepEqual(await opened.value.listRowsLater(3), opened.value.listRows(3));
   opened.value.close();
 }
 
