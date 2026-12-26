@@ -347,7 +347,7 @@ impl Service {
             for method in self.methods.iter().filter(|m| m.on == Some(*class)) {
                 method.print(into, from, &mut out)?;
             }
-            out.push_str("/** Let Rust drop the object. Calls that already started finish. */\nclose(): void;\n};\n");
+            out.push_str("/** Let Rust drop the object. Calls that already started finish. */\nclose(): void;\n} & import(\"native-boundary/binding\").ClosedByUsing;\n");
         }
         writeln!(
             out,

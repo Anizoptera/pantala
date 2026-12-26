@@ -148,6 +148,8 @@ await files.import(["a", "b"], async (done) => show(done), stop.signal);
 - **Deno.** `--allow-ffi=<file>` is enough, except for `call(..)`. Deno lets native code call a function directly only with `--allow-ffi` for every file. Without it that one call fails with `effect: "none"`.
 - **One package for several platforms.** Pick the file by `process.platform` and `process.arch`. Linux has two C libraries, and only `process.report.getReport().header.glibcVersionRuntime` tells them apart on Bun and Node: Alpine and other musl systems have none. Do not try both files with `prefer`. Alpine can load the glibc file, and elsewhere a musl file fails in a way that ends the search.
 - **Worker startup failure.** If the default native pool cannot start any worker, each waiting call rejects with `effect: "none"`. No function ran. A later call can try again. A failed extra worker leaves the queue with the existing workers.
+- **Closing.** Anything with a `close()` also works with `using`: a service, a borrow and every object. In a project whose TypeScript `lib` lacks `Symbol.dispose` only `close()` is typed.
+- **Workers.** Each worker opens the library for itself. When one ends without closing, Rust drops its objects and cancels its calls as its thread leaves. Work that never awaits runs to its end without holding the worker. Node may need a quarter of a second to end it. Rust statics are shared by all threads of the process, so keep state per caller in an object.
 - **Node permissions.** A generated table with `port: true` needs worker access as well as FFI or addon access, even for its synchronous methods. Without worker access the binding skips that build before loading it. A separate table with `port: false` needs no worker. Finish calls and close owned services before dropping access. After FFI revocation an idle cached service can exit, but Node can deny explicit native cleanup.
 - **WebAssembly.** This build polls futures on the JS thread. A signal cannot interrupt a running poll.
 
@@ -258,6 +260,7 @@ Carrier::ALL;                                 // [Carrier::PlanMd, Carrier::Todo
 
 | `ts-rs` | Here |
 |---|---|
+| `#[ts(crate = "renamed")]` names the crate. | It names the path that holds `TS`, `renamed::types`. |
 | A Cargo feature decides whether Serde attributes count, so another crate in the build can change your names. | Serde attributes always count. |
 | Two imports with one name in one file: the second is lost and its field takes the wrong type. | The second gets an alias, `Status as Status2`. |
 | Two types exported to one file under one name: one of them is lost. | The export fails and names both the file and the type. |

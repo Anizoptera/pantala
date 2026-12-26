@@ -11,6 +11,7 @@ import { addonPort, nativePort, nextTurn, turnEnds, wasmPort } from "./calls-por
 import type { PortHost, PortHooks } from "./calls-port";
 import { decoder, discardUnread, readValue } from "./calls-values";
 import { rollbackBinding } from "./open";
+import { closedByUsing } from "./ownership";
 import { stopRetry } from "./retry";
 import { moduleBinding } from "./wasm";
 
@@ -523,7 +524,7 @@ function openService<T extends object>(
 
   function wrap(type = "", id: number, from: typeof classes) {
     let open = true;
-    const object: Record<string, unknown> = Object.create(null);
+    const object: Record<string, unknown> = Object.create(closedByUsing);
     function identify() {
       if (!open) throw callFailure("This " + type + " is closed.", "none");
       // Its number names something else there.

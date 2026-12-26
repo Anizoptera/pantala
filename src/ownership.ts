@@ -1,6 +1,7 @@
 import { isPromise, pendingWork, releaseOnce } from "./release";
 import { stopRetry } from "./retry";
 import { isNativeError } from "./brands";
+import type { Closable } from "./binding";
 
 export type Owner<T> = {
   methods: T;
@@ -8,6 +9,17 @@ export type Owner<T> = {
   authorize: (() => boolean) | undefined;
   later?: boolean | undefined;
 };
+
+/** Shared by everything a caller has to close, so `using` works without a cost per object. */
+export const closedByUsing: object | null = Symbol.dispose
+  ? Object.freeze(
+      Object.assign(Object.create(null), {
+        [Symbol.dispose](this: { close(): void }) {
+          this.close();
+        },
+      }),
+    )
+  : null;
 
 function requireAccess({ authorize }: Owner<object>) {
   if (authorize && !authorize())
@@ -102,10 +114,10 @@ function serviceView(
   return { call, close };
 }
 
-export function exposeFresh<T extends object>(owner: Owner<T>): T & { close(): void } {
+export function exposeFresh<T extends object>(owner: Owner<T>): T & Closable {
   const live = activeCalls(owner);
   const { call, close } = serviceView(live, "Binding closed. Open a new service.");
-  const view = newView<T & { close(): void }>();
+  const view = newView<T & Closable>(closedByUsing);
   eachMethod(owner.methods, (place, fn) => {
     view.put(place, freshMethod(call, live.calls.push(fn) - 1));
   });
@@ -130,7 +142,7 @@ export function exposeShared<T extends object>(owner: Owner<T>) {
     places.push(place);
     live.calls.push(fn);
   });
-  function borrow(reservation: Reservation) {
+  function borrow(reservation: Reservation): T & Closable {
     const access = serviceView(live, "Borrow closed. Borrow the service again.", reservation);
     return borrowedMethods<T>(places, access);
   }
@@ -142,8 +154,8 @@ export function exposeShared<T extends object>(owner: Owner<T>) {
 function borrowedMethods<T>(
   places: Place[],
   { call, close }: ReturnType<typeof serviceView>,
-): T & { close(): void } {
-  const view = newView<T & { close(): void }>();
+): T & Closable {
+  const view = newView<T & Closable>(closedByUsing);
   let slot = 0;
   for (const place of places) {
     const index = slot++;
@@ -156,8 +168,8 @@ function borrowedMethods<T>(
 /** Where a caller finds a method. The modules of a joined service are groups. */
 type Place = { key: string | symbol; group?: string | symbol | undefined };
 
-function newView<T>() {
-  const view = Object.create(null);
+function newView<T>(inherits: object | null = null) {
+  const view = Object.create(inherits);
   const groups = new Set<Record<string | symbol, unknown>>();
   return {
     put({ key, group }: Place, method: Function) {

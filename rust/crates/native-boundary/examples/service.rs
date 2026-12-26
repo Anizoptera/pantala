@@ -429,6 +429,7 @@ pub fn call_text_search(
         document_tools::serve_call,
         word_tools::serve_call,
         eager_source::serve_call,
+        few_places::serve_call,
         bridge_shapes::shapes::serve_call,
     ]
     .into_iter()

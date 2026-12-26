@@ -9,9 +9,14 @@ fn cancellation_releases_only_unread_results() {
         let value = Arc::new(42_u32);
         let alive = Arc::downgrade(&value);
         let key = reply.given.keep(&port, value);
-        let call = port.start(None, false, None, async move { (Ok(Outcome::Value), reply) });
+        let call = port.start(
+            None,
+            false,
+            None,
+            async move { (Ok(Outcome::Value), reply) },
+        );
         // Only this reply can wake a fresh port. A cancel would also ring it.
-        port.wait().map_err(|e| e.reason).unwrap();
+        assert!(port.wait(false).map_err(|e| e.reason).unwrap());
         assert!(alive.upgrade().is_some());
         if delivered {
             port.next().unwrap();

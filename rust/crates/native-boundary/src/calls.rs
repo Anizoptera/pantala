@@ -398,7 +398,10 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
         NEXT_EVENT => {
             let port = self::port(port.as_ref())?;
             if request.first() == Some(&1) {
-                port.wait()?;
+                // Asked for by a thread that its host may end. It must come back to notice that.
+                if !port.wait(request.get(1) == Some(&1))? {
+                    reply.bytes(b"0");
+                }
             } else if let Some(event) = port.next() {
                 reply.bytes(&event);
             }

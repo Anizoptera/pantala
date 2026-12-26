@@ -152,19 +152,27 @@ function denoPort(
 const waiter = (enter: string) => `
 const { parentPort, workerData } = process.getBuiltinModule("node:worker_threads");
 const { file, symbols, serve, symbol, call, room } = workerData;
-const wait = new Uint8Array([1]);
+// Node ends a worker only between two steps of its JavaScript, and first ends the workers it started.
+// So a wait below another worker returns now and then. The process itself has an exit event.
+const wait = new Uint8Array([1, workerData.nested ? 1 : 0]);
 const reply = new Uint8Array(room);
 ${enter}
+// One byte says that nothing happened yet.
+function ready() {
+  let answer;
+  do answer = enter(); while (answer === 4);
+  return answer % 4 === 0;
+}
 if (workerData.onDemand) {
   parentPort.on("message", wait => {
-    if (wait && enter() % 4 === 0) parentPort.postMessage(0);
+    if (wait && ready()) parentPort.postMessage(0);
     else parentPort.close();
   });
-} else while (enter() % 4 === 0) parentPort.postMessage(0);
+} else while (ready()) parentPort.postMessage(0);
 `;
 const ffiWaiter = waiter(`
 const { functions } = process.getBuiltinModule("node:ffi").dlopen(file, symbols);
-const enter = () => functions[symbol](call, wait, 1, reply, room);`);
+const enter = () => functions[symbol](call, wait, wait.length, reply, room);`);
 const addonWaiter = waiter(`
 const addon = { exports: {} };
 process.dlopen(addon, file);
@@ -246,9 +254,10 @@ function workerPort(
     signal: 0n,
     listen(port) {
       const call = ((port << 12) | NEXT_EVENT) >>> 0;
-      worker = new (process.getBuiltinModule("node:worker_threads").Worker)(source, {
+      const { isMainThread, Worker } = process.getBuiltinModule("node:worker_threads");
+      worker = new Worker(source, {
         eval: true,
-        workerData: { ...library, call, room: ROOM, onDemand: !!canClose },
+        workerData: { ...library, call, room: ROOM, onDemand: !!canClose, nested: !isMainThread },
       });
       worker.on("message", canClose ? deliver : hooks.drain);
       worker.unref();

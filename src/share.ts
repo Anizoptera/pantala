@@ -1,10 +1,10 @@
-import type { Attempt, Binding, BindingResult, incompatible } from "./binding";
+import type { Attempt, Binding, BindingResult, Closable, incompatible } from "./binding";
 import type { Opening, ReleaseFailure } from "./acquire";
 import { acquireFresh, deniedHandoff, failure, openingSignal } from "./acquire";
 import { Withdrawal } from "./withdrawal";
 import { exposeShared } from "./ownership";
 
-type Service<T> = T & { close(): void };
+type Service<T> = T & Closable;
 type Result<T> = BindingResult<Service<T>>;
 type Shared<T extends object> = BindingResult<ReturnType<typeof exposeShared<T>>>;
 type Pending<T extends object> = Opening & {

@@ -36,6 +36,17 @@ export type Binding<T extends object> = { readonly [serviceType]: T } & {
     [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (args: A) => [R] : never;
   };
 };
+/**
+ * Lets `using` close it. Empty in a project whose `lib` does not know `Symbol.dispose`, where naming
+ * the symbol would not compile.
+ */
+export type ClosedByUsing = SymbolConstructor extends { readonly dispose: infer Key extends symbol }
+  ? { readonly [K in Key]: () => void }
+  : unknown;
+
+/** What its caller has to close. */
+export type Closable = { close(): void } & ClosedByUsing;
+
 export type Attempt = Readonly<
   { route: string } & (
     | { status: "blocked"; reason: string }
@@ -438,7 +449,7 @@ export function statelessService<T extends object>(
 export function openService<T extends object>(
   binding: Binding<T>,
   signal?: AbortSignal,
-): Promise<BindingResult<T & { close(): void }>> {
+): Promise<BindingResult<T & Closable>> {
   const cancellation = openingSignal(signal);
   if (cancellation && "error" in cancellation) return Promise.resolve(cancellation);
   return acquireFresh(binding, incompatible, exposeFresh, cancellation);
@@ -446,6 +457,6 @@ export function openService<T extends object>(
 
 export function shareService<T extends object>(
   binding: Binding<T>,
-): (signal?: AbortSignal) => Promise<BindingResult<T & { close(): void }>> {
+): (signal?: AbortSignal) => Promise<BindingResult<T & Closable>> {
   return share(binding, incompatible);
 }

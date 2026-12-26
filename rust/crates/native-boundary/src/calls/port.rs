@@ -157,6 +157,10 @@ impl Drop for Owned {
 
 thread_local!(static OWNED: RefCell<Owned> = RefCell::default());
 
+/// How long a thread that its host may end stays inside Rust. Ending it takes this long at most, and
+/// an idle one costs four short wakes a second.
+const LOOK_UP: std::time::Duration = std::time::Duration::from_millis(250);
+
 /// Port numbers share a `u32` with the call number.
 pub(super) const PORT_BITS: u32 = 20;
 
@@ -311,19 +315,21 @@ impl Port {
     }
 
     /// Block until the queue stops being empty or a call was cancelled. For the thread that stands
-    /// in for a signal.
-    pub(super) fn wait(&self) -> Result<(), Failure> {
-        let mut state = self
-            .ready
-            .wait_while(unpoisoned(&self.state), |state| {
-                !state.rung && !state.closed
-            })
-            .unwrap_or_else(PoisonError::into_inner);
+    /// in for a signal. With `looks_up` it returns false after a while without news.
+    pub(super) fn wait(&self, looks_up: bool) -> Result<bool, Failure> {
+        let quiet = |state: &mut State| !state.rung && !state.closed;
+        let state = unpoisoned(&self.state);
+        let mut state = if looks_up {
+            let waited = self.ready.wait_timeout_while(state, LOOK_UP, quiet);
+            waited.unwrap_or_else(PoisonError::into_inner).0
+        } else {
+            let waited = self.ready.wait_while(state, quiet);
+            waited.unwrap_or_else(PoisonError::into_inner)
+        };
         if state.closed {
             return Err(refused("the service is closed"));
         }
-        state.rung = false;
-        Ok(())
+        Ok(std::mem::take(&mut state.rung))
     }
 
     /// Register the task before submission so an immediate answer can find its recipient.

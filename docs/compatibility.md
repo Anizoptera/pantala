@@ -358,7 +358,7 @@ Start with what the caller must still be able to do. Identify the largest avoida
 
 Read each row as a comparison. Count a substitute only for callers whose observations it preserves. A passing example establishes the named call on the routes that ran. It cannot establish that the substitute covers the reference interface.
 
-[`bridge_shapes.rs`](../rust/crates/native-boundary/examples/service/bridge_shapes.rs) ports selected examples from napi-rs `04bac5f9`, wasm-bindgen `8b1d0ff`, UniFFI `3c41e07` and Neon `bb9d461` (read 2026-12-25). Specta and Koffi comparisons use their guides. Application source comparisons exclude browser-specific interfaces. Neither source reading nor running [our client](../scripts/bridge-shapes-client.mts) runs the original bridges or compares their speed. The last column identifies the local example. Count only the [installed routes](../README.md#local-use) that exercised that observation.
+[`bridge_shapes.rs`](../rust/crates/native-boundary/examples/service/bridge_shapes.rs) ports selected examples from napi-rs `04bac5f9`, wasm-bindgen `8b1d0ff`, UniFFI `3c41e07` and Neon `bb9d461` (read 2026-12-25). Their own indexes supplied the remaining rows: the generated declarations of the napi-rs `a0fe27d` example, the guide of wasm-bindgen, the manual of UniFFI and the test titles of Neon (read 2026-12-26). Specta and Koffi comparisons use their guides. Application source comparisons exclude browser-specific interfaces. Neither source reading nor running [our client](../scripts/bridge-shapes-client.mts) runs the original bridges or compares their speed. The last column identifies the local example. Count only the [installed routes](../README.md#local-use) that exercised that observation.
 
 | They offer | Here | Why | Run |
 |---|---|---|---|
@@ -372,6 +372,10 @@ Read each row as a comparison. Count a substitute only for callers whose observa
 | `Date` (napi-rs, UniFFI, Neon) | Text with every digit and the time zone | A `Date` keeps neither nanoseconds nor the zone. | `later` |
 | A tagged enum around a tuple or a list (napi-rs, UniFFI) | Name its content with `serde(tag, content)` | Serde has no place for it otherwise. | `samePlaces` |
 | Functions in a record, or a function as the answer (napi-rs) | An argument of its own, or an object with a method | Its lifetime is visible in the signature. | `catch`, `Fibonacci.next` |
+| Objects that `using` closes (napi-rs) | Every object, borrow and service | One prototype carries `Symbol.dispose`, so an object costs no more. A stream ends with its `for await`. | `hatch` |
+| State of one JavaScript thread (Neon, napi-rs) | An object the caller holds | A thread that ends drops its objects. A Rust static belongs to the process. | [worker client](../scripts/worker-client.mts) |
+| `Display`, `Debug`, `Eq`, `Hash` and `Ord` as methods (UniFFI) | A method that the author writes | Exporting a trait would add names nobody asked for. | `name`, `sameBird` |
+| Rust memory lent to JavaScript without a copy (napi-rs, Neon) | A copy that the caller owns | A lent buffer stays alive until a collection nobody can time, and Rust must not touch it meanwhile. | `scale` |
 | The same JavaScript object for the same Rust object (napi-rs) | A new handle per answer. Compare in Rust | Closing one handle cannot break another. | `nationalBird`, `sameBird` |
 | An error class of the exporter (napi-rs, UniFFI, Neon) | `{ ok: false, error }` with fields, a cause or an object | A discriminant represents a domain failure. Thrown transport errors and class identity are separate. | `refuse`, `hatchNamed` |
 | A failing callback as an error value (UniFFI) | Rust observes failure. Check the original thrown value at the JS caller. | Preserving the JS cause does not give Rust the same object. | `catch` |

@@ -58,6 +58,7 @@ try {
   const shapes = join(dir, "shapes." + suffix);
   const cClient = join(dir, "c-client.mts");
   const wasmClient = join(dir, "wasm-client.mts");
+  const workerClient = join(dir, "worker-client.mts");
   const blood = join(dir, "blood." + suffix);
   const bloodClient = join(dir, "blood-client.mts");
   const bloodModule = join(dir, "blood.wasm");
@@ -86,6 +87,7 @@ try {
     copyFile("scripts/bridge-shapes-client.mts", join(dir, "bridge-shapes-client.mts")),
     copyFile("scripts/c-client.mts", cClient),
     copyFile("scripts/wasm-client.mts", wasmClient),
+    copyFile("scripts/worker-client.mts", workerClient),
     copyFile("scripts/blood-client.mts", bloodClient),
     copyFile("scripts/blood-module-client.mts", join(dir, "blood-module-client.mts")),
     copyFile("scripts/browser-client.mts", join(dir, "browser-client.mts")),
@@ -133,13 +135,18 @@ try {
   await $`tar -xzf ${archive} -C ${installed} --strip-components 1`;
   await together([
     ...(args.length ? [checkConsumer(dir)] : []),
-    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${client} ${serviceClient} ${cClient} ${bloodClient} ${permissions}`,
+    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${client} ${serviceClient} ${cClient} ${bloodClient} ${permissions} ${workerClient}`,
     $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-addons ${permissions} ${service} ${serviceAddon}`,
     $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-worker --allow-addons ${permissions} ${service} ${serviceAddon}`,
     $`tsc --ignoreConfig --strict --noEmit --target es2022 --module nodenext --lib es2023,dom,dom.iterable --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${join(dir, "browser-client.mts")} ${wasmClient}`,
     $`bun ${wasmClient}`,
     $`node ${wasmClient}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual ${wasmClient}`,
+    $`bun ${workerClient} FFI ${service}`,
+    $`bun ${workerClient} Node-API ${serviceAddon}`,
+    $`node ${workerClient} FFI ${service}`,
+    $`node ${workerClient} Node-API ${serviceAddon}`,
+    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi --allow-read ${workerClient} FFI ${service}`,
     $`bun ${cClient} ${shapes}`,
     $`node ${cClient} ${shapes}`,
     // C needs a pointer to call JavaScript, which Deno grants only for every library.

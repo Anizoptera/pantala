@@ -178,6 +178,16 @@ function checkObjects(service: Shapes) {
   // The new object does not need the one it came from.
   assert.equal(child.name(), "Bob junior");
   assert.throws(() => bird.name(), { effect: "none" });
+  if (Symbol.dispose) {
+    // A block closes what it opened, and closing twice changes nothing.
+    const kept = (() => {
+      using brief = service.hatch("brief");
+      assert.equal(brief.name(), "brief");
+      return brief;
+    })();
+    assert.throws(() => kept.name(), { effect: "none" });
+    kept.close();
+  }
   assert.equal(service.hatchMaybe(), null);
   assert.equal(service.hatchMaybe("a")!.name(), "a");
 
