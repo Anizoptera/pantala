@@ -603,6 +603,8 @@ For [streams](#delivery-and-observation) and Rust requests to JS, queue referenc
 
 To check cancellation in flight, observe the producer polling a silent stream before returning the iterator. Require the producer to release it without another read. On Wasm, a stop can enqueue destruction even when no answer is owed. Inspect release before any unrelated async submission can drive the executor. Closing the port must not strand that last turn.
 
+For an unread result, wait on a fresh port with one submission. Object creation precedes publication, so a live object count cannot locate the race. Cancel on either side of dequeue. Only a delivered handle may survive until its recipient releases it.
+
 **Keep ordered delivery possible under load.** Reserve items and bytes in delivery order before starting parallel work. A later result must never occupy the last space or worker needed to produce a missing predecessor. For unknown sizes, use bounded chunks where permitted or produce in order under the limit. Refuse impossible reservations. Never park all workers waiting for space.
 
 For out-of-order completion keep disjoint committed ranges and advance the cursor only across a contiguous prefix. Keep provisional progress separate. Track the producer's final position independently. Success requires delivery through that position. If the owner confirms a missing range cannot arrive, report the gap or failure and release stranded ranges after last use. A terminal signal alone cannot fill a gap.
