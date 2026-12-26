@@ -70,8 +70,10 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 - [x] Callback-free calls skip slot allocation. Installed callers cover direct and async callbacks, cancellation and extra arguments.
 - [x] Dropped and migrated waits release the old executor before cancellation. The live wait receives the stop.
 - [x] Repeated wakes schedule one successor after a pending poll and none after completion.
-- [ ] Confirm caller recovery on overload before adding refusals. Edits: call contract. The saturation client requires submission-time values. Deferred reads would change them.
+- [ ] Withdraw unread Rust callback requests. Edits: calls/port. Drop before and after dequeue and check sibling delivery and handle ownership.
+- [ ] Settle a delivered callback once. Edits: calls/port. Race early and duplicate replies against a valid answer. Release replaced waiters outside the lock.
 - [ ] Separate call ownership from queue and receipt lookup without changing behavior. Edits: calls, port and installed service client. Preserve FIFO, per-module limits and accepted work across close.
+- [ ] Confirm caller recovery on overload before adding refusals. Edits: call contract. The saturation client requires submission-time values. Deferred reads would change them.
 - [ ] Bound waiting snapshots before copying. Edits: call admission and encoder. Saturate count and bytes separately. Check mutation after submission, reentry and rollback on conversion failure.
 - [ ] Carry each reservation through execution and unread delivery. Edits: port and Rust executor. Saturate each stage separately. Retries share the budget and restore it once.
 - [ ] Separate withdrawal from executor stop and last access. Edits: calls, task pool and port. Cancel before acceptance, during delivery and after commit. Require no replay, premature reuse or lost cleanup failure.
