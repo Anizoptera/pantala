@@ -40,6 +40,8 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 
 ### UUID bridge
 
+- [ ] Refresh the generated service separately. Edits: isolated Rust pin, generated table and packed JS. Refuse the old table and recheck synchronous conversion on each route.
+- [ ] Prove generated batch delivery above inline capacity. Edits: isolated conformance client. Verify every ID, the next creation and loss without replay in both profiles.
 - [x] [Isolated shared writer](docs/measurements.md#complete-replies) preserves the slot on refusal and consumes it on exact copy or discard.
 - [x] Forced and automatic local routes preserve synchronous conversion in debug and release.
 - [x] Batch collection preserves the next generator ID across buffer growth in the isolated bridge.
