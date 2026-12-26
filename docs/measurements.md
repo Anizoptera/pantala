@@ -469,6 +469,8 @@ For the service consumer run `bun run check:installed --consumer` with the local
 
 On a development build, withhold only the FFI file from the packed offer. Require the failed attempt, recovery through the real addon on the original binary and the same answers and releases. This exercises recovery after a missing file. It cannot establish production fallback where the caller permits FFI alone.
 
+**Bundled service imports (Bun, macOS arm64, 2026-12-26).** Resolve the archive outside the checkout and check the path before bundling. A nested package with its own manifest still resolved the parent’s source alias. With the packed entry, metadata, catalog and incremental digest matched under both build settings. Withholding either `joinCalls` or `cachedBinding` stopped both. Withholding `offerBuilds` stopped development including addon recovery, while withholding `nativeCalls` stopped only the production configuration. These controls cover imports in a JS bundle. They cannot establish which copy a deployed executable embeds.
+
 Exercise an owned object too. Submit a byte update, mutate the input and request the final value before awaiting either. Compare the result with a fixed vector. Require construction, update, finish and release in order while the wrapper is still reachable. Matching values alone miss a handle left for garbage collection.
 
 Change only the second module's type fingerprint. Require its join key in the trusted cause so a caller can locate the stale table without opening each library again. Check the resolved binary before regenerating anything.

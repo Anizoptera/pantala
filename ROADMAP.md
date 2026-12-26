@@ -14,7 +14,9 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 The [fingerprint caller](docs/measurements.md#installed-binding-clients) closes after finalization or a failed update. The service package emits declarations against the packed dependency and rejects a changed nested update parameter.
 
-- [ ] Verify service adoption per [delegated decision](docs/boundary.md#what-to-share). Edits: installed client and authorized wrappers. Withhold each packed use separately through fallback and embedded builds. Replace surviving reusable copies and preserve the other borrowers.
+[Bundled service imports](docs/measurements.md#installed-binding-clients) have independent withdrawal controls for development, addon recovery and production selection.
+
+- [ ] Trace the service through the executable launcher. Edits: isolated executable client and authorized wrappers. Withhold each [delegated decision](docs/boundary.md#what-to-share) in the embedded copy. Preserve the other borrowers.
 - [ ] Verify session handoff beyond cancellation receipts. Edits: session client and owner. Interrupt submission, delivery and shutdown independently. Check last access, sibling progress and one release without replay.
 
 ## Isolated adoption
