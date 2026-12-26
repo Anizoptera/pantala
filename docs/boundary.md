@@ -593,7 +593,7 @@ Keep facts separate in the entry where they can differ. Record what the executor
 
 Only a live call may read its result. Keep fallible reads inside its cleanup path. Reject unknown completion states even when the bytes look valid. An accepted call with an unreadable outcome is unsafe to replay.
 
-Validate the event kind and header before dispatch. A damaged completion must never invoke JS as a callback. A live receipt identifies one caller. A callback request has a separate ID and can receive a negative answer without entering JS. Keep draining for siblings. If the recipient cannot be identified, report interrupted delivery to the affected port's outstanding callers.
+Validate the event kind and header before dispatch. A damaged completion must never invoke JS as a callback. A live receipt identifies one caller. Without that receipt, a completion tag can hide a damaged callback request. Refuse it without entering JS. Rust accepts the refusal only for an unanswered, delivered question and ignores stale IDs. Keep draining for siblings. If the recipient cannot be identified, report interrupted delivery to the affected port's outstanding callers.
 
 Route cancellation to the pending request until acceptance, then to the accepted work. If acceptance wins the race, carry the stop request across that handoff. Never queue a stop behind the call it must unblock. A delayed stop for a retired attempt must leave its replacement alone.
 
