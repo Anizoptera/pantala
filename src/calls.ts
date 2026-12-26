@@ -330,13 +330,31 @@ function callFailure(message: string, effect: "none" | "uncertain", options?: Er
   return effect === "none" ? error : stopRetry(error);
 }
 
-// Direct calls and queued completions carry the same receipt. A decoding
-// failure cannot turn execution into a safe refusal, or authorize replay.
+// The low two bits describe the outcome. A negative length would count
+// backwards from the end of the reusable buffer, exposing stale bytes.
+function receiptOutcome(packed: number) {
+  if (!Number.isSafeInteger(packed) || packed < 0)
+    throw callFailure("Invalid native call receipt. Do not retry.", "uncertain");
+  return packed % 4;
+}
+
+// Keep the producer's explanation separate from exceptions raised while
+// collecting the reply. This private value never crosses the public API.
+class ProducerFailure extends Error {}
+
+// Only the producer can establish refusal. Even a nested call's genuine
+// refusal says nothing about the outer call that failed during delivery.
 function replyFailure(name: string, outcome: number, cause: unknown) {
-  if (isNativeError(cause) && "effect" in cause) return cause;
-  return outcome === REFUSED
-    ? callFailure(name + " did not run.", "none", { cause })
-    : callFailure(name + " ran, but its answer is lost.", "uncertain", { cause });
+  if (outcome > LOST)
+    return callFailure(name + " returned an unknown outcome. Do not retry.", "uncertain", {
+      cause,
+    });
+  const refused = outcome === REFUSED;
+  const message = name + (refused ? " did not run" : " ran, but its answer is lost");
+  const effect = refused ? "none" : "uncertain";
+  return isNativeError(cause) && cause instanceof ProducerFailure
+    ? callFailure(message + ": " + cause.message, effect)
+    : callFailure(message + ".", effect, { cause });
 }
 
 // Close after the running callback returned. A host may still be inside the one being closed.
@@ -605,7 +623,7 @@ function openService<T extends object>(
   function request(call: number, bytes: Uint8Array) {
     const current = lane();
     const packed = current.enter(((port << CALL_BITS) | call) >>> 0, bytes.length, bytes);
-    const outcome = packed % 4;
+    const outcome = receiptOutcome(packed);
     const reply = current.reply((packed - outcome) / 4);
     if (outcome)
       throw callFailure(decoder.decode(reply), outcome === REFUSED ? "none" : "uncertain");
@@ -632,13 +650,8 @@ function openService<T extends object>(
   }
 
   function settle(form: CallForm, outcome: number, bytes: Uint8Array, part: Part): unknown {
-    if (outcome === REFUSED)
-      throw callFailure(form.name + " did not run: " + decoder.decode(bytes), "none");
-    if (outcome === LOST)
-      throw callFailure(
-        form.name + " ran, but its answer is lost: " + decoder.decode(bytes),
-        "uncertain",
-      );
+    if (outcome > LOST) throw new RangeError("Unknown call outcome " + outcome);
+    if (outcome >= REFUSED) throw new ProducerFailure(decoder.decode(bytes));
     if (outcome === ERROR) return { ok: false, error: readValue(bytes, hold) };
     const value = read(form, bytes, part);
     return form.fails ? { ok: true, value } : value;
@@ -737,7 +750,7 @@ function openService<T extends object>(
         if (!prepared) checkAdmission(signal);
         const packed = current.enter(((port << CALL_BITS) | number) >>> 0, length, bytes);
         rethrow(form.name);
-        const outcome = packed % 4;
+        const outcome = receiptOutcome(packed);
         try {
           return use(outcome, current.reply((packed - outcome) / 4));
         } catch (cause) {

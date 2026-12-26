@@ -168,7 +168,7 @@ function check(service: TextSearch, route: string) {
   // Without memory for a large answer the caller must still learn that the function ran.
   if (route !== "Wasm") {
     const Bytes = globalThis.Uint8Array;
-    const cause = new RangeError("no memory");
+    const cause = Object.assign(new RangeError("no memory"), { effect: "none" });
     service.resetRuns();
     globalThis.Uint8Array = new Proxy(Bytes, {
       construct() {
@@ -584,13 +584,14 @@ if (addonFile) {
   let entered = 0;
   // Corrupt a real reply after Rust writes it. Keep the bytes beyond a
   // shortened view intact so reading the backing allocation looks plausible.
-  let fault: "column" | "array" | "text" | "event" | undefined;
+  let fault: "column" | "array" | "text" | "event" | "status" | "length" | undefined;
   const callTextSearch = (symbol: string, call: number, input: Uint8Array, output: Uint8Array) => {
     entered++;
     const result: number = held.callTextSearch(symbol, call, input, output);
-    if (fault === "event") {
+    if (fault === "length") return -4;
+    if (fault === "event" || fault === "status") {
       if ((call & 0xfff) === 0xffb && result > 32 && output[0] === 1) {
-        output[8] = 0xff;
+        output[fault === "status" ? 1 : 8] = 0xff;
         fault = undefined;
       }
     } else if (fault === "text") output[0] = 0xff;
@@ -607,9 +608,13 @@ if (addonFile) {
   assert.equal(opened.value.reverse("ab"), "ba");
   assert.equal(entered, before + 1);
   const lost = { effect: "uncertain" };
-  fault = "event";
-  await assert.rejects(opened.value.listRowsLater(3), lost);
-  assert.equal(fault, undefined);
+  for (const damage of ["event", "status"] as const) {
+    fault = damage;
+    await assert.rejects(opened.value.listRowsLater(3), lost);
+    assert.equal(fault, undefined);
+  }
+  fault = "length";
+  assert.throws(() => opened.value.reverse("x"), lost);
   fault = "column";
   assert.throws(() => opened.value.listRows(9), lost);
   fault = "array";
