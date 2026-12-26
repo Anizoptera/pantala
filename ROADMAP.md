@@ -32,9 +32,11 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 - [x] A [nested rename](docs/measurements.md#installed-binding-clients) changes the type fingerprint under the same symbol. Both crossed pairs fail on all three FFI hosts.
 - [x] A strict outside client consumes inferred open and cached wrapper declarations and rejects the stale nested field.
 - [x] Queued session conversion failure, protocol rejection, start, event, cancel acknowledgement and cancelled terminal arrive in order on both builds.
-- [ ] Keep direct and queued decoding failures terminal. Edits: call settlement and installed client. Corrupt an actual async reply and check effect and next call.
-- [ ] Reject malformed UTF-8. Edits: text and value decoders. Preserve a genuine replacement character and byte order mark.
-- [ ] Bound nested reads to the current view. Edits: column, side data and array readers. Truncate a reply with its complete bytes still in memory.
+- [x] Damaged queued replies retain uncertain effects. Invalid UTF-8 fails while a real replacement character and BOM survive.
+- [x] Truncated columns, side bytes and numeric arrays fail with old bytes still available.
+- [ ] Reject invalid packed and queued receipts. Edits: call decoding and installed addon client. Supply a negative length and unknown outcome after execution.
+- [ ] Prevent a delivery exception from claiming refusal. Edits: reply classification and allocation fault control. Require uncertainty despite a false effect property.
+- [ ] Refresh the consumer runtime. Edits: vendored JS and installed copy. Compare all reads after packing and repeat ordered cancellation.
 - [ ] Delegate [exact writes](docs/boundary.md#validate-the-final-write) on each authorized Rust path. Edits: producers and decoders. Refuse the installed writer alone. Require no write, retained ownership and local discard.
 
 ### UUID bridge
