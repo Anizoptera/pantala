@@ -1,5 +1,7 @@
 // A real Blood module, on every host with WebAssembly. scripts/crash.wasm is scripts/crash.blood
 // built by Blood 0.0.23 with `--emit cdylib --target wasm32-unknown-unknown`.
+// Set the memory section maximum to 48 pages after compilation. Keep the
+// minimum and code unchanged. Without this cap the reuse check loses teeth.
 import { strict as assert } from "node:assert";
 import { openService } from "native-boundary/binding";
 import type { WasmSource } from "native-boundary/binding";
@@ -36,9 +38,9 @@ export async function checkBloodModule(source: WasmSource) {
   assert.equal(first.crash_heap(100n), 100n);
   const bytes = new Uint8Array(8).subarray(2, 6);
   Object.defineProperty(bytes, "length", { value: 1 });
-  // More calls than its memory could hold at once if the copies were not freed.
+  // Four unreturned loans exceed the entire 3 MB module even without its stack.
   const large = new Uint8Array(1 << 20);
-  for (let round = 0; round < 5000; round++) first.crash_fill(large, 1, 0n + 2n ** 40n);
+  for (let round = 0; round < 4; round++) first.crash_fill(large, 1, 2n ** 40n);
   assert(large.every((byte) => byte === 1));
   first.crash_fill(bytes, 255, 99);
   first.crash_fill(new Uint8Array(), 1, 99);
