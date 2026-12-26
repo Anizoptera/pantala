@@ -467,6 +467,8 @@ Isolate damaged submission receipts from event injection. Rust can still complet
 
 For the service consumer run `bun run check:installed --consumer` with the local client in `.private/consumer.mts`. Keep private inputs outside the archive. From the public entry require the known key, matrix, unknown key and route catalog. Check the actual methods, row agreement and route inventory. Omit an unrelated export as a control.
 
+On a development build, withhold only the FFI file from the packed offer. Require the failed attempt, recovery through the real addon on the original binary and the same answers and releases. This exercises recovery after a missing file. It cannot establish production fallback where the caller permits FFI alone.
+
 Exercise an owned object too. Submit a byte update, mutate the input and request the final value before awaiting either. Compare the result with a fixed vector. Require construction, update, finish and release in order while the wrapper is still reachable. Matching values alone miss a handle left for garbage collection.
 
 Change only the second module's type fingerprint. Require its join key in the trusted cause so a caller can locate the stale table without opening each library again. Check the resolved binary before regenerating anything.

@@ -17,6 +17,7 @@ The [fingerprint caller](docs/measurements.md#installed-binding-clients) closes 
 - [ ] Identify a stale module on a joined open. Edits: shared entry check and installed client. Refuse before dispatch and name the affected join key in the trusted cause.
 - [ ] Catch a dropped method before the consumer invokes the damaged table. Edits: local comparison client. Keep symbol and fingerprint fixed, delete an instance method and require its name in the failure. Preserve separately opened services.
 - [ ] Trace the service's ordinary entry points beyond the read comparison. Edits: consumer client and binding requirements. Compare declared roots, callable paths and instance members against the actual loaded binary. Remove one required member and its exercise together. Reject the omission but accept an unrelated missing export.
+- [ ] Check the development service fallback. Edits: installed comparison and local client. Lose only FFI and require Node-API to deliver the same reads, digest and release.
 - [ ] Verify service adoption per [delegated decision](docs/boundary.md#what-to-share). Edits: installed client and authorized wrappers. Withhold each packed use separately through fallback and embedded builds. Replace surviving reusable copies and preserve the other borrowers.
 - [ ] Verify session handoff beyond cancellation receipts. Edits: session client and owner. Interrupt submission, delivery and shutdown independently. Check last access, sibling progress and one release without replay.
 
