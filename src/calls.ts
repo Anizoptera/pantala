@@ -360,14 +360,21 @@ function checkedEntry(table: RawTable, entries: Entry[], nothing: Uint8Array | n
       );
   const [only] = entries;
   if (only && entries.length === 1) return only;
-  // The join already grouped consecutive call numbers. Share one route per
-  // module and leave the port bits intact when translating to local numbers.
-  const routes = new Array<{ entry: Entry; first: number }>(table.calls.length);
-  for (const [index, { first }] of parts.entries())
-    routes.fill({ entry: entries[index]!, first }, first, parts[index + 1]?.first);
-  // Every module answers the requests of the runtime.
+  // Snapshot each offset once. A later edit to the caller's table must
+  // never redirect a live call. The join groups consecutive call numbers.
   const shared = { entry: entries[0]!, first: 0 };
+  let route = shared;
+  let next = 1;
+  const routes = table.calls.map((_, number) => {
+    // Empty modules can share a start with the following module.
+    while (parts[next]?.first === number) {
+      route = { entry: entries[next]!, first: number };
+      next++;
+    }
+    return route;
+  });
   return (call, request, length, reply, capacity) => {
+    // Runtime requests use the first module. Subtraction preserves the port bits.
     const { entry, first } = routes[call & 0xfff] ?? shared;
     return entry(call - first, request, length, reply, capacity);
   };
