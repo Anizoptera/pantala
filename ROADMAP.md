@@ -65,7 +65,7 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 - [x] Installed callbacks enter in FIFO order through getter reentry, conversion failure and cancellation.
 - [x] [Waiting inputs](docs/measurements.md#avoidable-work) retain exact bytes after mutation without per-call scratch.
 - [x] Installed addon inputs match after different prior calls. Direct and queued mixed requests preserve nested bytes without copying a second frame.
-- [ ] Check stream production after one read. Edits: installed client. Reject excess production even if a partial first batch would require another pull to deliver later items.
+- [x] The installed client checks native and Wasm production limits after one pull, independent of how early the batch ends.
 - [x] Invalid submission IDs report uncertainty without sending a stop to Rust.
 - [x] Repeating a live ID leaves its original caller's answer intact.
 - [x] Installed callbacks finish in forced reverse order. Saturation follows the generated limit.
