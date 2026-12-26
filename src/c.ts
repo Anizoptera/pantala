@@ -198,11 +198,26 @@ type Prepared = {
 
 /** Decide once how the arguments cross, so a call only converts them. */
 function prepare(args: CFunction["args"]): Prepared {
-  const types = args.filter((type) => type !== "...");
-  if (types.length === args.length) return { types, raw: types.flatMap(rawArgument) };
-  const at = args.indexOf("...");
+  const types: CArgument[] = [];
+  let at: number | undefined;
+  for (const type of args) {
+    if (type === "...") {
+      if (at !== undefined) throw new TypeError('Write "..." once.');
+      at = types.length;
+    } else if (isCallback(type)) {
+      // Registration and delivery must use the lifetime and ABI checked here.
+      const callback = [...type.callback];
+      const keep = type.keep ? { keep: true as const } : {};
+      const { returns } = type;
+      types.push(
+        returns === "void"
+          ? { callback, returns, ...keep, ...(type.anyThread && { anyThread: true }) }
+          : { callback, returns, ...keep, failure: type.failure },
+      );
+    } else types.push(type);
+  }
+  if (at === undefined) return { types, raw: types.flatMap(rawArgument) };
   const before = types.slice(0, at).flatMap(rawArgument);
-  if (args.length !== types.length + 1) throw new TypeError('Write "..." once.');
   const after = types.slice(at).flatMap(rawArgument);
   // On x64 C also wants the number of floats in a register that no host promises to set.
   if ([...before, ...after].some(isStruct) || after.includes("f32") || after.includes("f64"))
@@ -360,17 +375,16 @@ export function cLibrary<const D extends CDeclarations>(
       register(host.data);
       return { name, symbol, data: declared.data };
     }
-    // Copied, so changing the declaration later cannot change a prepared call.
-    const own = { ...declared, args: [...declared.args] };
-    if (own.later && own.args.some((type) => isCallback(type) && !type.keep))
+    const { args, returns, later } = declared;
+    const prepared = prepare(args);
+    if (later && prepared.types.some((type) => isCallback(type) && !type.keep))
       throw new TypeError("Add `keep: true` to the callback of " + name + ". C outlives the call.");
-    const prepared = prepare(own.args);
-    const signature = rawSignature(prepared, own.returns);
+    const signature = rawSignature(prepared, returns);
     // Bun and Node make a later call elsewhere, but a wrong name should fail here, while opening.
-    register(host.signature(signature, own.later === true));
+    register(host.signature(signature, later === true));
     // One slot per declaration. Aliases can differ in signature and execution mode.
-    const slot = !deno && own.later ? away.push({ name, symbol, signature }) - 1 : undefined;
-    return { name, symbol, wanted: { ...own, prepared }, signature, slot };
+    const slot = !deno && later ? away.push({ name, symbol, signature }) - 1 : undefined;
+    return { name, symbol, wanted: { returns, prepared }, signature, slot };
   });
   // macOS keeps its own libraries in one cache, so their paths lead to no file.
   const system =
@@ -401,7 +415,8 @@ export function cLibrary<const D extends CDeclarations>(
       if (slot !== undefined && worker) enter = (...args) => worker.call(slot, args);
       else if (
         listed !== name ||
-        (typeof Bun !== "undefined" && (isStruct(wanted.returns) || wanted.args.some(isStruct)))
+        (typeof Bun !== "undefined" &&
+          (isStruct(wanted.returns) || wanted.prepared.types.some(isStruct)))
       )
         enter = host.at(host.dataAddress(opened, listed), signature);
       else {

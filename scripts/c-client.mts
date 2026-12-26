@@ -28,6 +28,11 @@ const Mark = struct({ id: "i32", weight: ["f32", 3] });
 const Nested = struct({ tag: "u8", at: Point, tail: ["u16", 3], next: "pointer" });
 assert.deepEqual({ ...Nested.offsets }, { tag: 0, at: 8, tail: 24, next: 32 });
 
+// Revoke caller-owned descriptions before open. A late read could change
+// the argument ABI or release a retained callback while C still owns it.
+const parameters = Proxy.revocable(["i32", "cstring"] as const, {});
+const listener = Proxy.revocable({ callback: ["u32"], returns: "void", keep: true } as const, {});
+let readArgs = false;
 const declarations = {
   counter: { data: "i32" },
   slot: { data: "pointer" },
@@ -49,18 +54,25 @@ const declarations = {
   greeting: { args: ["bool"], returns: "cstring" },
   nested_size: { args: [], returns: "usize" },
   each: {
-    args: [{ callback: ["i32", "cstring"], returns: "i32", failure: -1 }, "i32"],
+    get args() {
+      assert(!readArgs, "C binding read the argument declaration twice");
+      readArgs = true;
+      return [{ callback: parameters.proxy, returns: "i32", failure: -1 }, "i32"] as const;
+    },
     returns: "i32",
   },
   get_negate: { args: [], returns: "pointer" },
-  listen: { args: [{ callback: ["u32"], returns: "void", keep: true }], returns: "void" },
+  listen: { args: [listener.proxy], returns: "void" },
   unlisten: { args: [], returns: "void" },
   notify: { args: ["u32"], returns: "void" },
   mark_js_thread: { args: [], returns: "void" },
   release_fill: { args: [], returns: "bool" },
   slow_fill: { args: ["bytes+usize", "u8"], returns: "i32", later: true },
 } as const;
-const c = await open(cLibrary(file, declarations));
+const binding = cLibrary(file, declarations);
+parameters.revoke();
+listener.revoke();
+const c = await open(binding);
 
 // Exact values, and a refusal before C sees one that does not fit.
 assert.equal(c.echo_i8(-128), -128);
