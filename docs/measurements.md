@@ -99,6 +99,10 @@ In isolation, assignment to `__proto__` on `{}` with an object value changed its
 
 ### Complete replies
 
+**Terminal UI, isolated macOS arm64 trial (2026-12-26).** With generated calls the lab owns the captured frame and applies only changed arguments. The binding owns reply collection. Compare TypeScript and Rust through the same navigation and seeded input sequence. Test selection separately from frame text. Block a later field during writeback and require unchanged state followed by a successful action.
+
+To interrupt a real frame read, fail allocation only above the inline buffer and require the fault to fire. Height alone did not force collection. At 1200 × 100 the request was 43,400 bytes. The error retained uncertainty and its cause. Both labs returned the original rows afterwards. Closing one refused its next read and preserved the other's answer. This checks continued use, not the time at which native memory was reclaimed.
+
 **UUID bridge, isolated macOS arm64 trial (2026-12-26).** Withhold only `copy_reply` on a valid two-byte collection. The independent writer still returned two. The delegated writer returned zero, preserved both sentinel bytes and blocked a sibling dispatch until discard. With the writer restored, collection consumed the claim once. Verify the next generator ID after growing a short reply. Matching only the first answer misses resubmission.
 
 Debug and release covered forced FFI and Node-API on Bun 1.5.0, Node 26.15.1 and Deno 2.9.10, plus Node-API on Node 22.23.4 and 24.24.0. Automatic selection passed the same conversion and batch corpus on each host. Only Bun and Node 26 exercised automatic fallback. This establishes local compatibility, not adoption or speed.
