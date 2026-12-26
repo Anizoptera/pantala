@@ -60,8 +60,8 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 - [x] Under saturation a synthetic abort preserves the queued snapshot. Real cancellation withdraws it.
 - [x] A damaged cancellation acknowledgement after dispatch reports uncertain effects.
 - [x] The packed runtime passes installed reads and session cancellation, plus isolated UUID and terminal trials.
-- [ ] Prove FIFO through reentrant conversion. Edits: installed saturation case. Free one place and observe outer and inner callbacks before releasing the others.
-- [ ] Separate module admission from dispatch. Edits: calls and queue. Preserve snapshots, independent limits, cancellation and close.
+- [x] One circulating place exposes callback order 2 then 1 on Bun, Node and Deno before the FIFO repair.
+- [x] Module admission lives separately from dispatch.
 - [ ] Reserve queue order before getters. Edits: module admission. Remove failed turns without delaying the next valid call.
 - [ ] Eliminate scratch allocation and redundant copies for waiting inputs. Edits: encoder. Compare allocated bytes and check borrowed and owned inputs after mutation.
 - [ ] Confirm caller recovery on overload before adding refusals. Edits: call contract. The saturation client requires submission-time values. Deferred reads would change them.

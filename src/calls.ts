@@ -9,6 +9,7 @@ import {
 } from "./brands";
 import { callerWithdrawal, hostBinding } from "./acquire";
 import type { Withdrawal } from "./withdrawal";
+import { moduleQueue } from "./calls-queue";
 import { addon, library, prepareLibrary } from "./native";
 import type { OpenLibrary } from "./native";
 import { addonPort, nativePort, wasmPort } from "./calls-port";
@@ -364,7 +365,7 @@ const afterwards = (work: () => void) => void setImmediate(work);
 /** One module of an opened service. */
 type Part = {
   name: string;
-  limits: ReturnType<typeof turnstile> | undefined;
+  limits: ReturnType<typeof moduleQueue> | undefined;
   /** The calls of each class. Those of the module itself have no class. */
   classes: Map<string, [CallForm, number, Part][]>;
 };
@@ -471,35 +472,6 @@ function stream(source: Source): AsyncIterableIterator<unknown, undefined> {
   };
 }
 
-/** Lets this many calls run at once. The others wait, oldest first. */
-function turnstile(limit: number) {
-  let running = 0;
-  // The argument says whether a place is free for it.
-  const waiting = new Set<(admitted: boolean) => void>();
-  return {
-    isFull: () => running >= limit,
-    enter: () => void running++,
-    /** Give the place of a finished call to the one that waits longest. */
-    leave() {
-      const [next] = waiting;
-      if (next) next(true);
-      else running--;
-    },
-    untilAdmitted(signal: Withdrawal | undefined) {
-      return new Promise<boolean>((resolve) => {
-        const abort = () => settled(false);
-        function settled(admitted: boolean) {
-          waiting.delete(settled);
-          signal?.forget(abort);
-          resolve(admitted);
-        }
-        waiting.add(settled);
-        signal?.watch(abort);
-      });
-    },
-  };
-}
-
 /** A table without its interface, which only the compiler reads. */
 type RawTable = Pick<CallTable<object>, "symbol" | "types" | "port" | "limit" | "calls" | "parts">;
 
@@ -601,7 +573,7 @@ function openService<T extends object>(
   const parts = partsOf(table).map(({ name, limit, first }, index, all) => {
     const part: Part = {
       name,
-      limits: limit === undefined ? undefined : turnstile(limit),
+      limits: limit === undefined ? undefined : moduleQueue(limit),
       classes: new Map(),
     };
     for (let number = first; number < (all[index + 1]?.first ?? table.calls.length); number++) {
