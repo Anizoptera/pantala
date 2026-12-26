@@ -70,8 +70,15 @@ const declarations = {
   unlisten: { args: [], returns: "void" },
   notify: { args: ["u32"], returns: "void" },
   mark_js_thread: { args: [], returns: "void" },
+  gather: { args: ["cstring", "...", "i32", "i64"], returns: "i64", later: true },
   release_fill: { args: [], returns: "bool" },
   slow_fill: { args: ["bytes+usize", "u8"], returns: "i32", later: true },
+  gatherText: {
+    symbol: "gather",
+    args: ["cstring", "...", "cstring"],
+    returns: "i64",
+    later: true,
+  },
 } as const;
 const binding = cLibrary(file, declarations);
 Reflect.set(declarations.grid.data[0], 1, 1);
@@ -258,13 +265,9 @@ assert.equal(
   ),
   55n + 106n + 9n,
 );
-const later = await open(
-  cLibrary(file, {
-    gather: { args: ["cstring", "...", "i32", "i64"], returns: "i64", later: true },
-  }),
-);
-assert.equal(await later.gather("il", -5, 7n), 2n);
-later.close();
+// Same worker and symbol, different argument registers. Neither alias may replace the other.
+assert.equal(await c.gather("il", -5, 7n), 2n);
+assert.equal(await c.gatherText("s", "four"), 4n);
 for (const wrong of ["f64", "f32", Point] as const)
   assert.throws(
     () => cLibrary(file, { gather: { args: ["cstring", "...", wrong], returns: "i64" } }),
