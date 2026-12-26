@@ -441,6 +441,8 @@ For the service consumer run `bun run check:installed --consumer` with the local
 
 Compare the installed and packed runtimes on the same fresh binary. Fail this substitution check if either side omits a call, even on a correct refusal. The [legacy table test](../scripts/service-client.mts) checks refusal separately. For a coordinated upgrade compare the old and rebuilt pairs against the same caller expectations. Record each pair’s binary separately because rebuilding changes it.
 
+Check aggregate answers against the caller's independent list of required members and each member's detail read. Include members the caller recognizes outside its ordinary roster. Equal aggregates can both omit a row or attach the right value to the wrong key.
+
 If concurrent edits break the baseline, build both pairs from one committed snapshot in isolation. Resolve the public entry, generated tables, runtime and binary inside that snapshot. A result there applies only to that revision. Keep the live checkout’s freshness check intact.
 
 **Establish identity before counting calls.** With a competing private path alias, the public import and the client's package import alias resolved to the same binding on all three hosts. Redirecting the public package name itself with TypeScript paths selected the substitute on Bun. Removing the JS entry stopped all three hosts. Removing just its declaration failed strict NodeNext with TS7016. Native clients compiled with Node types and ES2023 alone.
