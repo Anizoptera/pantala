@@ -354,13 +354,36 @@ type Pending = {
 type Source = {
   next(
     signal: AbortSignal,
-  ): Promise<{ ok: true; value: ArrayLike<unknown> } | { ok: false; error: null }>;
+  ): Promise<{ ok: true; value: unknown[] | ArrayBufferView } | { ok: false; error: null }>;
   close(): void;
 };
 
+// Only decoded, never published values enter here. JSON cannot supply a
+// callable own property, so a field named "close" cannot impersonate a handle.
+// Reuse the abandoned batch as the work list. Byte views have no children.
+function discardUnread(batch: unknown[], at: number) {
+  const failures: unknown[] = [];
+  for (; at < batch.length; at++) {
+    const item = batch[at];
+    if (!item || typeof item !== "object" || ArrayBuffer.isView(item)) continue;
+    if ("close" in item && Object.hasOwn(item, "close") && typeof item.close === "function") {
+      try {
+        item.close();
+      } catch (error) {
+        failures.push(error);
+      }
+    } else {
+      for (const child of Object.values(item))
+        if (child && typeof child === "object") batch.push(child);
+    }
+  }
+  if (failures.length)
+    throw new AggregateError(failures, "Could not release unread stream objects.");
+}
+
 function stream(source: Source): AsyncIterableIterator<unknown, undefined> {
   const stop = new AbortController();
-  let ready: ArrayLike<unknown> = [];
+  let ready: unknown[] = [];
   let at = 0;
   let open = true;
   let last: Promise<unknown> = Promise.resolve();
@@ -383,7 +406,15 @@ function stream(source: Source): AsyncIterableIterator<unknown, undefined> {
         }
       }
     }
-    return open ? { done: false, value: ready[at++] } : { done: true, value: undefined };
+    // A reply may have settled just before return() cancelled the read.
+    if (!open) {
+      discardUnread(ready, at);
+      ready = [];
+      return { done: true, value: undefined };
+    }
+    const value = ready[at];
+    ready[at++] = undefined;
+    return { done: false, value };
   }
   return {
     // Readers can ask again before they were answered. Rust would run both reads at once.
@@ -394,8 +425,15 @@ function stream(source: Source): AsyncIterableIterator<unknown, undefined> {
     },
     async return() {
       if (open) {
-        close();
-        stop.abort();
+        try {
+          close();
+        } finally {
+          stop.abort();
+          const unread = ready;
+          ready = [];
+          last = Promise.resolve();
+          discardUnread(unread, at);
+        }
       }
       return { done: true, value: undefined };
     },

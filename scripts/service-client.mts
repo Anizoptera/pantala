@@ -513,6 +513,21 @@ async function checkJoined(service: { search: TextSearch; documents: DocumentToo
   assert.match(documents.printBytes(), /only be part of an answer/);
   assert.throws(() => documents.copiedBytes(), { effect: "uncertain", message: /only be part/ });
 
+  // Keep the iterator reachable. Neither finalizers nor service shutdown may
+  // stand in for releasing the unclaimed part of a native batch.
+  const before = search.openDocuments();
+  const prefix = documents.streamFiles(70);
+  const first = await prefix.next();
+  assert(!first.done && first.value.left);
+  const skipped = prefix.next();
+  await prefix.return!();
+  assert.deepEqual(await skipped, { done: true, value: undefined });
+  await prefix.return!();
+  assert.equal(search.openDocuments(), before + 1, "unread stream documents survived return");
+  assert.equal(search.lineCount(first.value.left), 1);
+  first.value.left.close();
+  assert.equal(search.openDocuments(), before);
+
   let at = 0;
   for await (const { name, data, left } of documents.streamFiles(70)) {
     assert.deepEqual([name, data], [String(at), new Uint8Array(at).fill(at)]);
