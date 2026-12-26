@@ -60,15 +60,16 @@ try {
     $`git archive --mtime=2000-01-01T00:00:00Z HEAD -o ${join(dir, "src.tar")}`,
     Bun.write(join(dir, "Dockerfile"), dockerfile),
     Bun.write(join(dir, "run.sh"), run),
+    // Change the bound input every run. --no-cache-filter also clears the Cargo mount.
+    Bun.write(join(dir, "run-id"), crypto.randomUUID()),
   ]);
   const failed: string[] = [];
   await Promise.all(
     (only ? [only] : platforms).map(async (arch) => {
       const start = performance.now();
       try {
-        // Never reuse a test verdict, including when rerunning the same commit.
         const said =
-          await $`docker build --no-cache-filter verify --output type=cacheonly --progress plain --platform linux/${arch} ${dir}`.quiet();
+          await $`docker build --output type=cacheonly --progress plain --platform linux/${arch} ${dir}`.quiet();
         const seconds = ((performance.now() - start) / 1000).toFixed(1);
         console.log(
           arch + (arch === emulated ? " (emulated)" : "") + ": passed in " + seconds + "s",
