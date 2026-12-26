@@ -469,6 +469,8 @@ For the service consumer run `bun run check:installed --consumer` with the local
 
 Exercise an owned object too. Submit a byte update, mutate the input and request the final value before awaiting either. Compare the result with a fixed vector. Require construction, update, finish and release in order while the wrapper is still reachable. Matching values alone miss a handle left for garbage collection.
 
+Change only the second module's type fingerprint. Require its join key in the trusted cause so a caller can locate the stale table without opening each library again. Check the resolved binary before regenerating anything.
+
 For the joined service, enumerate the consumer's declaration files independently of the join. Keep separately opened optional services out of its requirements. Compare declared method names and arities with the tables passed to the runtime, including each receiver and optional signal. Check module functions on the opened service. An instance declaration and a matching table cannot prove a method actually works on a returned object.
 
 Compile the consumer package with its own compiler settings and the packed dependency beside it. Emit declarations. Change only the byte parameter of the returned object's update method to text. The wrapper must fail at the call even though construction still type-checks.
