@@ -60,7 +60,11 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 - [x] Under saturation a synthetic abort preserves the queued snapshot. Real cancellation withdraws it.
 - [x] A damaged cancellation acknowledgement after dispatch reports uncertain effects.
 - [x] The packed runtime passes installed reads and session cancellation, plus isolated UUID and terminal trials.
-- [ ] Decide overload behavior from caller guarantees before changing admission. Edits: call contract. Distinguish a required immediate snapshot from an input that may be read later. Escalate any new refusal or cost.
+- [ ] Prove FIFO through reentrant conversion. Edits: installed saturation case. Free one place and observe outer and inner callbacks before releasing the others.
+- [ ] Separate module admission from dispatch. Edits: calls and queue. Preserve snapshots, independent limits, cancellation and close.
+- [ ] Reserve queue order before getters. Edits: module admission. Remove failed turns without delaying the next valid call.
+- [ ] Eliminate scratch allocation and redundant copies for waiting inputs. Edits: encoder. Compare allocated bytes and check borrowed and owned inputs after mutation.
+- [ ] Confirm caller recovery on overload before adding refusals. Edits: call contract. The saturation client requires submission-time values. Deferred reads would change them.
 - [ ] Separate call ownership from queue and receipt lookup without changing behavior. Edits: calls, port and installed service client. Preserve FIFO, per-module limits and accepted work across close.
 - [ ] Bound waiting snapshots before copying. Edits: call admission and encoder. Saturate count and bytes separately. Check mutation after submission, reentry and rollback on conversion failure.
 - [ ] Carry each reservation through execution and unread delivery. Edits: port and Rust executor. Saturate each stage separately. Retries share the budget and restore it once.
