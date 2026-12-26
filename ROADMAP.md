@@ -8,11 +8,6 @@ The [HLD](HLD.md) requires one typed operation per job, full `ts-rs` replacement
 
 Read top down. Dependencies precede users. Among ready tasks, prefer the most caller harm or blocked work removed per unit of effort. Skip only the step a hold prevents. An unchecked comparison names a decision, not a promise to copy a reference.
 
-## Native worker startup
-
-- [ ] Isolate the [last startup failure](docs/boundary.md#execution-and-lifetime) without changing policy. Edits: task pool and tests. Overlap failed starts with zero and one surviving worker. Count every poll and terminal outcome.
-- [ ] Keep JS responsive if no worker starts. Edits: task pool and installed contract. Require one pre-entry refusal per waiting call, no inline poll and successful later submission. Preserve work when another worker survives.
-
 ## Evidence for installed calls
 
 Use the [outside clients](docs/measurements.md#installed-binding-clients). Build once per input set and run isolated clients in parallel against that archive. A passing example covers only its observed route.
@@ -27,6 +22,7 @@ Use the [outside clients](docs/measurements.md#installed-binding-clients). Build
 - [x] Array conversion uses the actual view type and span, including shadowed properties.
 - [x] Aborting during conversion stops immediate and queued calls before dispatch.
 - [x] Browser import checks parse static imports and re-exports separately from dynamic loading.
+- [x] The [native pool](docs/boundary.md#execution-and-lifetime) refuses all waiting calls without polling when the last start fails. The isolated queue test covers recovery and a surviving worker.
 
 ## Adoption
 
