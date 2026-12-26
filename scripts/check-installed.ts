@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { suffix } from "bun:ffi";
 import { name, version } from "../package.json";
 import { checkServerless } from "./check-serverless";
+import { together } from "./together";
 import type { ConsumerReads } from "./consumer-reads";
 import { requireMatchingReads } from "./consumer-reads";
 
@@ -37,20 +38,13 @@ async function checkConsumer(dir: string) {
   );
 }
 
-// Keep the importer outside this package's self-reference and paths aliases.
-// Wait for every reader even on failure before removing its inputs.
-async function together(jobs: PromiseLike<unknown>[]) {
-  const failures = (await Promise.allSettled(jobs)).filter((r) => r.status === "rejected");
-  if (failures.length)
-    throw new AggregateError(
-      failures.map((f) => f.reason),
-      "Installed binding check failed.",
-    );
-}
 const args = process.argv.slice(2);
 if (args.length > 1 || (args.length && args[0] !== "--consumer"))
   throw new Error("Use bun run check:installed [--consumer].");
-const dir = await mkdtemp(join(tmpdir(), "native-boundary-install-"));
+// Keep the importer outside this package's self-reference and path aliases.
+// A hard kill skips finally. Identify the owner so abandoned installs can be
+// distinguished from concurrent checks between reads.
+const dir = await mkdtemp(join(tmpdir(), `native-boundary-install-${process.pid}-`));
 try {
   // rustc names intermediate objects after the output stem on both targets.
   const library = join(dir, "native-scale." + suffix);
