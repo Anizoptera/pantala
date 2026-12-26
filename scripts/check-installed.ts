@@ -1,49 +1,26 @@
 import { $ } from "bun";
-import assert from "node:assert/strict";
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { suffix } from "bun:ffi";
 import { name, version } from "../package.json";
 import { checkServerless } from "./check-serverless";
+import type { ConsumerReads } from "./consumer-reads";
+import { requireMatchingReads } from "./consumer-reads";
 
 // Separate processes keep the module cache and native host of one install
 // from satisfying the other. The caller owns the answers and private names.
 async function consumerReads(...install: [] | [string]) {
-  return (await $`bun --no-addons .private/consumer.mts ${install}`.quiet().json()) as {
-    binary: string;
-    observed: string[];
-    legacy?: boolean;
-    refusedLegacy?: true;
-  };
+  return (await $`bun --no-addons .private/consumer.mts ${install}`
+    .quiet()
+    .json()) as ConsumerReads;
 }
 
 async function checkConsumer(dir: string) {
   const baseline = consumerReads();
   const packed = consumerReads(dir);
   await together([baseline, packed]);
-  const current = await baseline;
-  const candidate = await packed;
-  // Independent of the exercises in the client. Dropping a call and its
-  // assertion together must still fail, even if both installations agree.
-  assert.deepEqual(current.observed, ["metadata", "matrix", "metadata", "catalog"]);
-  assert.equal(typeof current.legacy, "boolean", "Missing installed table version evidence");
-  assert(
-    current.binary && candidate.binary === current.binary,
-    "Native library changed between runs",
-  );
-  // The legacy control in service-client checks safe refusal. Here even a
-  // correct refusal leaves the consumer without the answers it depends on.
-  if (current.legacy || candidate.refusedLegacy) {
-    assert(current.legacy && candidate.refusedLegacy, "Unexpected table compatibility result");
-    assert.deepEqual(candidate.observed, [], "Legacy tables reached a service method");
-    throw new Error(
-      "Bun FFI substitution failed. Installed reads passed, but the packed runtime refused legacy tables before any read. Upgrade Rust and JS together, rebuild the library and regenerate the tables with cargo test.",
-    );
-  }
-  for (const key of ["known", "matrix", "unknown", "routes"])
-    assert(Object.hasOwn(current, key), "Missing installed answer for " + key);
-  assert.deepEqual(candidate, current, "Packed service reads differ from the installed consumer");
+  requireMatchingReads(await baseline, await packed);
   console.log("Bun FFI: packed metadata and catalog reads match the installed consumer.");
 }
 
