@@ -6,7 +6,10 @@ import { join } from "node:path";
 // Registers, the C library and the loader differ from macOS, and a wrong register gives a wrong value
 // without an error. This runs the installed clients and the Rust tests of the last commit on Linux.
 const emulated = process.arch === "arm64" ? "amd64" : "arm64";
-const platforms = process.argv[2] ? [process.argv[2]] : ["arm64", "amd64"];
+const platforms = ["arm64", "amd64"];
+const [only] = process.argv.slice(2);
+if (process.argv.length > 3 || (only !== undefined && !platforms.includes(only)))
+  throw new Error("Use bun run check:linux [arm64|amd64]. Omit the architecture to run both.");
 const versions = Object.fromEntries(
   (await Bun.file(".tool-versions").text())
     .trim()
@@ -18,49 +21,65 @@ const dockerfile = `
 FROM node:${versions["nodejs"]}-bookworm-slim AS node
 FROM denoland/deno:bin-${versions["deno"]} AS deno
 FROM oven/bun:${versions["bun"]}-slim AS bun
-FROM rust:${rust}-slim-bookworm
+FROM rust:${rust}-slim-bookworm AS tools
 COPY --from=node /usr/local/bin/node /usr/local/bin/
 COPY --from=deno /deno /usr/local/bin/
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/
 RUN ln -s bun /usr/local/bin/bunx && rustup target add wasm32-unknown-unknown
+
+FROM tools AS verify
+ARG TARGETARCH
+RUN --mount=type=bind,target=/in \
+    --mount=type=tmpfs,target=/work,size=8g \
+    --mount=type=cache,id=native-boundary-$TARGETARCH,target=/build,sharing=locked \
+    bash /in/run.sh
 `;
 // The pinned toolchain is in the image. Without this, rustup would add its other parts mid-run.
 const run = `
-set -e
-export RUSTUP_TOOLCHAIN=${rust} CARGO_HOME=/work/cargo CARGO_TARGET_DIR=/work/target TMPDIR=/work/tmp
-# No build survives the container. Keep source locations for failures without
-# emitting incremental caches or full debugger information under emulation.
+set -eo pipefail
+export RUSTUP_TOOLCHAIN=${rust} TMPDIR=/work/tmp
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=line-tables-only
 export BUN_INSTALL_CACHE_DIR=/work/bun PATH=/work/src/node_modules/.bin:$PATH
 mkdir -p /work/src /work/tmp && cd /work/src && tar xf /in/src.tar
+# Archive dates cannot prove freshness across checkouts. Keep one generation
+# under the exclusive mount, with the compiler and build recipe in its key.
+key=$(tar --sort=name --mtime=@0 -cf - rust rust-toolchain.toml -C /in run.sh Dockerfile | sha256sum | cut -d' ' -f1)
+export CARGO_HOME=/build/$key
+export CARGO_TARGET_DIR=$CARGO_HOME/target
+if [ ! -d "$CARGO_HOME" ]; then
+  rm -rf /build/*
+  mkdir "$CARGO_HOME"
+fi
 bun install --frozen-lockfile --ignore-scripts
 bun run check:installed
 cd rust && cargo test --locked -p native-boundary --features calls
 `;
 const dir = await mkdtemp(join(tmpdir(), "native-boundary-linux-"));
 try {
-  await $`git archive HEAD -o ${join(dir, "src.tar")}`;
-  await Bun.write(join(dir, "Dockerfile"), dockerfile);
-  await Bun.write(join(dir, "run.sh"), run);
+  await Promise.all([
+    $`git archive --mtime=2000-01-01T00:00:00Z HEAD -o ${join(dir, "src.tar")}`,
+    Bun.write(join(dir, "Dockerfile"), dockerfile),
+    Bun.write(join(dir, "run.sh"), run),
+  ]);
   const failed: string[] = [];
   await Promise.all(
-    platforms.map(async (arch) => {
-      const [platform, image] = ["linux/" + arch, "native-boundary-check-" + arch];
+    (only ? [only] : platforms).map(async (arch) => {
+      const start = performance.now();
       try {
-        await $`docker build --quiet --platform ${platform} -t ${image} ${dir}`.quiet();
-        // Everything it writes stays in memory and goes with the container.
+        // Never reuse a test verdict, including when rerunning the same commit.
         const said =
-          await $`docker run --rm --platform ${platform} -v ${dir}:/in:ro --tmpfs /work:exec,size=8g ${image} bash /in/run.sh`.quiet();
-        console.log(arch + (arch === emulated ? " (emulated)" : "") + ": passed");
+          await $`docker build --no-cache-filter verify --output type=cacheonly --progress plain --platform linux/${arch} ${dir}`.quiet();
+        const seconds = ((performance.now() - start) / 1000).toFixed(1);
+        console.log(
+          arch + (arch === emulated ? " (emulated)" : "") + ": passed in " + seconds + "s",
+        );
         // A pass must not hide what that machine could not run.
-        for (const [line] of said.stdout.toString().matchAll(/^Not run: .*/gm))
+        for (const [line] of said.stderr.toString().matchAll(/Not run: .*/g))
           console.log("  " + line);
       } catch (error) {
         const { stdout, stderr } = error as { stdout?: Buffer; stderr?: Buffer };
         console.error(arch + " failed.\n" + stdout + stderr);
         failed.push(arch);
-      } finally {
-        await $`docker image rm ${image}`.quiet().nothrow();
       }
     }),
   );
