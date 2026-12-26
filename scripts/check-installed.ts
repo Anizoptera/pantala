@@ -32,14 +32,17 @@ async function checkConsumer(dir: string) {
     current.binary && candidate.binary === current.binary,
     "Native library changed between runs",
   );
-  if (current.legacy) {
-    assert.equal(candidate.refusedLegacy, true, "A runtime upgrade accepted unversioned tables");
-    assert.deepEqual(candidate.observed, []);
-    console.log(
-      "Bun FFI: installed reads passed. Packed runtime refused legacy tables. No candidate reads ran.",
+  // The legacy control in service-client checks safe refusal. Here even a
+  // correct refusal leaves the consumer without the answers it depends on.
+  if (current.legacy || candidate.refusedLegacy) {
+    assert(current.legacy && candidate.refusedLegacy, "Unexpected table compatibility result");
+    assert.deepEqual(candidate.observed, [], "Legacy tables reached a service method");
+    throw new Error(
+      "Bun FFI substitution failed. Installed reads passed, but the packed runtime refused legacy tables before any read. Upgrade Rust and JS together, rebuild the library and regenerate the tables with cargo test.",
     );
-    return;
   }
+  for (const key of ["known", "matrix", "unknown", "routes"])
+    assert(Object.hasOwn(current, key), "Missing installed answer for " + key);
   assert.deepEqual(candidate, current, "Packed service reads differ from the installed consumer");
   console.log("Bun FFI: packed metadata and catalog reads match the installed consumer.");
 }
