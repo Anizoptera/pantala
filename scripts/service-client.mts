@@ -21,6 +21,8 @@ import { cTools } from "./cTools.ts";
 // @ts-ignore The import exists only there.
 import { fewPlaces } from "./fewPlaces.ts";
 // @ts-ignore The import exists only there.
+import { eagerSource } from "./eagerSource.ts";
+// @ts-ignore The import exists only there.
 import { secretTools } from "./secretTools.ts";
 // @ts-ignore The import exists only there.
 import { shapes } from "./shapes.ts";
@@ -403,6 +405,29 @@ async function checkLater(service: TextSearch, route: string) {
       ["AbortError", "none", "during conversion"],
     );
 
+  // Rust has its own copy once a call is made, so the caller can give its buffer away at once.
+  const given = new Float32Array([1, 2]);
+  const total = service.runningTotal(given);
+  structuredClone(given.buffer, { transfer: [given.buffer] });
+  same(await total, [1, 3]);
+  // What the caller gave away looks empty, and must not pass for an empty list.
+  assert.equal(given.length, 0);
+  assert.equal((await settled(service.runningTotal(given))).name, "TypeError");
+  assert.throws(() => service.scale(given as unknown as number[], 1), TypeError);
+  // A view that follows its buffer is measured when it is passed.
+  // Newer than the library this client compiles against.
+  const growing: ArrayBuffer & { resize(size: number): void } = Reflect.construct(ArrayBuffer, [
+    2,
+    { maxByteLength: 100_000 },
+  ]);
+  const following = new Uint8Array(growing);
+  assert.equal(service.checksum(following.fill(1)), 2);
+  growing.resize(100_000);
+  assert.equal(service.checksum(following.fill(1)), 100_000);
+  growing.resize(1);
+  assert.equal(service.checksum(following), 1);
+  assert.equal(service.checksum(new Uint8Array(new SharedArrayBuffer(3)).fill(2)), 6);
+
   // A stream works only for its reader, and leaving the loop ends it.
   assert.deepEqual(service.countUp(0), { ok: false, error: "nothing to count" });
   const count = (end: number) => {
@@ -656,9 +681,16 @@ async function checkJoined(service: { search: TextSearch; documents: DocumentToo
   const prefix = documents.streamFiles(70);
   const first = await prefix.next();
   assert(!first.done && first.value.left);
-  const skipped = prefix.next();
+  // As with a generator, an item that is already here goes to whoever asked before leaving. A read
+  // that still waits for Rust is cancelled instead.
+  const asked = prefix.next();
   await prefix.return!();
-  assert.deepEqual(await skipped, { done: true, value: undefined });
+  const second = await asked;
+  if (!second.done) {
+    assert.equal(second.value.name, "1");
+    second.value.left!.close();
+  }
+  assert.deepEqual(await prefix.next(), { done: true, value: undefined });
   await prefix.return!();
   assert.equal(search.openDocuments(), before + 1, "unread stream documents survived return");
   assert.equal(search.lineCount(first.value.left), 1);
@@ -920,6 +952,56 @@ const turn = () => new Promise((resolve) => setTimeout(resolve, 1));
   while (!inside()) await turn();
   leave.abort();
   assert.equal((await stuck).effect, "uncertain");
+}
+
+// A producer with a thread of its own waits for its reader. Whichever way the reader leaves, that
+// thread ends, what was read before still arrives, and no other stream notices.
+for (const binding of [
+  nativeCalls(file, eagerSource),
+  ...(addonFile ? [addonCalls(addonFile, "callTextSearch", eagerSource)] : []),
+]) {
+  const [first, second] = await Promise.all([openService(binding), openService(binding)]);
+  assert(first.ok && second.ok);
+  const { makeNumbers, made } = first.value;
+  const running = async (count: number) => {
+    while (made()[1] !== count) await turn();
+  };
+  const before = made()[0]!;
+  const room = 8;
+  const stalled = makeNumbers(1e6, room);
+  const sibling = makeNumbers(200, room);
+  assert.deepEqual(await stalled.next(), { done: false, value: 0 });
+  for (let turns = 0; turns < 30; turns++) await turn();
+  // One read takes 64 at most. Behind it only the producer's own room can fill, in both streams.
+  assert(made()[0]! - before <= 64 + 2 * room, "The producer ran ahead of its reader.");
+  await stalled.return!();
+  await running(1);
+
+  // The whole service closes while one reader stalls, one waits and one has just asked.
+  const left = second.value.makeNumbers(1e6, room);
+  assert.equal((await left.next()).value, 0);
+  const asked = second.value.makeNumbers(1e6, room).next();
+  second.value.close();
+  assert.deepEqual(await asked, { done: false, value: 0 });
+  const rest: number[] = [];
+  const ended = await settled(
+    (async () => {
+      for await (const number of left) rest.push(number);
+    })(),
+  );
+  assert.equal(ended.effect, "none");
+  same(
+    rest,
+    Array.from(rest, (_, at) => at + 1),
+  );
+  await running(1);
+
+  // The last number arrives although its producer ended long before.
+  const all: number[] = [];
+  for await (const number of sibling) all.push(number);
+  same(all, Array.from(Array(200).keys()));
+  assert.equal(made()[1], 0);
+  first.value.close();
 }
 
 // Closing refuses new calls at once, lets an accepted one answer and then drops what is left.

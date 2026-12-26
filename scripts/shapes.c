@@ -119,13 +119,20 @@ void mark_js_thread(void) { on_js_thread = 1; }
 
 _Bool release_fill(void) {
   pthread_mutex_lock(&fill_lock);
-  if (entered) {
+  if (entered && !released) {
     released = 1;
     pthread_cond_broadcast(&may_fill);
   }
   int observed = entered;
   pthread_mutex_unlock(&fill_lock);
   return observed;
+}
+
+// The next fill waits again.
+void hold_fill(void) {
+  pthread_mutex_lock(&fill_lock);
+  entered = released = 0;
+  pthread_mutex_unlock(&fill_lock);
 }
 
 int32_t slow_fill(uint8_t *bytes, size_t length, uint8_t with) {

@@ -58,10 +58,8 @@ The [Blood client](scripts/blood-client.mts) checks single-read native declarati
 
 ## Calls under load
 
-Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole owner through release. Preserve direct calls. Compare [Asupersync and Beacon](docs/measurements.md#lifecycle-sources) where their ownership rules differ.
+A producer thread behind a [bounded channel](README.md#call-rust-from-javascript) stops with its reader on return, cancellation and close. Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole owner through release. Preserve direct calls. Compare [Asupersync and Beacon](docs/measurements.md#lifecycle-sources) where their ownership rules differ.
 [Installed queue cases](docs/measurements.md#avoidable-work) exercise FIFO, cancellation, snapshot stability, callback delivery, places held until work ends, turns of about 2 ms and a bound on the arguments of unfinished calls. Work that was cancelled but still runs gives its bytes back early: the thread pool bounds how much of it exists.
-
-- [ ] Preserve progress under pressure. Edits: stream and callback delivery. Stall the reader, fill the queue and close without cancellation. Require the last promised item and independent shutdown.
 
 ## Foreign calls
 
@@ -90,11 +88,6 @@ Use the [observable differences](docs/compatibility.md#other-bridges) to decide 
 - [ ] wasm-bindgen and Neon host calls. Compare an explicit callback with host access under the same permissions. Check the returned answer and refusal of unauthorized calls.
 - [ ] UniFFI traits. Compare shared mutable state across methods, retained receivers and exactly one destructor.
 - [ ] Specta declarations. Compile equivalent Rust projections through both generators and compare installed TypeScript use.
-- [ ] OpenTUI conversions. Check signed zero, integer widths and subviews at the receiving function.
-- [ ] Termless replies. Feed bytes separately from draining. Preserve partial output, ordering and end of stream.
-- [ ] Atomic match delivery. Cancel mid-traversal with a stalled reader. Check final delivery and release against its own producer.
-- [ ] openai-oxide push delivery. Stall the receiver and close with a blocked producer. Check progress and final delivery.
-- [ ] noumena-ncode pull delivery. Stop reads, fill the producer queue and cancel. Check bounded retention and independent close.
 
 ## Comparisons without migration rights
 

@@ -220,11 +220,19 @@ function stream(source: Source): AsyncIterableIterator<unknown, undefined> {
   let at = 0;
   let open = true;
   let last: Promise<unknown> = Promise.resolve();
+  let reading = 0;
   function close() {
     open = false;
     source.close();
   }
   async function take(): Promise<IteratorResult<unknown, undefined>> {
+    try {
+      return await read();
+    } finally {
+      reading--;
+    }
+  }
+  async function read(): Promise<IteratorResult<unknown, undefined>> {
     if (open && at === ready.length) {
       try {
         const answer = await source.next(stop.signal);
@@ -250,9 +258,10 @@ function stream(source: Source): AsyncIterableIterator<unknown, undefined> {
     return { done: false, value };
   }
   return {
-    // Readers can ask again before they were answered. Rust would run both reads at once.
+    // Readers can ask again before they were answered. Rust would run both reads at once. The first
+    // goes out now, so closing the service right after it does not refuse it.
     next: () => {
-      const taken = last.then(take, take);
+      const taken = reading++ ? last.then(take, take) : take();
       last = taken;
       return taken;
     },

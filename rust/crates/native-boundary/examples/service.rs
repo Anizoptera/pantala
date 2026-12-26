@@ -351,6 +351,54 @@ pub mod few_places {
     }
 }
 
+/// A thread of its own makes numbers, whoever reads them.
+#[cfg(not(target_family = "wasm"))]
+#[calls::export]
+pub mod eager_source {
+    use std::{
+        pin::Pin,
+        sync::atomic::{AtomicU32, Ordering::SeqCst},
+        task::{Context, Poll},
+    };
+
+    use native_boundary::calls::Stream;
+    use tokio::sync::mpsc;
+
+    static MADE: AtomicU32 = AtomicU32::new(0);
+    static RUNNING: AtomicU32 = AtomicU32::new(0);
+
+    struct Unread(mpsc::Receiver<u32>);
+
+    impl futures_core::Stream for Unread {
+        type Item = u32;
+        fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<u32>> {
+            self.0.poll_recv(context)
+        }
+    }
+
+    /// The numbers below `end`. The thread waits while `room` of them are unread.
+    pub fn make_numbers(end: u32, room: usize) -> Stream<u32> {
+        let (numbers, unread) = mpsc::channel(room);
+        RUNNING.fetch_add(1, SeqCst);
+        std::thread::spawn(move || {
+            for number in 0..end {
+                // Fails once nobody can read it any more.
+                if numbers.blocking_send(number).is_err() {
+                    break;
+                }
+                MADE.fetch_add(1, SeqCst);
+            }
+            RUNNING.fetch_sub(1, SeqCst);
+        });
+        Stream::new(Unread(unread))
+    }
+
+    /// How many numbers all threads made, and how many threads still run.
+    pub fn made() -> [u32; 2] {
+        [&MADE, &RUNNING].map(|count| count.load(SeqCst))
+    }
+}
+
 #[cfg(not(target_family = "wasm"))]
 fn on_tokio(work: std::pin::Pin<Box<dyn Future<Output = ()> + Send>>) {
     static RUNTIME: std::sync::LazyLock<tokio::runtime::Handle> = std::sync::LazyLock::new(|| {
@@ -380,6 +428,7 @@ pub fn call_text_search(
         text_search::serve_call,
         document_tools::serve_call,
         word_tools::serve_call,
+        eager_source::serve_call,
         bridge_shapes::shapes::serve_call,
     ]
     .into_iter()

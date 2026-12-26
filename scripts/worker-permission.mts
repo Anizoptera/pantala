@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { addonCalls, cachedBinding, nativeCalls } from "native-boundary/binding";
+import { cLibrary, copyMemory } from "native-boundary/c";
 // @ts-ignore Generated beside the installed client.
 import { wordTools } from "./wordTools.ts";
 
@@ -29,8 +30,16 @@ if (!process.permission.has("worker")) {
   // Reuse after idle and drain overlapping calls before dropping the grant.
   assert.equal(await longestWord("a bb"), "bb");
   assert.deepEqual(await Promise.all([longestWord("c"), longestWord("d")]), ["c", "d"]);
+  // Functions and variables of a C library need the same grant, also after it was given once.
+  const c = cachedBinding(
+    cLibrary(file, { address: { symbol: wordTools.symbol, data: "address" } }),
+  );
+  assert(c().ok);
   process.permission.drop("ffi");
   assert(!read().ok);
+  const lost = c();
+  assert(!lost.ok && lost.error.effect === "none");
+  assert.throws(() => copyMemory(1n, 1), /permission/i);
   assert.throws(() => countWords("x"), /permission denied/i);
 
   // Lose worker access after admission. The forwarding addon can observe

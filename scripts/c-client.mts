@@ -1,5 +1,6 @@
 // Runs on each host against scripts/shapes.c and the system's own C library.
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { openService } from "native-boundary/binding";
 import {
   addressOf,
@@ -72,6 +73,7 @@ const declarations = {
   mark_js_thread: { args: [], returns: "void" },
   gather: { args: ["cstring", "...", "i32", "i64"], returns: "i64", later: true },
   release_fill: { args: [], returns: "bool" },
+  hold_fill: { args: [], returns: "void" },
   slow_fill: { args: ["bytes+usize", "u8"], returns: "i32", later: true },
   gatherText: {
     symbol: "gather",
@@ -111,6 +113,35 @@ assert.equal(c.sum(bytes), 12n);
 // A caller can shadow length without shortening the view that supplies the pointer.
 assert.equal(c.sum(Object.defineProperty(new Uint8Array([3, 5]), "length", { value: 1 })), 8n);
 assert.deepEqual([c.sum(new Uint8Array()), c.sum(null)], [0n, 0n]);
+// A view is measured when it is passed, whatever became of its buffer. C writes into the same memory.
+// Both are newer than the library this client compiles against, or missing from it.
+const growing: ArrayBuffer & { resize(size: number): void } = Reflect.construct(ArrayBuffer, [
+  2,
+  { maxByteLength: 100_000 },
+]);
+const { Memory } = Reflect.get(globalThis, "WebAssembly") as {
+  Memory: new (size: object) => { buffer: ArrayBuffer; grow(pages: number): void };
+};
+const following = new Uint8Array(growing);
+const { fill } = c;
+for (const size of [2, 100_000, 1]) {
+  growing.resize(size);
+  fill(following, 1);
+  assert.equal(c.sum(following), BigInt(size));
+}
+const memory = new Memory({ initial: 1, maximum: 2 });
+const old = new Uint8Array(memory.buffer, 65_535);
+fill(old, 9);
+memory.grow(1);
+assert.equal(c.sum(new Uint8Array(memory.buffer, 65_535, 1)), 9n);
+const shared = new Uint8Array(new SharedArrayBuffer(3));
+fill(shared, 5);
+assert.deepEqual([...shared], [5, 5, 5]);
+// What the caller gave away looks empty. It must neither pass for that nor show C where it was.
+const given = Uint8Array.of(1, 2);
+structuredClone(given.buffer, { transfer: [given.buffer] });
+for (const gone of [given, old]) assert.throws(() => c.sum(gone), TypeError);
+assert(Object.is(c.echo_f32(-0), -0) && Object.is(c.mixed(0, -0, 0, 0), 0));
 assert.deepEqual([c.text_length("é"), c.text_length(""), c.text_length(null)], [2n, 0n, 99n]);
 assert.throws(() => c.text_length("a\0b"), TypeError);
 assert.deepEqual([c.greeting(true), c.greeting(false)], ["héllo", null]);
@@ -217,6 +248,19 @@ for (let delay = 1; !c.release_fill(); delay = Math.min(2 * delay, 64)) {
 assert.deepEqual(await filling, [3, 100_000]);
 assert(first.every((b) => b === 1) && second.every((b) => b === 2));
 
+// Closing refuses new calls. C still owns the buffer of the running one, which ends as promised.
+c.hold_fill();
+const closing = await open(
+  cLibrary(file, { slow_fill: { args: ["bytes+usize", "u8"], returns: "i32", later: true } }),
+);
+const lastly = new Uint8Array(5);
+const unfinished = closing.slow_fill(lastly, 3);
+closing.close();
+assert.throws(() => closing.slow_fill(lastly, 4));
+while (!c.release_fill()) await new Promise((done) => setTimeout(done, 1));
+assert.equal(await unfinished, 5);
+assert.deepEqual([...lastly], [3, 3, 3, 3, 3]);
+
 // The extra arguments of a variadic function, fewer and more than any register set holds.
 const extra = ["cstring", "...", "i32", "u32", "i64", "cstring", "bytes"] as const;
 const variadic = await open(
@@ -282,6 +326,17 @@ assert(address);
 assert.equal(cFunctionAt(address, ["i32"], "i32")(5), -5);
 if (host === "node") {
   assert.throws(() => cLibrary(file, { twice: { args: [Point], returns: Point } }), /by value/);
+  // Node would run it on the wrong thread, so C never gets it.
+  const strangers = await open(
+    cLibrary(file, {
+      listen: {
+        args: [{ callback: ["u32"], returns: "void", keep: true, anyThread: true }],
+        returns: "void",
+      },
+    }),
+  );
+  assert.throws(() => strangers.listen(() => {}), /only on the thread that made it/);
+  strangers.close();
 } else {
   const s = await open(
     cLibrary(file, {
@@ -325,6 +380,54 @@ if (host === "node") {
   assert.equal(await told, 77);
   c.unlisten();
   threads.close();
+
+  // The library closes while a notification is on its way. It arrives or it does not, and no other
+  // one follows.
+  for (let round = 0; round < 20; round++) {
+    const leaving = await open(
+      cLibrary(file, {
+        listen: {
+          args: [{ callback: ["u32"], returns: "void", keep: true, anyThread: true }],
+          returns: "void",
+        },
+        notify_from_thread: { args: ["u32"], returns: "i32", later: true },
+      }),
+    );
+    const arrived: number[] = [];
+    leaving.listen((value) => {
+      arrived.push(value);
+      // Again from inside its own delivery.
+      leaving.close();
+    });
+    const sent = leaving.notify_from_thread(round);
+    if (round % 2) leaving.close();
+    assert.equal(await sent, 0);
+    leaving.close();
+    c.unlisten();
+    await new Promise((done) => setTimeout(done, 1));
+    assert(arrived.length <= 1 && arrived.every((value) => value === round));
+  }
+}
+
+// Where Bun may not compile, only structs by value are lost, and that shows while opening. The
+// library itself has started by then, so nobody may claim that nothing happened.
+if (host === "bun") {
+  const ffi: { cc: unknown } = createRequire(import.meta.url)("bun:ffi");
+  const { cc } = ffi;
+  const denied = Error("compiling is forbidden");
+  ffi.cc = () => {
+    throw denied;
+  };
+  try {
+    const refused = await openService(cLibrary(file, { twice: { args: [Point], returns: Point } }));
+    assert(!refused.ok && refused.error.effect === "uncertain");
+    assert.equal(refused.error.causes[0], denied);
+    const plain = await open(cLibrary(file, { echo_i8: { args: ["i8"], returns: "i8" } }));
+    assert.equal(plain.echo_i8(-3), -3);
+    plain.close();
+  } finally {
+    ffi.cc = cc;
+  }
 }
 
 // The system finds its own library by name.
