@@ -56,6 +56,8 @@ mkdir -p /work/src /work/tmp && cd /work/src && tar xf /in/src.tar
 # libc and GCC together: without -B, GCC can pick the build CPU's assembler.
 if [ "$BUILDARCH" != "$TARGETARCH" ]; then
   ln -s "/target/usr/lib/$CPU-linux-gnu" /usr/lib/
+  # Bun compiles C call adapters at runtime outside GCC's sysroot.
+  ln -s "/target/usr/include/$CPU-linux-gnu" /usr/include/
   case "$CPU" in
     x86_64) ln -s /target/usr/lib64 /lib64 ;;
     aarch64) ln -s /target/lib/ld-linux-aarch64.so.1 /lib/ ;;
@@ -68,7 +70,7 @@ fi
 # Replace the whole build only when dependencies or tools can change.
 shopt -s globstar
 key=$(sha256sum rust/Cargo.lock rust/**/Cargo.toml rust-toolchain.toml /in/run.sh /in/Dockerfile | sha256sum | cut -d' ' -f1)
-export CARGO_HOME=/build/$key
+export CARGO_HOME=/build/$BUILDARCH-$key
 export CARGO_TARGET_DIR=$CARGO_HOME/target
 # Archive dates cannot prove freshness across checkouts. The lock covers
 # invalidation and both builds, so no reader sees a partially cleaned tree.

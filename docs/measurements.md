@@ -455,7 +455,7 @@ With the shared function alone, copying the entire ordinary compiler output left
 
 On Linux, reuse compilation only. Keep one Cargo cache per architecture. Replace it when the toolchain, build recipe or dependency graph changes. A source edit must invalidate workspace outputs on native and Wasm even if file dates go backwards, while retaining unchanged dependencies. Run every installed client and Rust test on cache hits. Break a client alone to expose a cached verdict. Measure cold, source edit and warm runs separately through cleanup.
 
-The compiler can run on the build CPU. Check the target separately in the Rust tests and each JS runtime. Load both C and Rust libraries there. A successful cross-build alone says nothing about register layout or callback delivery.
+The compiler can run on the build CPU. Check the target separately in the Rust tests and each JS runtime. Load both C and Rust libraries there. Exercise Bun's inline C calls too. They need the target headers at runtime even when GCC built the library successfully. A successful cross-build alone says nothing about register layout or callback delivery.
 
 Use the unpacked local archive outside the checkout. The following checks used Bun 1.5.0, Node 26.15.1 and Deno 2.9.9 on macOS arm64 with TypeScript 7.1.2 (2026-12-20). These are isolated clients. They establish neither adoption nor a speed ranking.
 
