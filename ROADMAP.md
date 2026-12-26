@@ -20,11 +20,7 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 ## Independent coverage
 
-- [ ] Reject missing inline elements in reused storage. Edits: src/layout.ts and scripts/c-client.mts. A sparse array must fail before native entry.
-- [ ] Preserve field names that trigger inherited setters. Edits: src/layout.ts and scripts/c-client.mts. Require an own property on the decoded value.
-- [ ] Check the public offsets against the compiled layout. Edits: scripts/shapes.c and scripts/c-client.mts. Remove hand-copied positions.
-
-The [installed C client](scripts/c-client.mts) checks view bounds, native layouts after declaration changes, single argument reads and immediate and retained callbacks after revoking the caller’s declarations.
+The [installed C client](scripts/c-client.mts) compares offsets with C after declaration changes. It checks view bounds, sparse writes, inherited field names, single argument reads and immediate and retained callbacks after revoking the caller’s declarations.
 
 Use [source requirements](docs/compatibility.md#proof-of-coverage) for the operation under review. Extend the existing outside clients. Do not build a parallel registry of implementation names.
 
