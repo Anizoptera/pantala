@@ -2,69 +2,122 @@
 
 ## Maintainer requirements
 
-The [maintainer's HLD](HLD.md) sets the floor. Own reusable Rust ↔ JS behavior in one library. Fully replace `ts-rs`. Cover FFI in both directions, prioritizing Bun, then Node.js, then Deno. Support JS calls into WebAssembly and WebAssembly calls back into JS.
-
-Give callers one typed operation per job. Install only what it needs. Automatically choose the richest permitted answer within the caller's limits. Preserve wire behavior, state and control over effects. Keep long work responsive, progressive and cancellable. Never replay uncertainty or lose cleanup. Minimize disclosure and total work through release. [Truth and limiting harm come first](HLD.md#who-decides).
+The [HLD](HLD.md) requires one typed operation per job, full `ts-rs` replacement, bidirectional FFI and Wasm, and an experimental Blood path. Preserve effects, wire behavior, ownership, responsiveness and disclosure limits before optimizing. The library owns reusable decisions. Applications own permissions and acceptable losses.
 
 **Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name, a deployment, new public loader callbacks and a universal Wasm port still need a ruling. Only the maintainer can change caller guarantees, costs, risks or permissions.
 
-**Work order.**
+Read top down. Dependencies precede users. Among ready tasks, prefer the most caller harm or blocked work removed per unit of effort. Skip only the step a hold prevents. An unchecked comparison names a decision, not a promise to copy a reference.
 
-Before publication, prove [adoption](#adoption) against current consumers in isolation. Keep local validation separate from permission to publish. Check [reference coverage](docs/compatibility.md#proof-of-coverage) independently of the examples that ship.
+## Evidence for installed calls
 
-1. The first release, held until the maintainer says so. The project may get a different name first, so rename nothing before that choice. If the name stays, the npm package is `@anizoptera/native-boundary` and the crates keep theirs. Once released, a new name breaks every import. Before publishing, rerun the [Linux check](AGENTS.md#rules) on the revision to release and test each consumer against the exact packages from a local registry.
-2. After release, integrate the [UUID bridge](#uuid-bridge) and [terminal UI](#terminal-ui) using the released packages. Both repositories count as public. Keep this library out of public changes until then.
+Use the [outside clients](docs/measurements.md#installed-binding-clients). Build once per input set and run isolated clients in parallel against that archive. A passing example covers only its observed route.
 
-**Derived design.** The delivery order, interfaces and checks below are proposals. [Injecting a failure after real release](docs/measurements.md#recovery-across-callers) exposed retries in a cached loader and an independent fresh open. Even fixing an inner loader leaves outer callers free to repeat the mistake.
-
-## Protect recovery through the first call
-
-Keep the cached metadata and catalog clients on the [installed factories](#typescript-factories). Use the [caller controls](docs/measurements.md#recovery-across-callers) when changing their bindings. Passing by translating errors or choosing retries in either client fails the delivery.
-
-Each result includes its first [outside client](docs/boundary.md#package-adoption) and the [failure checks](docs/boundary.md#verification) through cleanup and next use. Compare [exposure](docs/boundary.md#release-exposure) and [whole-call cost](docs/measurements.md#avoidable-work) against the incumbent and smaller equivalent answers. Keep installed use and [adoption](#adoption) separate.
-
-**For each installed result** use the [host and build matrix](docs/boundary.md#runtime-coverage). Build once per input set, then run isolated host clients in parallel against that archive. Use the same cases for [selection alone and ordinary calls](docs/boundary.md#selection-and-recovery-checks). A missing host, route or direction fails its claim even if every discovered test passes.
-
-### TypeScript factories
-
-Bind existing exports [as one service per open](docs/boundary.md#from-installation-to-the-ordinary-call). Use the [packed API](README.md#bind-a-service) in the client module. Supply required members, producer conversions, permitted host bindings and lifetime. Export the domain calls. Keep raw handles, adapter outcomes and selector callbacks private.
-
-Share the recovery decision wherever selection remains. Preserve [existing imports and behavior](README.md#when-fallback-is-safe) separately. A thrown error alone cannot grant a retry and the old helpers accept a returned refusal as success. Keep the compiler out of every runtime build.
-
-Reuse the [installed reader and bridge](docs/measurements.md#installed-binding-clients). Preserve both metadata readers, [generated member lookup](docs/boundary.md#resolving-the-interface) and the separate [producer checks](docs/boundary.md#matching-a-call). The fixed reader needs no selector. An independent async open binds conversion and batch together and collects held replies without resubmitting.
+- [ ] Derive [expected calls](docs/compatibility.md#proof-of-coverage) from the metadata and catalog entry points and pinned interfaces first. Edits: installed checks. Remove a required call with its test and reject the omission. Allow an unrelated missing export.
+- [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish skipped engines and SIMD, refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
+- [ ] Enforce [exposure limits](docs/boundary.md#release-exposure) before choosing routes. Edits: generation and artifact checks. Inspect JS, native paths, stderr, errors and unused fallback code separately.
+- [ ] Verify automatic choices on live inputs. Edits: selector and installed clients. Change permission, size and available capacity without reopening. Compare forced routes, fidelity and owner continuity.
+- [ ] Prove C work leaves the JS thread. Edits: C fixture and client. A synchronous control must fail even with a timer ticking outside the call.
+- [ ] Prove cleanup after abandoned delivery. Edits: service client. Observe creation, withdrawal and final destruction independently of promise settlement.
+- [ ] Verify close with accepted work. Edits: service client. Count destruction from a second open after the last accepted turn.
 
 ## Adoption
 
-Before counting a replacement, check its branch or patch against the current consumer. Inspect three-way conflicts even when the check exits successfully. A trial can pass against an older interface. Trace the resolved package and binary, run the ordinary client and withhold each delegated operation in turn.
+Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits. Inspect three-way conflicts even on success. Trace the resolved package and binary. Rebuild embedded copies. Withhold each [delegated decision](docs/boundary.md#what-to-share) separately, including on successful fallback. Public changes wait for release.
 
-In authorized installations [migrate connected retries together](docs/boundary.md#package-adoption). Rebuild embedded copies. [Prove each decision moved](docs/boundary.md#what-to-share), including when a fallback succeeds. Edits: migration tooling, manifests, builds and adopting clients.
-
-On the Rust side switch each authorized consumer per installed feature. For each [exact write](docs/boundary.md#validate-the-final-write), delegate length validation and copying after the producer checks ownership and handles discard. Force refusal in the installed writer alone and require the producer to retain the claim without writing. Keep discard and release local. Edits: manifests, producers, decoders and generated outputs.
+- [ ] Compare the service consumer's pinned Rust and vendored JS with the candidate. Edits: private installation and generated bindings. Exercise old and new endpoints both ways before changing pins.
+- [ ] Keep both metadata readers and the catalog on [shared recovery](docs/measurements.md#recovery-across-callers). Edits: factories and connected loaders. Vary missing members, permission and rollback. Preserve fixed selection and block outer retries on uncertainty.
+- [ ] Verify the [typed service](README.md#bind-a-service) from the installed entry. Edits: generator and outside clients. Reject signature drift even when lookup succeeds. Emit wrapper declarations without leaking adapter types or compiler dependencies.
+- [ ] Verify ordered session commands and replies. Edits: installed session client and producer. Fail conversion before a valid command and cancel during delivery. Preserve order and distinguish refusal from a damaged reply.
+- [ ] Delegate [exact writes](docs/boundary.md#validate-the-final-write) on each authorized Rust path. Edits: producers and decoders. Refuse the installed writer alone. Require no write, retained ownership and local discard.
 
 ### UUID bridge
 
-- [ ] **Verify the conversion and batch replacement** on every forced route. The trial branch names a local copy and must never be pushed. After release replace that path with the released version, regenerate and rerun the shared suites before an authorized merge. The repository is public and its unpushed commits already carry the built JS package, so its main branch waits for the release too. Edits: dependency, lockfile and installed package.
+- [ ] Verify conversion and batch on every forced route and automatic selection. Edits: isolated bridge and generated calls. Preserve synchronous use, shared generator state and collection without resubmission. Never push the trial branch.
 
 ### Terminal UI
 
-- [ ] **Reconcile the saved patch** for text, logic, frames, selection and tickets with the current manifest, FFI wrapper and Rust guidance before relying on its tests. Keep the local path and bundled JavaScript private. After release replace both with the released packages, regenerate and run the full lab check on both runtimes. Keep writeback of changed state in the consumer because only it knows its records. The maintainer allowed local commits, no pushes. Edits: manifest, producer module, generated binding, drivers and lockfile.
+- [ ] Resolve the terminal patch conflicts against current sources in isolation. Edits: private patch, manifest, FFI wrapper and Rust guidance. Require a conflict-free application preserving current behavior.
+- [ ] Run the reconciled replacement through both lab runtimes. Edits: generated binding, producer and drivers. Compare text, logic, frames, selection and ticket release. Keep state writeback local.
+
+## Calls under load
+
+Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole owner through release. Preserve direct calls. Compare [Asupersync and Beacon](docs/measurements.md#lifecycle-sources) where their ownership rules differ.
+
+- [ ] Decide overload behavior from caller guarantees before changing admission. Edits: call contract. Distinguish a required immediate snapshot from an input that may be read later. Escalate any new refusal or cost.
+- [ ] Separate call ownership from queue and receipt lookup without changing behavior. Edits: calls, port and installed service client. Preserve FIFO, per-module limits and accepted work across close.
+- [ ] Reserve count and bytes before copying. Edits: call admission and Rust executor. Saturate waiting, running and unread work separately. Reentry and sibling retries must share capacity and restore it once.
+- [ ] Separate withdrawal from executor stop and last access. Edits: calls, task pool and port. Cancel before acceptance, during delivery and after commit. Require no replay, premature reuse or lost cleanup failure.
+- [ ] Preserve progress under pressure. Edits: stream and callback delivery. Stall the reader, fill the queue and close without cancellation. Require the last promised item and independent shutdown.
+
+## Rust declarations and migration
+
+- [ ] Establish [ts-rs parity](docs/compatibility.md#rust-to-typescript) against published and later source cases separately. Edits: derive, types and integration clients. Cover Cargo features, trait users, overrides, aliases, warnings and isolated builds.
+- [ ] Verify [directional wire types](docs/compatibility.md#shared-types-in-installed-calls). Edits: generator and installed codecs. Change a nested field once. Cross old and new writers, readers and callbacks against actual serialized values.
+- [ ] Preserve downstream generation. Edits: export publisher and [declaration consumers](docs/measurements.md#declaration-consumers). Interrupt publication and check stale files, qualified imports, finite values and dependent decoders.
+- [ ] Automate breaking migrations. Edits: migration tooling, manifests, imports and generated outputs. Preview changes, interrupt and resume, rerun without edits and compile existing clients. Keep the compiler out of runtime bundles.
+
+## Foreign calls
+
+Compare [host interfaces](docs/compatibility.md#foreign-calls) in Bun, Node.js, Deno order. Use the actual callee and both Linux architectures. A refusal documents a limit. It does not settle whether a different implementation can preserve the call.
+
+- [ ] Cover symbols, process lookup, runtime compilation and pointer calls. Edits: C bindings and clients. Vary permissions, exported data, null values and owner lifetime separately.
+- [ ] Resolve by-value layouts including Node refusals. Edits: host adapters and C fixtures. Compare nested offsets, register returns and writeback against target C.
+- [ ] Resolve variadic floats and structs. Edits: host adapters and C fixtures. Cross the register boundary with mixed fixed and extra arguments and compare a typed native wrapper.
+- [ ] Pair errors with results for Koffi and node-ffi-rs cases. Edits: native call adapters and C client. Compare a same-thread wrapper with direct host capture under interleaved successes and failures.
+- [ ] Check Koffi wide text. Edits: C client and conversions. Distinguish units, terminators, embedded zeros and returned storage. Keep Windows claims separate.
+- [ ] Verify [foreign-thread callbacks](docs/boundary.md#native-calls-to-js), including Node restrictions. Edits: C hosts and callback client. Separate notification from returning an answer. Close during registration, delivery and return.
+- [ ] Verify caller memory against Koffi, napi-rs and wasm-bindgen cases. Edits: span bindings and installed clients. Require explicit copy or live semantics through detachment, growth, cancellation and release.
 
 ## WebAssembly
 
-Use the [same factory decisions](#typescript-factories) on Bun, Node.js and Deno. Bind [Wasm exports and imports](docs/compatibility.md#wasm-bindings) independently of a native port. A compiled module can be shared without sharing an instance, its authority or its state.
+- [ ] Bind [signature evidence](docs/compatibility.md#wasm-bindings) to compiled artifacts. Edits: Wasm loader and generator. Change a return width under identical names. Reject before startup where signatures are promised.
+- [ ] Verify imports and exports independently on each server. Edits: Wasm clients. Share code across instances, grow memory, withdraw one caller and trap during startup. Preserve the sibling without replay.
+- [ ] Extend browser and edge checks beyond value examples. Edits: browser client and Worker tests. Compare wasm-bindgen callbacks, suspension, progress, cancellation and trap recovery on each available engine.
 
-Reuse the [installed calls in both directions](docs/measurements.md#installed-binding-clients). Preserve [instance ownership](README.md#bind-a-wasm-module), independent withdrawal and [startup effect checks](docs/measurements.md#wasm-ownership-and-initialization) across native and Wasm alternatives.
+## Reference decisions
 
-**Proposals, not queued.** No permitted caller needs either yet. Both come from [wasmshake](https://github.com/sudo-kw/wasmshake), read at `4941b31`.
+Use the [observable differences](docs/compatibility.md#other-bridges) to decide whether a caller needs a new path. Edits: the corresponding installed comparison and its contract. Keep private callers under their aliases. These comparisons grant no migration rights.
 
-- **Callbacks where the host refuses to compile at run time.** Cloudflare Workers reject `new WebAssembly.Module(bytes)`, so a JS function cannot be turned into a table entry by generating a small module. The alternative reserves slots at the end of the function table at build time. Each slot calls one import with its slot number and JS maps the number to the callback ([mechanism](https://github.com/sudo-kw/wasmshake/blob/4941b31/guide.md#L211-L214)). Limits: a fixed number of slots per signature. When the host creates the table, it must also be told the larger size, or loading fails with `LinkError` ([finding](https://github.com/sudo-kw/wasmshake/blob/4941b31/benchmarks/big-name-targets.md)). Open here: who releases a slot, and what a late call through a reused slot reaches. Promote it when a client must pass callbacks into Wasm on such a host.
-- **A module delivered in two files.** A first call to rarely used code can load a second module that shares the first one's memory, globals and table. A call into Wasm cannot wait, so on a browser's main thread the second file must be downloaded before a call can need it ([notes](https://github.com/sudo-kw/wasmshake/blob/4941b31/research/09_wasm_splitting_lazy_loading.md)). A binding must then treat both as one instance: one owner, one close, and a failed second load reported as a failed call that may already have had effects, never as a reason to replay it. Promote it when a client ships such a module.
+- [ ] napi-rs and Neon retained callbacks. Require push delivery after registration returns, a decision where needed and no invocation after withdrawal.
+- [ ] napi-rs object identity. Compare repeated handles, equality, constructors and independent closure against shared state.
+- [ ] Neon host values. Check receivers, descriptors, thrown identity and environment lifetime where a plain value loses behavior.
+- [ ] UniFFI traits. Compare shared mutable state across methods, retained receivers and exactly one destructor.
+- [ ] Specta declarations. Compile equivalent Rust projections through both generators and compare installed TypeScript use.
+- [ ] OpenTUI conversions. Check signed zero, integer widths and subviews at the receiving function.
+- [ ] Termless replies. Feed bytes separately from draining. Preserve partial output, ordering and end of stream.
+- [ ] oh-my-pi and Atomic match delivery. Pause the callback and cancel mid-traversal. Count queued and delivered matches separately.
+- [ ] openai-oxide push delivery. Stall the receiver and close with a blocked producer. Check progress and final delivery.
+- [ ] noumena-ncode pull delivery. Stop reads, fill the producer queue and cancel. Check bounded retention and independent close.
+- [ ] Parked parser. Compare versioned bytes, exact numbers, option layout, stream handles, cancellation and browser builds. Preserve its pure-call retry policy.
+- [ ] Held data exports. Check the original generated contracts and downstream readers in isolation. Keep the implementation hold.
+- [ ] Held inspector. Trace worker cancellation and one release of each returned string. Exclude the retired interface.
+- [ ] Legacy codec. Establish current use before comparing empty calls and required-size retries. Keep the implementation hold.
+- [ ] System libraries. Check directory entry lifetime through refill and close, including a real read failure. Keep filesystem policy local.
+
+## Conditional design choices
+
+Investigate only when the named operation needs it. Keep required capabilities open even without an adopter.
+
+- [ ] For callbacks without runtime compilation, compare direct imports with [wasmshake slots](docs/compatibility.md#wasm-bindings). Edits: Wasm build comparison. Exhaust slots and deliver a late call after reuse.
+- [ ] For split Wasm, compare preloading with suspension. Edits: module client. Fail the second load after an effect and require one close without replay.
 
 ## Blood libraries
 
-[Its native and WebAssembly builds work](README.md#call-a-blood-library-experimental) as an experimental arm. Keep it out of every other path. The language's own security policy says its ownership checker "still accepts some unsafe programs" (read 2026-12-23), and no caller needs it yet.
+Keep [Blood experimental](README.md#call-a-blood-library-experimental). These proposals depend on a caller needing the operation.
 
-**Proposals, not queued.** Promote one when a client ships a Blood library that needs it.
+- [ ] Generate declarations from the emitted header. Edits: generator and Blood client. Change one width and reject a stale binding.
+- [ ] Compare worker execution with a native wrapper. Edits: Blood client. Distinguish zero from a crash on the executing thread, including Deno.
+- [ ] Check callback reentry. Edits: Blood fixture. Preserve the outer crash record through a nested call or refuse before entry.
 
-- **Declarations from the header.** Blood writes a C header, and callers copy its signatures by hand. A wrong copy can corrupt memory.
-- **Calls on another thread and callbacks.** The worker that runs the call would have to read the crash record itself. On Deno none of our code runs on that thread.
+## Performance after correctness
+
+- [ ] Qualify [benchmark evidence](docs/measurements.md#avoidable-work) before ranking. Edits: comparison clients outside archived programs. Reject missing rows, stale writes and same-size corruption through cleanup.
+- [ ] After correctness, compare direct calls, fusion, batching, columns and retained replies. Edits: measured routes. Charge startup, conversions, first useful result, recovery, release and retained bytes. Check held-out inputs before changing defaults.
+
+## Release and public integration
+
+- [ ] Obtain the maintainer's naming decision before renaming. Edits: package metadata and imports. If unchanged, use `@anizoptera/native-boundary` and keep the crate names.
+- [ ] Verify the exact candidate from an isolated registry in each consumer. Edits: release inputs. Resolve actual artifacts, build all affected outputs and rerun [Linux checks](AGENTS.md#rules) on the release revision.
+- [ ] Publish only on explicit instruction. Edits: authorized release metadata. Match published artifacts to the verified candidate. A release grants no push or merge permission.
+- [ ] After release, replace the UUID trial's local dependency and regenerate. Edits: manifest, lockfile and installed package. Rerun all routes before an authorized merge. Hold main pushes until release.
+- [ ] After release, replace the terminal patch's local path and bundled JS. Edits: manifest, lockfile and generated binding. Require both lab runtimes to pass on the released packages.
