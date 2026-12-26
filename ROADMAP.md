@@ -34,20 +34,20 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 - [x] Queued session conversion failure, protocol rejection, start, event, cancel acknowledgement and cancelled terminal arrive in order on both builds.
 - [x] Damaged queued replies retain uncertain effects. Invalid UTF-8 fails while a real replacement character and BOM survive.
 - [x] Truncated columns, side bytes and numeric arrays fail with old bytes still available.
-- [ ] Reject invalid packed and queued receipts. Edits: call decoding and installed addon client. Supply a negative length and unknown outcome after execution.
-- [ ] Prevent a delivery exception from claiming refusal. Edits: reply classification and allocation fault control. Require uncertainty despite a false effect property.
-- [ ] Refresh the consumer runtime. Edits: vendored JS and installed copy. Compare all reads after packing and repeat ordered cancellation.
-- [ ] Delegate [exact writes](docs/boundary.md#validate-the-final-write) on each authorized Rust path. Edits: producers and decoders. Refuse the installed writer alone. Require no write, retained ownership and local discard.
+- [x] Installed addon rejects negative lengths and unknown completion codes after execution.
+- [x] Allocation failure claiming refusal preserves uncertainty, the original error and a single execution.
+- [x] Packed and embedded decoders agree on the four reads. Live cancellation stays ordered. The generated service supersedes the handwritten receipt copy.
 
 ### UUID bridge
 
+- [ ] Check the batch slot against the replacement. Edits: isolated bridge. If it survives, delegate [exact writes](docs/boundary.md#validate-the-final-write). Refuse that writer alone and require unchanged bytes, retained ownership and local discard.
 - [ ] Verify synchronous conversion on forced and automatic routes. Edits: isolated UUID bridge and generated calls. Require the same generator state across calls. Keep trial changes local.
 - [ ] Verify UUID batches on forced and automatic routes. Edits: trial bridge and installed client. Collect short replies without resubmission. Keep trial changes local.
 
 ### Terminal UI
 
 - [ ] Resolve the terminal patch conflicts against current sources in isolation. Edits: private patch, manifest, FFI wrapper and Rust guidance. Require a conflict-free application preserving current behavior.
-- [ ] Run the reconciled replacement through both lab runtimes. Edits: generated binding, producer and drivers. Compare text, logic, frames, selection and ticket release. Keep state writeback local.
+- [ ] Run the reconciled replacement through both lab runtimes. Edits: generated binding, producer and drivers. Compare text, logic, frames and selection. Interrupt delivery and verify cleanup and next use against the original ticket path. Keep state writeback local.
 
 ## Calls under load
 
