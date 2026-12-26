@@ -431,7 +431,7 @@ Run `bun run pack:local` with an absolute output directory. Install the archive 
 
 Run `bun run check:installed` separately from `bun run check`. It compiles outside clients against the packed declarations and exercises native FFI and Wasm on all three server hosts, Node-API on Bun and Node, and Wasm in available browsers and `workerd`. This requires the pinned toolchains and a native linker. A skipped host gives no evidence about that host.
 
-With the [local service client](docs/measurements.md#installed-binding-clients), add `--consumer` to compare Bun FFI metadata, catalog reads and a stateful object through release against the same binary. A type fingerprint refusal means that replacement failed. Follow [the service upgrade instructions](#call-rust-from-javascript) before using the new runtime.
+With the [local service client](docs/measurements.md#installed-binding-clients), add `--consumer` to compare metadata, catalog reads and a stateful object through release on the same binary. Bun must deliver them through FFI and recover through Node-API in development when the FFI file is missing. A type fingerprint refusal means that replacement failed. Follow [the service upgrade instructions](#call-rust-from-javascript) before using the new runtime.
 
 These checks exercise selected calls. They cannot establish [full compatibility](docs/compatibility.md#proof-of-coverage) or show that your application uses the replacement. Check your ordinary entry point with the packed dependency and verify that withholding the replaced operation changes the result.
 

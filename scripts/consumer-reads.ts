@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 export type ConsumerReads = {
   binary: string;
   observed: string[];
+  recovery?: [string, string][];
   legacy?: boolean;
   refusedLegacy?: true;
   known?: object;
