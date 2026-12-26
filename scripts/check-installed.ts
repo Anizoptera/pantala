@@ -1,10 +1,45 @@
 import { $ } from "bun";
+import assert from "node:assert/strict";
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { suffix } from "bun:ffi";
 import { name, version } from "../package.json";
 import { checkServerless } from "./check-serverless";
+
+async function checkConsumer(dir: string) {
+  // Separate processes keep the module cache and native host of one install
+  // from satisfying the other. The caller owns the answers and private names.
+  const read = async (...install: string[]) =>
+    (await $`bun --no-addons .private/consumer.mts ${install}`.quiet().json()) as {
+      binary: string;
+      observed: string[];
+      legacy: boolean;
+      refusedLegacy?: true;
+    };
+  const baseline = read();
+  const packed = read(dir);
+  await together([baseline, packed]);
+  const current = await baseline;
+  const candidate = await packed;
+  // Independent of the exercises in the client. Dropping a call and its
+  // assertion together must still fail, even if both installations agree.
+  assert.deepEqual(current.observed, ["metadata", "matrix", "metadata", "catalog"]);
+  assert(
+    current.binary && candidate.binary === current.binary,
+    "Native library changed between runs",
+  );
+  if (current.legacy) {
+    assert.equal(candidate.refusedLegacy, true, "A runtime upgrade accepted unversioned tables");
+    assert.deepEqual(candidate.observed, []);
+    console.log(
+      "Bun FFI: installed reads passed. Packed runtime refused legacy tables. No candidate reads ran.",
+    );
+    return;
+  }
+  assert.deepEqual(candidate, current, "Packed service reads differ from the installed consumer");
+  console.log("Bun FFI: packed metadata and catalog reads match the installed consumer.");
+}
 
 // Keep the importer outside this package's self-reference and paths aliases.
 // Wait for every reader even on failure before removing its inputs.
@@ -16,6 +51,9 @@ async function together(jobs: PromiseLike<unknown>[]) {
       "Installed binding check failed.",
     );
 }
+const args = process.argv.slice(2);
+if (args.length > 1 || (args.length && args[0] !== "--consumer"))
+  throw new Error("Use bun run check:installed [--consumer].");
 const dir = await mkdtemp(join(tmpdir(), "native-boundary-install-"));
 try {
   // rustc names intermediate objects after the output stem on both targets.
@@ -96,6 +134,7 @@ try {
   ]);
   await $`tar -xzf ${archive} -C ${installed} --strip-components 1`;
   await together([
+    ...(args.length ? [checkConsumer(dir)] : []),
     $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${client} ${serviceClient} ${cClient} ${bloodClient}`,
     $`tsc --ignoreConfig --strict --noEmit --target es2022 --module nodenext --lib es2023,dom,dom.iterable --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${join(dir, "browser-client.mts")}`,
     $`bun ${cClient} ${shapes}`,
