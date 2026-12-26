@@ -54,9 +54,9 @@ FROM tools AS verify
 ARG TARGETARCH
 ARG BUILDARCH
 RUN --mount=type=bind,target=/in \
-    --mount=from=dependencies,source=/deps/node_modules,target=/modules \
     --mount=from=target,target=/target \
     --mount=type=tmpfs,target=/work,size=8g \
+    --mount=from=dependencies,source=/deps/node_modules,target=/work/src/node_modules \
     --mount=type=cache,id=native-boundary-$TARGETARCH,target=/build,sharing=locked \
     bash /in/run.sh
 `;
@@ -65,7 +65,7 @@ const run = `
 set -eo pipefail
 export RUSTUP_TOOLCHAIN=${rust} TMPDIR=/work/tmp
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=line-tables-only
-export PATH=/modules/.bin:$PATH
+export PATH=/work/src/node_modules/.bin:$PATH
 mkdir -p /work/src /work/tmp && cd /work/src && tar xf /in/src.tar
 # Run rustc and build scripts natively. Keep the target image's loader,
 # libc and GCC together: without -B, GCC can pick the build CPU's assembler.
@@ -98,7 +98,6 @@ elif [[ "$sources" != "$(< "$CARGO_HOME/sources")" ]]; then
   (cd rust && cargo clean --locked --workspace --target wasm32-unknown-unknown \${CARGO_BUILD_TARGET:+--target $CARGO_BUILD_TARGET})
   echo "$sources" > "$CARGO_HOME/sources"
 fi
-ln -s /modules node_modules
 bun run check:installed
 cd rust && cargo test --locked -p native-boundary --features calls
 `;
