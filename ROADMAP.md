@@ -53,6 +53,7 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 - [ ] Reserve count and bytes before copying. Edits: call admission and Rust executor. Saturate waiting, running and unread work separately. Reentry and sibling retries must share capacity and restore it once.
 - [ ] Separate withdrawal from executor stop and last access. Edits: calls, task pool and port. Cancel before acceptance, during delivery and after commit. Require no replay, premature reuse or lost cleanup failure.
 - [ ] Preserve progress under pressure. Edits: stream and callback delivery. Stall the reader, fill the queue and close without cancellation. Require the last promised item and independent shutdown.
+- [ ] Correct `Stream::from_iterator` guidance. Edits: Rust API comment. State where a blocking iterator runs for the native pool, supplied executor and Wasm.
 
 ## Rust declarations and migration
 
@@ -85,6 +86,8 @@ Compare [host interfaces](docs/compatibility.md#foreign-calls) in Bun, Node.js, 
 Use the [observable differences](docs/compatibility.md#other-bridges) to decide whether a caller needs a new path. Edits: the corresponding installed comparison and its contract. Keep private callers under their aliases. These comparisons grant no migration rights.
 
 - [ ] napi-rs and Neon retained callbacks. Require push delivery after registration returns, a decision where needed and no invocation after withdrawal.
+- [ ] napi-rs stream failure. Edits: installed iterator comparison. After valid bytes, distinguish a rejected read from an error item followed by another value. Check cleanup in both cases.
+- [ ] napi-rs streamed input. Edits: installed writer comparison. Stall and cancel a write. Count retained bytes at both ends and require release without consuming more input.
 - [ ] napi-rs object identity. Compare repeated handles, equality, constructors and independent closure against shared state.
 - [ ] Neon host values. Check receivers, descriptors, thrown identity and environment lifetime where a plain value loses behavior.
 - [ ] UniFFI traits. Compare shared mutable state across methods, retained receivers and exactly one destructor.
