@@ -14,6 +14,7 @@ Use the [outside clients](docs/measurements.md#installed-binding-clients). Build
 
 - [x] [Installed consumer checks](docs/measurements.md#installed-binding-clients) require both metadata readers and the catalog on Bun FFI. Removing the catalog and its assertions fails. The candidate rejects the consumer's legacy tables before dispatch.
 - [x] FFI, addon and Wasm reject a missing module fingerprint at binding construction. Zero remains valid.
+- [ ] Release unread nested handles on iterator return. Edits: stream reader and installed service client. Exit a native batch early, keep the delivered handle live and require the native count to return to baseline without GC. Check queued reads and repeated close on Wasm too.
 - [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish skipped engines and SIMD, refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
 - [ ] Enforce [exposure limits](docs/boundary.md#release-exposure) before choosing routes. Edits: generation and artifact checks. Inspect JS, native paths, stderr, errors and unused fallback code separately.
 - [ ] Verify automatic choices on live inputs. Edits: selector and installed clients. Change permission, size and available capacity without reopening. Compare forced routes, fidelity and owner continuity.
@@ -83,7 +84,7 @@ Compare [host interfaces](docs/compatibility.md#foreign-calls) in Bun, Node.js, 
 
 ## Reference decisions
 
-Use the [observable differences](docs/compatibility.md#other-bridges) to decide whether a caller needs a new path. Edits: the corresponding installed comparison and its contract. Keep private callers under their aliases. These comparisons grant no migration rights.
+Use the [observable differences](docs/compatibility.md#other-bridges) to decide whether a caller needs a new path. Compare eliminating the cost with improving the reference mechanism. Measure the same outcome, including failure and cleanup. Edits: the corresponding installed comparison and its contract. Keep private callers under their aliases. These comparisons grant no migration rights.
 
 - [ ] napi-rs and Neon retained callbacks. Require push delivery after registration returns, a decision where needed and no invocation after withdrawal.
 - [ ] napi-rs stream failure. Edits: installed iterator comparison. After valid bytes, distinguish a rejected read from an error item followed by another value. Check cleanup in both cases.
