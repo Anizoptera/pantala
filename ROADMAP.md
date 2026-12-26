@@ -59,12 +59,9 @@ The [Blood client](scripts/blood-client.mts) checks single-read native declarati
 ## Calls under load
 
 Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole owner through release. Preserve direct calls. Compare [Asupersync and Beacon](docs/measurements.md#lifecycle-sources) where their ownership rules differ.
-[Installed queue cases](docs/measurements.md#avoidable-work) exercise FIFO, cancellation, snapshot stability, callback delivery, places held until work ends and turns of at most about 2 ms. They do not bound retained bytes.
+[Installed queue cases](docs/measurements.md#avoidable-work) exercise FIFO, cancellation, snapshot stability, callback delivery, places held until work ends, turns of about 2 ms and a bound on the arguments of unfinished calls. Work that was cancelled but still runs gives its bytes back early: the thread pool bounds how much of it exists.
 
 - [ ] Preserve progress under pressure. Edits: stream and callback delivery. Stall the reader, fill the queue and close without cancellation. Require the last promised item and independent shutdown.
-- [ ] Settle caller recovery on overload before adding refusals. Edits: call contract. Preserve FIFO and submission-time values under mutation. A new caller-visible rejection needs a maintainer decision. This holds only behavior that changes what callers receive.
-- [ ] Bound waiting snapshots before copying. Edits: call admission and encoder. Saturate count and bytes separately. Check mutation after submission, reentry and rollback on conversion failure.
-- [ ] Carry each reservation through execution and unread delivery. Edits: port and Rust executor. Saturate each stage separately. Retries share the budget and restore it once.
 
 ## Foreign calls
 

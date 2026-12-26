@@ -526,6 +526,37 @@ for (const [binding, route] of [
   second.value.close();
 }
 
+// Calls that have not ended hold their arguments. Past the bound the next one is refused before it
+// runs, whether it would wait for a place or not, and room comes back once they end.
+for (const binding of [
+  nativeCalls(file, { ...textSearch, inputLimit: 100_000 }),
+  wasmCalls(readFileSync(moduleFile), { ...textSearch, inputLimit: 100_000 }),
+]) {
+  const opened = await openService(binding);
+  assert(opened.ok);
+  const service = opened.value;
+  const large = new Float32Array(50_000);
+  // Alone it may be larger than the bound.
+  assert.equal((await service.runningTotal(large)).length, large.length);
+  let answer!: (value: number) => void;
+  const asked = new Promise<number>((resolve) => (answer = resolve));
+  const running = service.sumAnswers([1], () => asked);
+  await assert.rejects(service.runningTotal(large), { effect: "none", message: /inputLimit/ });
+  answer(1);
+  await running;
+  const outcomes = await Promise.all(
+    Array.from({ length: 40 }, () =>
+      service.runningTotal(new Float32Array(1000)).then(
+        () => "ran",
+        (error) => error.effect,
+      ),
+    ),
+  );
+  assert.deepEqual(outcomes, [...Array(19).fill("ran"), ...Array(21).fill("none")]);
+  assert.equal((await service.runningTotal(large)).length, large.length);
+  service.close();
+}
+
 // Many answers can arrive at once. The first turn of the host must come before the last of them.
 const unlimited = { ...textSearch, limit: undefined };
 for (const binding of [

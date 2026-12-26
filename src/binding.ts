@@ -228,6 +228,7 @@ type CallPart = {
   readonly symbol: string;
   readonly types: number;
   readonly limit?: number | undefined;
+  readonly inputLimit?: number | undefined;
   /** Where its calls start in the table. */
   readonly first: number;
 };
@@ -240,6 +241,11 @@ export type CallTable<T extends object> = {
   readonly port: boolean;
   /** How many async calls run at once. Further ones wait. */
   readonly limit?: number;
+  /**
+   * How many bytes of arguments the async calls that have not ended may hold, 256 MB by default. The
+   * next call is refused with `effect: "none"`. Set your own with `{ ...table, inputLimit }`.
+   */
+  readonly inputLimit?: number;
   readonly calls: readonly CallForm[];
   /** The modules `joinCalls` put together. */
   readonly parts?: readonly CallPart[];

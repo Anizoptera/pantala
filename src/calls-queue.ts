@@ -10,6 +10,28 @@ type Waiter = Turn & {
   grant(): void;
 };
 
+/** What a call holds besides its arguments: its promise, its turn and its task in Rust. About. */
+const OVERHEAD = 1024;
+
+/**
+ * Bounds the memory of calls that have not ended. Whoever starts them faster than Rust finishes
+ * would otherwise fill the memory of the process, copy by copy.
+ */
+export function inputBudget(most = 256 * 1024 * 1024) {
+  let held = 0;
+  return {
+    /** Whether these bytes fit. A call alone may bring any amount, or it could never run. */
+    take(bytes: number) {
+      if (held && held + bytes + OVERHEAD > most) return false;
+      held += bytes + OVERHEAD;
+      return true;
+    },
+    give(bytes: number) {
+      held -= bytes + OVERHEAD;
+    },
+  };
+}
+
 /** Lets this many calls run at once. The others wait, oldest first. */
 export function moduleQueue(limit: number) {
   let running = 0;

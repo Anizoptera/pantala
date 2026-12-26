@@ -22,7 +22,8 @@
 //!
 //! `#[export(limit = 64)]` limits how many async functions of an opened module run at once. One that
 //! was cancelled keeps its place until its work ended. JavaScript queues copies of further
-//! arguments, without a bound on their bytes. Without a limit JavaScript submits immediately.
+//! arguments. Without a limit JavaScript submits immediately. Either way it bounds the bytes that
+//! unfinished calls hold.
 //!
 //! Every exported module also gets `serve_call`, for a host that loads the library as a Node-API addon
 //! instead of through FFI. Forward one addon function to it and name that function to `addonCalls`.

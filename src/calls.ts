@@ -4,7 +4,7 @@ import { ARRAYS, ROOM, callbackAnswer, callbackFailure, encode, printing } from 
 import type { Request } from "./calls-input";
 import { callerWithdrawal, hostBinding } from "./acquire";
 import type { Withdrawal } from "./withdrawal";
-import { moduleQueue } from "./calls-queue";
+import { inputBudget, moduleQueue } from "./calls-queue";
 import { addon, library, prepareLibrary } from "./native";
 import type { OpenLibrary } from "./native";
 import { addonPort, nativePort, nextTurn, turnEnds, wasmPort } from "./calls-port";
@@ -192,6 +192,7 @@ const afterwards = (work: () => void) => void setImmediate(work);
 type Part = {
   name: string;
   reserve: ReturnType<typeof moduleQueue> | undefined;
+  input: ReturnType<typeof inputBudget>;
   /** The calls of each class. Those of the module itself have no class. */
   classes: Map<string, [CallForm, number, Part][]>;
 };
@@ -276,11 +277,14 @@ function stream(source: Source): AsyncIterableIterator<unknown, undefined> {
 }
 
 /** A table without its interface, which only the compiler reads. */
-type RawTable = Pick<CallTable<object>, "symbol" | "types" | "port" | "limit" | "calls" | "parts">;
+type RawTable = Pick<
+  CallTable<object>,
+  "symbol" | "types" | "port" | "limit" | "inputLimit" | "calls" | "parts"
+>;
 
 /** The modules behind a table. */
-const partsOf = ({ parts, symbol, types, limit }: RawTable) =>
-  parts ?? [{ name: "", symbol, types, limit, first: 0 }];
+const partsOf = ({ parts, symbol, types, limit, inputLimit }: RawTable) =>
+  parts ?? [{ name: "", symbol, types, limit, inputLimit, first: 0 }];
 
 function declaredModules(table: RawTable) {
   // Old tables have no fingerprint. Their runtime could dispatch TYPES as a
@@ -314,8 +318,8 @@ export function joinedTable(tables: Readonly<Record<string, RawTable>>) {
         throw new TypeError(owner + " and " + name + " both export " + on + ". Rename one.");
       owners.set(on, name);
     }
-    const { symbol, types, limit } = table;
-    parts.push({ name, symbol, types, limit, first: calls.length });
+    const { symbol, types, limit, inputLimit } = table;
+    parts.push({ name, symbol, types, limit, inputLimit, first: calls.length });
     calls.push(...table.calls);
   }
   if (calls.length >= TYPES)
@@ -400,10 +404,11 @@ function openService<T extends object>(
   const service = {};
   /** Which calls make up each class, by module and by class alone. */
   const classes = new Map<string, [CallForm, number, Part][]>();
-  const parts = partsOf(table).map(({ name, limit, first }, index, all) => {
+  const parts = partsOf(table).map(({ name, limit, inputLimit, first }, index, all) => {
     const part: Part = {
       name,
       reserve: limit === undefined ? undefined : moduleQueue(limit),
+      input: inputBudget(inputLimit),
       classes: new Map(),
     };
     for (let number = first; number < (all[index + 1]?.first ?? table.calls.length); number++) {
@@ -570,6 +575,7 @@ function openService<T extends object>(
       use: (outcome: number, bytes: Uint8Array) => Result,
       prepared?: Request,
       signal?: Withdrawal,
+      admit?: (bytes: number) => void,
     ) => {
       const object = checkAdmission(signal);
       const outer = thrown;
@@ -579,7 +585,10 @@ function openService<T extends object>(
       try {
         const { length, bytes } =
           prepared ?? encode(service, form, args, object, () => current.request());
-        if (!prepared) checkAdmission(signal);
+        if (!prepared) {
+          checkAdmission(signal);
+          admit?.(length);
+        }
         const packed = current.enter(((port << CALL_BITS) | number) >>> 0, length, bytes);
         rethrow(form.name);
         const outcome = receiptOutcome(packed);
@@ -628,8 +637,26 @@ function openService<T extends object>(
       checkAdmission(signal);
       const slots = lend(form, args);
       const turn = reserve?.(signal);
+      let holds: number | undefined;
+      // The size is known only once the arguments are converted. Nothing entered Rust before that.
+      const admit = (bytes: number) => {
+        // A reader that cannot read on would never make room.
+        if (form.unlimited) return;
+        if (!part.input.take(bytes))
+          throw callFailure(
+            form.name +
+              " did not run: the arguments of calls that have not ended fill the inputLimit. Await some of them first.",
+            "none",
+          );
+        holds = bytes;
+      };
+      const forgetInput = () => {
+        if (holds !== undefined) part.input.give(holds);
+        holds = undefined;
+      };
       const free = () => {
         reclaim(slots);
+        forgetInput();
         turn?.release();
       };
       let id: number;
@@ -637,6 +664,7 @@ function openService<T extends object>(
         let prepared: Request | undefined;
         if (turn?.ready) {
           prepared = encode(service, form, args, identify?.());
+          admit(prepared.length);
           // A small subview may keep a much larger caller buffer alive.
           args.length = 0;
           waiting++;
@@ -644,7 +672,7 @@ function openService<T extends object>(
           await turn.ready;
           waiting--;
         }
-        id = call(args, submissionId, prepared, signal);
+        id = call(args, submissionId, prepared, signal, admit);
       } catch (error) {
         free();
         settleDown();
@@ -696,6 +724,7 @@ function openService<T extends object>(
             pending.delete(id);
             // Its functions end with the promise. Its place ends with the work.
             reclaim(slots);
+            forgetInput();
             if (turn && runsOn) leaving.set(id, () => turn.release());
             else turn?.release();
             signal?.forget(abort);
