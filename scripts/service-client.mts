@@ -659,10 +659,10 @@ if (addonFile) {
     return result;
   };
   const inUse = addonCalls(addonFile, "callTextSearch", textSearch, () => ({ callTextSearch }));
-  const opened = await openService(inUse);
-  assert(opened.ok);
+  const receipts = await openService(inUse);
+  assert(receipts.ok);
   const before = entered;
-  assert.equal(opened.value.reverse("ab"), "ba");
+  assert.equal(receipts.value.reverse("ab"), "ba");
   assert.equal(entered, before + 1);
   const lost = { effect: "uncertain" };
   // Withdraw in the submission turn, before either native answer can arrive.
@@ -671,13 +671,19 @@ if (addonFile) {
     const withdraw = new AbortController();
     fault = receipt === "repeat" ? "repeat" : new TextEncoder().encode(receipt);
     const original: ReturnType<TextSearch["listRowsLater"]> | undefined =
-      receipt === "repeat" ? opened.value.listRowsLater(1) : undefined;
-    const damaged = settled(opened.value.listRowsLater(2, withdraw.signal));
+      receipt === "repeat" ? receipts.value.listRowsLater(1) : undefined;
+    const damaged = settled(receipts.value.listRowsLater(2, withdraw.signal));
     withdraw.abort();
     assert.equal(stops, 0, "Cancellation used damaged receipt " + receipt);
     assert.equal((await damaged).effect, "uncertain");
-    if (original) assert.deepEqual(await original, opened.value.listRows(1));
+    if (original) assert.deepEqual(await original, receipts.value.listRows(1));
   }
+  // A rejected receipt leaves Rust free to deliver a late completion.
+  // Check reuse, then close its port before targeting the next event.
+  assert.deepEqual(await receipts.value.listRowsLater(3), receipts.value.listRows(3));
+  receipts.value.close();
+  const opened = await openService(inUse);
+  assert(opened.ok);
   const stop = new AbortController();
   fault = "cancel";
   await assert.rejects(
