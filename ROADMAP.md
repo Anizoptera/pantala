@@ -22,8 +22,11 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 - [x] Both locked graphs resolve the same new library and derive. The dependent planner proof passes.
 - [x] The migrated service matches clean generation and packed JS. Each public read works first under Bun FFI. The roster and detail comparison rejects omitted and misassigned matrix rows.
 - [x] Installed Bun service and C setup faults close once and preserve both causes. The consumer uses the packed repair.
-- [ ] Make the service panic independent of overflow checks. Edits: Rust example. Verify exponents 63 and 64 under optimization and recovery on the installed routes.
-- [ ] Check [shared recovery](docs/boundary.md#runtime-coverage) through both metadata readers and the catalog in either opening order. Edits: joined service and installed client. Vary missing members, permission and rollback. Preserve fixed selection and block outer retries on uncertainty.
+- [x] Optimized producer accepts exponent 63 and panics at 64. Installed routes check native recovery and Wasm invalidation.
+- [x] Under Bun FFI each reader opening first sees the same terminal error on missing symbols, stale fingerprints and failed rollback in either module. No outer retry.
+- [ ] Prevent idle Node FFI workers from hanging on grant loss. Edits: worker port and installed client. Revoke after delivery and require detached refusal and normal exit.
+- [ ] Check worker permission before loading a Node service. Edits: generated calls and installed client. Deny only worker creation. Require zero native entry and a working portless call.
+- [ ] Verify the installed service after permission changes. Edits: private runtime and client. Exercise each first read over Node FFI and Node-API. Confirm no reentry after revocation.
 - [ ] Reject [service signature drift](README.md#bind-a-service) even when lookup succeeds. Edits: generator and installed client. Change one nested type under the same name.
 - [ ] Preserve wrapper inference. Edits: generator and outside client. Emit and consume declarations without private adapter types or compiler dependencies.
 - [ ] Verify ordered session commands and replies. Edits: installed session client and producer. Fail conversion before a valid command and cancel during delivery. Preserve order and distinguish refusal from a damaged reply.
