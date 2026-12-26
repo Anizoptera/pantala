@@ -1,19 +1,29 @@
 import type { Withdrawal } from "./withdrawal";
 
+type Turn = { readonly ready: Promise<void> | undefined; release(): void };
+
+// A Set scans deleted entries on each new iterator. Keeping the iterator
+// instead can retain old tables while a stalled queue receives withdrawals.
+type Waiter = Turn & {
+  previous: Waiter | undefined;
+  next: Waiter | undefined;
+  grant(): void;
+};
+
 /** Lets this many calls run at once. The others wait, oldest first. */
 export function moduleQueue(limit: number) {
   let running = 0;
-  const waiting = new Set<() => void>();
+  let first: Waiter | undefined;
+  let last: Waiter | undefined;
   function leave() {
     // Transfer directly. A fresh call must never see a vacancy ahead of a waiter.
-    const [next] = waiting;
-    if (next) next();
+    if (first) first.grant();
     else running--;
   }
   // Immediate calls need no per-call allocation. Only the queue can hand
   // out a release action, so callers never infer ownership from a wait.
   const immediate = { ready: undefined, release: leave };
-  return function reserve(signal?: Withdrawal) {
+  return function reserve(signal?: Withdrawal): Turn {
     if (running < limit) {
       running++;
       return immediate;
@@ -21,18 +31,31 @@ export function moduleQueue(limit: number) {
     // Reserve before conversion. A getter can submit a younger call or
     // cancel an older one, handing us its place even if conversion throws.
     const { promise, resolve } = Promise.withResolvers<void>();
-    let admitted = false;
+    const turn: Waiter = {
+      ready: promise,
+      release: finishWaiting,
+      previous: last,
+      next: undefined,
+      grant() {
+        turn.release = leave;
+        finishWaiting();
+      },
+    };
     function finishWaiting() {
-      if (!waiting.delete(grant)) return;
+      const { previous, next } = turn;
+      if (previous) previous.next = next;
+      else if (first === turn) first = next;
+      else return; // Withdrawal already unlinked this call before conversion failed.
+      if (next) next.previous = previous;
+      else last = previous;
+      turn.previous = turn.next = undefined;
       signal?.forget(finishWaiting);
       resolve();
     }
-    function grant() {
-      admitted = true;
-      finishWaiting();
-    }
-    waiting.add(grant);
+    if (last) last.next = turn;
+    else first = turn;
+    last = turn;
     signal?.watch(finishWaiting);
-    return { ready: promise, release: () => (admitted ? leave() : finishWaiting()) };
+    return turn;
   };
 }
