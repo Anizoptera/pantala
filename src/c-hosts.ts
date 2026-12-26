@@ -4,6 +4,7 @@ import type { NativeSymbols } from "./binding";
 import type { Field, Scalar, Struct } from "./c";
 import { sizeOf } from "./layout";
 import { nodeFfi } from "./native";
+import { stopRetry } from "./retry";
 
 /**
  * What crosses, in names every host shares. A pointer is passed as `u64` and a bool as `u8`, which
@@ -425,11 +426,6 @@ export function awayFromLoop(
   const calls = new Map<number, Waiting>();
   let last = 0;
   let worker: Worker | undefined;
-  function fail(error: unknown) {
-    worker = undefined;
-    for (const call of calls.values()) call.reject(error);
-    calls.clear();
-  }
   function start() {
     const started = new (process.getBuiltinModule("node:worker_threads").Worker)(waiting, {
       eval: true,
@@ -442,21 +438,36 @@ export function awayFromLoop(
       if ("error" in reply) call?.reject(reply.error);
       else call?.resolve(reply.value);
     });
-    started.on("error", fail);
+    // An error explains the loss. Only exit ends every outstanding buffer loan.
+    let cause: unknown;
+    started.on("error", (error) => {
+      cause = error;
+    });
+    started.once("exit", (code) => {
+      worker = undefined;
+      if (!calls.size) return;
+      const error = new Error(`C worker exited (${code}). Effects uncertain. Do not replay.`, {
+        cause,
+      });
+      const failure = stopRetry(Object.assign(error, { effect: "uncertain" } as const));
+      for (const call of calls.values()) call.reject(failure);
+      calls.clear();
+    });
+    started.unref();
     return (worker = started);
   }
   return {
     call(slot: number, args: RawValue[]) {
-      const target = worker ?? start();
-      target.ref();
-      const id = ++last;
       return new Promise((resolve, reject) => {
-        // Keep the buffers reachable until C is done with them.
-        calls.set(id, { resolve, reject, kept: args });
         const passed = args.map((value) =>
           value === null ? 0n : value instanceof Uint8Array ? host.addressOf(value) : value,
         );
+        const target = worker ?? start();
+        const id = ++last;
+        // Replies arrive on a later turn. A refused post must pin nothing.
         target.postMessage({ id, slot, args: passed }, []);
+        if (!calls.size) target.ref();
+        calls.set(id, { resolve, reject, kept: args });
       });
     },
     close: () => void worker?.terminate(),
