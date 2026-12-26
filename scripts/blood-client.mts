@@ -61,17 +61,26 @@ assert.throws(
 );
 
 // The other build of the same library. It takes the same declarations and stands in for the first.
-// Blood compiles to SIMD instructions, and Bun has none on an x64 processor without AVX.
-const vector = [1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11];
-const simd = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, ...vector]);
+const build = readFileSync(moduleFile);
 // Node types leave WebAssembly out.
 const { Module, validate } = Reflect.get(globalThis, "WebAssembly");
-if (validate(simd)) await checkBothBuilds(file, readFileSync(moduleFile));
+if (validate(build)) await checkBothBuilds(file, build);
 else {
+  // A damaged fixture must fail on hosts that can execute its SIMD instructions.
+  const vector = [1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11];
+  assert(!validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, ...vector])));
+  const wasm = bloodModule(build, declarations);
+  const rejected = await openService(wasm);
+  assert(!rejected.ok && rejected.error.effect === "none");
+  const recovered = await openService(prefer(wasm, bloodLibrary(file, declarations)));
+  assert(recovered.ok && recovered.route === "FFI");
+  assert.deepEqual(recovered.steps.map((step) => step.route), ["Wasm", "FFI"]);
+  assert.equal(recovered.value.crash_heap(3n), 3n);
+  recovered.value.close();
   // The worker repeats this client. Count its coverage separately from its host's.
   const host = "Deno" in globalThis ? "Deno" : "Bun" in globalThis ? "Bun" : "Node.js";
   const thread = isMainThread ? "main" : "worker";
-  console.log(`Not run: ${host} ${thread} Blood Wasm. SIMD validation failed.`);
+  console.log(`Not run: ${host} ${thread} Blood Wasm execution. SIMD validation failed. FFI recovery passed.`);
 }
 
 async function checkBothBuilds(library: string, module: Uint8Array) {
