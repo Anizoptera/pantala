@@ -46,8 +46,8 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 
 ### Terminal UI
 
-- [ ] Resolve the terminal patch conflicts against current sources in isolation. Edits: private patch, manifest, FFI wrapper and Rust guidance. Require a conflict-free application preserving current behavior.
-- [ ] Run the reconciled replacement through both lab runtimes. Edits: generated binding, producer and drivers. Compare text, logic, frames and selection. Interrupt delivery and verify cleanup and next use against the original ticket path. Keep state writeback local.
+- [x] The isolated patch applies cleanly with launch options, all four input forms and the current renderer build. The modifier fixture draws an unbound key from the key table.
+- [x] Both runtimes pass the lab suite. [Frame loss](docs/measurements.md#complete-replies) preserves the next read and sibling access. Blocked writeback preserves caller state.
 
 ## Calls under load
 
