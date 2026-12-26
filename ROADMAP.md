@@ -40,9 +40,9 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 
 ### UUID bridge
 
-- [ ] Refresh the generated service separately. Edits: isolated Rust pin, generated table and packed JS. Refuse the old table and recheck synchronous conversion on each route.
-- [ ] Prove generated batch delivery above inline capacity. Edits: isolated conformance client. Verify every ID, the next creation and loss without replay in both profiles.
-- [x] [Isolated shared writer](docs/measurements.md#complete-replies) preserves the slot on refusal and consumes it on exact copy or discard.
+- [x] The isolated generated service rejects the old table. Regeneration preserves synchronous conversion on forced and automatic routes.
+- [x] In both profiles the [generated service](docs/measurements.md#complete-replies) delivers every ID. Forced loss of an oversized reply leaves the next ID unchanged from successful delivery.
+- [x] The handwritten control preserves the slot on refusal and consumes it on exact copy or discard.
 - [x] Forced and automatic local routes preserve synchronous conversion in debug and release.
 - [x] Batch collection preserves the next generator ID across buffer growth in the isolated bridge.
 
@@ -50,16 +50,16 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 
 - [x] The isolated patch applies cleanly with launch options, all four input forms and the current renderer build. The modifier fixture draws an unbound key from the key table.
 - [x] Both runtimes pass the lab suite. [Frame loss](docs/measurements.md#complete-replies) preserves the next read and sibling access. Blocked writeback preserves caller state.
-- [ ] Isolate the intermittent terminal startup timeout. Edits: private program fixture. Wait for the first presented frame before testing keyboard release. Confirm both real programs exit without relying on elapsed time.
+- [x] Both real programs return the keyboard and exit when Quit follows the first frame. Earlier input remains unverified.
 
 ## Calls under load
 
 Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole owner through release. Preserve direct calls. Compare [Asupersync and Beacon](docs/measurements.md#lifecycle-sources) where their ownership rules differ.
 
-- [ ] Protect running calls against synthetic and suppressed abort events. Edits: shared withdrawal and installed callback client. Require the actual signal to decide cancellation.
-- [ ] Protect queued snapshots. Edits: admission and installed saturation control. Require no bypass on synthetic abort and prompt withdrawal on real abort.
-- [ ] Reject damaged cancellation acknowledgements. Edits: cancel decoding and installed addon. Corrupt a started call's reply and require uncertainty.
-- [ ] Refresh embedded JS and isolated trials. Edits: consumer runtime and private patches. Repeat caller checks on the packed runtime.
+- [x] Running calls ignore synthetic aborts and observe real cancellation despite stopped event propagation.
+- [x] Under saturation a synthetic abort preserves the queued snapshot. Real cancellation withdraws it.
+- [x] A damaged cancellation acknowledgement after dispatch reports uncertain effects.
+- [x] The packed runtime passes installed reads and session cancellation, plus isolated UUID and terminal trials.
 - [ ] Decide overload behavior from caller guarantees before changing admission. Edits: call contract. Distinguish a required immediate snapshot from an input that may be read later. Escalate any new refusal or cost.
 - [ ] Separate call ownership from queue and receipt lookup without changing behavior. Edits: calls, port and installed service client. Preserve FIFO, per-module limits and accepted work across close.
 - [ ] Bound waiting snapshots before copying. Edits: call admission and encoder. Saturate count and bytes separately. Check mutation after submission, reentry and rollback on conversion failure.
