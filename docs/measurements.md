@@ -453,7 +453,7 @@ With the shared function alone, copying the entire ordinary compiler output left
 
 ### Installed binding clients
 
-On Linux, reuse compilation only. Keep one Cargo cache per architecture. Replace it when the toolchain, build recipe or dependency graph changes. A source edit must invalidate workspace outputs on native and Wasm even if file dates go backwards, while retaining unchanged dependencies. Run every installed client and Rust test on cache hits. Break a client alone to expose a cached verdict. Measure cold, source edit and warm runs separately through cleanup.
+On Linux, take source, tool pins and dependency manifests from the same commit. Reuse locked JS dependencies and compilation only. Keep one Cargo cache per architecture. Replace it when the Rust toolchain, build recipe or Cargo dependency graph changes. A source edit must invalidate workspace outputs on native and Wasm even if file dates go backwards, while retaining unchanged dependencies. Run every installed client and Rust test on cache hits. Break a client alone to expose a cached verdict. Measure cold, source edit and warm runs separately through cleanup.
 
 The compiler can run on the build CPU. Check the target separately in the Rust tests and each JS runtime. Load both C and Rust libraries there. Exercise Bun's inline C calls too. They need the target headers at runtime even when GCC built the library successfully. A successful cross-build alone says nothing about register layout or callback delivery.
 
