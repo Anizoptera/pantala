@@ -40,9 +40,9 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 
 ### UUID bridge
 
-- [ ] Check the batch slot against the replacement. Edits: isolated bridge. If it survives, delegate [exact writes](docs/boundary.md#validate-the-final-write). Refuse that writer alone and require unchanged bytes, retained ownership and local discard.
-- [ ] Verify synchronous conversion on forced and automatic routes. Edits: isolated UUID bridge and generated calls. Require the same generator state across calls. Keep trial changes local.
-- [ ] Verify UUID batches on forced and automatic routes. Edits: trial bridge and installed client. Collect short replies without resubmission. Keep trial changes local.
+- [x] [Isolated shared writer](docs/measurements.md#complete-replies) preserves the slot on refusal and consumes it on exact copy or discard.
+- [x] Forced and automatic local routes preserve synchronous conversion in debug and release.
+- [x] Batch collection preserves the next generator ID across buffer growth in the isolated bridge.
 
 ### Terminal UI
 
