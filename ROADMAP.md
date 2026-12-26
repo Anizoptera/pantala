@@ -22,7 +22,8 @@ The [fingerprint caller](docs/measurements.md#installed-binding-clients) closes 
 
 [UUID and terminal trials](docs/measurements.md#complete-replies) establish isolated results. Use [isolated installs](docs/boundary.md#package-adoption), check three-way conflicts and rebuild embedded copies. Keep public changes behind release.
 
-- [ ] Check UUID conversion and generation through the ordinary bridge. Edits: isolated bridge client. Withhold opening and dispatch separately. Preserve synchronous calls, next ID after lost delivery and a JS package free of native dependencies.
+The [isolated UUID bridge](docs/measurements.md#complete-replies) depends on packed opening and dispatch. Bun and Node preserved synchronous conversion and generator state across lost replies. The JS archive passed dependency and payload checks.
+
 - [ ] Check terminal adoption through the actual launcher. Edits: isolated lab client. Withhold the packed operation behind each input form. Require renderer, selection, frame and error behavior on both runtimes.
 - [ ] Resolve early terminal input. Edits: launcher comparison. Send Quit during keyboard negotiation and after the first frame. Compare input delivery, keyboard restoration and exit with the original.
 
