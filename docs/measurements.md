@@ -453,6 +453,8 @@ With the shared function alone, copying the entire ordinary compiler output left
 
 ### Installed binding clients
 
+On Linux, reuse compilation only. Give each architecture one replaceable Cargo cache. Change the Rust tree or toolchain and require a rebuild even if file dates go backwards. Run every installed client and Rust test again on a cache hit. Break a client alone to expose a cached verdict. Measure cold and warm runs separately through cleanup.
+
 Use the unpacked local archive outside the checkout. The following checks used Bun 1.5.0, Node 26.15.1 and Deno 2.9.9 on macOS arm64 with TypeScript 7.1.2 (2026-12-20). These are isolated clients. They establish neither adoption nor a speed ranking.
 
 Trigger producer failures explicitly. An overflowing shift can panic in a debug build and return a value under optimization. Check the last valid input as well as native recovery and Wasm invalidation after the failure.
