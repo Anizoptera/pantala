@@ -25,10 +25,10 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 - [x] Optimized producer accepts exponent 63 and panics at 64. Installed routes check native recovery and Wasm invalidation.
 - [x] Under Bun FFI each reader opening first sees the same terminal error on missing symbols, stale fingerprints and failed rollback in either module. No outer retry.
 - [x] Installed Node FFI client exits after grant loss between the last answer and shutdown. Detached calls refuse entry.
-- [ ] Release a Rust port when worker startup fails after admission. Edits: service lifetime and installed client. Withdraw worker permission during addon acquisition and count native opens and closes.
-- [ ] Make worker messages explicit about transfer ownership. Edits: worker port. Check Node message delivery and lint.
-- [ ] Check worker permission before loading a Node service. Edits: generated calls and installed client. Deny only worker creation. Require zero native entry and a working portless call.
-- [ ] Verify the installed service after permission changes. Edits: private runtime and client. Exercise each first read over Node FFI and Node-API. Confirm no reentry after revocation.
+- [x] Late worker refusal closes the allocated Rust port. Installed clients verify delivery and exit without transferring buffers.
+- [x] Early worker denial skips both Node carriers. The separate portless metadata table still answers.
+- [x] Both joined Node carriers serve each first read on the baseline binary and refuse cached and detached calls after revocation.
+- [ ] Rebuild the final consumer revision. Edits: isolated package and binary. Verify the packed repair through the public entry independently of concurrent source moves.
 - [ ] Reject [service signature drift](README.md#bind-a-service) even when lookup succeeds. Edits: generator and installed client. Change one nested type under the same name.
 - [ ] Preserve wrapper inference. Edits: generator and outside client. Emit and consume declarations without private adapter types or compiler dependencies.
 - [ ] Verify ordered session commands and replies. Edits: installed session client and producer. Fail conversion before a valid command and cancel during delivery. Preserve order and distinguish refusal from a damaged reply.
