@@ -64,6 +64,8 @@ Before entering the producer, reserve the [pending call](#closing-with-work-in-f
 
 Interrupt the last method lookup with cancellation and with close of each input owner. Require zero native entries. Lose a receipt after entry. Check that the outer caller cannot replay the effect and close cannot free a live input. Reject delivery after reply release and count the separate reference release.
 
+An async submission must return a fresh nonzero 32-bit unsigned call ID on that port. Corrupt the receipt after native entry, then withdraw. Never send cancellation to an unverified ID or replace a pending recipient. Check that the earlier caller still receives its own answer.
+
 The selected adapter translates the wire receipt once. Only explicit refusal can allow [another submission](#when-another-attempt-is-safe). A throw during invocation or malformed receipt leaves acceptance unknown. Stop. On acceptance, use that prepared call for decoding, cancellation and release, even after replacement. Never look up the current binding to finish old work. A retained batch or frame has already run. Collect or discard it.
 
 ## What callers see
