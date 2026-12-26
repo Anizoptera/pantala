@@ -17,6 +17,8 @@ Compare from identical producer state. Include the incumbent, equivalent local o
 
 **Queue handoff.** Hold one place, enqueue a burst, then return each place in order. Repeat after withdrawing alternate waiters. Measure enqueue, withdrawal and drain separately. At `6d3cb08`, doubling from 8,192 to 16,384 waiters more than tripled median drain time on Bun, Node and Deno. Starting a fresh Set iterator per handoff revisits deleted entries. This measures synchronous queue work alone. Use installed calls to check FIFO under reentry and refilling.
 
+Keep a survivor queued after one handoff. Add and withdraw one waiter repeatedly without granting the survivor. Compare live heap after collection across equal batches. On Node a saved Set iterator reduced drain time but retained memory with each batch. Link only live waiters so both withdrawal and handoff touch just their neighbors.
+
 Start at the answer the caller consumes. Count crossings, passes, allocations, copies, wakeups and bytes kept alive. Separate what the contract requires from what the chosen representation requires. A full snapshot must materialize the requested output. A count can often stay at the producer. A borrowed view can eliminate a copy while retaining an entire allocation. A measured best time is no physical lower bound.
 
 For 10× lower latency, the change must remove 90% of the original elapsed time. For 100× it must remove 99%. If the unchanged work on the critical path already exceeds the target, change where the answer is computed or what crosses. Preserve the requested result. Do not sum overlapping stages.
