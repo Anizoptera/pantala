@@ -467,6 +467,8 @@ Isolate damaged submission receipts from event injection. Rust can still complet
 
 For the service consumer run `bun run check:installed --consumer` with the local client in `.private/consumer.mts`. Keep private inputs outside the archive. From the public entry require the known key, matrix, unknown key and route catalog. Check the actual methods, row agreement and route inventory. Omit an unrelated export as a control.
 
+Exercise an owned object too. Submit a byte update, mutate the input and request the final value before awaiting either. Compare the result with a fixed vector. Require construction, update, finish and release in order while the wrapper is still reachable. Matching values alone miss a handle left for garbage collection.
+
 Compare the installed and packed runtimes on the same fresh binary. Fail this substitution check if either side omits a call, even on a correct refusal. The [legacy table test](../scripts/service-client.mts) checks refusal separately. For a coordinated upgrade compare the old and rebuilt pairs against the same caller expectations. Record each pair’s binary separately because rebuilding changes it.
 
 Check aggregate answers against the caller's independent list of required members and each member's detail read. Include members the caller recognizes outside its ordinary roster. Equal aggregates can both omit a row or attach the right value to the wrong key.

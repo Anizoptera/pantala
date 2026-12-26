@@ -8,6 +8,7 @@ export type ConsumerReads = {
   known?: object;
   unknown?: object;
   routes?: readonly object[];
+  digest?: string;
   matrix?: Record<string, object>;
   details?: Record<string, object>;
 };
@@ -15,7 +16,16 @@ export type ConsumerReads = {
 export function requireMatchingReads(current: ConsumerReads, candidate: ConsumerReads) {
   // Independent of the exercises in the client. Dropping a call and its
   // assertion together must still fail, even if both installations agree.
-  assert.deepEqual(current.observed, ["metadata", "matrix", "metadata", "catalog"]);
+  assert.deepEqual(current.observed, [
+    "metadata",
+    "matrix",
+    "metadata",
+    "catalog",
+    "create",
+    "update",
+    "finish",
+    "release",
+  ]);
   assert.equal(typeof current.legacy, "boolean", "Missing installed table version evidence");
   assert(
     current.binary && candidate.binary === current.binary,
@@ -30,7 +40,7 @@ export function requireMatchingReads(current: ConsumerReads, candidate: Consumer
       "Bun FFI substitution failed. Installed reads passed, but the packed runtime refused legacy tables before any read. Upgrade Rust and JS together, rebuild the library and regenerate the tables with cargo test.",
     );
   }
-  for (const key of ["known", "matrix", "unknown", "routes", "details"] as const)
+  for (const key of ["known", "matrix", "unknown", "routes", "details", "digest"] as const)
     assert(
       Object.hasOwn(current, key) && current[key] != null,
       "Missing installed answer for " + key,

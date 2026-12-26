@@ -21,7 +21,9 @@ async function checkConsumer(dir: string) {
   const packed = consumerReads(dir);
   await together([baseline, packed]);
   requireMatchingReads(await baseline, await packed);
-  console.log("Bun FFI: packed metadata and catalog reads match the installed consumer.");
+  console.log(
+    "Bun FFI: packed reads, fingerprint and close sequence match the installed consumer.",
+  );
 }
 
 // Keep the importer outside this package's self-reference and paths aliases.

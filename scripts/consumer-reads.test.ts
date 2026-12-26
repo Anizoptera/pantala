@@ -3,10 +3,20 @@ import { requireMatchingReads } from "./consumer-reads";
 
 // A caller can lose the same operation on both installs. Equality alone
 // would then certify a broken upgrade, even with no private checkout in CI.
-test("runtime substitution requires the same binary and all four answers", () => {
+test("runtime substitution requires the same binary, answers and object release", () => {
   const reads = {
     binary: "service",
-    observed: ["metadata", "matrix", "metadata", "catalog"],
+    observed: [
+      "metadata",
+      "matrix",
+      "metadata",
+      "catalog",
+      "create",
+      "update",
+      "finish",
+      "release",
+    ],
+    digest: "result",
     legacy: false,
     known: {},
     matrix: { first: { level: 1 }, second: { level: 2 } },
@@ -24,9 +34,11 @@ test("runtime substitution requires the same binary and all four answers", () =>
     expect(() => requireMatchingReads(shared, shared)).toThrow(/detail/);
   }
   expect(() => requireMatchingReads(reads, { ...reads, binary: "other" })).toThrow(/library/);
-  const incomplete = { ...reads, observed: reads.observed.slice(0, -1) };
-  expect(() => requireMatchingReads(incomplete, incomplete)).toThrow();
-  for (const key of ["known", "matrix", "unknown", "routes", "details"] as const) {
+  for (const missing of ["catalog", "release"]) {
+    const incomplete = { ...reads, observed: reads.observed.filter((call) => call !== missing) };
+    expect(() => requireMatchingReads(incomplete, incomplete)).toThrow();
+  }
+  for (const key of ["known", "matrix", "unknown", "routes", "details", "digest"] as const) {
     const missing = { ...reads };
     Reflect.deleteProperty(missing, key);
     expect(() => requireMatchingReads(missing, missing)).toThrow(
