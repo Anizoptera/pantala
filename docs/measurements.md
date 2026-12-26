@@ -19,6 +19,8 @@ Compare from identical producer state. Include the incumbent, equivalent local o
 
 Keep a survivor queued after one handoff. Add and withdraw one waiter repeatedly without granting the survivor. Compare live heap after collection across equal batches. On Node a saved Set iterator reduced drain time but retained memory with each batch. Link only live waiters so both withdrawal and handoff touch just their neighbors.
 
+With 16,384 waiters, compare `6d3cb08` to `1c68ec7` across seven fresh processes per build and host, alternating order after three warmups of 1,024 calls in each process. Median drain alone fell from 32.35 to 1.20 ms on Bun, 35.28 to 0.68 ms on Node and 38.61 to 0.68 ms on Deno. Including admission, median queue time improved 7.6–11.1×, or 2.4–4.7× with alternate waiters withdrawn. A second identical build varied most on Deno (6.46 vs 9.17 ms including admission). Excludes promise continuations, encoding and native execution.
+
 Start at the answer the caller consumes. Count crossings, passes, allocations, copies, wakeups and bytes kept alive. Separate what the contract requires from what the chosen representation requires. A full snapshot must materialize the requested output. A count can often stay at the producer. A borrowed view can eliminate a copy while retaining an entire allocation. A measured best time is no physical lower bound.
 
 For 10× lower latency, the change must remove 90% of the original elapsed time. For 100× it must remove 99%. If the unchanged work on the critical path already exceeds the target, change where the answer is computed or what crosses. Preserve the requested result. Do not sum overlapping stages.
