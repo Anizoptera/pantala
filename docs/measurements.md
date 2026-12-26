@@ -459,6 +459,8 @@ Use the unpacked local archive outside the checkout. The following checks used B
 
 Trigger producer failures explicitly. An overflowing shift can panic in a debug build and return a value under optimization. Check the last valid input as well as native recovery and Wasm invalidation after the failure.
 
+Isolate damaged submission receipts from event injection. Rust can still complete a call after JS rejects its receipt. A later test that corrupts the next event on that port can damage the wrong call.
+
 For the service consumer run `bun run check:installed --consumer` with the local client in `.private/consumer.mts`. Keep private inputs outside the archive. From the public entry require the known key, matrix, unknown key and route catalog. Check the actual methods, row agreement and route inventory. Omit an unrelated export as a control.
 
 Compare the installed and packed runtimes on the same fresh binary. Fail this substitution check if either side omits a call, even on a correct refusal. The [legacy table test](../scripts/service-client.mts) checks refusal separately. For a coordinated upgrade compare the old and rebuilt pairs against the same caller expectations. Record each pair’s binary separately because rebuilding changes it.

@@ -75,7 +75,7 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 - [x] One recipient returns each JS queue place. Installed clients preserve FIFO, per-module limits and accepted work across close.
 - [x] Unprintable throws retain their direct cause and reach Rust on rejection.
 - [x] Truncated event headers report uncertainty. The next installed operation succeeds.
-- [x] Damaged callback and completion kinds leave the enclosing call intact.
+- [ ] Isolate damaged receipts in the installed service client. Edits: service client. Late completions must not intercept callback faults. Keep the enclosing call alive through both kinds of damage.
 - [x] [Queue handoff](docs/measurements.md#avoidable-work) touches only neighbors. FIFO and withdrawal match a separate queue model across refills.
 - [x] With one stalled survivor, repeated withdrawals show stable post-collection heap on Bun and Node.
 - [x] Installed silent reads wait for Rust to poll before cancellation and observe release without a timer.
