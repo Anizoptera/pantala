@@ -1,4 +1,4 @@
-# Roadmap
+# Native boundary work order
 
 ## Scope and permissions
 
@@ -8,7 +8,13 @@ The [HLD](HLD.md) requires one typed operation per job, full `ts-rs` replacement
 
 Work top down. Start with the first uncovered operation in an authorized caller. Resolve only its prerequisites, then deliver that operation through the installed package before widening the comparison. Skip only the action a hold prevents. Rank independent gaps by caller harm and work unblocked per effort. Put each newly exposed failure beside its owner before changing code. No speed-only work ahead of correctness.
 
-## Service coverage
+## Consumer adoption
+
+Start at the service workspace. Resolve each migrated package separately, then trace the CLI from its build inputs through the embedded binary to a returned answer. A development addon can pass while the shipped path fails. Batch affected package checks. Use the same candidate for all readers.
+
+- [ ] Reconcile the consumer inventory with ordinary launchers, Cargo exports and downstream readers. Edits: caller requirements. Keep missing projects, held uses and unexamined entry points visible. An omitted caller must not disappear with its adapter.
+- [ ] Verify removal per migrated package. Edits: Cargo dependencies and feature selection. Resolve build and test graphs including transitive dependencies. Fail if either legacy crate survives. Keep held consumers separate.
+- [ ] Check the actual CLI with its combined native library. Edits: isolated release build. Verify the packed dependency at the ordinary launcher and reject a missing embedded asset.
 
 [Installed service evidence](docs/measurements.md#installed-binding-clients) covers metadata, catalog, fingerprint lifetime and palette reads on Bun FFI and development addon recovery. Keep declaration, join-order and bundled import checks separate from runtime coverage.
 
@@ -26,7 +32,6 @@ Use [source requirements](docs/compatibility.md#proof-of-coverage) for the opera
 
 The [development service inventory](docs/measurements.md#installed-binding-clients) matches Rust modules, tables and binary exports, including the separately opened highlighter. The consumer workspace retains external legacy trait users.
 
-- [ ] Reconcile the consumer inventory with ordinary launchers, Cargo exports and downstream readers. Edits: caller requirements. Keep missing projects, held uses and unexamined entry points visible. An omitted caller must not disappear with its adapter.
 - [ ] Reconcile pinned references with their public interfaces and upstream examples. Edits: [bridge comparisons](docs/compatibility.md#other-bridges). For each capability identify the preserved outcome, counterexample or evidence for exclusion. Removing a local example cannot remove the obligation.
 - [ ] Reconcile host capabilities independently of available bindings. Edits: host expectations. Vary permissions and target builds. Separate unavailable prerequisites from unsupported operations.
 - [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
@@ -36,6 +41,15 @@ The [development service inventory](docs/measurements.md#installed-binding-clien
 [Installed checks](docs/measurements.md#installed-binding-clients) cover selected declarations, calls, refusals, cleanup and Linux target execution. The [service client](scripts/service-client.mts) rejects a missing addon on Bun and Node. Compare only observed routes. Build once per input set and run isolated clients in parallel.
 
 The [Blood client](scripts/blood-client.mts) checks single-read native declarations and recovery after signature refusal. The [Wasm client](scripts/blood-module-client.mts) changes declarations before opening. Emulated Linux x64 Bun verifies the compile veto on both threads without executing the Wasm build.
+
+## Rust declarations and migration
+
+- [ ] Check published [ts-rs](docs/compatibility.md#rust-to-typescript) trait and derive users. Edits: derive and integration clients. Compile manual implementations, overrides and aliases. Compare diagnostics.
+- [ ] Check optional type mappings in isolation. Edits: Cargo features, types and clients. Separate published cases from later additions and build without default features.
+- [ ] Verify [directional wire types](docs/compatibility.md#shared-types-in-installed-calls). Edits: generator and installed codecs. Change a nested field once. Cross old and new writers, readers and callbacks against actual serialized values.
+- [ ] Prevent mixed exports on interruption. Edits: export publisher. Stop between writes and require a complete old or new set without stale files.
+- [ ] Preserve [downstream generation](docs/measurements.md#declaration-consumers). Edits: exporter and dependent generators. Resolve qualified imports and verify finite values through the final decoder.
+- [ ] Automate breaking migrations. Edits: migration tooling, manifests, imports and generated outputs. Preview changes, interrupt and resume, rerun without edits and compile existing clients. Keep the compiler out of runtime bundles.
 
 ## Calls under load
 
@@ -48,16 +62,6 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 - [ ] Bound waiting snapshots before copying. Edits: call admission and encoder. Saturate count and bytes separately. Check mutation after submission, reentry and rollback on conversion failure.
 - [ ] Carry each reservation through execution and unread delivery. Edits: port and Rust executor. Saturate each stage separately. Retries share the budget and restore it once.
 - [ ] Check event-loop responsiveness through conversion and delivery under load. Edits: installed workload and call path. Measure stalls while work is outstanding against the [frame budget](HLD.md). Preserve submission-time values.
-
-## Rust declarations and migration
-
-- [ ] Check published [ts-rs](docs/compatibility.md#rust-to-typescript) trait and derive users. Edits: derive and integration clients. Compile manual implementations, overrides and aliases. Compare diagnostics.
-- [ ] Check optional type mappings in isolation. Edits: Cargo features, types and clients. Separate published cases from later additions and build without default features.
-- [ ] Verify [directional wire types](docs/compatibility.md#shared-types-in-installed-calls). Edits: generator and installed codecs. Change a nested field once. Cross old and new writers, readers and callbacks against actual serialized values.
-- [ ] Prevent mixed exports on interruption. Edits: export publisher. Stop between writes and require a complete old or new set without stale files.
-- [ ] Preserve [downstream generation](docs/measurements.md#declaration-consumers). Edits: exporter and dependent generators. Resolve qualified imports and verify finite values through the final decoder.
-- [ ] Automate breaking migrations. Edits: migration tooling, manifests, imports and generated outputs. Preview changes, interrupt and resume, rerun without edits and compile existing clients. Keep the compiler out of runtime bundles.
-- [ ] Verify removal per migrated package. Edits: Cargo dependencies and feature selection. Resolve build and test graphs including transitive dependencies. Fail if either legacy crate survives. Keep held consumers separate.
 
 ## Foreign calls
 
@@ -142,8 +146,6 @@ Keep [Blood experimental](README.md#call-a-blood-library-experimental). These pr
 - [ ] Compare direct calls, fusion, batching, columns and retained replies. Edits: measured routes. Charge startup, conversions, first useful result, recovery, release and retained bytes. Check held-out inputs before changing defaults.
 
 ## Release and public integration
-
-- [ ] Check the actual CLI with its combined native library. Edits: isolated release build. Verify the packed dependency at the ordinary launcher and reject a missing embedded asset.
 
 - [ ] Confirm package names with the maintainer. Edits: package metadata and imports. Compile outside clients with the confirmed names before preparing a release.
 - [ ] Verify the exact candidate from an isolated registry in each consumer. Edits: release inputs. Resolve actual artifacts, build all affected outputs and rerun [Linux checks](AGENTS.md#rules) on the release revision.
