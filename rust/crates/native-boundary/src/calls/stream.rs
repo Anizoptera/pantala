@@ -39,7 +39,9 @@ impl<T> Stream<T> {
         Self(Mutex::new(Rest::Values(Box::pin(source))))
     }
 
-    /// An iterator. It runs away from the JavaScript thread, so it can read files or compute.
+    /// Each read calls `Iterator::next` on the native pool or supplied executor.
+    /// On Wasm the JS thread draining the port calls it. A blocking `next` stalls
+    /// that thread until it returns, even if the reader cancels.
     pub fn from_iterator(values: impl Iterator<Item = T> + Send + 'static) -> Self {
         Self::new(Values(values))
     }

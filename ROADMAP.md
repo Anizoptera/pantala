@@ -53,7 +53,7 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 - [ ] Reserve count and bytes before copying. Edits: call admission and Rust executor. Saturate waiting, running and unread work separately. Reentry and sibling retries must share capacity and restore it once.
 - [ ] Separate withdrawal from executor stop and last access. Edits: calls, task pool and port. Cancel before acceptance, during delivery and after commit. Require no replay, premature reuse or lost cleanup failure.
 - [ ] Preserve progress under pressure. Edits: stream and callback delivery. Stall the reader, fill the queue and close without cancellation. Require the last promised item and independent shutdown.
-- [ ] Correct `Stream::from_iterator` guidance. Edits: Rust API comment. State where a blocking iterator runs for the native pool, supplied executor and Wasm.
+- [x] `Stream::from_iterator` documents where a blocking `next` runs on each executor.
 
 ## Rust declarations and migration
 
