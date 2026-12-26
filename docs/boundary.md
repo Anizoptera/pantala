@@ -335,6 +335,8 @@ Check scalar and buffer element types against `::core::primitive`. Resolve opaqu
 
 Select by exported name. Rust `r#type` and `type` select the same symbol. Keep the declaration's spelling in Rust checks. Require one own property per symbol in both the JS table and the loaded binding. A literal `__proto__` [can silently disappear](measurements.md#construction-and-generated-bindings).
 
+For C aliases, select the calling thread from the declaration. An inherited JS property cannot choose a worker. Cross a direct and a deferred alias of the same symbol with different signatures and names from `Object.prototype`.
+
 Classify each selected signature once. Keep the Rust spelling and scope, ordered argument types and result. Preserve pointer access and element type for Rust checks. Reject buffer results here because the address alone gives neither bounds nor release authority. Hosts choose only the spelling of an accepted type. For opaque pointers use `pointer` on Deno and `ptr` on Bun and Node.
 
 ### Execution and lifetime
