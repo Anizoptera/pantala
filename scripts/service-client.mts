@@ -315,15 +315,31 @@ async function checkLater(service: TextSearch, route: string) {
   // Calls above the limit wait with the arguments they were given.
   let release!: (value: number) => void;
   const gate = new Promise<number>((resolve) => (release = resolve));
+  let admitOne!: (value: number) => void;
+  const firstPlace = new Promise<number>((resolve) => (admitOne = resolve));
   let full!: () => void;
   const saturated = new Promise<void>((resolve) => (full = resolve));
   let asked = 0;
   const ask = () => {
     if (++asked === 8) full();
-    return gate;
+    return asked === 1 ? firstPlace : gate;
   };
-  const held = Array.from({ length: 10 }, () => service.sumAnswers([1], ask));
+  const held = Array.from({ length: 8 }, () => service.sumAnswers([1], ask));
   const cancelledWhileFull = abortOnRead();
+  // A throw after reserving a position must not consume the next vacancy.
+  const invalid = assert.rejects(service.sumAnswers([1.5], ask), TypeError);
+  // Only one place will circulate. Worker scheduling cannot reorder these callbacks.
+  const order: number[] = [];
+  const record = (n: number) => order.push(n);
+  const outer = service.sumAnswers(
+    Object.defineProperty([1], 0, {
+      get() {
+        held.push(service.sumAnswers([2], record));
+        return 1;
+      },
+    }),
+    record,
+  );
   const mine = new Float32Array([1, 2]);
   const queued = service.runningTotal(mine, live.signal);
   live.signal.dispatchEvent(new Event("abort"));
@@ -335,12 +351,14 @@ async function checkLater(service: TextSearch, route: string) {
   assert.equal((await left).effect, "none");
   await saturated;
   // Neither cancellation may depend on one of the running calls finishing.
-  const queuedFailure = await cancelledWhileFull;
+  const [queuedFailure] = await Promise.all([cancelledWhileFull, invalid]);
   assert.equal(asked, 8);
-  release(1);
-  assert.equal((await Promise.all(held)).length, 10);
+  admitOne(1);
+  await outer;
   same(await queued, [1, 3]);
-  assert.equal(asked, 10);
+  release(1);
+  await Promise.all(held);
+  assert.deepEqual(order, [1, 2]);
   assert.equal(entered, 0);
   for (const error of [immediate, queuedFailure])
     assert.deepEqual(

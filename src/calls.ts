@@ -770,21 +770,18 @@ function openService<T extends object>(
       checkAdmission(signal);
       const release = lend(args);
       const limits = form.unlimited ? undefined : part.limits;
-      let admitted = false;
+      const turn = limits?.enter(signal);
       const free = () => {
         release();
-        if (admitted) limits?.leave();
+        if (turn) turn.release();
+        else limits?.leave();
       };
       let id: number;
       try {
         let prepared: Request | undefined;
-        if (limits?.isFull()) {
+        if (turn) {
           prepared = encodeForLater(service, form, args, identify?.());
-          checkAdmission(signal);
-          admitted = await limits.untilAdmitted(signal);
-        } else if (limits) {
-          limits.enter();
-          admitted = true;
+          await turn.ready;
         }
         const start = (outcome: number, bytes: Uint8Array) =>
           outcome ? settle(form, outcome, bytes, part) : JSON.parse(decoder.decode(bytes));

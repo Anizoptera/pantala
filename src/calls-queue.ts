@@ -3,28 +3,34 @@ import type { Withdrawal } from "./withdrawal";
 /** Lets this many calls run at once. The others wait, oldest first. */
 export function moduleQueue(limit: number) {
   let running = 0;
-  // The argument says whether a place is free for it.
-  const waiting = new Set<(admitted: boolean) => void>();
-  return {
-    isFull: () => running >= limit,
-    enter: () => void running++,
-    /** Give the place of a finished call to the one that waits longest. */
-    leave() {
-      const [next] = waiting;
-      if (next) next(true);
-      else running--;
-    },
-    untilAdmitted(signal: Withdrawal | undefined) {
-      return new Promise<boolean>((resolve) => {
-        const abort = () => settled(false);
-        function settled(admitted: boolean) {
-          waiting.delete(settled);
-          signal?.forget(abort);
-          resolve(admitted);
-        }
-        waiting.add(settled);
-        signal?.watch(abort);
-      });
-    },
-  };
+  const waiting = new Set<() => void>();
+  function leave() {
+    // Transfer directly. A fresh call must never see a vacancy ahead of a waiter.
+    const [next] = waiting;
+    if (next) next();
+    else running--;
+  }
+  function enter(signal?: Withdrawal) {
+    if (running < limit) {
+      running++;
+      return;
+    }
+    // Reserve before conversion. A getter can submit a younger call or
+    // cancel an older one, handing us its place even if conversion throws.
+    const { promise, resolve } = Promise.withResolvers<void>();
+    let admitted = false;
+    function finishWaiting() {
+      if (!waiting.delete(grant)) return;
+      signal?.forget(finishWaiting);
+      resolve();
+    }
+    function grant() {
+      admitted = true;
+      finishWaiting();
+    }
+    waiting.add(grant);
+    signal?.watch(finishWaiting);
+    return { ready: promise, release: () => (admitted ? leave() : finishWaiting()) };
+  }
+  return { enter, leave };
 }
