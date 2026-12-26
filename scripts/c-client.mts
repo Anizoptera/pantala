@@ -23,9 +23,13 @@ async function open<T extends object>(binding: Parameters<typeof openService<T>>
   return opened.value;
 }
 
-const Point = struct({ x: "f64", y: "i32" });
+const pointFields = { x: "f64", y: "i32" } as const;
+const Point = struct(pointFields);
+Reflect.set(pointFields, "y", "u32");
 const Mark = struct({ id: "i32", weight: ["f32", 3] });
-const Nested = struct({ tag: "u8", at: Point, tail: ["u16", 3], next: "pointer" });
+const tail = ["u16", 3] as const;
+const Nested = struct({ tag: "u8", at: Point, tail, next: "pointer" });
+Reflect.set(tail, 1, 1);
 assert.deepEqual({ ...Nested.offsets }, { tag: 0, at: 8, tail: 24, next: 32 });
 
 // Revoke caller-owned descriptions before open. A late read could change
@@ -38,6 +42,7 @@ const declarations = {
   slot: { data: "pointer" },
   nothing: { data: "pointer" },
   origin: { data: Point },
+  grid: { data: [["u16", 2], 2] },
   other: { data: "address" },
   bump: { args: [], returns: "void" },
   echo_i8: { args: ["i8"], returns: "i8" },
@@ -70,6 +75,7 @@ const declarations = {
   slow_fill: { args: ["bytes+usize", "u8"], returns: "i32", later: true },
 } as const;
 const binding = cLibrary(file, declarations);
+Reflect.set(declarations.grid.data[0], 1, 1);
 parameters.revoke();
 listener.revoke();
 const c = await open(binding);
@@ -109,6 +115,7 @@ assert.deepEqual([c.greeting(true), c.greeting(false)], ["héllo", null]);
 const slot = c.slot();
 assert(slot && c.counter() === 7 && c.nothing() === null);
 assert.deepEqual(c.origin(), { x: 1.5, y: 2 });
+assert.deepEqual(c.grid(), [[1, 2], [3, 4]]);
 c.bump();
 assert.equal(c.counter(), 8);
 assert.equal(c.slot(), c.other());
@@ -124,6 +131,16 @@ assert.equal(c.nested_size(), BigInt(Nested.size));
 const keepAlive = new Uint8Array([1]);
 const nested = { tag: 1, at: { x: 1, y: -2 }, tail: [1, 2, 3], next: addressOf(keepAlive) };
 assert.deepEqual(Nested.read(Nested.write(nested)), nested);
+// The allocation has room in both directions. Only the view forbids access.
+const storage = new Uint8Array(Point.size + 2).fill(42);
+const loan = storage.subarray(1, -1);
+Object.defineProperty(loan, "byteLength", { value: storage.length });
+for (const at of [-1, 1]) {
+  assert.throws(() => Point.write(nested.at, loan, at), RangeError);
+  assert.throws(() => Point.read(new DataView(storage.buffer, 1, Point.size), at), RangeError);
+}
+assert(storage.every((byte) => byte === 42));
+assert.deepEqual(Point.read(Point.write(nested.at, loan)), nested.at);
 // @ts-expect-error a field is missing
 assert.throws(() => Point.write({ x: 1 }), TypeError);
 

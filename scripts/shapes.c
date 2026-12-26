@@ -13,6 +13,7 @@ int32_t other = 9;
 int32_t *slot = &counter;
 void *nothing = 0;
 Point origin = {1.5, 2};
+uint16_t grid[2][2] = {{1, 2}, {3, 4}};
 void bump(void) { counter++; slot = &other; }
 
 int8_t echo_i8(int8_t a) { return a; }
