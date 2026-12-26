@@ -43,6 +43,8 @@ Withhold each dependency before ordering work. Put prerequisites first, then ran
 
 ## Calls and recovery
 
+**Joining services?** Swap two unexercised methods after the join. Compare each module’s [ordered calls](docs/measurements.md#installed-binding-clients) against its input before dispatch. Names and fingerprints survive a swap. Rust selects by position.
+
 **Before requiring a cache or waiters**, change a dependency between calls. Which success or failure survives? Who may close what? Neither async nor a [shared host](docs/boundary.md#opening-a-binding) implies a shared acquisition.
 
 **Sharing opens, bounding work or changing submission, cancellation or close?** Check [waits](docs/boundary.md#execution-and-lifetime) and [full queues](docs/boundary.md#closing-with-work-in-flight) without cancellation. Stop can hide deadlock. Count copies before refusal and [stops at each recipient](docs/measurements.md#cancellation-across-the-boundary). A cancelled result can hide ongoing work. [Interrupt handoff and isolate cancellation through failed rollback](docs/boundary.md#verification) for shared waiters and independent calls.

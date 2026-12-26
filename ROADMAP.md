@@ -16,6 +16,7 @@ The [fingerprint caller](docs/measurements.md#installed-binding-clients) closes 
 
 [Bundled service imports](docs/measurements.md#installed-binding-clients) have independent withdrawal controls for development, addon recovery and production selection.
 
+- [ ] Preserve module call numbers through joining. Edits: local service client and shared dispatch. Reject swapped calls before use. Exercise both sides of module boundaries and runtime requests on installed hosts.
 - [ ] Trace the service through the executable launcher. Edits: isolated executable client and authorized wrappers. Withhold each [delegated decision](docs/boundary.md#what-to-share) in the embedded copy. Preserve the other borrowers.
 - [ ] Verify session handoff beyond cancellation receipts. Edits: session client and owner. Interrupt submission, delivery and shutdown independently. Check last access, sibling progress and one release without replay.
 

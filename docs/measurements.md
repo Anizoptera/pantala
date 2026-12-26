@@ -477,6 +477,8 @@ Change only the second module's type fingerprint. Require its join key in the tr
 
 For the joined service, enumerate the consumer's declaration files independently of the join. Keep separately opened optional services out of its requirements. Compare declared method names and arities with the tables passed to the runtime, including each receiver and optional signal. Check module functions on the opened service. An instance declaration and a matching table cannot prove a method actually works on a returned object.
 
+Check order against the original generated call array. Declarations group methods by receiver and cannot tell which number Rust dispatches. Swapping two methods after joining must fail before either can run, even when both still have the expected arity.
+
 Compile the consumer package with its own compiler settings and the packed dependency beside it. Emit declarations. Change only the byte parameter of the returned object's update method to text. The wrapper must fail at the call even though construction still type-checks.
 
 Compare the installed and packed runtimes on the same fresh binary. Fail this substitution check if either side omits a call, even on a correct refusal. The [legacy table test](../scripts/service-client.mts) checks refusal separately. For a coordinated upgrade compare the old and rebuilt pairs against the same caller expectations. Record each pair’s binary separately because rebuilding changes it.
