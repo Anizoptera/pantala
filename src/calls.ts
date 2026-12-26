@@ -830,8 +830,8 @@ function openService<T extends object>(
 
   // Rust waits for this answer on another thread, so the function can take its time.
   function ask(id: number, slot: number, json: Uint8Array) {
-    void (async () => run(slot, json))().then(
-      (value) => replyToCallback(callbackAnswer(id, service, value)),
+    void (async () => callbackAnswer(id, service, await run(slot, json)))().then(
+      replyToCallback,
       (error: unknown) => replyToCallback(callbackFailure(id, error)),
     );
   }

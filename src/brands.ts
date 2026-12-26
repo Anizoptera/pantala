@@ -5,7 +5,7 @@ const types = /* @__PURE__ */ (() => globalThis.process?.getBuiltinModule?.("nod
 
 // Without the server's exact checks, the name a value gives itself decides. A forged name can only
 // come from the caller, who gains nothing: a promise is waited for and an error is passed on.
-const tag = (value: unknown) => Object.prototype.toString.call(value).slice(8, -1);
+export const tag = (value: unknown) => Object.prototype.toString.call(value).slice(8, -1);
 
 export const isPromise: (value: unknown) => value is Promise<unknown> =
   types?.isPromise ?? ((value): value is Promise<unknown> => tag(value) === "Promise");

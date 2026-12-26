@@ -46,6 +46,17 @@ function checkValues(service: Shapes) {
   assert.equal(service.join(["a", "", "b"], "-"), "a--b");
   assert.deepEqual(service.sameNothing({}), {});
   assert.equal(service.halfEmpty([1, null, 0]) + service.halfEmpty(), 2);
+  // JSON writes these numbers and collections as null and {}, which Rust would read as nothing given.
+  for (const lost of [Number.NaN, Infinity])
+    assert.throws(() => service.halfEmpty([1, lost]), {
+      name: "TypeError",
+      message: /JSON would lose this (NaN|Infinity)/,
+    });
+  // @ts-expect-error a Map is no plain object
+  assert.throws(() => service.sameMap(new Map([["a", 1]])), TypeError);
+  assert.throws(() => service.sameJson({ a: [new Set(["a"])] } as never), TypeError);
+  // @ts-expect-error a Date is no text
+  assert.throws(() => service.halfEmpty([new Date(Number.NaN)]), TypeError);
   assert.deepEqual([service.addOrOne(1), service.addOrOne(1, 5)], [2, 6]);
   assert.deepEqual(service.nestedNumbers(), [[[1]], [[1]]]);
 
@@ -57,7 +68,7 @@ function checkValues(service: Shapes) {
   assert.deepEqual(service.numberKeys({ [-1]: true, 7: false }), { [-1]: true, 7: false });
   assert.deepEqual(service.sameSet(["b", "a", "b"]), ["a", "b"]);
   // @ts-expect-error a Set is no list
-  assert.throws(() => service.sameSet(new Set(["a"])), { effect: "none" });
+  assert.throws(() => service.sameSet(new Set(["a"])), TypeError);
 
   const mixed = [1, "a", true, { v: { v: "b" } }];
   assert.deepEqual(service.sameMixed(mixed), mixed);
@@ -141,6 +152,8 @@ function checkCallback(service: Shapes, refused: boolean) {
     service.catch(() => null),
     "None",
   );
+  // An answer that JSON would turn into nothing fails instead.
+  assert.throws(() => service.catch(() => Number.NaN), /JSON would lose this NaN/);
   const ids: bigint[] = [];
   const asked = service.askId((id) => (ids.push(id), -(2n ** 63n)));
   assert.deepEqual([asked, ids], [{ ok: true, value: -(2n ** 63n) }, [2n ** 64n - 1n]]);
@@ -209,6 +222,20 @@ function checkObjects(service: Shapes) {
   // What a generator's `next(value)` steers is a method here.
   const numbers = service.fibonacci();
   assert.deepEqual([numbers.next(), numbers.next(), numbers.next(7), numbers.next()], [1, 1, 7, 8]);
+  // A caller that wants the iterator protocol wraps the object. Leaving early releases it.
+  const steps = steer(numbers);
+  assert.deepEqual([steps.next().value, steps.next(20).value, steps.next().value], [15, 20, 21]);
+  assert.deepEqual(steps.return(), { done: true, value: undefined });
+  assert.throws(() => numbers.next(), { effect: "none" });
+}
+
+function* steer(numbers: ReturnType<Shapes["fibonacci"]>): Generator<number, void, number> {
+  try {
+    let given: number | undefined;
+    for (;;) given = yield numbers.next(given);
+  } finally {
+    numbers.close();
+  }
 }
 
 const greetLater = async (name: string) => "Hello, " + name;
@@ -221,6 +248,19 @@ async function checkLater(service: Shapes, route: string) {
     ok: true,
     value: "Hello, Bob",
   });
+
+  // Rust, which waits for a later answer, learns of a failure and decides what the caller gets.
+  const cyclic: { self?: object } = {};
+  cyclic.self = cyclic;
+  for (const [answer, reason] of [
+    [async () => new Map() as never, /JSON would lose this Map/],
+    [async () => cyclic as never, /circular|cyclic|call stack/i],
+    [() => Promise.reject(new Error("no name")), /no name/],
+  ] as const) {
+    const failed = await service.introduceLater(answer, greetLater);
+    assert(!failed.ok);
+    assert.match(failed.error, reason);
+  }
 
   const numbers: number[] = [];
   for await (const number of service.allFibonacci()) {

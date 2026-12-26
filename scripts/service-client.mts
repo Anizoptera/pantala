@@ -692,6 +692,9 @@ async function checkJoined(service: { search: TextSearch; documents: DocumentToo
   }
   assert.deepEqual(await prefix.next(), { done: true, value: undefined });
   await prefix.return!();
+  // Rust may still be filling the batch that leaving cancelled. It frees those items when it ends.
+  const patience = Date.now() + 10_000;
+  while (search.openDocuments() > before + 1 && Date.now() < patience) await turn();
   assert.equal(search.openDocuments(), before + 1, "unread stream documents survived return");
   assert.equal(search.lineCount(first.value.left), 1);
   first.value.left.close();

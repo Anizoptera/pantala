@@ -1,5 +1,5 @@
 import type { ArrayForm, CallForm } from "./binding";
-import { arrayKind, byteSpan, elementCount, isUint8Array } from "./brands";
+import { arrayKind, byteSpan, elementCount, isUint8Array, tag } from "./brands";
 
 // Ordinary requests and replies fit without an allocation. Larger ones get their own buffer.
 export const ROOM = 16_384;
@@ -72,7 +72,10 @@ function pack(value: unknown, beside: Beside): unknown {
   if (Array.isArray(value)) return value.map((item) => pack(item, beside));
   // Objects of the service and dates print themselves.
   if ("toJSON" in value) return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, pack(item, beside)]));
+  const entries = Object.entries(value);
+  // Without fields it may be a Map, which printing refuses. A copy would hide that.
+  if (!entries.length) return value;
+  return Object.fromEntries(entries.map(([key, item]) => [key, pack(item, beside)]));
 }
 
 function framed(text: string, beside?: Beside, offset = 0): Uint8Array {
@@ -96,11 +99,45 @@ function framed(text: string, beside?: Beside, offset = 0): Uint8Array {
 /** The service whose arguments are being printed. It accepts only objects of its own. */
 export let printing: object | undefined;
 
+/** JSON prints these as null or {}, so Rust would run as if the caller had given nothing. */
+function refuseLost(value: unknown, key = ""): void {
+  let kind: string;
+  if (typeof value === "number") {
+    if (Number.isFinite(value)) return;
+    kind = String(value);
+  } else {
+    if (typeof value !== "object" || value === null) return;
+    if (Array.isArray(value)) {
+      for (const item of value) refuseLost(item, key);
+      return;
+    }
+    let empty = true;
+    // Listing the fields first would take several times as long.
+    for (const name in value) {
+      if (!Object.hasOwn(value, name)) continue;
+      empty = false;
+      refuseLost((value as Record<string, unknown>)[name], name);
+    }
+    if (!empty) return;
+    kind = tag(value);
+    if (!(/^(Map|Set)$/.test(kind) || (kind === "Date" && Number.isNaN(Number(value))))) return;
+  }
+  throw new TypeError(
+    "JSON would lose this " +
+      kind +
+      (key ? " at " + JSON.stringify(key) : "") +
+      ". Pass null for no value, a plain object, a list, or numbers as an argument of their own.",
+  );
+}
+
 function print(service: object, value: unknown): string | undefined {
   const outer = printing;
   printing = service;
   try {
-    return JSON.stringify(value);
+    const text = JSON.stringify(value);
+    // Only these two can hide a loss. Every other request is spared the walk.
+    if (/null|{}/.test(text)) refuseLost(value);
+    return text;
   } finally {
     printing = outer;
   }
@@ -191,14 +228,11 @@ function callbackReply(id: number, status: "answer" | "failure", text: string, b
   return reply;
 }
 
+/** Throws where the value cannot cross, so the caller of an immediate call learns it as well as Rust. */
 export function callbackAnswer(id: number, service: object, value: unknown): Uint8Array {
-  try {
-    const beside: Beside = { parts: [], length: 0 };
-    const text = print(service, pack(value, beside)) ?? "null";
-    return callbackReply(id, "answer", text, beside.parts.length ? beside : undefined);
-  } catch (error) {
-    return callbackFailure(id, error);
-  }
+  const beside: Beside = { parts: [], length: 0 };
+  const text = print(service, pack(value, beside)) ?? "null";
+  return callbackReply(id, "answer", text, beside.parts.length ? beside : undefined);
 }
 
 export function callbackFailure(id: number, error: unknown) {

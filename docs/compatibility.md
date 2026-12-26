@@ -364,11 +364,11 @@ Read each row as a comparison. Count a substitute only for callers whose observa
 |---|---|---|---|
 | Returned streams and async iterators (napi-rs) | `calls::Stream` polls on demand and can batch ready items | JS drains the batch before requesting another. A producer on its own thread needs a bounded channel. It then stops with its reader, and closing the service ends it. | `allFibonacci`, `make_numbers` |
 | A stream that rejects (napi-rs) | `failingChunks` yields an `Err` item after the preceding bytes | An error item does not reject the iterator or force the source to stop. Consumers must handle the item. | `failingChunks` |
-| A generator steered by `next(value)` (napi-rs) | An object with a method | Compare input, completion and early return separately. A method alone does not supply the iterator protocol. | `Fibonacci.next` |
+| A generator steered by `next(value)` (napi-rs) | An object with a method | A method alone does not supply the iterator protocol. A caller that wants it wraps the object in a generator whose `finally` closes it. | `Fibonacci.next`, `steer` |
 | A function JavaScript passes once and Rust calls for years (napi-rs, Neon) | An `async fn` that awaits the function for each event, or a `Stream` | The pending call owns the function. Aborting it withdraws the function even during delivery. It keeps the process running and takes one place under a `limit`. | `watch`, `allFibonacci` |
 | A `ReadableStream` as an argument (napi-rs) | Rust asks a callback for one chunk at a time | The source makes a chunk only when Rust wants it, and an abort ends a stalled read. The caller cancels its own source. | `takeBytes` |
 | `BigInt` for 64-bit integers (napi-rs, wasm-bindgen, Koffi) | `calls::BigInt<u64>` at any depth, also for 128 bits. A plain `u64` is a number up to 2^53, or an error that names `BigInt` | Most integers are counts, and a `bigint` cannot be mixed with a number in arithmetic. | `sameId`, `pay`, `addExactly` |
-| `Set` (napi-rs, UniFFI, Neon) | What serde writes: a list. A `Set` as an argument is refused | One owner decides the shape. | `sameSet` |
+| `Set` (napi-rs, UniFFI, Neon) | What serde writes: a list. A `Set` as an argument is refused | One owner decides the shape. | `sameSet`, `sameMap` |
 | `Date` (napi-rs, UniFFI, Neon) | Text with every digit and the time zone | A `Date` keeps neither nanoseconds nor the zone. | `later` |
 | A tagged enum around a tuple or a list (napi-rs, UniFFI) | Name its content with `serde(tag, content)` | Serde has no place for it otherwise. | `samePlaces` |
 | Functions in a record, or a function as the answer (napi-rs) | An argument of its own, or an object with a method | Its lifetime is visible in the signature. | `catch`, `Fibonacci.next` |
