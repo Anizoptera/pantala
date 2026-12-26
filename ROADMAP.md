@@ -13,6 +13,7 @@ Read top down. Dependencies precede users. Among ready tasks, prefer the most ca
 Use the [outside clients](docs/measurements.md#installed-binding-clients). Build once per input set and run isolated clients in parallel against that archive. A passing example covers only its observed route.
 
 - [ ] Derive [expected calls](docs/compatibility.md#proof-of-coverage) from the metadata and catalog entry points and pinned interfaces first. Edits: installed checks. Remove a required call with its test and reject the omission. Allow an unrelated missing export.
+- [ ] Reject legacy service tables before touching any host. Edits: call bindings and installed service client. A missing fingerprint in a later module must identify the upgrade without loading FFI, addon or Wasm. Keep valid zero fingerprints.
 - [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish skipped engines and SIMD, refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
 - [ ] Enforce [exposure limits](docs/boundary.md#release-exposure) before choosing routes. Edits: generation and artifact checks. Inspect JS, native paths, stderr, errors and unused fallback code separately.
 - [ ] Verify automatic choices on live inputs. Edits: selector and installed clients. Change permission, size and available capacity without reopening. Compare forced routes, fidelity and owner continuity.
@@ -28,7 +29,7 @@ Use the [outside clients](docs/measurements.md#installed-binding-clients). Build
 
 Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits. Inspect three-way conflicts even on success. Trace the resolved package and binary. Rebuild embedded copies. Withhold each [delegated decision](docs/boundary.md#what-to-share) separately, including on successful fallback. Public changes wait for release.
 
-- [ ] Compare the service consumer's pinned Rust and vendored JS with the candidate. Edits: private installation and generated bindings. Exercise old and new endpoints both ways before changing pins.
+- [ ] The service consumer's joined tables lack type fingerprints. Compare its pinned Rust and vendored JS with the candidate. Edits: private installation and generated bindings. Exercise old and new endpoints both ways before changing pins.
 - [ ] Keep both metadata readers and the catalog on [shared recovery](docs/measurements.md#recovery-across-callers). Edits: factories and connected loaders. Vary missing members, permission and rollback. Preserve fixed selection and block outer retries on uncertainty.
 - [ ] Verify the [typed service](README.md#bind-a-service) from the installed entry. Edits: generator and outside clients. Reject signature drift even when lookup succeeds. Emit wrapper declarations without leaking adapter types or compiler dependencies.
 - [ ] Verify ordered session commands and replies. Edits: installed session client and producer. Fail conversion before a valid command and cancel during delivery. Preserve order and distinguish refusal from a damaged reply.
