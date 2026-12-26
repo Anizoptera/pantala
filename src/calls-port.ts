@@ -138,7 +138,7 @@ function denoPort(
 // Node cannot be called from another thread. A worker waits inside Rust instead and passes on that
 // something is ready. It never sees the event, so there is one way to read them.
 const waiter = (enter: string) => `
-const { parentPort, workerData } = require("node:worker_threads");
+const { parentPort, workerData } = process.getBuiltinModule("node:worker_threads");
 const { file, symbols, serve, symbol, call, room } = workerData;
 const wait = new Uint8Array([1]);
 const reply = new Uint8Array(room);

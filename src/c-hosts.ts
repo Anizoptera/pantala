@@ -387,7 +387,7 @@ function denoHost(): Host {
 
 // The worker opens the library again. Both opens share its code and its data.
 const waiting = `
-const { parentPort, workerData } = require("node:worker_threads");
+const { parentPort, workerData } = process.getBuiltinModule("node:worker_threads");
 const { file, symbols, bun } = workerData;
 // One open each, because two calls can declare the same C function differently.
 const functions = symbols.map(({ symbol, signature }) => {

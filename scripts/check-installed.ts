@@ -139,7 +139,8 @@ try {
     $`bun ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     $`node ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     // Records must arrive where making code from text is forbidden.
-    $`node --disallow-code-generation-from-strings ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
+    // Eval workers inherit the launcher's input mode. Keep the restricted client in ESM.
+    $`cd ${dir} && node --disallow-code-generation-from-strings --input-type=module -e 'import "./service-client.mts"' ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${serviceWasm} --allow-ffi=${service} ${serviceClient} ${service} ${serviceWasm}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read --allow-ffi ${serviceClient} ${service} ${serviceWasm}`,
     $`bun ${client} ${library} ${wasm}`,
