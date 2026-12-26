@@ -16,7 +16,7 @@ The [fingerprint caller](docs/measurements.md#installed-binding-clients) closes 
 
 [Bundled service imports](docs/measurements.md#installed-binding-clients) have withdrawal controls in development and production configurations. The production selection also ran in an isolated executable. The joined client rejects reordered calls before opening.
 
-[Failed registration](docs/measurements.md#session-handoff) returns direct and nested handles before shutdown. On both Bun carriers, interrupted session delivery released once without replay. Concurrent closes ended a pending read and preserved sibling access.
+- [ ] Stop constructing abandoned replies on persistent registration failure. Edits: decoder, service and installed client. Preserve the first cause and baseline handle count.
 
 ## Isolated adoption
 

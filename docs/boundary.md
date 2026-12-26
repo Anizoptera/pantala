@@ -571,6 +571,8 @@ One call owns all attempts and child work. Only its owner settles it, once while
 
 **A receipt can identify both a temporary reply and a longer-lived resource.** Keep the receipt with the accepting binding. The call releases the reply after its last read. For a returned resource, the call also owns cleanup until a usable handle takes over. Keep decoding and wrapper construction inside that ownership window. A finalizer cannot rescue a wrapper that never registered.
 
+After delivery fails, release remaining keys directly. Building more wrappers can turn one failure into many and obscure the original cause. Preserve independent cleanup failures.
+
 Decide what transfers from the operation and its result together. An empty reply can mean a session opened or a stream ended. The first transfers a live session. The second transfers nothing. Keep only the accepting binding and key with the handle so a finalizer cannot pin the reply.
 
 [Interrupt that handoff](measurements.md#session-handoff). Require release of the unclaimed resource and the reply exactly once, even on cancellation. Check both errors if cleanup fails. On success, use the handle after reply release and verify its eventual disposal. A value-only result exercises no transfer of ownership.
