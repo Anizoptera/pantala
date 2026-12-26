@@ -23,6 +23,29 @@ function invalidReply(): never {
   throw new RangeError("Invalid native reply layout.");
 }
 
+// Only decoded, never published values enter here. JSON cannot supply a
+// callable own property, so a field named "close" cannot impersonate a handle.
+// Reuse the abandoned batch as the work list. Byte views have no children.
+export function discardUnread(batch: unknown[], at: number) {
+  const failures: unknown[] = [];
+  for (; at < batch.length; at++) {
+    const item = batch[at];
+    if (!item || typeof item !== "object" || ArrayBuffer.isView(item)) continue;
+    if ("close" in item && Object.hasOwn(item, "close") && typeof item.close === "function") {
+      try {
+        item.close();
+      } catch (error) {
+        failures.push(error);
+      }
+    } else {
+      for (const child of Object.values(item))
+        if (child && typeof child === "object") batch.push(child);
+    }
+  }
+  if (failures.length)
+    throw new AggregateError(failures, "Could not release unread stream objects.");
+}
+
 /** JSON in which arrays that start with a secret number stand for objects, big integers and the bytes beside it. */
 function readBeside(bytes: Uint8Array, hold: (type: string, id: number) => unknown): unknown {
   if (bytes.length < HEADER) invalidReply();

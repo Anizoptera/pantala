@@ -9,7 +9,7 @@ import { addon, library, prepareLibrary } from "./native";
 import type { OpenLibrary } from "./native";
 import { addonPort, nativePort, wasmPort } from "./calls-port";
 import type { PortHost, PortHooks } from "./calls-port";
-import { decoder, readValue } from "./calls-values";
+import { decoder, discardUnread, readValue } from "./calls-values";
 import { rollbackBinding } from "./open";
 import { stopRetry } from "./retry";
 import { moduleBinding } from "./wasm";
@@ -209,29 +209,6 @@ type Source = {
   ): Promise<{ ok: true; value: unknown[] | ArrayBufferView } | { ok: false; error: null }>;
   close(): void;
 };
-
-// Only decoded, never published values enter here. JSON cannot supply a
-// callable own property, so a field named "close" cannot impersonate a handle.
-// Reuse the abandoned batch as the work list. Byte views have no children.
-function discardUnread(batch: unknown[], at: number) {
-  const failures: unknown[] = [];
-  for (; at < batch.length; at++) {
-    const item = batch[at];
-    if (!item || typeof item !== "object" || ArrayBuffer.isView(item)) continue;
-    if ("close" in item && Object.hasOwn(item, "close") && typeof item.close === "function") {
-      try {
-        item.close();
-      } catch (error) {
-        failures.push(error);
-      }
-    } else {
-      for (const child of Object.values(item))
-        if (child && typeof child === "object") batch.push(child);
-    }
-  }
-  if (failures.length)
-    throw new AggregateError(failures, "Could not release unread stream objects.");
-}
 
 function stream(source: Source): AsyncIterableIterator<unknown, undefined> {
   const stop = new AbortController();
