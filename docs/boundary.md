@@ -341,6 +341,10 @@ Classify each selected signature once. Keep the Rust spelling and scope, ordered
 
 **Keep work off the submitting thread.** A worker can wait for a JS callback, so polling it inline can block its own answer. The default pool keeps its workers for the process lifetime. Its count includes outstanding starts. On failed startup, leave the queue with any surviving worker or start. Only the last failure can take the whole queue. At zero workers no task in that pool has ever run. Refuse each unstarted call after releasing the queue lock. A later submission can start a worker again. If workers can retire, this invariant no longer holds. A suspended task needs its existing owner through cleanup.
 
+One task owns at most one executor turn. During a poll, record a wake on the task. Only a pending poll can hand it to another worker. Completion and disposal retire that right before dropping captures, which can wake the task again.
+
+Each live cancellation wait owns one registration. Replace its waker on migration and remove it on drop. Two waits can share one waker and end independently. Release the registry lock before invoking or dropping wakers, since either can reenter.
+
 **Choose storage by lifetime.** A fresh open keeps its attempt local, even across `await`. For a shared acquisition keep one slot on the owner per dependency and generation. Use a field for a fixed dependency. A path alone cannot identify an owner. Two independent opens can use the same file.
 
 **Only the matching attempt can settle a pending slot.** Reserve the empty slot before checking dependencies. Keep it pending across attempts, then publish the binding, clean refusal or failure [before reporting](#opening-a-binding). A displaced completion releases its own acquisition. Reentrant close starts shutdown and returns the pending close without blocking the loader.
