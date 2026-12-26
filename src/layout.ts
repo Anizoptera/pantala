@@ -1,4 +1,5 @@
 import type { Field, Scalar, Struct } from "./c";
+import { structView } from "./brands";
 
 /** Every supported host is 64-bit and little-endian. */
 const sizes = {
@@ -18,12 +19,25 @@ const sizes = {
   pointer: 8,
 } satisfies Record<Scalar, number>;
 
-export function layout(fields: Readonly<Record<string, Field>>): Struct<object> {
+// A changed array length would shift native fields without moving their JS offsets.
+export function captureField(field: Field): Field {
+  if (!isArray(field)) return field;
+  const [element, count] = field;
+  if (!Number.isSafeInteger(count) || count < 0)
+    throw new RangeError("Give each C array a nonnegative integer length.");
+  return Object.freeze([captureField(element), count] as const);
+}
+
+export function layout(declaration: Readonly<Record<string, Field>>): Struct<object> {
   const offsets: Record<string, number> = Object.create(null);
   let end = 0;
   let align = 1;
   // Integer keys move to the front of an object, which would silently change the layout.
-  for (const [name, field] of Object.entries(fields)) {
+  const fields = Object.entries(declaration);
+  for (const entry of fields) {
+    const name = entry[0];
+    const field = captureField(entry[1]);
+    entry[1] = field;
     if (/^\d+$/.test(name)) throw new TypeError("Name every field. A number loses its place.");
     const own = alignOf(field);
     end = up(end, own);
@@ -36,18 +50,17 @@ export function layout(fields: Readonly<Record<string, Field>>): Struct<object> 
   return Object.freeze({
     size,
     align,
-    fields,
-    offsets,
+    fields: Object.freeze(Object.fromEntries(fields)),
+    offsets: Object.freeze(offsets),
     read(bytes: ArrayBufferView, at = 0) {
-      const view = new DataView(bytes.buffer, bytes.byteOffset + at, size);
+      const view = structView(bytes, at, size);
       const value: Record<string, unknown> = {};
-      for (const [name, field] of Object.entries(fields))
-        value[name] = load(view, offsets[name] ?? 0, field);
+      for (const [name, field] of fields) value[name] = load(view, offsets[name] ?? 0, field);
       return value;
     },
     write(value: object, bytes = new Uint8Array(size), at = 0) {
-      const view = new DataView(bytes.buffer, bytes.byteOffset + at, size);
-      for (const [name, field] of Object.entries(fields))
+      const view = structView(bytes, at, size);
+      for (const [name, field] of fields)
         store(view, offsets[name] ?? 0, field, Reflect.get(value, name));
       return bytes;
     },

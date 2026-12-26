@@ -4,7 +4,7 @@ import type { NativeSymbols } from "./binding";
 import type { Binding } from "native-boundary/binding";
 import { awayFromLoop, cHost } from "./c-hosts";
 import type { RawFunction, RawSignature, RawType, RawValue } from "./c-hosts";
-import { fromScalar, layout, load, scalar, sizeOf } from "./layout";
+import { captureField, fromScalar, layout, load, scalar, sizeOf } from "./layout";
 import { library, prepareLibrary } from "./native";
 import type { OpenLibrary } from "./native";
 import { stopRetry } from "./retry";
@@ -373,7 +373,8 @@ export function cLibrary<const D extends CDeclarations>(
     }
     if ("data" in declared) {
       register(host.data);
-      return { name, symbol, data: declared.data };
+      const { data } = declared;
+      return { name, symbol, data: data === "address" ? data : captureField(data) };
     }
     const { args, returns, later } = declared;
     const prepared = prepare(args);

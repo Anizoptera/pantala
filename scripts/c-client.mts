@@ -115,7 +115,10 @@ assert.deepEqual([c.greeting(true), c.greeting(false)], ["héllo", null]);
 const slot = c.slot();
 assert(slot && c.counter() === 7 && c.nothing() === null);
 assert.deepEqual(c.origin(), { x: 1.5, y: 2 });
-assert.deepEqual(c.grid(), [[1, 2], [3, 4]]);
+assert.deepEqual(c.grid(), [
+  [1, 2],
+  [3, 4],
+]);
 c.bump();
 assert.equal(c.counter(), 8);
 assert.equal(c.slot(), c.other());

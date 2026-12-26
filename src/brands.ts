@@ -16,12 +16,31 @@ export const isNativeError: (value: unknown) => value is Error =
 // Read internal slots even across realms and on subclasses such as Buffer. A view can
 // shadow its name and extent independently of the address a native host uses.
 const typedArray = Object.getPrototypeOf(Uint8Array.prototype);
-const slot = (key: PropertyKey) => Object.getOwnPropertyDescriptor(typedArray, key)!.get!;
+const slot = (key: PropertyKey, owner = typedArray) =>
+  Object.getOwnPropertyDescriptor(owner, key)!.get!;
 const kind = slot(Symbol.toStringTag);
 const buffer = slot("buffer");
 const offset = slot("byteOffset");
 const extent = slot("byteLength");
 const count = slot("length");
+const viewBuffer = slot("buffer", DataView.prototype);
+const viewOffset = slot("byteOffset", DataView.prototype);
+const viewExtent = slot("byteLength", DataView.prototype);
+
+// DataView checks the backing allocation. The caller lent only this view.
+export function structView(bytes: ArrayBufferView, at: number, size: number): DataView {
+  const typed = arrayKind(bytes) !== undefined;
+  const length: number = (typed ? extent : viewExtent).call(bytes);
+  if (!Number.isSafeInteger(at) || at < 0 || at > length - size)
+    throw new RangeError(
+      `Fit the entire ${size}-byte struct inside the ${length}-byte view at a nonnegative integer offset.`,
+    );
+  return new DataView(
+    (typed ? buffer : viewBuffer).call(bytes),
+    (typed ? offset : viewOffset).call(bytes) + at,
+    size,
+  );
+}
 
 export const arrayKind = (value: unknown): string | undefined => kind.call(value);
 export const elementCount = (value: ArrayBufferView): number => count.call(value);
