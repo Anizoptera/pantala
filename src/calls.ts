@@ -7,7 +7,8 @@ import {
   isPromise,
   isUint8Array,
 } from "./brands";
-import { hostBinding } from "./acquire";
+import { callerWithdrawal, hostBinding } from "./acquire";
+import type { Withdrawal } from "./withdrawal";
 import { addon, library, prepareLibrary } from "./native";
 import type { OpenLibrary } from "./native";
 import { addonPort, nativePort, wasmPort } from "./calls-port";
@@ -484,16 +485,16 @@ function turnstile(limit: number) {
       if (next) next(true);
       else running--;
     },
-    untilAdmitted(signal: AbortSignal | undefined) {
+    untilAdmitted(signal: Withdrawal | undefined) {
       return new Promise<boolean>((resolve) => {
         const abort = () => settled(false);
         function settled(admitted: boolean) {
           waiting.delete(settled);
-          signal?.removeEventListener("abort", abort);
+          signal?.forget(abort);
           resolve(admitted);
         }
         waiting.add(settled);
-        signal?.addEventListener("abort", abort);
+        signal?.watch(abort);
       });
     },
   };
@@ -728,7 +729,7 @@ function openService<T extends object>(
   function method(form: CallForm, number: number, part: Part, identify?: () => number) {
     // Conversion can run getters. An abort event already delivered there will never
     // reach a new waiter, and a closed service may already have released its port.
-    function checkAdmission(signal?: AbortSignal) {
+    function checkAdmission(signal?: Withdrawal) {
       if (signal?.aborted) throw cancelled(form, false, signal.reason);
       if (closing) throw callFailure("The service is closed.", "none");
       return identify?.();
@@ -737,7 +738,7 @@ function openService<T extends object>(
       args: unknown[],
       use: (outcome: number, bytes: Uint8Array) => unknown,
       prepared?: Request,
-      signal?: AbortSignal,
+      signal?: Withdrawal,
     ) => {
       const object = checkAdmission(signal);
       const outer = thrown;
@@ -785,9 +786,15 @@ function openService<T extends object>(
     const position = form.takes.length;
     // Reject instead of throwing, so a caller handles every failure in one place.
     return async (...args: unknown[]) => {
-      const [signal] = args.splice(position, 1) as [AbortSignal | undefined];
-      if (signal !== undefined && typeof signal?.aborted !== "boolean")
-        throw new TypeError("Pass an AbortSignal to " + form.name + " last, or nothing.");
+      const [source] = args.splice(position, 1) as [AbortSignal | undefined];
+      let signal: Withdrawal | undefined;
+      try {
+        if (source !== undefined) signal = callerWithdrawal(source);
+      } catch (cause) {
+        throw new TypeError("Pass an AbortSignal to " + form.name + " last, or nothing.", {
+          cause,
+        });
+      }
       checkAdmission(signal);
       const release = lend(args);
       const limits = form.unlimited ? undefined : part.limits;
@@ -817,9 +824,28 @@ function openService<T extends object>(
       return new Promise((resolve, reject) => {
         const abort = () => {
           if (!pending.has(id)) return;
-          const started = request(CANCEL, numbered(id));
-          // Read the reply before anything else enters.
-          const didStart = decoder.decode(started) === "true";
+          let didStart: boolean;
+          try {
+            // Read before reentry. Only an explicit false proves no execution.
+            const reply = decoder.decode(request(CANCEL, numbered(id)));
+            if (reply !== "true" && reply !== "false")
+              throw new Error("Invalid cancellation reply.");
+            didStart = reply === "true";
+          } catch (cause) {
+            // An unconfirmed stop must not interrupt other users of this signal.
+            pending.get(id)?.finish();
+            reject(
+              Object.assign(
+                callFailure(
+                  form.name + " could not confirm cancellation. Do not retry.",
+                  "uncertain",
+                  { cause },
+                ),
+                { name: "AbortError" },
+              ),
+            );
+            return;
+          }
           if (didStart && form.endsItself) {
             host?.poke?.();
             return;
@@ -835,14 +861,15 @@ function openService<T extends object>(
           finish() {
             pending.delete(id);
             free();
-            signal?.removeEventListener("abort", abort);
+            signal?.forget(abort);
             if (pending.size) return;
             host?.idle();
             if (closing) shut();
           },
         });
-        signal?.addEventListener("abort", abort);
+        signal?.watch(abort);
         host?.busy();
+        if (signal?.aborted) abort();
       });
     };
   }

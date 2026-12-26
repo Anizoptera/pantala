@@ -288,10 +288,15 @@ async function checkLater(service: TextSearch, route: string) {
   const early = await settled(document.nextLine(AbortSignal.abort("no")));
   assert.deepEqual([early.name, early.effect, early.cause], ["AbortError", "none", "no"]);
   const controller = new AbortController();
+  controller.signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
   const late = settled(
     service.sumAnswers([1], () => (controller.abort("stop"), 1), controller.signal),
   );
   assert.deepEqual([(await late).name, (await late).effect], ["AbortError", "uncertain"]);
+  const live = new AbortController();
+  const ordinary = service.runningTotal([1, 2], live.signal);
+  live.signal.dispatchEvent(new Event("abort"));
+  same(await ordinary, [1, 3]);
 
   // An abort during conversion has already fired by the time a waiter could subscribe.
   let entered = 0;
@@ -320,9 +325,11 @@ async function checkLater(service: TextSearch, route: string) {
   const held = Array.from({ length: 10 }, () => service.sumAnswers([1], ask));
   const cancelledWhileFull = abortOnRead();
   const mine = new Float32Array([1, 2]);
-  const queued = service.runningTotal(mine);
+  const queued = service.runningTotal(mine, live.signal);
+  live.signal.dispatchEvent(new Event("abort"));
   mine.fill(9);
   const leaving = new AbortController();
+  leaving.signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
   const left = settled(service.runningTotal(mine, leaving.signal));
   leaving.abort();
   assert.equal((await left).effect, "none");
@@ -584,10 +591,15 @@ if (addonFile) {
   let entered = 0;
   // Corrupt a real reply after Rust writes it. Keep the bytes beyond a
   // shortened view intact so reading the backing allocation looks plausible.
-  let fault: "column" | "array" | "text" | "event" | "status" | "length" | undefined;
+  let fault: "column" | "array" | "text" | "event" | "status" | "length" | "cancel" | undefined;
   const callTextSearch = (symbol: string, call: number, input: Uint8Array, output: Uint8Array) => {
     entered++;
     const result: number = held.callTextSearch(symbol, call, input, output);
+    if (fault === "cancel" && (call & 0xfff) === 0xffa) {
+      assert.equal(new TextDecoder().decode(output.subarray(0, result / 4)), "true");
+      output[0] = 0x3f;
+      fault = undefined;
+    }
     if (fault === "length") return -4;
     if (fault === "event" || fault === "status") {
       if ((call & 0xfff) === 0xffb && result > 32 && output[0] === 1) {
@@ -608,6 +620,13 @@ if (addonFile) {
   assert.equal(opened.value.reverse("ab"), "ba");
   assert.equal(entered, before + 1);
   const lost = { effect: "uncertain" };
+  const stop = new AbortController();
+  fault = "cancel";
+  await assert.rejects(
+    opened.value.sumAnswers([1], () => (stop.abort(), 1), stop.signal),
+    lost,
+  );
+  assert.equal(fault, undefined);
   for (const damage of ["event", "status"] as const) {
     fault = damage;
     await assert.rejects(opened.value.listRowsLater(3), lost);

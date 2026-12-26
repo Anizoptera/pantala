@@ -237,18 +237,24 @@ function discover(route: Route<object>) {
 }
 
 let cancellations: WeakMap<AbortSignal, Withdrawal> | undefined;
+// Opens and calls can overlap on one signal. A public listener can suppress
+// a real abort or dispatch a synthetic one, so observe its private dependent.
+export function callerWithdrawal(source: AbortSignal) {
+  cancellations ??= new WeakMap();
+  let caller = cancellations.get(source);
+  if (!caller) {
+    caller = new Withdrawal(AbortSignal.any([source]));
+    cancellations.set(source, caller);
+  }
+  return caller;
+}
+
 export function openingSignal(source?: AbortSignal) {
   if (source === undefined) return;
   // Validate before starting discovery (a rejected compile needs a reader)
   // and before lending an existing instance to an uncancellable caller.
   try {
-    cancellations ??= new WeakMap();
-    let caller = cancellations.get(source);
-    if (!caller) {
-      // Public listeners can suppress real aborts or announce synthetic ones.
-      caller = new Withdrawal(AbortSignal.any([source]));
-      cancellations.set(source, caller);
-    }
+    const caller = callerWithdrawal(source);
     return caller.aborted ? failure("cancelled", [], [caller.reason]) : caller;
   } catch (cause) {
     return failure("failed", [], [cause], "Pass controller.signal or omit the signal.");
