@@ -271,6 +271,8 @@ On Deno check the current `ffi` grant for the resolved file before opening or re
 
 On Node a generated service with a port needs worker permission as well as carrier access. Check both before loading. A worker blocked in native code can prevent process exit even after `unref()`. With revocable FFI access, request one wait at a time while answers are outstanding. Drain before rearming. After the last answer the worker must be able to exit without another FFI call. Revocation can prevent explicit cleanup. Never count process teardown as a successful native close.
 
+Permission checks cannot guarantee worker creation. Once Rust returns a port number, close that port if listener setup fails. Keep the host callback alive until Rust stops signaling it. Retain the setup failure if cleanup also fails.
+
 Separate permission to load the exact binary from permission to inspect it. When only loading is allowed, [omit optional file discovery](measurements.md#runtime-permissions) and use the exact filename. Losing discovery also loses evidence of pre-entry absence. Stop on load failure even when a missing file seems likely.
 
 Keep slow discovery, compilation and loading off a latency-sensitive loop. Prepare a synchronous binding on its owning environment before serving requests or run the whole operation on a worker when async delivery is allowed. A prewarmed success cannot establish cold-call responsiveness. Include setup in [the cost](measurements.md#avoidable-work).
