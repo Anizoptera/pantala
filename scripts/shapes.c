@@ -1,6 +1,7 @@
 // ABI cases for scripts/c-client.mts. Only the calls it exercises establish coverage.
 #include <pthread.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
