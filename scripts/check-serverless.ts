@@ -3,6 +3,18 @@ import { copyFile, mkdir, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+const javascript = new Bun.Transpiler({ loader: "js" });
+
+/** Static imports must resolve even on unused paths. A dynamic import can wait for a server. */
+export function serverImport(code: string) {
+  return javascript
+    .scanImports(code)
+    .find(
+      ({ kind, path }) =>
+        kind === "import-statement" && (path.startsWith("node:") || path.startsWith("bun:")),
+    )?.path;
+}
+
 // Browsers and Cloudflare Workers have none of Node's modules, and a Worker compiles no bytes. The
 // installed package is loaded there as it is. A bundler would replace an import of `node:fs` with an
 // empty object and hide that the package cannot load.
@@ -28,8 +40,7 @@ export async function checkServerless(dir: string, installed: string, serviceWas
   // These entries are for a server. The browser would only say that it failed to fetch the client.
   const forServers = ["bun.js", "node.js", "generate.js"];
   for (const name of modules.filter((entry) => !forServers.includes(entry))) {
-    const [, needed] =
-      /\bfrom\s*"((?:node|bun):[^"]+)"/.exec(await open(join(own, name)).text()) ?? [];
+    const needed = serverImport(await open(join(own, name)).text());
     if (needed)
       throw new Error(
         name +

@@ -75,7 +75,7 @@ const module = await WebAssembly.compileStreaming(fetch("/search.wasm"));
 const opened = await openService(wasmCalls(module, textSearch));
 ```
 
-Every shape of value, object, promise, stream and callback works there as in [WebAssembly on a server](#objects-promises-and-callbacks). It is checked in WebKit, Chrome, Firefox and `workerd`.
+The [browser and Worker client](scripts/browser-client.mts) exercises [selected values, objects, promises, streams and callbacks](scripts/bridge-shapes-client.mts) and the experimental Blood module. Check the installed run for skipped engines. The [server client](scripts/service-client.mts) separately tests cancellation under load and recovery after a trap.
 
 - **Large modules.** Chrome refuses to start a module above 8 MB on the main thread of a page. Open it in a `Worker`, which also keeps long calls off the page.
 - **Signatures.** Browsers and Workers do not tell the signatures of a compiled module. A generated service compares its own fingerprints, so a stale build is still refused. For `wasmBinding` only names are checked then. Pass the bytes where you can.
@@ -427,7 +427,7 @@ When both lookups fail, `AggregateError.errors` keeps both causes in order, even
 
 Run `bun run pack:local` with an absolute output directory. Install the archive or unpack it unchanged as a file dependency. This keeps build tools and Git hooks out of the consumer. Rebuild any bundle that embeds the loader. Updating the dependency leaves the old code in that bundle.
 
-Run `bun run check:installed` to compile the outside client against the packed declarations and exercise one Rust operation through native FFI and Wasm on all three hosts. This requires the pinned toolchains and a native linker.
+Run `bun run check:installed` separately from `bun run check`. It compiles outside clients against the packed declarations and exercises native FFI and Wasm on all three server hosts, Node-API on Bun and Node, and Wasm in available browsers and `workerd`. This requires the pinned toolchains and a native linker. A skipped host gives no evidence about that host.
 
 Check the [excluded cases](docs/measurements.md) before [reproducing a benchmark](docs/benchmarks.md#rerunning). A driver can omit failed cases and still exit successfully.
 
