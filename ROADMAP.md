@@ -73,9 +73,10 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 - [x] Dropping an unread callback releases its handles. Delivered handles and sibling requests survive.
 - [x] Only the first answer after dequeue settles a Rust callback. Replaced wakers drop outside the lock.
 - [x] One recipient returns each JS queue place. Installed clients preserve FIFO, per-module limits and accepted work across close.
-- [ ] Contain unprintable callback failures. Edits: calls and installed service client. Preserve the direct cause and return a Rust error on rejection.
-- [ ] Reject a truncated event header. Edits: calls and installed addon client. Require uncertainty and successful next use.
-- [ ] Isolate corrupt event kinds. Edits: calls and installed addon client. Refuse callback entry, reject a damaged completion and deliver the live sibling.
+- [x] Unprintable throws retain their direct cause and reach Rust on rejection.
+- [x] Truncated event headers report uncertainty. The next installed operation succeeds.
+- [x] Damaged callback and completion kinds leave the enclosing call intact.
+- [ ] Eliminate repeated scans during [queue handoff](docs/measurements.md#avoidable-work). Edits: calls-queue. Compare burst drains with and without withdrawal and check FIFO across refills.
 - [ ] Confirm caller recovery on overload before adding refusals. Edits: call contract. The saturation client requires submission-time values. Deferred reads would change them.
 - [ ] Bound waiting snapshots before copying. Edits: call admission and encoder. Saturate count and bytes separately. Check mutation after submission, reentry and rollback on conversion failure.
 - [ ] Carry each reservation through execution and unread delivery. Edits: port and Rust executor. Saturate each stage separately. Retries share the budget and restore it once.
