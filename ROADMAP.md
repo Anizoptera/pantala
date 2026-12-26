@@ -24,8 +24,7 @@ The [fingerprint caller](docs/measurements.md#installed-binding-clients) closes 
 
 The [isolated UUID bridge](docs/measurements.md#complete-replies) depends on packed opening and dispatch. Bun and Node preserved synchronous conversion and generator state across lost replies. The JS archive passed dependency and payload checks.
 
-- [ ] Check terminal adoption through the actual launcher. Edits: isolated lab client. Withhold the packed operation behind each input form. Require renderer, selection, frame and error behavior on both runtimes.
-- [ ] Resolve early terminal input. Edits: launcher comparison. Send Quit during keyboard negotiation and after the first frame. Compare input delivery, keyboard restoration and exit with the original.
+The [terminal trial](docs/measurements.md#complete-replies) uses packed calls in paired tests. The interactive launcher bypasses that bridge by design. Early and post-frame Quit restored keyboard and screen in both builds.
 
 ## Independent coverage
 
