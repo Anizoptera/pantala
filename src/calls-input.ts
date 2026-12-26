@@ -181,18 +181,35 @@ export function encode(
   return { length: at, bytes: shared ? undefined : at === room ? target : target.subarray(0, at) };
 }
 
-export function callbackAnswer(service: object, value: unknown) {
-  const beside: Beside = { parts: [], length: 0 };
-  const text = print(service, pack(value, beside)) ?? "null";
-  return beside.parts.length ? framed(text, beside) : encoder.encode(text);
+// Rust uses zero for a direct callback and a question ID for an async one.
+// Reserve the ID and status up front to avoid copying the payload to prepend them.
+function callbackReply(id: number, status: "answer" | "failure", text: string, beside?: Beside) {
+  const reply = framed(text, beside, 5);
+  new DataView(reply.buffer).setUint32(0, id, true);
+  reply[4] = status === "answer" ? 1 : 0;
+  return reply;
 }
 
-export function callbackFailure(error: unknown) {
+export function callbackAnswer(id: number, service: object, value: unknown): Uint8Array {
+  try {
+    const beside: Beside = { parts: [], length: 0 };
+    const text = print(service, pack(value, beside)) ?? "null";
+    return callbackReply(id, "answer", text, beside.parts.length ? beside : undefined);
+  } catch (error) {
+    return callbackFailure(id, error);
+  }
+}
+
+export function callbackFailure(id: number, error: unknown) {
   // Even a plain object with no prototype can throw during conversion.
   // Rust still needs its failure reply or the pending call never resumes.
   try {
-    return encoder.encode(String(error));
+    return callbackReply(id, "failure", String(error));
   } catch {
-    return encoder.encode("The JS callback threw a value without a printable message.");
+    return callbackReply(
+      id,
+      "failure",
+      "The JS callback threw a value without a printable message.",
+    );
   }
 }

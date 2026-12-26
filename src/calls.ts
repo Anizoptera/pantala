@@ -138,16 +138,10 @@ function wasmLanes(entry: Entry, memory: { readonly buffer: ArrayBuffer }) {
   };
 }
 
-/** Prefix bytes with the number Rust looks for first. */
-function numbered(number: number, ...parts: Uint8Array[]) {
-  const joined = new Uint8Array(parts.reduce((length, part) => length + part.length, 4));
-  new DataView(joined.buffer).setUint32(0, number, true);
-  let at = 4;
-  for (const part of parts) {
-    joined.set(part, at);
-    at += part.length;
-  }
-  return joined;
+function encodedId(id: number) {
+  const bytes = new Uint8Array(4);
+  new DataView(bytes.buffer).setUint32(0, id, true);
+  return bytes;
 }
 
 const address = (value: bigint) => new Uint8Array(new BigUint64Array([value]).buffer);
@@ -504,7 +498,7 @@ function openService<T extends object>(
   // Rust drops an object nobody closed once JavaScript can no longer reach it.
   const forgotten = new FinalizationRegistry(releaseObject);
   function releaseObject(id: number) {
-    letGo(RELEASE_OBJECT, numbered(id));
+    letGo(RELEASE_OBJECT, encodedId(id));
   }
   /** Give something back. A module that stopped has nothing left to release. */
   function letGo(call: number, bytes: Uint8Array) {
@@ -655,7 +649,7 @@ function openService<T extends object>(
           let didStart: boolean;
           try {
             // Read before reentry. Only an explicit false proves no execution.
-            const reply = decoder.decode(request(CANCEL, numbered(id)));
+            const reply = decoder.decode(request(CANCEL, encodedId(id)));
             if (reply !== "true" && reply !== "false")
               throw new Error("Invalid cancellation reply.");
             didStart = reply === "true";
@@ -735,7 +729,7 @@ function openService<T extends object>(
     if (!call) {
       // Rust ignores stale IDs. Trusting DONE here could strand a question.
       if (event[0] !== ASKED || event[1] !== 0 || event.length < 12)
-        return refuse(id, "Invalid native callback header.");
+        return replyToCallback(callbackFailure(id, "Invalid native callback header."));
       return ask(id, header.getUint32(8, true), event.subarray(12));
     }
     const outcome = event[0] === DONE ? event[1] : undefined;
@@ -757,25 +751,13 @@ function openService<T extends object>(
   // Rust waits for this answer on another thread, so the function can take its time.
   function ask(id: number, slot: number, json: Uint8Array) {
     void (async () => run(slot, json))().then(
-      (value) => answer(id, value),
-      (error: unknown) => refuse(id, error),
+      (value) => replyToCallback(callbackAnswer(id, service, value)),
+      (error: unknown) => replyToCallback(callbackFailure(id, error)),
     );
   }
 
-  function answer(id: number, value: unknown) {
-    let json: Uint8Array;
-    try {
-      json = callbackAnswer(service, value);
-    } catch (error) {
-      return refuse(id, error);
-    }
-    if (port) request(ANSWER, numbered(id, new Uint8Array([1]), json));
-    host?.poke?.();
-  }
-
-  function refuse(id: number, error: unknown) {
-    const message = callbackFailure(error);
-    if (port) request(ANSWER, numbered(id, new Uint8Array([0]), message));
+  function replyToCallback(bytes: Uint8Array) {
+    if (port) request(ANSWER, bytes);
     host?.poke?.();
   }
 
@@ -787,10 +769,10 @@ function openService<T extends object>(
         value.catch(() => {});
         throw new TypeError("Rust cannot wait for a promise here. Return the value itself.");
       }
-      answer(0, value);
+      replyToCallback(callbackAnswer(0, service, value));
     } catch (cause) {
       thrown ??= { cause };
-      refuse(0, cause);
+      replyToCallback(callbackFailure(0, cause));
     }
   }
 
