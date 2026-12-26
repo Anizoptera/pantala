@@ -33,6 +33,7 @@ const REFUSED = 2;
 const LOST = 3;
 // The first byte of an event.
 const DONE = 1;
+const ASKED = 2;
 /** What Deno calls the entry it may wait in. */
 export const WAIT = "wait";
 
@@ -707,15 +708,16 @@ function openService<T extends object>(
 
   // Runs when Rust says its queue is no longer empty.
   function drain() {
-    for (let event; (event = nextEvent())?.length;) receive(event);
-  }
-
-  function nextEvent() {
     try {
       // Handling an event can close the port.
-      if (port) return request(NEXT_EVENT, new Uint8Array([0]));
+      while (port) {
+        const event = request(NEXT_EVENT, new Uint8Array([0]));
+        if (!event.length) return;
+        receive(event);
+      }
     } catch (cause) {
-      // The module stopped, so no other answer will come.
+      // A broken port or unreadable header loses the recipient. No caller
+      // still waiting here can assume its answer will arrive or retry safely.
       for (const call of pending.values()) {
         call.reject(callFailure(call.form.name + " was interrupted.", "uncertain", { cause }));
         call.finish();
@@ -726,14 +728,22 @@ function openService<T extends object>(
   function receive(event: Uint8Array) {
     const header = new DataView(event.buffer, event.byteOffset, event.length);
     const id = header.getUint32(4, true);
-    if (event[0] !== DONE) return void ask(id, header.getUint32(8, true), event.subarray(12));
+    if (!id) throw new RangeError("Missing native event ID.");
+    // Rust never reuses IDs across calls and questions. A damaged kind
+    // cannot turn a live completion into authority to invoke a JS function.
     const call = pending.get(id);
-    if (!call) return;
-    const outcome = event[1] ?? LOST;
+    if (!call) {
+      if (event[0] === DONE) return; // A cancelled call can finish late.
+      if (event[0] !== ASKED || event[1] !== 0 || event.length < 12)
+        return refuse(id, "Invalid native callback header.");
+      return ask(id, header.getUint32(8, true), event.subarray(12));
+    }
+    const outcome = event[0] === DONE ? event[1] : undefined;
     try {
+      if (outcome === undefined) throw new RangeError("Invalid native completion kind.");
       call.resolve(settle(call.form, outcome, event.subarray(8), call.part));
     } catch (error) {
-      call.reject(replyFailure(call.form.name, outcome, error));
+      call.reject(replyFailure(call.form.name, outcome ?? LOST, error));
     }
     call.finish();
   }

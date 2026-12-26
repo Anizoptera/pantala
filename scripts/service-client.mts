@@ -246,6 +246,7 @@ async function checkLater(service: TextSearch, route: string) {
   assert.deepEqual(read, ["a", "b", "c"]);
 
   const own = new Error("mine");
+  const opaque = Object.create(null) as object;
   // A function can call back into the service without disturbing the call it runs in.
   if ((scoped && route === "FFI") || route === "Node-API") {
     assert.throws(() => document.keepLines(() => true), { effect: "none", message: /refused/ });
@@ -258,6 +259,13 @@ async function checkLater(service: TextSearch, route: string) {
           throw own;
         }),
       (error) => error === own,
+    );
+    assert.throws(
+      () =>
+        document.keepLines(() => {
+          throw opaque;
+        }),
+      (error) => error instanceof Error && error.cause === opaque,
     );
     // @ts-expect-error Rust cannot wait for a promise here
     assert.throws(() => document.keepLines(async () => true), TypeError);
@@ -282,6 +290,8 @@ async function checkLater(service: TextSearch, route: string) {
   assert.deepEqual(await older, { ok: true, value: 7 });
   const failed = await service.sumAnswers([1], () => Promise.reject(own));
   assert(!failed.ok && failed.error.includes("mine"));
+  const rejected = await service.sumAnswers([1], () => Promise.reject(opaque));
+  assert(!rejected.ok && rejected.error.includes("callback"));
 
   // Cancelling says whether the function ran. The answer it was waiting for changes nothing.
   const early = await settled(document.nextLine(AbortSignal.abort("no")));
@@ -614,6 +624,9 @@ if (addonFile) {
     | "array"
     | "text"
     | "event"
+    | "kind"
+    | "asCallback"
+    | "short"
     | "status"
     | "length"
     | "cancel"
@@ -638,6 +651,17 @@ if (addonFile) {
       fault = undefined;
     }
     if (fault === "length") return -4;
+    if ((call & 0xfff) === 0xffb && result > 0) {
+      if (fault === "short") {
+        fault = undefined;
+        return 7 * 4;
+      }
+      if (fault === "kind" || fault === "asCallback") {
+        assert.equal(output[0], fault === "kind" ? 2 : 1);
+        output[0] = fault === "kind" ? 0xff : 2;
+        fault = undefined;
+      }
+    }
     if (fault === "event" || fault === "status") {
       if ((call & 0xfff) === 0xffb && result > 32 && output[0] === 1) {
         output[fault === "status" ? 1 : 8] = 0xff;
@@ -678,7 +702,21 @@ if (addonFile) {
   );
   assert.equal(fault, undefined);
   assert.equal(stops, 1);
-  for (const damage of ["event", "status"] as const) {
+  let callbacks = 0;
+  // Keep the outer call live through both damaged events on the same port.
+  const sibling = await opened.value.sumAnswers([1], async () => {
+    fault = "kind";
+    const refused = await opened.value.sumAnswers([1], () => ++callbacks);
+    assert(!refused.ok);
+    assert.equal(callbacks, 0);
+    assert.equal(fault, undefined);
+    fault = "asCallback";
+    await assert.rejects(opened.value.listRowsLater(3), lost);
+    assert.equal(fault, undefined);
+    return 17;
+  });
+  assert.deepEqual(sibling, { ok: true, value: 17 });
+  for (const damage of ["short", "event", "status"] as const) {
     fault = damage;
     await assert.rejects(opened.value.listRowsLater(3), lost);
     assert.equal(fault, undefined);
