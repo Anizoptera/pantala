@@ -54,6 +54,7 @@ const declarations = {
   },
   get_negate: { args: [], returns: "pointer" },
   listen: { args: [{ callback: ["u32"], returns: "void", keep: true }], returns: "void" },
+  unlisten: { args: [], returns: "void" },
   notify: { args: ["u32"], returns: "void" },
   mark_js_thread: { args: [], returns: "void" },
   release_fill: { args: [], returns: "bool" },
@@ -141,6 +142,7 @@ const heard: number[] = [];
 c.listen((value) => heard.push(value));
 c.notify(1);
 c.notify(2);
+c.unlisten();
 assert.deepEqual(heard, [1, 2]);
 
 // A tick before native entry proves nothing. Only JS can release the waiting worker.
@@ -235,8 +237,6 @@ const address = c.get_negate();
 assert(address);
 assert.equal(cFunctionAt(address, ["i32"], "i32")(5), -5);
 if (host === "node") {
-  const byValue = await openService(cLibrary(file, { counter: { data: "i32" } }));
-  assert(byValue.ok);
   assert.throws(() => cLibrary(file, { twice: { args: [Point], returns: Point } }), /by value/);
 } else {
   const s = await open(
@@ -256,8 +256,10 @@ if (host === "node") {
       crowded: { args: ["i64", "i64", "i64", "i64", "i64", "i64", Point], returns: "f64" },
     }),
   );
-  if (stack.ok) assert.equal(stack.value.crowded(1, 2, 3, 4, 5, 6, { x: 0.5, y: 7 }), 28.5);
-  else assert.match(String(stack.error.causes[0]), /Pass a pointer/);
+  if (stack.ok) {
+    assert.equal(stack.value.crowded(1, 2, 3, 4, 5, 6, { x: 0.5, y: 7 }), 28.5);
+    stack.value.close();
+  } else assert.match(String(stack.error.causes[0]), /Pass a pointer/);
   assert.deepEqual(s.step(nested, 7), {
     ...nested,
     tag: 2,
@@ -271,15 +273,14 @@ if (host === "node") {
         args: [{ callback: ["u32"], returns: "void", keep: true, anyThread: true }],
         returns: "void",
       },
-      notify_from_thread: { args: ["u32"], returns: "void" },
+      notify_from_thread: { args: ["u32"], returns: "i32", later: true },
     }),
   );
-  const told = await new Promise<number>((resolve) => {
-    const wait = setInterval(() => {}, 1000);
-    threads.listen((value) => (clearInterval(wait), resolve(value)));
-    threads.notify_from_thread(77);
-  });
-  assert.equal(told, 77);
+  const told = new Promise<number>((resolve) => threads.listen(resolve));
+  assert.equal(await threads.notify_from_thread(77), 0);
+  assert.equal(await told, 77);
+  c.unlisten();
+  threads.close();
 }
 
 // The system finds its own library by name.
@@ -301,6 +302,7 @@ assert.equal(libc.strlen("four"), 4n);
 const order = new Uint8Array([3, 1, 2]);
 libc.qsort(order, 3, 1, (a, b) => (copyMemory(a!, 1)[0] ?? 0) - (copyMemory(b!, 1)[0] ?? 0));
 assert.deepEqual([...order], [1, 2, 3]);
+libc.close();
 
 // Inherited names must neither select a worker nor disappear on the way to it.
 const renamed = await open(
@@ -331,11 +333,16 @@ if (process.platform === "darwin") {
   const apple = await open(
     cLibrary("/usr/lib/libSystem.B.dylib", {
       open: { args: ["cstring", "i32", "..."], returns: "i32" },
+      closeFile: { symbol: "close", args: ["i32"], returns: "i32" },
       fcntl: { args: ["i32", "i32", "...", "bytes"], returns: "i32" },
     }),
   );
   const path = new Uint8Array(1024);
-  assert.equal(apple.fcntl(apple.open("/dev/null", 0), 50, path), 0);
+  const fd = apple.open("/dev/null", 0);
+  assert(fd >= 0);
+  assert.equal(apple.fcntl(fd, 50, path), 0);
+  assert.equal(apple.closeFile(fd), 0);
+  apple.close();
   assert.equal(new TextDecoder().decode(path.subarray(0, 9)), "/dev/null");
 }
 

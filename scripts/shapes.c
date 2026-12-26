@@ -93,12 +93,15 @@ int64_t gather_late(int32_t a, int32_t b, int32_t c, int32_t d, int32_t e, int32
 
 static void (*listener)(uint32_t);
 void listen(void (*run)(uint32_t)) { listener = run; }
+void unlisten(void) { listener = NULL; }
 void notify(uint32_t value) { listener(value); }
 static void *from_thread(void *value) { listener((uint32_t)(uintptr_t)value); return 0; }
-void notify_from_thread(uint32_t value) {
+// Join off the JS thread. Delivery can need JS before this thread returns,
+// or the thread can return before JS receives the notification.
+int32_t notify_from_thread(uint32_t value) {
   pthread_t thread;
-  pthread_create(&thread, 0, from_thread, (void *)(uintptr_t)value);
-  pthread_detach(thread);
+  int error = pthread_create(&thread, 0, from_thread, (void *)(uintptr_t)value);
+  return error ? error : pthread_join(thread, 0);
 }
 // The same library is loaded on the calling thread and the workers. A synchronous
 // implementation must fail the control instead of blocking its own release.
