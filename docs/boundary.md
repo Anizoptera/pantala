@@ -192,6 +192,8 @@ Keep submission outside the loader. Retrying construction could otherwise repeat
 
 **Own each resource as soon as acquisition succeeds.** Before the next fallible step, keep the resource and its release action together. A local variable suffices for one handle. Transfer responsibility at registration or handoff. A failed factory must leave a registered host with the runtime.
 
+When a wrapper consumes a handle, release it after its last operation settles, even if the caller keeps the wrapper. A terminal failure must stop queued uses and preserve both the failure and any release error. Closing the handle at submission can invalidate earlier work. Waiting for garbage collection can retain an unusable resource indefinitely.
+
 **Sharing a host does not make its results shareable.** A factory can lend a cached service or create an independent owner on each call. End a borrow without closing the service. Keep a fresh acquisition with its attempt until handoff. Never cache it as the host's result or unload a shared host to undo one failed factory.
 
 Construction itself can [change shared state](measurements.md#shared-dependencies) before a wrapper exists. A native constructor can replace a process reference and then fail to return a usable object. Dropping the new object need not restore the old reference. Without proof of safe rollback, stop even when another route could construct the same type.
