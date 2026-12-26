@@ -17,9 +17,9 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 ## Choose work by what callers gain
 
-**Before choosing or reporting priorities**, open the root work order. Lead with library adoption. Start with the first unresolved failure on a permitted caller path. Name the typed operation, independent callers and decisions they can delete. Check [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
+**Before choosing or reporting priorities**, open [ROADMAP.md](ROADMAP.md), the sole task list. Lead with the first unresolved failure on a permitted adoption path. Name the typed operation, independent callers and decisions they can delete. Check [caller needs](HLD.md), ordinary entry points beyond familiar loaders and permissions (`.private/consumers.md` if present). Paused and prospective callers inform design only.
 
-**Before reporting a study or review**, give each independent caller failure one repair whose acceptance rejects it and admits the valid case. Attach hypotheses to the decisions they could change. Keep evidence and limits with the rule. Research grants no migration rights.
+**At each finding**, correct guidance and contracts first. Update the roadmap in place before code or a report. Give each independent failure or open decision one checkbox with its caller, edit targets and a check that separates failure from success. Keep reasons and evidence with the rule. Research grants no migration rights.
 
 **Write the ordinary call first.** Trace its answer, effects and owner from the installed entry through [open](docs/boundary.md#opening-a-binding), delivery, rollback and release. Before adding a path, name the unmet promise. Where a client exists, run it under the same restrictions. A working alternative proves no gap.
 
@@ -29,13 +29,13 @@ Read [HLD](HLD.md) first. **Before stating a goal or making it a condition of su
 
 **Before deriving, converting or rejecting an argument**, trace both directions through the [actual writer and reader](docs/compatibility.md#which-codec-decides-the-shape). Hold types fixed and vary the codec. Count reads. A precheck can [change the command](docs/measurements.md#command-conversion). [Compare an invalid invocation, a valid error reply and a damaged reply](docs/compatibility.md#who-rejects-a-call). Name who decides and what reaches the caller. Generated outputs can agree on the same omission.
 
-**Reuse the caller's declaration.** At generation, open, dispatch and release, trace each deciding fact to its author, next owner and expiry. Vary one fact through direct calls, fallback, release and warnings. If identical records require different actions, fix the first lost distinction. Keep fixed facts out of live selection.
+**Reuse the caller's declaration.** Trace each decision to its author, sole live owner and expiry. Vary one fact through direct calls, fallback, release and warnings. If identical records require different actions, fix the first lost distinction across affected paths. Separate any behavior-preserving restructure from the behavior change. Keep fixed facts out of live selection.
 
 **Before splitting work, withhold the later task.** Check the [promised interface](docs/boundary.md#resolving-the-interface) at handoff, including inherited, optional, nested and constructible members. Accept a missing unrelated export. Reject a missing requirement or incompatible owners. A shared cache must satisfy every borrower. Report [roots, callable paths and instance members](docs/boundary.md#matching-a-call) separately. Split selection only where [ordering](docs/boundary.md#ordered-operations) and all other promises allow it.
 
-**Before queuing implementation**, settle what callers, sources or probes can decide. **Before writing that a task waits**, name who set that condition and which single step it stops. Do every other step now, on a private branch if the result cannot ship yet. Keep investigations and proposals needing approval out of delivery. Link to design, measurements and [shared checks](docs/boundary.md#verification) at their owners. A failed design leaves the need open.
+**Before queuing implementation**, settle what callers, sources or probes can decide. Separate investigations and proposals needing approval from delivery. Name who imposed a hold and the exact step it stops. Continue independent work in isolation within existing permissions. A failed design leaves the need open.
 
-Withhold each dependency before ordering work. Batch shared edits. Deliver each capability or repair with its first installed caller. Require joint upgrades only when mixed versions break a promise. Give each task a result, inputs, edit targets and a failure only the changed artifact can rule out.
+Withhold each dependency before ordering work. Put prerequisites first, then rank ready work by cost of delay relative to effort. Move tasks physically. Batch shared edits. Deliver each repair with its first installed caller. Require joint upgrades only when mixed versions break a promise.
 
 **[Prove adoption per decision](docs/boundary.md#what-to-share).** First use an outside client without consumer edits. Emit its declarations for exported wrappers. Type checking alone misses private types escaping through inference. On authorized adoption disable each packed use separately, including embedded copies. Vary route and caller order. Trace who decided even on success. A package-wide failure hides bypasses. Probes and local repairs never count.
 
@@ -57,8 +57,8 @@ Withhold each dependency before ordering work. Batch shared edits. Deliver each 
 
 ## Rules
 
-- **Run `bun run check` alone.** Never pipe it. Only its direct exit status counts. Name empty suites. Keep automatic test discovery even when Rust has no tests. Test generated bindings in installed consumers.
+- **Run `bun run check` alone.** Never pipe it. Only its direct exit status counts. Keep automatic discovery even when Rust has no tests. Run `bun run check:installed` separately for bindings. Name empty suites and skipped hosts. Neither command establishes [parity](docs/compatibility.md#proof-of-coverage) or adoption by itself.
 - **Run `bun run check:linux` after changing how values, structs or threads cross, and before any release.** It needs Docker and covers ARM and x64. A wrong register returns a wrong value without an error, and a Mac cannot show it.
-- Observe completion directly. A delay or a passing retry cannot establish correctness.
+- Observe completion directly. A delay or passing retry proves nothing. Fix a misleading check or mark the unsupported verdict `@deprecated` at use. Preserve archived benchmark inputs.
 - **No exception or panic crosses the boundary.** Keep `unsafe` in one audited module.
 - Toolchain versions come only from `.tool-versions` and `rust-toolchain.toml`.

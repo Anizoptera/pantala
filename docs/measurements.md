@@ -5,7 +5,7 @@ Use the [benchmark tables](benchmarks.md) to choose candidates or [reproduce a r
 > [!CAUTION]
 > Reproduce a result with its exact program and inputs. Keep the measured probes in `bench/` byte-identical. Match the [export classifier](benchmarks.md#rerunning) to the runtime source layout. Never ship a probe. Before using a result, check the driver, its warning and the [counterexamples](#counterexamples-to-check-before-reusing-a-benchmark). Exclude broken cases. A changed program needs a new study and new figures.
 
-Make the final report reject a missing route and a wrong answer of the right type and size. Trace what each route checks and when it stops observing. A skipped case, printed failure or missing answer invalidates the comparison even on exit 0. Carry exclusions into recommendations wherever they appear.
+Use the [same independent expectations](compatibility.md#proof-of-coverage) for timings and correctness. Reject a missing route and a wrong answer of the right type and size. Trace what each route checks and when it stops observing. A skipped case, printed failure or missing answer invalidates the comparison even on exit 0. Carry exclusions into recommendations wherever they appear.
 
 For live JS memory on Bun, call `Bun.gc(true)`, then add `heapSize` and `extraMemorySize` from the same `heapStats()` sample. Measure growth across many retained items. The `bun:jsc` value `memoryUsage().current` misreported live objects here.
 

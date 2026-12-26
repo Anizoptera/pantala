@@ -1,6 +1,6 @@
 # Benchmark results by runtime and input
 
-Apply the [methods and exclusions](measurements.md) before comparing results. These probes omit parts of the public call.
+Apply the [methods and exclusions](measurements.md) before comparing results. These probes omit parts of the public call. **@deprecated** as coverage gates, the [archived drivers](#rerunning) can report success with missing or incorrect results. Keep their measured programs unchanged. Compare only equivalent answers with independent checks through release.
 
 Unless specified otherwise, measured 2026-12-11 on Bun 1.4.5 (and Node 26.13.1 where named), macOS arm64, Rust `serde_json` 1 (`preserve_order`, `float_roundtrip`): wall time on a loaded host, median of 5 rounds. Rerun `bench/` on another Bun version or platform before extrapolating. Check process isolation per harness.
 

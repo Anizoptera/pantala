@@ -551,6 +551,18 @@ Decide what transfers from the operation and its result together. An empty reply
 
 **Proposed design.** Use the [pending call](#state-and-lifetime) itself to track unfinished work. Every producer adding work to the same queue must use the same admission check, including retries and reentrant calls. One bypass lets close miss work. [Reserve the entry and bytes](measurements.md#lifecycle-sources) before another thread or callback can see the request. Serialize that reservation with closing admission. Bound waiting, active and unread work by bytes and count. Reject impossible admissions.
 
+The binding owns admission and the remaining capacity. Each admitted call owns its charges. A queue position and a receipt index refer to that call. Neither owns another copy of its state. Only the binding grants or returns capacity. Transfer a charge between stages without a gap or double counting. Keep a direct call local when it retains nothing.
+
+| Transition | Evidence and consequence |
+|---|---|
+| Reserve → prepare | The owner is open and the input fits. Charge each additional retained range before copying. Roll back on conversion failure. |
+| Prepare → wait or submit | Recheck cancellation and every owner after the last caller-controlled read. A listener installed after an abort misses the event. |
+| Wait → submit or withdraw | Consume the reservation once. Close bars new work while preserving accepted turns. Withdrawal frees the waiting snapshot and never starts the call. |
+| Submit → refused, accepted or unknown | Only a producer outcome establishes acceptance. Keep uncertain work pinned. A wake or lost reply grants no retry. |
+| Accepted → release or transfer | End the JS wait independently. Release each charge when its owner confirms last use, including unread replies and undelivered handles. |
+
+These are ownership transitions, not a single status field. Cancellation, actual execution and delivery can finish in different orders. A limit on running promises alone bounds neither queued copies nor work still running after rejection.
+
 Keep the reservation until the accepting owner has recorded the work or refusal has undone setup. Transfer the charge with the work. An empty queue between dequeue and registration must never permit unload. If acceptance is unknown, isolate anything still reachable and [reconcile before reuse](#when-another-attempt-is-safe). Match each reply to its owner and a key safe against reuse.
 
 Keep the only recoverable input with its owner while [waiting for capacity](measurements.md#cancellation-across-the-boundary). Dropping a queued send can destroy its payload. If mutable input must be captured at submission, reserve space for that snapshot synchronously or refuse before acceptance. Waiting for space and then reading live bytes changes the command.
@@ -616,6 +628,8 @@ Direct symbols can preserve fast typed calls. Opaque names still reveal arity, l
 ## Verification
 
 Trace each [caller requirement](../HLD.md) to an installed client that would expose its loss. Apply each check below where the client can encounter that failure. A declaration export needs a consuming compiler. Only a call can expose replay. Check independent uses and [promised combinations](compatibility.md#shared-types-in-installed-calls). Verify installed use and deletion separately.
+
+Use the event that distinguishes the alternatives. A timer can tick before native entry or after return. Record the executing thread for placement and require JS progress while work is outstanding for responsiveness. A promise can settle before destruction. Inspect the resource owner for release. A freeze guard must report a stalled check without supplying the missing answer.
 
 **Start from required calls, even when no output exists.** Take them from [independent inputs](compatibility.md#proof-of-coverage) and the caller's launch configuration. Match observations by installation, operation, direction, target, build and permitted mode where these change the promise. Keep absent results visible. A forced call cannot fill an automatic result. Omit a required host or client together with its tests and require the missing use to surface. Removing an optional input must preserve the promised alternatives.
 
