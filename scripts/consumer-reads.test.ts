@@ -17,9 +17,14 @@ test("runtime substitution requires the same binary and all four answers", () =>
   expect(() => requireMatchingReads(reads, { ...reads, binary: "other" })).toThrow(/library/);
   const incomplete = { ...reads, observed: reads.observed.slice(0, -1) };
   expect(() => requireMatchingReads(incomplete, incomplete)).toThrow();
-  const { routes, ...missing } = reads;
-  expect(() => requireMatchingReads(missing, missing)).toThrow(/routes/);
-  expect(() => requireMatchingReads(reads, missing)).toThrow(/differ/);
+  for (const key of ["known", "matrix", "unknown", "routes"] as const) {
+    const missing = { ...reads };
+    Reflect.deleteProperty(missing, key);
+    expect(() => requireMatchingReads(missing, missing)).toThrow(
+      "Missing installed answer for " + key,
+    );
+    expect(() => requireMatchingReads(reads, missing)).toThrow(/differ/);
+  }
   expect(() =>
     requireMatchingReads(
       { ...reads, legacy: true },
