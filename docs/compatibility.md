@@ -70,6 +70,8 @@ The generator checks both **which values exist** and **who may use them** before
 
 The reply view bounds every nested read, even when the backing buffer holds more. Reject truncated columns and side data, incomplete numeric elements and invalid UTF-8. Replacing bad bytes can silently change a field or key. Use the same effect classification for direct and queued delivery. A valid producer error is an answer. Failure to decode an executed call leaves its effects uncertain.
 
+Validate a packed receipt as a nonnegative safe integer before separating length and outcome. A queued completion supplies its outcome separately. Reject unknown codes. Only the producer's refusal can establish no execution. A decoding exception with a property named `effect` carries no such authority.
+
 1. Link each read to its argument or producing step and result field. A result case defines the fields and initialized ranges it guarantees. A new invocation invalidates prior outputs in storage it may overwrite. Keep any required input separately if it would alias those writes.
 2. Select the case using only observations valid on entry to that decision. Capture return status and any required native error together. Read a conditional length only on the branch that supplies it. Check units, bounds and owner before accessing bytes. Reject circular rules such as reading an output flag to learn whether the flag was written.
 3. At a join retain only facts true on every incoming path. Keep branches separate when a saved outcome selects different reads or obligations. Reject any other read without a producer. Report the operation, step, field and path missing the write. Apply the same rules to runtime declarations before binding.
