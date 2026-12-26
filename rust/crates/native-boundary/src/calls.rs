@@ -20,9 +20,9 @@
 //!
 //! A function that returns a [`Stream`] gives JavaScript an async iterator.
 //!
-//! `#[export(limit = 64)]` limits outstanding async submissions per opened module. JavaScript
-//! queues copies of further arguments. This bounds neither queued bytes nor work still running
-//! after cancellation. Without a limit JavaScript submits immediately.
+//! `#[export(limit = 64)]` limits how many async functions of an opened module run at once. One that
+//! was cancelled keeps its place until its work ended. JavaScript queues copies of further
+//! arguments, without a bound on their bytes. Without a limit JavaScript submits immediately.
 //!
 //! Every exported module also gets `serve_call`, for a host that loads the library as a Node-API addon
 //! instead of through FFI. Forward one addon function to it and name that function to `addonCalls`.
@@ -402,7 +402,15 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
                 reply.bytes(&event);
             }
         }
-        CANCEL => reply.json(None, &self::port(port.as_ref())?.cancel(number()?.0))?,
+        CANCEL => {
+            let (call, rest) = number()?;
+            let stop = self::port(port.as_ref())?.cancel(call, rest.first() == Some(&1));
+            reply.bytes(match stop {
+                port::Stop::NeverStarted => b"false",
+                port::Stop::Started => b"true",
+                port::Stop::StillRunning => b"later",
+            });
+        }
         // Closing twice, or after the service, changes nothing.
         RELEASE_OBJECT => {
             if let Some(port) = port {

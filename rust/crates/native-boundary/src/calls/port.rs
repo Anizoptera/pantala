@@ -4,10 +4,10 @@
 use std::{
     any::Any,
     cell::RefCell,
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     future::Future,
     pin::Pin,
-    sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
+    sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak},
     task::{Context, Poll, Waker},
     thread::{self, ThreadId},
 };
@@ -53,6 +53,8 @@ struct State {
     /// noticed.
     rung: bool,
     tasks: HashMap<u32, Arc<pool::Task>>,
+    /// Cancelled calls whose work has not ended and whose place JavaScript still holds.
+    leaving: HashSet<u32>,
     objects: HashMap<u32, Arc<dyn Any + Send + Sync>>,
     questions: HashMap<u32, Question>,
 }
@@ -91,6 +93,39 @@ pub(super) type Answer = Result<Vec<u8>, String>;
 /// First byte of an event.
 const DONE: u8 = 1;
 const ASKED: u8 = 2;
+const STOPPED: u8 = 3;
+
+/// What JavaScript learns when it cancels a call.
+pub(super) enum Stop {
+    NeverStarted,
+    Started,
+    /// It still runs. An event follows once it let go of everything.
+    StillRunning,
+}
+
+/// Lives inside the work of one call. A cancelled promise rejects at once, but a function that is
+/// computing runs on. Giving its place away then would let more run at once than the limit allows.
+struct Occupied {
+    port: Weak<Port>,
+    id: u32,
+}
+
+impl Drop for Occupied {
+    fn drop(&mut self) {
+        let Some(port) = self.port.upgrade() else {
+            return;
+        };
+        let mut state = unpoisoned(&port.state);
+        if state.leaving.remove(&self.id) {
+            let event = Event {
+                recipient: Recipient::Required,
+                bytes: Vec::new(),
+                given: Given::default(),
+            };
+            state.announce([STOPPED, 0], self.id, [&[], &[]], event, &port.ready);
+        }
+    }
+}
 
 fn unpoisoned<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     // No user code runs under these locks, so a panic cannot leave them half changed.
@@ -299,15 +334,21 @@ impl Port {
         cancellation: Option<Cancellation>,
         work: impl Future<Output = (Result<Outcome, Failure>, Reply<'static>)> + Send + 'static,
     ) -> u32 {
-        let port = Arc::downgrade(self);
         // One that ends itself still owes its caller an answer after a cancellation.
         let owes_answer = cancellation.is_some();
         let mut state = unpoisoned(&self.state);
         let id = state.next_id();
+        let occupied = Occupied {
+            port: Arc::downgrade(self),
+            id,
+        };
         let task = pool::Task::new(
             Box::pin(work),
             Box::new(move |settled: Settled| {
-                let Some(port) = port.upgrade() else { return };
+                // Owned here, so it goes with the work however that ends.
+                let Some(port) = occupied.port.upgrade() else {
+                    return;
+                };
                 let event = Event {
                     recipient: if owes_answer {
                         Recipient::Required
@@ -337,13 +378,19 @@ impl Port {
         id
     }
 
-    /// Stop a call. Returns whether it had started. One that ends itself still answers then.
-    pub(super) fn cancel(&self, id: u32) -> bool {
+    /// Stop a call. One that ends itself still answers. `follow` asks for an event once the work of
+    /// one that started has ended.
+    pub(super) fn cancel(&self, id: u32, follow: bool) -> Stop {
         let mut state = unpoisoned(&self.state);
         let task = match state.tasks.get(&id) {
             Some(task) if task.ends_itself() => Some(task.clone()),
             _ => state.tasks.remove(&id),
         };
+        // Before the task can end, or its last drop would find nobody interested.
+        let leaving = follow && task.as_ref().is_some_and(|task| !task.ends_itself());
+        if leaving {
+            state.leaving.insert(id);
+        }
         // Nobody will read an answer that is already on its way.
         let unread = if task.is_none() {
             state.withdraw(Recipient::Call(id))
@@ -356,11 +403,17 @@ impl Port {
         drop(state);
         drop(unread);
         // A finished call has no task left, so it certainly started.
-        let started = task.is_none_or(|task| task.cancel());
-        if !started {
-            unpoisoned(&self.state).tasks.remove(&id);
+        if !task.is_none_or(|task| task.cancel()) {
+            let mut state = unpoisoned(&self.state);
+            state.tasks.remove(&id);
+            state.leaving.remove(&id);
+            return Stop::NeverStarted;
         }
-        started
+        if leaving {
+            Stop::StillRunning
+        } else {
+            Stop::Started
+        }
     }
 
     /// Give an object to JavaScript.

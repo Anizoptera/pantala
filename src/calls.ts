@@ -7,7 +7,7 @@ import type { Withdrawal } from "./withdrawal";
 import { moduleQueue } from "./calls-queue";
 import { addon, library, prepareLibrary } from "./native";
 import type { OpenLibrary } from "./native";
-import { addonPort, nativePort, wasmPort } from "./calls-port";
+import { addonPort, nativePort, nextTurn, turnEnds, wasmPort } from "./calls-port";
 import type { PortHost, PortHooks } from "./calls-port";
 import { decoder, discardUnread, readValue } from "./calls-values";
 import { rollbackBinding } from "./open";
@@ -34,6 +34,7 @@ const LOST = 3;
 // The first byte of an event.
 const DONE = 1;
 const ASKED = 2;
+const STOPPED = 3;
 /** What Deno calls the entry it may wait in. */
 export const WAIT = "wait";
 
@@ -138,9 +139,11 @@ function wasmLanes(entry: Entry, memory: { readonly buffer: ArrayBuffer }) {
   };
 }
 
-function encodedId(id: number) {
-  const bytes = new Uint8Array(4);
+/** The number, then a byte that asks for more where a request offers it. */
+function encodedId(id: number, extra = 0) {
+  const bytes = new Uint8Array(5);
   new DataView(bytes.buffer).setUint32(0, id, true);
+  bytes[4] = extra;
   return bytes;
 }
 
@@ -198,8 +201,8 @@ type Pending = {
   part: Part;
   resolve(value: unknown): void;
   reject(reason: unknown): void;
-  /** Free what lived as long as the call. */
-  finish(): void;
+  /** Free what lived as long as the call. Its place stays taken while its work `runsOn`. */
+  finish(runsOn?: boolean): void;
 };
 
 /** What Rust offers of a stream. */
@@ -372,6 +375,10 @@ function openService<T extends object>(
   let host: PortHost | undefined;
   let closing = false;
   const pending = new Map<number, Pending>();
+  /** How to free the place of each cancelled call whose work has not ended. */
+  const leaving = new Map<number, () => void>();
+  /** Calls that have no place yet. */
+  let waiting = 0;
   function submissionId(outcome: number, bytes: Uint8Array): number {
     if (outcome >= REFUSED) throw new ProducerFailure(decoder.decode(bytes));
     // Rust writes a positive u32 in decimal. Rounding or truncating a damaged
@@ -632,23 +639,29 @@ function openService<T extends object>(
           prepared = encode(service, form, args, identify?.());
           // A small subview may keep a much larger caller buffer alive.
           args.length = 0;
+          waiting++;
+          host?.busy();
           await turn.ready;
+          waiting--;
         }
         id = call(args, submissionId, prepared, signal);
       } catch (error) {
         free();
+        settleDown();
         throw error;
       }
       return new Promise((resolve, reject) => {
         const abort = () => {
           if (pending.get(id) !== recipient) return;
           let didStart: boolean;
+          let runsOn: boolean;
           try {
             // Read before reentry. Only an explicit false proves no execution.
-            const reply = decoder.decode(request(CANCEL, encodedId(id)));
-            if (reply !== "true" && reply !== "false")
+            const reply = decoder.decode(request(CANCEL, encodedId(id, turn && 1)));
+            if (reply !== "true" && reply !== "false" && reply !== "later")
               throw new Error("Invalid cancellation reply.");
-            didStart = reply === "true";
+            didStart = reply !== "false";
+            runsOn = reply === "later";
           } catch (cause) {
             // An unconfirmed stop must not interrupt other users of this signal.
             recipient.finish();
@@ -668,7 +681,7 @@ function openService<T extends object>(
             host?.poke?.();
           }
           if (didStart && form.endsItself) return;
-          recipient.finish();
+          recipient.finish(runsOn);
           reject(cancelled(form, didStart, signal?.reason));
         };
         const recipient: Pending = {
@@ -676,16 +689,17 @@ function openService<T extends object>(
           part,
           resolve,
           reject,
-          finish() {
+          finish(runsOn) {
             // A cancellation request can reenter delivery. Only the owner
             // still registered for this receipt can return the place.
             if (pending.get(id) !== recipient) return;
             pending.delete(id);
-            free();
+            // Its functions end with the promise. Its place ends with the work.
+            reclaim(slots);
+            if (turn && runsOn) leaving.set(id, () => turn.release());
+            else turn?.release();
             signal?.forget(abort);
-            if (pending.size) return;
-            host?.idle();
-            if (closing) shut();
+            settleDown();
           },
         };
         pending.set(id, recipient);
@@ -696,14 +710,35 @@ function openService<T extends object>(
     };
   }
 
-  // Runs when Rust says its queue is no longer empty.
+  /** Let the process end, or the service, once nothing is owed any more. */
+  function settleDown() {
+    // A waiting call can depend on a place that cancelled work still holds. Without one, that work
+    // is no reason to stay.
+    if (pending.size || waiting) return;
+    // A damaged port reports here once per call and once for itself.
+    if (closing) return port ? shut() : undefined;
+    host?.idle();
+  }
+
+  // Runs when Rust says its queue is no longer empty. It says so once, so whoever stops early has
+  // to come back.
+  let returning = false;
   function drain() {
+    if (returning) return;
+    const end = turnEnds();
     try {
       // Handling an event can close the port.
       for (;;) {
         const event = port ? request(NEXT_EVENT, new Uint8Array([0])) : undefined;
         if (!event?.length) return;
         receive(event);
+        if (performance.now() < end) continue;
+        returning = true;
+        nextTurn(() => {
+          returning = false;
+          drain();
+        });
+        return;
       }
     } catch (cause) {
       // A broken port or unreadable header loses the recipient. No caller
@@ -712,6 +747,11 @@ function openService<T extends object>(
         call.reject(callFailure(call.form.name + " was interrupted.", "uncertain", { cause }));
         call.finish();
       }
+      for (const [id, release] of leaving) {
+        leaving.delete(id);
+        release();
+      }
+      settleDown();
     }
   }
 
@@ -722,6 +762,12 @@ function openService<T extends object>(
     // Rust never reuses IDs across calls and questions. A damaged kind
     // cannot turn a live completion into authority to invoke a JS function.
     const call = pending.get(id);
+    const release = leaving.get(id);
+    if (release && event[0] === STOPPED) {
+      leaving.delete(id);
+      release();
+      return settleDown();
+    }
     if (!call) {
       // Rust ignores stale IDs. Trusting DONE here could strand a question.
       if (event[0] !== ASKED || event[1] !== 0 || event.length < 12)

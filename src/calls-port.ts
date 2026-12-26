@@ -6,6 +6,18 @@ import { CLOSE_PORT, NEXT_EVENT, WAIT } from "./calls";
 import { ROOM } from "./calls-input";
 import { ffiAllowed } from "./native";
 
+// A frame has 16 ms and most of them belong to the application. The clock stands still in a
+// Cloudflare Worker, which has no frames either.
+const TURN = 2;
+/** A moment to stop at, so that timers, input and drawing get their turn. */
+export const turnEnds = () => performance.now() + TURN;
+
+/** Go on after everything else that is due. Pages have no `setImmediate`. */
+export function nextTurn(work: () => void) {
+  if (typeof setImmediate === "function") setImmediate(work);
+  else setTimeout(work, 0);
+}
+
 /** What Rust makes JavaScript do. */
 export type PortHooks = {
   /** Take every waiting event. */
@@ -270,13 +282,22 @@ function workerPort(
 /** One thread runs everything, so look for events right after each step. */
 export function wasmPort(hooks: PortHooks): PortHost {
   let due = false;
+  let end: number | undefined;
+  function look() {
+    due = false;
+    hooks.drain();
+  }
   function poke() {
     if (due) return;
     due = true;
-    queueMicrotask(() => {
-      due = false;
-      hooks.drain();
-    });
+    if (end === undefined) {
+      end = turnEnds();
+      nextTurn(() => (end = undefined));
+    }
+    // Microtasks come before timers and drawing. A function that asks JavaScript in a loop would
+    // chain them without an end.
+    if (performance.now() < end) queueMicrotask(look);
+    else nextTurn(look);
   }
   return { signal: 0n, listen() {}, busy: poke, idle() {}, poke, close() {} };
 }

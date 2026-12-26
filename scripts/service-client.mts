@@ -17,6 +17,10 @@ import { wordTools } from "./wordTools.ts";
 // @ts-ignore The import exists only there.
 import { tokioTools } from "./tokioTools.ts";
 // @ts-ignore The import exists only there.
+import { cTools } from "./cTools.ts";
+// @ts-ignore The import exists only there.
+import { fewPlaces } from "./fewPlaces.ts";
+// @ts-ignore The import exists only there.
 import { secretTools } from "./secretTools.ts";
 // @ts-ignore The import exists only there.
 import { shapes } from "./shapes.ts";
@@ -286,6 +290,14 @@ async function checkLater(service: TextSearch, route: string) {
 
   assert.deepStrictEqual(await service.listRowsLater(5000), service.listRows(5000));
 
+  // A function that keeps asking must not keep timers from running.
+  let asking = true;
+  const timer = new Promise<boolean>((resolve) => setTimeout(() => resolve(asking), 1));
+  const ones = Array.from({ length: 20_000 }, () => 1);
+  assert.deepEqual(await service.sumAnswers(ones, () => 1), { ok: true, value: 20_000 });
+  asking = false;
+  assert(await timer, route + " answered 20,000 questions before one timer ran");
+
   // The younger call must finish first. Distinct answers expose crossed recipients.
   let releaseOlder!: (answer: number) => void;
   const delayed = new Promise<number>((resolve) => (releaseOlder = resolve));
@@ -308,6 +320,16 @@ async function checkLater(service: TextSearch, route: string) {
     service.sumAnswers([1], () => (controller.abort("stop"), 1), controller.signal),
   );
   assert.deepEqual([(await late).name, (await late).effect], ["AbortError", "uncertain"]);
+  // Work that lets go gives its place back. One lost notice here would leave the next call waiting.
+  const everyone = new AbortController();
+  const silence = new Promise<never>(() => {});
+  const abandoned = Array.from({ length: capacity }, () =>
+    settled(service.sumAnswers([1], () => silence, everyone.signal)),
+  );
+  const behind = service.runningTotal([1, 2]);
+  everyone.abort();
+  for (const error of await Promise.all(abandoned)) assert.equal(error.name, "AbortError");
+  same(await behind, [1, 3]);
   const live = new AbortController();
   const ordinary = service.runningTotal([1, 2], live.signal);
   live.signal.dispatchEvent(new Event("abort"));
@@ -436,8 +458,9 @@ async function checkLater(service: TextSearch, route: string) {
   await observer.polled();
   await silent.return!();
   assert.deepEqual(await waiting, { done: true, value: undefined });
-  // An async observation would itself drive the Wasm executor.
+  // On Wasm any later call would drive the release itself. Without one it may take a turn of the host.
   if (route !== "Wasm") await observer.released();
+  else await new Promise((resolve) => setImmediate(resolve));
   assert.equal(service.counted()[1], 0);
   observer.close();
   const rows: unknown[] = [];
@@ -486,6 +509,42 @@ for (const [binding, route] of [
   if (route !== "Wasm") assert.equal(opened.value.reverse("ab"), "ba");
   else assert.throws(() => opened.value.reverse("ab"), { effect: "none", message: /new service/ });
   opened.value.close();
+}
+
+// Two instances share the compiled code and nothing else. One that stopped leaves the other working.
+{
+  const [first, second] = await Promise.all([openService(wasm), openService(wasm)]);
+  assert(first.ok && second.ok);
+  const kept = second.value.openDocument("a\nb");
+  assert(kept.ok);
+  const answer = second.value.sumAnswers([1, 2], async (n) => n);
+  assert.throws(() => first.value.powerOfTwo(64));
+  assert.throws(() => first.value.reverse("ab"), { effect: "none" });
+  assert.deepEqual(await answer, { ok: true, value: 3 });
+  assert.equal(second.value.lineCount(kept.value), 2);
+  first.value.close();
+  second.value.close();
+}
+
+// Many answers can arrive at once. The first turn of the host must come before the last of them.
+const unlimited = { ...textSearch, limit: undefined };
+for (const binding of [
+  nativeCalls(file, unlimited),
+  wasmCalls(readFileSync(moduleFile), unlimited),
+]) {
+  const opened = await openService(binding);
+  assert(opened.ok);
+  const { listRowsLater, close } = opened.value;
+  let left = 400;
+  const answers = Array.from({ length: left }, async () => {
+    const rows = await listRowsLater(200);
+    left--;
+    return rows.length;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert(left > 0, opened.route + " delivered every answer in one turn");
+  assert((await Promise.all(answers)).every((count) => count === 200));
+  close();
 }
 
 // Modules of one library open together. Objects and bytes cross at any depth, and between modules.
@@ -660,7 +719,7 @@ if (addonFile) {
     }
     if ((call & 0xfff) === 0xffa) stops++;
     if (fault === "cancel" && (call & 0xfff) === 0xffa) {
-      assert.equal(new TextDecoder().decode(output.subarray(0, result / 4)), "true");
+      assert.equal(new TextDecoder().decode(output.subarray(0, result / 4)), "later");
       output[0] = 0x3f;
       fault = undefined;
     }
@@ -765,6 +824,26 @@ if (addonFile) {
   opened.value.close();
 }
 
+// No host passes floats after `...` or reads `errno` safely, and Node passes no struct by value. One
+// Rust function per C function does all of it.
+{
+  const opened = await openService(nativeCalls(file, cTools));
+  assert(opened.ok);
+  const { printNumbers, divide, accessError } = opened.value;
+  assert.equal(printNumbers(-7, 0.5), "-7: 0.5 1.5 2.5 3.5 4.5 5.5 6.5 7.5 8.5 9.5");
+  assert.deepEqual(divide(-7, 2), [-3, -1]);
+  assert.equal(divide(1, 0), null);
+  // Different failures run at once on several threads. A shared or late read would mix them.
+  const paths = ["/", "/missing-native-boundary", file + "/inside"];
+  const answers = await Promise.all(
+    Array.from({ length: 3000 }, (_, at) => accessError(paths[at % 3]!)),
+  );
+  // 0, ENOENT and ENOTDIR.
+  for (const [at, answer] of answers.entries())
+    assert.deepEqual(answer, { ok: true, value: [0, 2, 20][at % 3] });
+  opened.value.close();
+}
+
 // An executor of the crate's own runs the function, and cancelling still reaches it.
 {
   const opened = await openService(nativeCalls(file, tokioTools));
@@ -780,6 +859,36 @@ if (addonFile) {
   assert.equal((await waiting).effect, "uncertain");
   assert.equal(await stopping, "work finished");
   opened.value.close();
+}
+
+const turn = () => new Promise((resolve) => setTimeout(resolve, 1));
+
+// Cancelling rejects at once, but work that cannot stop keeps its place until it ends. Otherwise a
+// limit of two would let a third run beside them.
+{
+  const opened = await openService(nativeCalls(file, fewPlaces));
+  assert(opened.ok);
+  const { block, letGo, inside, insideLater } = opened.value;
+  const stop = new AbortController();
+  const blocked = [settled(block(stop.signal)), settled(block(stop.signal))];
+  while (inside() < 2) await turn();
+  const third = insideLater();
+  stop.abort();
+  for (const error of await Promise.all(blocked)) assert.equal(error.effect, "uncertain");
+  // Long enough for the third to run and count both, if anything let it in.
+  for (let turns = 0; turns < 30; turns++) await turn();
+  letGo(true);
+  assert((await third) < 2, "A call ran beside two that had not ended.");
+  // Nobody waits for this place, so work that never ends must not keep the process alive.
+  while (inside()) await turn();
+  letGo(false);
+  const abandoned = settled(block(stop.signal));
+  assert.equal((await abandoned).effect, "none");
+  const leave = new AbortController();
+  const stuck = settled(block(leave.signal));
+  while (!inside()) await turn();
+  leave.abort();
+  assert.equal((await stuck).effect, "uncertain");
 }
 
 // Closing refuses new calls at once, lets an accepted one answer and then drops what is left.

@@ -521,6 +521,33 @@ pub mod shapes {
         Stream::from_iterator([Ok(Bytes(b"partial".to_vec())), Err("boom".to_owned())].into_iter())
     }
 
+    /// Push events and obey each answer. The call is the subscription: it owns the function, and
+    /// cancelling it withdraws the function.
+    pub async fn watch(events: u32, keep_going: Callback<(u32,), bool>) -> Result<u32, String> {
+        for event in 0..events {
+            let wanted = keep_going.request((event,)).await;
+            if !wanted.map_err(|error| error.to_string())? {
+                return Ok(event + 1);
+            }
+        }
+        Ok(events)
+    }
+
+    /// Pull chunks from JavaScript until `wanted` bytes arrived. Asking for one at a time keeps a
+    /// fast source from piling up here.
+    pub async fn take_bytes(
+        wanted: usize,
+        next: Callback<(), Option<Bytes>>,
+    ) -> Result<usize, String> {
+        let mut taken = 0;
+        while taken < wanted {
+            let chunk = next.request(()).await.map_err(|error| error.to_string())?;
+            let Some(chunk) = chunk else { break };
+            taken += chunk.0.len();
+        }
+        Ok(taken)
+    }
+
     /// Reads the chunks that JavaScript hands over one at a time.
     #[derive(Default)]
     pub struct Collector(Mutex<Vec<u8>>);

@@ -8,6 +8,10 @@ use serde::{Deserialize, Serialize};
 #[path = "service/bridge_shapes.rs"]
 pub mod bridge_shapes;
 
+#[cfg(not(target_family = "wasm"))]
+#[path = "service/c_tools.rs"]
+pub mod c_tools;
+
 /// What to look for.
 #[derive(Serialize, Deserialize, TS)]
 // The service still puts it into its own two folders: it reads and writes different fields.
@@ -311,6 +315,39 @@ pub mod tokio_tools {
         cancellation.requested().await;
         tokio::task::yield_now().await;
         text + " finished"
+    }
+}
+
+/// Work that cannot stop halfway, two at a time.
+#[cfg(not(target_family = "wasm"))]
+#[calls::export(limit = 2)]
+pub mod few_places {
+    use std::sync::{Condvar, Mutex};
+
+    static INSIDE: Mutex<(u32, bool)> = Mutex::new((0, false));
+    static OPENED: Condvar = Condvar::new();
+
+    /// Blocks its thread until `let_go(true)`.
+    pub async fn block() {
+        let mut state = INSIDE.lock().expect("no panic holds it");
+        state.0 += 1;
+        let blocked = OPENED.wait_while(state, |state| !state.1);
+        blocked.expect("no panic holds it").0 -= 1;
+    }
+
+    pub fn let_go(open: bool) {
+        INSIDE.lock().expect("no panic holds it").1 = open;
+        OPENED.notify_all();
+    }
+
+    /// How many calls block now.
+    pub fn inside() -> u32 {
+        INSIDE.lock().expect("no panic holds it").0
+    }
+
+    /// The same, but it needs a place first.
+    pub async fn inside_later() -> u32 {
+        inside()
     }
 }
 

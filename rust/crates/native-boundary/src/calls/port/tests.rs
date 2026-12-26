@@ -16,7 +16,7 @@ fn cancellation_releases_only_unread_results() {
         if delivered {
             port.next().unwrap();
         }
-        assert!(port.cancel(call));
+        assert!(matches!(port.cancel(call, true), Stop::Started));
         if delivered {
             assert!(port.object::<u32>(key).is_ok_and(|value| *value == 42));
             port.release(key);

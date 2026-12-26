@@ -233,6 +233,54 @@ async function checkLater(service: Shapes, route: string) {
   for await (const chunk of service.failingChunks()) chunks.push(chunk);
   assert.deepEqual(chunks, [{ Ok: new TextEncoder().encode("partial") }, { Err: "boom" }]);
 
+  // A pushed event waits for the caller's decision. Answering no ends the subscription.
+  const events: number[] = [];
+  const decided = await service.watch(9, (event) => (events.push(event), event < 2));
+  assert.deepEqual([decided, events], [{ ok: true, value: 3 }, [0, 1, 2]]);
+  // So does an abort while an event is being handled. Later calls prove that no further event came.
+  const unsubscribe = new AbortController();
+  const heard: number[] = [];
+  const listen = async (event: number) => {
+    heard.push(event);
+    if (event === 1) unsubscribe.abort();
+    return true;
+  };
+  const withdrawn = { name: "AbortError", effect: "uncertain" };
+  await assert.rejects(service.watch(9, listen, unsubscribe.signal), withdrawn);
+
+  // A page must keep drawing while Rust asks in a loop. The clock of a Cloudflare Worker stands still
+  // during work, so nothing can be told to stop there.
+  if (globalThis.navigator?.userAgent !== "Cloudflare-Workers") {
+    let asking = true;
+    const timer = new Promise<boolean>((resolve) => setTimeout(() => resolve(asking), 1));
+    assert.deepEqual(await service.watch(20_000, () => true), { ok: true, value: 20_000 });
+    asking = false;
+    assert(await timer, route + " asked 20,000 times before one timer ran");
+  }
+
+  // Rust pulls from a stream of the caller and stops early. The source never runs ahead.
+  let made = 0;
+  let cancelled = false;
+  const endless = new ReadableStream<Uint8Array>(
+    {
+      pull: (controller) => (made++, controller.enqueue(new Uint8Array(1000))),
+      cancel: () => void (cancelled = true),
+    },
+    { highWaterMark: 0 },
+  );
+  const reader = endless.getReader();
+  const next = async () => (await reader.read()).value ?? null;
+  assert.deepEqual(await service.takeBytes(2500, next), { ok: true, value: 3000 });
+  assert.deepEqual([made, cancelled], [3, false]);
+  await reader.cancel();
+  assert(cancelled);
+  assert.deepEqual(await service.takeBytes(1, next), { ok: true, value: 0 });
+  // A source that never answers cannot hold the caller.
+  const stalled = new AbortController();
+  const stuck = () => (queueMicrotask(() => stalled.abort()), new Promise<never>(() => {}));
+  await assert.rejects(service.takeBytes(1, stuck, stalled.signal), withdrawn);
+  assert.deepEqual(heard, [0, 1]);
+
   // Await each write. The collector retains the entire payload until finish.
   const collector = service.collectChunks();
   const source = new Blob(["ab", "cd"]).stream();

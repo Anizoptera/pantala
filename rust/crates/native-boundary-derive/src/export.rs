@@ -12,7 +12,7 @@ use crate::{attr::Inflection, fingerprint::Fingerprint, utils::extract_docs};
 
 /// Raise this when the meaning of the bytes changes. It is part of every fingerprint, so old
 /// JavaScript refuses a new library instead of misreading it.
-const PROTOCOL: &str = "5";
+const PROTOCOL: &str = "6";
 
 fn method_name(function: &Ident) -> String {
     Inflection::Camel.apply(&function.unraw().to_string())
