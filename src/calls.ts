@@ -352,11 +352,11 @@ export function joinedTable(tables: Readonly<Record<string, RawTable>>) {
  */
 function checkedEntry(table: RawTable, entries: Entry[], nothing: Uint8Array | number): Entry {
   const parts = partsOf(table);
-  for (const [index, { types }] of parts.entries())
+  for (const [index, { name, types }] of parts.entries())
     // An addon answers NaN when the symbol differs too.
     if (entries[index]!(TYPES, nothing, 0, nothing, 0) !== types)
       throw new Error(
-        "This build and its generated TypeScript come from different source. Rebuild it, and run cargo test to write the TypeScript again.",
+        `Type mismatch for ${name || "this service"}. The library and TypeScript came from different source. Check the loaded library, rebuild it and run cargo test to regenerate the tables.`,
       );
   const [only] = entries;
   if (only && entries.length === 1) return only;

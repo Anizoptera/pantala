@@ -882,7 +882,7 @@ if ("Bun" in globalThis) {
     assert(!stale.ok && /different source/.test(String(stale.error.causes[0])));
   }
   const joined = await openService(nativeCalls(file, joinCalls({ documentTools, renamed })));
-  assert(!joined.ok && /different source/.test(String(joined.error.causes[0])));
+  assert(!joined.ok && /renamed/.test(String(joined.error.causes[0])));
 }
 
 await checkBridgeShapes(file, readFileSync(moduleFile), addonFile, Boolean(scoped));
