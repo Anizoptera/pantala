@@ -7,7 +7,7 @@ use std::{
     pin::Pin,
     sync::{
         Arc, Mutex, PoisonError,
-        atomic::{AtomicBool, AtomicU8, Ordering},
+        atomic::{AtomicU8, Ordering},
     },
     task::{Context, Poll, Wake, Waker},
 };
@@ -22,9 +22,7 @@ pub type Spawn = fn(Pin<Box<dyn Future<Output = ()> + Send>>);
 pub(super) struct Task {
     /// Empty once finished or dropped.
     work: Mutex<Option<(Work, Deliver)>>,
-    /// Keeps a task woken twice from being queued twice.
-    queued: AtomicBool,
-    /// `STARTED` and `CANCELLED`. One atomic decides which came first.
+    /// One transition orders cancellation against first entry and wakes against handoff.
     stage: AtomicU8,
     /// Only native builds delegate polling to a supplied executor.
     #[cfg_attr(target_family = "wasm", expect(dead_code))]
@@ -37,6 +35,10 @@ pub(super) struct Task {
 
 const STARTED: u8 = 1;
 const CANCELLED: u8 = 2;
+const NOTIFIED: u8 = 4;
+// Only Pending relinquishes the claim. A completed or discarded turn
+// keeps it, so even a waker retained past delivery cannot schedule work.
+const CLAIMED: u8 = 8;
 
 impl Task {
     pub(super) fn new(
@@ -48,7 +50,6 @@ impl Task {
     ) -> Arc<Self> {
         Arc::new(Self {
             work: Mutex::new(Some((work, deliver))),
-            queued: AtomicBool::new(false),
             stage: AtomicU8::new(0),
             spawn,
             withhold,
@@ -77,10 +78,14 @@ impl Task {
     }
 
     fn run(self: Arc<Self>) {
-        // Cleared first: a wake during the poll must queue another one.
-        self.queued.store(false, Ordering::Release);
+        // Consume this wake and claim the poll together. A wake from inside
+        // the future must never park another worker on its own work lock.
+        let before = self
+            .stage
+            .update(Ordering::AcqRel, Ordering::Acquire, |state| {
+                (state & !NOTIFIED) | STARTED | CLAIMED
+            });
         let mut work = self.work.lock().unwrap_or_else(PoisonError::into_inner);
-        let before = self.stage.fetch_or(STARTED, Ordering::AcqRel);
         if before & CANCELLED != 0 && !(self.ends_itself() && before & STARTED != 0) {
             // A panic while dropping has nobody left to report to.
             let cancelled = work.take();
@@ -96,7 +101,15 @@ impl Task {
             future.as_mut().poll(&mut Context::from_waker(&waker))
         }));
         let finished = match polled {
-            Ok(Poll::Pending) => return,
+            Ok(Poll::Pending) => {
+                drop(work);
+                // Earlier wakes left us the handoff. Later wakes enqueue for
+                // themselves. The atomic order picks exactly one submitter.
+                if self.stage.fetch_and(!CLAIMED, Ordering::AcqRel) & NOTIFIED != 0 {
+                    enqueue(self);
+                }
+                return;
+            }
             Ok(Poll::Ready((result, reply))) => settle(result, reply, self.withhold),
             Err(panic) => settle(Err(lost(&*panic)), Reply::detached(), self.withhold),
         };
@@ -184,9 +197,13 @@ static QUEUE: Mutex<Queue> = Mutex::new(Queue::new());
 static WAITING: std::sync::Condvar = std::sync::Condvar::new();
 
 pub(super) fn submit(task: Arc<Task>) {
-    if task.queued.swap(true, Ordering::AcqRel) {
-        return;
+    let before = task.stage.fetch_or(NOTIFIED, Ordering::AcqRel);
+    if before & (NOTIFIED | CLAIMED) == 0 {
+        enqueue(task);
     }
+}
+
+fn enqueue(task: Arc<Task>) {
     #[cfg(not(target_family = "wasm"))]
     if let Some(spawn) = task.spawn {
         let mut turn = Turn(Some(task));
@@ -271,6 +288,44 @@ pub(super) fn run_all() {
 mod tests {
     use super::*;
     use std::sync::mpsc;
+
+    #[test]
+    fn wakes_only_schedule_one_successor_for_pending_work() {
+        // Control the supplied executor. Count turns at submission, including
+        // turns that would block on the running task before reaching poll.
+        type Job = Pin<Box<dyn Future<Output = ()> + Send>>;
+        thread_local!(static TURNS: std::cell::RefCell<VecDeque<Job>> = const { std::cell::RefCell::new(VecDeque::new()) });
+        let (sent, received) = mpsc::channel();
+        let mut first = true;
+        let task = Task::new(
+            Box::pin(std::future::poll_fn(move |cx| {
+                cx.waker().wake_by_ref();
+                cx.waker().wake_by_ref();
+                sent.send(TURNS.with_borrow(VecDeque::len)).unwrap();
+                if std::mem::take(&mut first) {
+                    Poll::Pending
+                } else {
+                    Poll::Ready((Ok(Outcome::Value), Reply::detached()))
+                }
+            })),
+            Box::new(|_| {}),
+            Some(|job| TURNS.with_borrow_mut(|turns| turns.push_back(job))),
+            false,
+            None,
+        );
+        submit(task.clone());
+        for _ in 0..2 {
+            let mut turn = TURNS.with_borrow_mut(VecDeque::pop_front).unwrap();
+            assert!(
+                turn.as_mut()
+                    .poll(&mut Context::from_waker(Waker::noop()))
+                    .is_ready()
+            );
+        }
+        task.wake();
+        assert_eq!(received.try_iter().collect::<Vec<_>>(), [0, 0]);
+        assert_eq!(TURNS.with_borrow(VecDeque::len), 0);
+    }
 
     #[test]
     fn last_failed_start_answers_every_waiter_without_polling() {
