@@ -377,6 +377,8 @@ For [calls into JS](#native-calls-to-js), check the return path before dispatch.
 
 A worker can use a synchronous binding for longer work when the caller permits asynchronous delivery. Never turn a promised synchronous return into a promise. For asynchronous work submit briefly, bound outstanding work and support cancellation. An async wrapper around blocking work still blocks.
 
+For C calls that lend buffer addresses, keep one pending entry per accepted message. A refused post owns no entry or event-loop reference. A worker error can precede its last access, so retain the cause and wait for exit before releasing unanswered loans. Reject those calls without replay even on exit code zero. A new worker may serve new calls only.
+
 Account for bursts across calls, conversions and callbacks. Move work exceeding 2–3 ms off the loop or split it into cancellable steps that yield. Target frames under 4 ms, preferably 2 ms. Warn above 8 ms of continuous blocking and treat over 32 ms as an error. Frame budgets do not license a blocking native call.
 
 Batch related I/O, fuse passes and share equivalent work only when effects, isolation and cancellation permit. Parallelize independent work where contention will not erase the benefit.
