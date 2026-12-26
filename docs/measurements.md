@@ -13,6 +13,8 @@ Compare from identical producer state. Include the incumbent, equivalent local o
 
 ## Avoidable work
 
+**Waiting inputs.** Compare a queued request to direct encoding of the same input. Mutate the original before inspecting the snapshot. Count explicit scratch allocations, slices and retained buffer sizes separately. At `ddf60d1` even an eight-byte floating-point subview allocated 16 KB of scratch and an eight-byte slice. At `bfdaf0a` it required only the slice. Converted lists, text, empty requests, mixed arrays and framed JSON needed neither that scratch nor a final slice. Mixed JSON encodes its text separately to avoid retaining worst-case UTF-8 capacity. These observations cover request buffers, not total memory or latency.
+
 Start at the answer the caller consumes. Count crossings, passes, allocations, copies, wakeups and bytes kept alive. Separate what the contract requires from what the chosen representation requires. A full snapshot must materialize the requested output. A count can often stay at the producer. A borrowed view can eliminate a copy while retaining an entire allocation. A measured best time is no physical lower bound.
 
 For 10× lower latency, the change must remove 90% of the original elapsed time. For 100× it must remove 99%. If the unchanged work on the critical path already exceeds the target, change where the answer is computed or what crosses. Preserve the requested result. Do not sum overlapping stages.

@@ -62,8 +62,8 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 - [x] The packed runtime passes installed reads and session cancellation, plus isolated UUID and terminal trials.
 - [x] One circulating place exposes callback order 2 then 1 on Bun, Node and Deno before the FIFO repair.
 - [x] Module admission lives separately from dispatch.
-- [ ] Reserve queue order before getters. Edits: module admission. Remove failed turns without delaying the next valid call.
-- [ ] Eliminate scratch allocation and redundant copies for waiting inputs. Edits: encoder. Compare allocated bytes and check borrowed and owned inputs after mutation.
+- [x] Installed callbacks enter in FIFO order through getter reentry, conversion failure and cancellation.
+- [x] [Waiting inputs](docs/measurements.md#avoidable-work) retain exact bytes after mutation without per-call scratch.
 - [ ] Confirm caller recovery on overload before adding refusals. Edits: call contract. The saturation client requires submission-time values. Deferred reads would change them.
 - [ ] Separate call ownership from queue and receipt lookup without changing behavior. Edits: calls, port and installed service client. Preserve FIFO, per-module limits and accepted work across close.
 - [ ] Bound waiting snapshots before copying. Edits: call admission and encoder. Saturate count and bytes separately. Check mutation after submission, reentry and rollback on conversion failure.
