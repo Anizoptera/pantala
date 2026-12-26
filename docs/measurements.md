@@ -437,6 +437,8 @@ With the shared function alone, copying the entire ordinary compiler output left
 
 Use the unpacked local archive outside the checkout. The following checks used Bun 1.5.0, Node 26.15.1 and Deno 2.9.9 on macOS arm64 with TypeScript 7.1.2 (2026-12-20). These are isolated clients. They establish neither adoption nor a speed ranking.
 
+Trigger producer failures explicitly. An overflowing shift can panic in a debug build and return a value under optimization. Check the last valid input as well as native recovery and Wasm invalidation after the failure.
+
 For the service consumer run `bun run check:installed --consumer` with the local client in `.private/consumer.mts`. Keep private inputs outside the archive. From the public entry require the known key, matrix, unknown key and route catalog. Check the actual methods, row agreement and route inventory. Omit an unrelated export as a control.
 
 Compare the installed and packed runtimes on the same fresh binary. Fail this substitution check if either side omits a call, even on a correct refusal. The [legacy table test](../scripts/service-client.mts) checks refusal separately. For a coordinated upgrade compare the old and rebuilt pairs against the same caller expectations. Record each pair’s binary separately because rebuilding changes it.
