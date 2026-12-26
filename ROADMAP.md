@@ -8,39 +8,26 @@ The [HLD](HLD.md) requires one typed operation per job, full `ts-rs` replacement
 
 Read top down. Dependencies precede users. Among ready tasks, prefer the most caller harm or blocked work removed per unit of effort. Skip only the step a hold prevents. An unchecked comparison names a decision, not a promise to copy a reference.
 
-## Evidence for installed calls
-
-Use the [outside clients](docs/measurements.md#installed-binding-clients). Build once per input set and run isolated clients in parallel against that archive. A passing example covers only its observed route.
-
-- [x] [Installed consumer checks](docs/measurements.md#installed-binding-clients) require both metadata readers and the catalog on Bun FFI. Removing the catalog and its assertions fails. The candidate rejects the consumer's legacy tables before dispatch.
-- [x] FFI, addon and Wasm reject a missing module fingerprint at binding construction. Zero remains valid.
-- [x] Returning a stream releases unread nested handles. The installed client checks native counts, queued reads, repeated return and use of the delivered item.
-- [x] Blood SIMD skips distinguish the Bun main thread and worker on emulated Linux.
-- [x] Browser skips identify platform selection and missing launcher paths separately.
-- [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
-- [ ] Enforce [exposure limits](docs/boundary.md#release-exposure) before choosing routes. Edits: generation and artifact checks. Inspect JS, native paths, stderr, errors and unused fallback code separately.
-- [ ] Verify automatic choices on live inputs. Edits: selector and installed clients. Change permission, size and available capacity without reopening. Compare forced routes, fidelity and owner continuity.
-- [x] C worker placement and JS progress have a synchronous control and a native release gate.
-- [x] Abandoned document delivery checks the native count before abort and after destruction.
-- [x] Close with accepted work checks destruction from a sibling after the last accepted turn.
-- [x] Array conversion uses the actual view type and span, including shadowed properties.
-- [x] Aborting during conversion stops immediate and queued calls before dispatch.
-- [x] Browser import checks parse static imports and re-exports separately from dynamic loading.
-- [x] The [native pool](docs/boundary.md#execution-and-lifetime) refuses all waiting calls without polling when the last start fails. The isolated queue test covers recovery and a surviving worker.
-
 ## Adoption
 
 Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits. Inspect three-way conflicts even on success. Trace the resolved package and binary. Rebuild embedded copies. Withhold each [delegated decision](docs/boundary.md#what-to-share) separately, including on successful fallback. Public changes wait for release.
 
-- [ ] The service consumer's joined tables lack type fingerprints. Compare its pinned Rust and vendored JS with the candidate. Edits: private installation and generated bindings. Exercise old and new endpoints both ways before changing pins.
+### Service upgrade
+
+- [ ] Make [runtime substitution](docs/measurements.md#installed-binding-clients) fail when the candidate answers no calls. Edits: installed driver. Keep the legacy refusal control green.
+- [ ] Rebuild the joined service in isolation. Edits: private installation, Rust dependency, generated tables and vendored JS. Require both metadata readers and the catalog to match the old pair. The old tables lack fingerprints.
+- [ ] Cross old and new service endpoints in both directions. Edits: installed client. Require compatible answers or refusal before dispatch with upgrade instructions.
+- [ ] Migrate the service as a unit after the paired checks. Edits: authorized pins, bindings and embedded copies. Repeat the public reads and verify rollback to the old pair.
 - [ ] Check [shared recovery](docs/boundary.md#runtime-coverage) through both metadata readers and the catalog in either opening order. Edits: joined service and installed client. Vary missing members, permission and rollback. Preserve fixed selection and block outer retries on uncertainty.
-- [ ] Verify the [typed service](README.md#bind-a-service) from the installed entry. Edits: generator and outside clients. Reject signature drift even when lookup succeeds. Emit wrapper declarations without leaking adapter types or compiler dependencies.
+- [ ] Reject [service signature drift](README.md#bind-a-service) even when lookup succeeds. Edits: generator and installed client. Change one nested type under the same name.
+- [ ] Preserve wrapper inference. Edits: generator and outside client. Emit and consume declarations without private adapter types or compiler dependencies.
 - [ ] Verify ordered session commands and replies. Edits: installed session client and producer. Fail conversion before a valid command and cancel during delivery. Preserve order and distinguish refusal from a damaged reply.
 - [ ] Delegate [exact writes](docs/boundary.md#validate-the-final-write) on each authorized Rust path. Edits: producers and decoders. Refuse the installed writer alone. Require no write, retained ownership and local discard.
 
 ### UUID bridge
 
-- [ ] Verify conversion and batch on every forced route and automatic selection. Edits: isolated bridge and generated calls. Preserve synchronous use, shared generator state and collection without resubmission. Never push the trial branch.
+- [ ] Verify synchronous conversion on forced and automatic routes. Edits: isolated UUID bridge and generated calls. Require the same generator state across calls. Keep trial changes local.
+- [ ] Verify UUID batches on forced and automatic routes. Edits: trial bridge and installed client. Collect short replies without resubmission. Keep trial changes local.
 
 ### Terminal UI
 
@@ -53,23 +40,48 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 
 - [ ] Decide overload behavior from caller guarantees before changing admission. Edits: call contract. Distinguish a required immediate snapshot from an input that may be read later. Escalate any new refusal or cost.
 - [ ] Separate call ownership from queue and receipt lookup without changing behavior. Edits: calls, port and installed service client. Preserve FIFO, per-module limits and accepted work across close.
-- [ ] Reserve count and bytes before copying. Edits: call admission and Rust executor. Saturate waiting, running and unread work separately. Reentry and sibling retries must share capacity and restore it once.
+- [ ] Bound waiting snapshots before copying. Edits: call admission and encoder. Saturate count and bytes separately. Check mutation after submission, reentry and rollback on conversion failure.
+- [ ] Carry each reservation through execution and unread delivery. Edits: port and Rust executor. Saturate each stage separately. Retries share the budget and restore it once.
 - [ ] Separate withdrawal from executor stop and last access. Edits: calls, task pool and port. Cancel before acceptance, during delivery and after commit. Require no replay, premature reuse or lost cleanup failure.
 - [ ] Preserve progress under pressure. Edits: stream and callback delivery. Stall the reader, fill the queue and close without cancellation. Require the last promised item and independent shutdown.
 - [x] `Stream::from_iterator` documents where a blocking `next` runs on each executor.
 
+## Evidence for installed calls
+
+Use the [outside clients](docs/measurements.md#installed-binding-clients). Build once per input set and run isolated clients in parallel against that archive. A passing example covers only its observed route.
+
+- [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
+- [ ] Enforce [exposure limits](docs/boundary.md#release-exposure) before choosing routes. Edits: generation and artifact checks. Inspect JS, native paths, stderr, errors and unused fallback code separately.
+- [ ] Verify automatic choices on live inputs. Edits: selector and installed clients. Change permission, size and available capacity without reopening. Compare forced routes, fidelity and owner continuity.
+- [x] Removing the catalog call and its assertions fails the baseline check.
+- [x] FFI, addon and Wasm reject a missing module fingerprint at binding construction. Zero remains valid.
+- [x] Returning a stream releases unread nested handles. The installed client checks native counts, queued reads, repeated return and use of the delivered item.
+- [x] Blood SIMD skips distinguish the Bun main thread and worker on emulated Linux.
+- [x] Browser skips identify platform selection and missing launcher paths separately.
+- [x] C worker placement and JS progress have a synchronous control and a native release gate.
+- [x] Abandoned document delivery checks the native count before abort and after destruction.
+- [x] Close with accepted work checks destruction from a sibling after the last accepted turn.
+- [x] Array conversion uses the actual view type and span, including shadowed properties.
+- [x] Aborting during conversion stops immediate and queued calls before dispatch.
+- [x] Browser import checks parse static imports and re-exports separately from dynamic loading.
+- [x] The [native pool](docs/boundary.md#execution-and-lifetime) refuses all waiting calls without polling when the last start fails. The isolated queue test covers recovery and a surviving worker.
+
 ## Rust declarations and migration
 
-- [ ] Establish [ts-rs parity](docs/compatibility.md#rust-to-typescript) against published and later source cases separately. Edits: derive, types and integration clients. Cover Cargo features, trait users, overrides, aliases, warnings and isolated builds.
+- [ ] Check published [ts-rs](docs/compatibility.md#rust-to-typescript) trait and derive users. Edits: derive and integration clients. Compile manual implementations, overrides and aliases. Compare diagnostics.
+- [ ] Check optional type mappings in isolation. Edits: Cargo features, types and clients. Separate published cases from later additions and build without default features.
 - [ ] Verify [directional wire types](docs/compatibility.md#shared-types-in-installed-calls). Edits: generator and installed codecs. Change a nested field once. Cross old and new writers, readers and callbacks against actual serialized values.
-- [ ] Preserve downstream generation. Edits: export publisher and [declaration consumers](docs/measurements.md#declaration-consumers). Interrupt publication and check stale files, qualified imports, finite values and dependent decoders.
+- [ ] Prevent mixed exports on interruption. Edits: export publisher. Stop between writes and require a complete old or new set without stale files.
+- [ ] Preserve [downstream generation](docs/measurements.md#declaration-consumers). Edits: exporter and dependent generators. Resolve qualified imports and verify finite values through the final decoder.
 - [ ] Automate breaking migrations. Edits: migration tooling, manifests, imports and generated outputs. Preview changes, interrupt and resume, rerun without edits and compile existing clients. Keep the compiler out of runtime bundles.
 
 ## Foreign calls
 
 Compare [host interfaces](docs/compatibility.md#foreign-calls) in Bun, Node.js, Deno order. Use the actual callee and both Linux architectures. A refusal documents a limit. It does not settle whether a different implementation can preserve the call.
 
-- [ ] Cover symbols, process lookup, runtime compilation and pointer calls. Edits: C bindings and clients. Vary permissions, exported data, null values and owner lifetime separately.
+- [ ] Resolve code and exported data independently. Edits: C bindings and clients. Check library and process lookup with missing symbols and denied access.
+- [ ] Verify runtime C compilation. Edits: host adapter and client. Disable compilation while keeping ordinary library calls available.
+- [ ] Verify pointer calls. Edits: C bindings and clients. Check null, a live function and refusal after owner close.
 - [ ] Resolve by-value layouts including Node refusals. Edits: host adapters and C fixtures. Compare nested offsets, register returns and writeback against target C.
 - [ ] Resolve variadic floats and structs. Edits: host adapters and C fixtures. Cross the register boundary with mixed fixed and extra arguments and compare a typed native wrapper.
 - [ ] Pair errors with results for Koffi and node-ffi-rs cases. Edits: native call adapters and C client. Compare a same-thread wrapper with direct host capture under interleaved successes and failures.
@@ -97,7 +109,8 @@ Use the [observable differences](docs/compatibility.md#other-bridges) to decide 
 - [ ] Specta declarations. Compile equivalent Rust projections through both generators and compare installed TypeScript use.
 - [ ] OpenTUI conversions. Check signed zero, integer widths and subviews at the receiving function.
 - [ ] Termless replies. Feed bytes separately from draining. Preserve partial output, ordering and end of stream.
-- [ ] oh-my-pi and Atomic match delivery. Pause the callback and cancel mid-traversal. Count queued and delivered matches separately.
+- [ ] oh-my-pi match delivery. Pause the callback and compare queued and delivered matches on cancellation.
+- [ ] Atomic match delivery. Cancel mid-traversal with a stalled reader. Check final delivery and release against its own producer.
 - [ ] openai-oxide push delivery. Stall the receiver and close with a blocked producer. Check progress and final delivery.
 - [ ] noumena-ncode pull delivery. Stop reads, fill the producer queue and cancel. Check bounded retention and independent close.
 - [ ] Parked parser. Compare versioned bytes, exact numbers, option layout, stream handles, cancellation and browser builds. Preserve its pure-call retry policy.
@@ -124,7 +137,8 @@ Keep [Blood experimental](README.md#call-a-blood-library-experimental). These pr
 ## Performance after correctness
 
 - [ ] Qualify [benchmark evidence](docs/measurements.md#avoidable-work) before ranking. Edits: comparison clients outside archived programs. Reject missing rows, stale writes and same-size corruption through cleanup.
-- [ ] After correctness, compare direct calls, fusion, batching, columns and retained replies. Edits: measured routes. Charge startup, conversions, first useful result, recovery, release and retained bytes. Check held-out inputs before changing defaults.
+- [ ] Compare prefix reads with full drains. Edits: stream producer and installed client. Count unused allocations, individual closes and crossings alongside first delivery and throughput.
+- [ ] Compare direct calls, fusion, batching, columns and retained replies. Edits: measured routes. Charge startup, conversions, first useful result, recovery, release and retained bytes. Check held-out inputs before changing defaults.
 
 ## Release and public integration
 
