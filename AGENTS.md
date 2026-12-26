@@ -19,7 +19,9 @@ An example can reveal a need but cannot require a package, input form or user co
 
 ## Choose work by what callers gain
 
-**For implementation order**, open the sole root task list. Trace ordinary entry points and permissions (`.private/consumers.md` if present). Lead with the first unresolved failure on a permitted adoption path. Name independent callers and decisions they can delete. Paused and prospective callers inform design only. When a decision blocks one path, take the next independent gap. Never trade missing behavior, recovery or coverage for a local speedup. Required capabilities survive even without an adopter.
+**At start, after each batch and on “do better”, return to the first unresolved caller outcome in the root work order.** Trace its ordinary entry and permissions (`.private/consumers.md` if present). Name the independent callers, the decision they can delete and the observation that would expose its loss. If the proposed edit changes none of these and unblocks none, drop it. The last file touched has no priority.
+
+**Close the caller gap before tuning.** Paused and prospective callers inform design only. If one path is held, take the next independent gap. Preserve required capabilities without adopters. A local fix closes only its own failure. Report which caller outcome changed and which evidence is still missing.
 
 **At each finding**, correct the guidance that loads at the decision and the contract first. Then update the root task list in place before code or a report. Give each independent failure or decision one checkbox with caller, edit targets and a distinguishing check. Move prerequisites and dependent work together. Replace finished tasks with brief evidence links. Keep enduring reasons at the rule. Research grants no migration rights.
 
@@ -37,7 +39,7 @@ An example can reveal a need but cannot require a package, input form or user co
 
 **Before queuing implementation**, settle what callers, sources or probes can decide. Separate investigations and proposals needing approval from delivery. Name who imposed a hold and the exact step it stops. Continue independent work in isolation within existing permissions. A failed design leaves the need open.
 
-Withhold each dependency before ordering work. Put prerequisites first, then rank ready work by cost of delay relative to effort. Move tasks physically. Batch shared edits. Deliver each repair with its first installed caller. Require joint upgrades only when mixed versions break a promise.
+Withhold each dependency before ordering work. Put prerequisites first, then rank ready work by cost of delay relative to effort. Move tasks physically. Deliver each repair with its first installed caller. Require joint upgrades only when mixed versions break a promise. Use the smallest failing caller during iteration. Batch edits sharing inputs before running the affected complete lanes once.
 
 **[Prove adoption per decision](docs/boundary.md#what-to-share).** First use an outside client without consumer edits. Emit its declarations for exported wrappers. Type checking alone misses private types escaping through inference. On authorized adoption disable each packed use separately, including embedded copies. Vary route and caller order. Trace who decided even on success. A package-wide failure hides bypasses. Probes and local repairs never count.
 

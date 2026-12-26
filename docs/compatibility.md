@@ -3,8 +3,8 @@
 Test [replacement](../HLD.md) in a client using the installed package. The design below is proposed. See the [package guide](../README.md) for current support.
 
 - **Feature coverage.** The replacement handles the job without calling the old library.
-- **Adoption.** The client's normal call uses the replacement and the local copy is gone. Other features may still use the old crate.
-- **Full removal.** Report the package and features checked. Their resolved build and test dependencies must exclude `ts-rs` and its macros, even indirectly.
+- **Adoption.** Follow the ordinary launcher to the resolved artifact and final reader. Withhold the specific library decision and observe the caller lose it. The local copy must be gone. A packed trial alone proves only availability. Other features may still use the old crate.
+- **Full removal.** Report the package and features checked. Their resolved build and test dependencies must exclude `ts-rs` and its macros, even indirectly. Check each package separately. A shared lockfile cannot tell which caller reaches the legacy crate.
 
 ## One owner per fact
 
