@@ -408,16 +408,25 @@ async function checkLater(service: TextSearch, route: string) {
   const never = settled(service.readUntilStopped("x", () => {}, AbortSignal.abort()));
   assert.equal((await never).effect, "none");
 
-  // Cancelling a call that already finished leaves nobody to close the object it made.
+  // Keep JS in this turn until the native owner reports creation. Yielding earlier
+  // could deliver the object before withdrawal. Creation does not prove completion.
   if (route !== "Wasm") {
     const before = service.openDocuments();
     const abandoned = new AbortController();
     const lost = settled(service.openDocumentLater("x", abandoned.signal));
-    while (service.openDocuments() === before);
+    const frozen = performance.now() + 60_000;
+    while (service.openDocuments() === before) {
+      if (performance.now() > frozen) assert.fail("Freeze waiting for native document creation");
+    }
+    assert.equal(service.openDocuments(), before + 1);
     abandoned.abort();
     assert.equal((await lost).effect, "uncertain");
-    for (let turn = 0; turn < 1000 && service.openDocuments() !== before; turn++)
-      await new Promise((done) => setTimeout(done, 1));
+    // Rust can still own the abandoned reply after the caller sees cancellation.
+    const stalled = performance.now() + 60_000;
+    for (let delay = 1; service.openDocuments() > before; delay = Math.min(2 * delay, 64)) {
+      if (performance.now() > stalled) assert.fail("Freeze waiting for abandoned document release");
+      await new Promise((done) => setTimeout(done, delay));
+    }
     assert.equal(service.openDocuments(), before);
   }
 
@@ -533,17 +542,22 @@ for (const binding of [
   // Each module keeps its own limit.
   const { search, documents } = opened.value;
   const held: Promise<unknown>[] = [];
-  // A shared limit would hold the other module back until this guard ends the wait.
-  let answered = false;
+  // Only the other module's answer can release the held calls.
   let finish!: () => void;
   const answer = new Promise<number>((resolve) => {
-    const guard = setTimeout(() => ((answered = true), resolve(1)), 60_000);
-    finish = () => (clearTimeout(guard), resolve(1));
+    finish = () => resolve(1);
   });
   for (let call = 0; call < 9; call++) held.push(search.sumAnswers([1], () => answer));
-  assert.equal((await documents.trade({ name: "", data: new Uint8Array() }, (f) => f)).ok, true);
-  assert.equal(answered, false);
-  finish();
+  const guard = setTimeout(
+    () => assert.fail("Freeze waiting for independent module admission"),
+    60_000,
+  );
+  try {
+    assert.equal((await documents.trade({ name: "", data: new Uint8Array() }, (f) => f)).ok, true);
+  } finally {
+    clearTimeout(guard);
+    finish();
+  }
   await Promise.all(held);
   opened.value.close();
 }
@@ -601,7 +615,7 @@ if (addonFile) {
   assert.throws(() => first.value.reverse("a"));
   for (const answer of accepted) assert.deepEqual(await answer, { ok: true, value: 3 });
   same(await queued, [1, 3]);
-  await new Promise((done) => setTimeout(done, 0));
+  // The final accepted turn releases the first port. Its sibling observes the same native count.
   assert.equal(second.value.openDocuments(), 0);
   // A panic on another thread reaches its caller alone.
   assert.equal((await settled(second.value.stopAfterStart())).effect, "uncertain");

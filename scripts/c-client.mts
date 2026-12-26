@@ -55,6 +55,8 @@ const declarations = {
   get_negate: { args: [], returns: "pointer" },
   listen: { args: [{ callback: ["u32"], returns: "void", keep: true }], returns: "void" },
   notify: { args: ["u32"], returns: "void" },
+  mark_js_thread: { args: [], returns: "void" },
+  release_fill: { args: [], returns: "bool" },
   slow_fill: { args: ["bytes+usize", "u8"], returns: "i32", later: true },
 } as const;
 const c = await open(cLibrary(file, declarations));
@@ -141,13 +143,29 @@ c.notify(1);
 c.notify(2);
 assert.deepEqual(heard, [1, 2]);
 
-// Away from the event loop, into the caller's own buffer.
-let turns = 0;
-const timer = setInterval(() => turns++, 1);
+// A tick before native entry proves nothing. Only JS can release the waiting worker.
+c.mark_js_thread();
+const direct = await open(
+  cLibrary(file, {
+    slow_fill: { args: ["bytes+usize", "u8"], returns: "i32" },
+  }),
+);
+assert.equal(direct.slow_fill(new Uint8Array(1), 1), -1);
+direct.close();
+assert.equal(c.release_fill(), false);
 const [first, second] = [new Uint8Array(3), new Uint8Array(100_000)];
-assert.deepEqual(await Promise.all([c.slow_fill(first, 1), c.slow_fill(second, 2)]), [3, 100_000]);
-clearInterval(timer);
-assert(turns > 0 && first.every((b) => b === 1) && second.every((b) => b === 2));
+const filling = Promise.all([c.slow_fill(first, 1), c.slow_fill(second, 2)]);
+const stalled = performance.now() + 60_000;
+for (let delay = 1; !c.release_fill(); delay = Math.min(2 * delay, 64)) {
+  if (performance.now() > stalled) assert.fail("Freeze waiting for C worker entry");
+  const pending = await Promise.race([
+    filling.then(() => false),
+    new Promise((done) => setTimeout(() => done(true), delay)),
+  ]);
+  assert(pending, "A fill settled before JS released the worker");
+}
+assert.deepEqual(await filling, [3, 100_000]);
+assert(first.every((b) => b === 1) && second.every((b) => b === 2));
 
 // The extra arguments of a variadic function, fewer and more than any register set holds.
 const extra = ["cstring", "...", "i32", "u32", "i64", "cstring", "bytes"] as const;

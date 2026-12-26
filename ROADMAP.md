@@ -16,9 +16,9 @@ Use the [outside clients](docs/measurements.md#installed-binding-clients). Build
 - [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish skipped engines and SIMD, refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
 - [ ] Enforce [exposure limits](docs/boundary.md#release-exposure) before choosing routes. Edits: generation and artifact checks. Inspect JS, native paths, stderr, errors and unused fallback code separately.
 - [ ] Verify automatic choices on live inputs. Edits: selector and installed clients. Change permission, size and available capacity without reopening. Compare forced routes, fidelity and owner continuity.
-- [ ] Prove C work leaves the JS thread. Edits: C fixture and client. A synchronous control must fail even with a timer ticking outside the call.
-- [ ] Prove cleanup after abandoned delivery. Edits: service client. Observe creation, withdrawal and final destruction independently of promise settlement.
-- [ ] Verify close with accepted work. Edits: service client. Count destruction from a second open after the last accepted turn.
+- [x] C worker placement and JS progress have a synchronous control and a native release gate.
+- [x] Abandoned document delivery checks the native count before abort and after destruction.
+- [x] Close with accepted work checks destruction from a sibling after the last accepted turn.
 
 ## Adoption
 

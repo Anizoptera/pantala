@@ -1,10 +1,9 @@
-// Every way a C library can take, return, keep or call something. scripts/c-client.mts binds it.
+// ABI cases for scripts/c-client.mts. Only the calls it exercises establish coverage.
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 typedef struct { double x; int32_t y; } Point;
 typedef struct { uint8_t tag; Point at; uint16_t tail[3]; void *next; } Nested;
@@ -101,8 +100,32 @@ void notify_from_thread(uint32_t value) {
   pthread_create(&thread, 0, from_thread, (void *)(uintptr_t)value);
   pthread_detach(thread);
 }
+// The same library is loaded on the calling thread and the workers. A synchronous
+// implementation must fail the control instead of blocking its own release.
+static _Thread_local int on_js_thread;
+static pthread_mutex_t fill_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t may_fill = PTHREAD_COND_INITIALIZER;
+static int entered, released;
+
+void mark_js_thread(void) { on_js_thread = 1; }
+
+_Bool release_fill(void) {
+  pthread_mutex_lock(&fill_lock);
+  if (entered) {
+    released = 1;
+    pthread_cond_broadcast(&may_fill);
+  }
+  int observed = entered;
+  pthread_mutex_unlock(&fill_lock);
+  return observed;
+}
+
 int32_t slow_fill(uint8_t *bytes, size_t length, uint8_t with) {
-  usleep(30000);
+  if (on_js_thread) return -1;
+  pthread_mutex_lock(&fill_lock);
+  entered = 1;
+  while (!released) pthread_cond_wait(&may_fill, &fill_lock);
+  pthread_mutex_unlock(&fill_lock);
   memset(bytes, with, length);
   return (int32_t)length;
 }
