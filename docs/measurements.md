@@ -99,6 +99,10 @@ In isolation, assignment to `__proto__` on `{}` with an object value changed its
 
 ### Complete replies
 
+**UUID bridge, isolated macOS arm64 trial (2026-12-26).** Withhold only `copy_reply` on a valid two-byte collection. The independent writer still returned two. The delegated writer returned zero, preserved both sentinel bytes and blocked a sibling dispatch until discard. With the writer restored, collection consumed the claim once. Verify the next generator ID after growing a short reply. Matching only the first answer misses resubmission.
+
+Debug and release covered forced FFI and Node-API on Bun 1.5.0, Node 26.15.1 and Deno 2.9.10, plus Node-API on Node 22.23.4 and 24.24.0. Automatic selection passed the same conversion and batch corpus on each host. Only Bun and Node 26 exercised automatic fallback. This establishes local compatibility, not adoption or speed.
+
 **Same signatures, different ownership (macOS arm64, Bun 1.4.5 and Node 26.15.1, 2026-12-19).** Two batch entry points in one development library took the same arguments. Both returned 2 for `[]` with one byte of capacity and left the destination unchanged. Their collectors also had identical signatures. With three bytes available, the legacy collector wrote `[]`, left the third byte intact and consumed the reply. The exact collector returned zero and wrote nothing. A subsequent two-byte copy returned zero for the legacy call and delivered `[]` for the exact call. Two trials per route in one process per host. No timing comparison.
 
 **Admission (macOS arm64, Bun 1.4.5 and Node 26.15.0, 2026-12-12).** Substitute an object with a length getter and string conversion for the UUID or a one-create batch. Before primitive validation, Bun FFI ran both conversions and the next create returned 1. Bun Node-API inspected the getter and reported uncertain execution for the rejected batch. With validation, both hosts on preferred and fallback routes rejected both objects without invoking either hook. The next create returned 0.
