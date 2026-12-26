@@ -389,17 +389,16 @@ function denoHost(): Host {
 const waiting = `
 const { parentPort, workerData } = require("node:worker_threads");
 const { file, symbols, bun } = workerData;
-const functions = {};
 // One open each, because two calls can declare the same C function differently.
-for (const [name, { symbol, signature }] of Object.entries(symbols)) {
+const functions = symbols.map(({ symbol, signature }) => {
   const wanted = { [symbol]: signature };
-  functions[name] = bun
+  return bun
     ? require("bun:ffi").dlopen(file, wanted).symbols[symbol]
     : process.getBuiltinModule("node:ffi").dlopen(file, wanted).functions[symbol];
-}
-parentPort.on("message", ({ id, name, args }) => {
+});
+parentPort.on("message", ({ id, slot, args }) => {
   try {
-    parentPort.postMessage({ id, value: functions[name](...args) });
+    parentPort.postMessage({ id, value: functions[slot](...args) });
   } catch (error) {
     parentPort.postMessage({ id, error });
   }
@@ -412,17 +411,16 @@ parentPort.on("message", ({ id, name, args }) => {
  */
 export function awayFromLoop(
   file: string,
-  wanted: Record<string, { symbol: string; signature: RawSignature }>,
+  wanted: readonly { name: string; symbol: string; signature: RawSignature }[],
 ) {
   const host = cHost();
-  const symbols: Record<string, { symbol: string; signature: NativeSymbols[string] }> = {};
-  for (const [name, { symbol, signature }] of Object.entries(wanted)) {
+  const symbols = wanted.map(({ name, symbol, signature }) => {
     const { args, returns } = signature;
     if (isStruct(returns) || args.some(isStruct))
       throw new TypeError("Pass a pointer to the struct. " + name + " runs on another thread.");
     const passed = args.map((type) => (type === "view" ? "u64" : type));
-    symbols[name] = { symbol, signature: host.signature({ args: passed, returns }, true) };
-  }
+    return { symbol, signature: host.signature({ args: passed, returns }, true) };
+  });
   type Waiting = { resolve(value: unknown): void; reject(error: unknown): void; kept: RawValue[] };
   const calls = new Map<number, Waiting>();
   let last = 0;
@@ -448,7 +446,7 @@ export function awayFromLoop(
     return (worker = started);
   }
   return {
-    call(name: string, args: RawValue[]) {
+    call(slot: number, args: RawValue[]) {
       const target = worker ?? start();
       target.ref();
       const id = ++last;
@@ -458,7 +456,7 @@ export function awayFromLoop(
         const passed = args.map((value) =>
           value === null ? 0n : value instanceof Uint8Array ? host.addressOf(value) : value,
         );
-        target.postMessage({ id, name, args: passed }, []);
+        target.postMessage({ id, slot, args: passed }, []);
       });
     },
     close: () => void worker?.terminate(),

@@ -302,18 +302,23 @@ const order = new Uint8Array([3, 1, 2]);
 libc.qsort(order, 3, 1, (a, b) => (copyMemory(a!, 1)[0] ?? 0) - (copyMemory(b!, 1)[0] ?? 0));
 assert.deepEqual([...order], [1, 2, 3]);
 
-// One C function under several names, each with its own arguments, and a name the binding reserves.
+// Inherited names must neither select a worker nor disappear on the way to it.
 const renamed = await open(
   cLibrary(file, {
     gather: { args: ["cstring", "...", "i32"], returns: "i64" },
-    gatherText: { symbol: "gather", args: ["cstring", "...", "cstring"], returns: "i64" },
-    gatherLater: { symbol: "gather", args: ["cstring", "...", "i64"], returns: "i64", later: true },
+    toString: { symbol: "gather", args: ["cstring", "...", "cstring"], returns: "i64" },
+    ["__proto__"]: {
+      symbol: "gather",
+      args: ["cstring", "...", "i64"],
+      returns: "i64",
+      later: true,
+    },
     start: { symbol: "origin", data: Point },
   }),
 );
 assert.equal(renamed.gather("i", -5), -5n);
-assert.equal(renamed.gatherText("s", "four"), 4n);
-assert.equal(await renamed.gatherLater("l", 2n ** 40n), 2n ** 40n);
+assert.equal(renamed.toString("s", "four"), 4n);
+assert.equal(await renamed.__proto__("l", 2n ** 40n), 2n ** 40n);
 assert.deepEqual(renamed.start(), { x: 1.5, y: 2 });
 renamed.close();
 assert.throws(() => cLibrary(file, { close: { args: [], returns: "void" } }), /symbol: "close"/);

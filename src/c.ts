@@ -341,7 +341,8 @@ export function cLibrary<const D extends CDeclarations>(
 ): Binding<CLibrary<D>> {
   const host = cHost();
   const deno = "Deno" in globalThis;
-  const symbols: Record<string, NativeSymbols[string]> = {};
+  const symbols: Record<string, NativeSymbols[string]> = Object.create(null);
+  const away: { name: string; symbol: string; signature: RawSignature }[] = [];
   const plan = Object.entries(declarations as CDeclarations).map(([name, declared]) => {
     if (name === "close" || name === "then")
       throw new TypeError(
@@ -357,7 +358,7 @@ export function cLibrary<const D extends CDeclarations>(
     }
     if ("data" in declared) {
       register(host.data);
-      return { name, symbol, declared: { data: declared.data }, signature: undefined };
+      return { name, symbol, data: declared.data };
     }
     // Copied, so changing the declaration later cannot change a prepared call.
     const own = { ...declared, args: [...declared.args] };
@@ -367,12 +368,10 @@ export function cLibrary<const D extends CDeclarations>(
     const signature = rawSignature(prepared, own.returns);
     // Bun and Node make a later call elsewhere, but a wrong name should fail here, while opening.
     register(host.signature(signature, own.later === true));
-    return { name, symbol, declared: { ...own, prepared }, signature };
+    // One slot per declaration. Aliases can differ in signature and execution mode.
+    const slot = !deno && own.later ? away.push({ name, symbol, signature }) - 1 : undefined;
+    return { name, symbol, wanted: { ...own, prepared }, signature, slot };
   });
-  const away: Record<string, { symbol: string; signature: RawSignature }> = {};
-  if (!deno)
-    for (const { name, symbol, declared, signature } of plan)
-      if (signature && "later" in declared && declared.later) away[name] = { symbol, signature };
   // macOS keeps its own libraries in one cache, so their paths lead to no file.
   const system =
     !/[\\/]/.test(file) || (process.platform === "darwin" && /^\/(usr\/lib|System)\//.test(file));
@@ -384,30 +383,32 @@ export function cLibrary<const D extends CDeclarations>(
   function prepareMethods(handle: OpenLibrary) {
     const opened = { ...handle, file };
     const functions = opened.exports as Record<string, RawFunction>;
-    const worker = Object.keys(away).length ? awayFromLoop(file, away) : undefined;
+    const worker = away.length ? awayFromLoop(file, away) : undefined;
     const kept: { close(): void }[] = [];
     const methods: Record<string, unknown> = Object.create(null);
-    for (const { name, symbol, declared, signature } of plan) {
+    for (const { name, symbol, data, wanted, signature, slot } of plan) {
       const listed = deno ? name : symbol;
-      if (!signature) {
+      if (!wanted) {
         const address = host.dataAddress(opened, listed);
-        const type = (declared as CData).data;
         // Look again on every read. The library changes it behind our back.
         methods[name] =
-          type === "address"
+          data === "address"
             ? () => address
-            : () => load(new DataView(host.view(address, sizeOf(type))), 0, type);
+            : () => load(new DataView(host.view(address, sizeOf(data))), 0, data);
         continue;
       }
-      const wanted = declared as CFunction & { readonly prepared: Prepared };
-      const byValue = isStruct(wanted.returns) || wanted.args.some(isStruct);
-      const direct =
-        (byValue && typeof Bun !== "undefined") || (listed !== name && !away[name])
-          ? host.at(host.dataAddress(opened, listed), signature)
-          : functions[name];
-      const enter: RawFunction = away[name]
-        ? (...args) => worker?.call(name, args)
-        : (...args) => direct?.(...args);
+      let enter: RawFunction;
+      if (slot !== undefined && worker) enter = (...args) => worker.call(slot, args);
+      else if (
+        listed !== name ||
+        (typeof Bun !== "undefined" && (isStruct(wanted.returns) || wanted.args.some(isStruct)))
+      )
+        enter = host.at(host.dataAddress(opened, listed), signature);
+      else {
+        const direct = Object.hasOwn(functions, name) && functions[name];
+        if (typeof direct !== "function") throw new TypeError("Missing C function " + name);
+        enter = direct;
+      }
       methods[name] = method(opened, name, wanted, enter, kept);
     }
     return {
