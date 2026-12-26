@@ -613,7 +613,8 @@ pub mod text_search {
     }
 
     pub fn power_of_two(exponent: u32) -> u64 {
-        1 << exponent
+        // The client needs a real panic at 64 even when overflow checks are off.
+        1_u64.checked_shl(exponent).expect("exponent exceeds u64")
     }
 
     /// A document that stays in Rust.
