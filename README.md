@@ -176,6 +176,7 @@ await opened.value.render(pixels); // runs on another thread
 The methods are typed from the declarations. **The declarations must match the library.** Nothing can check them, and a wrong one can corrupt memory. A bare name such as `libc.so.6` lets the system find the file, and so does a path below `/usr/lib` or `/System` on macOS, where no file exists. The result is an ordinary binding, so [`prefer` and the other openers](#bind-a-service) work with it.
 
 - **Signatures.** `cLibrary` captures the arguments, return type and callback contract at construction. Create a new binding to change them. Editing a callback later must never shorten its lifetime or change what C receives on failure.
+- **Structs.** `struct` captures field order, types and inline array lengths once. Offsets in `read` and `write` are relative to the supplied view. The whole struct, including padding, must fit inside it.
 - **Numbers.** 64-bit integers and `usize` arrive as `bigint`. A value that does not fit is refused before C runs.
 - **Buffers.** `bytes+usize` and `bytes+u32` turn one `Uint8Array` into the address and the length. `bytes` passes only the address. C writes straight into it.
 - **Text.** `cstring` adds the closing zero byte. A returned one is copied and never freed.

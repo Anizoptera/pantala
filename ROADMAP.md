@@ -20,6 +20,9 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 ## Independent coverage
 
+- [ ] Confine struct reads and writes to the supplied view. Edits: src/brands.ts, src/layout.ts and scripts/c-client.mts. Reject short and negative ranges without changing neighbors.
+- [ ] Keep struct and exported array layouts fixed. Edits: src/layout.ts, src/c.ts and scripts/c-client.mts. Mutate the original fields and counts before native use.
+
 The [installed C client](scripts/c-client.mts) rejects repeated argument reads and exercises immediate and retained callbacks after revoking the caller’s declarations.
 
 Use [source requirements](docs/compatibility.md#proof-of-coverage) for the operation under review. Extend the existing outside clients. Do not build a parallel registry of implementation names.
