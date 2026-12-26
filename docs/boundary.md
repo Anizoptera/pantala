@@ -699,7 +699,7 @@ Repeat one open and withdrawal at a time against the same pending check. Measure
 
 Let discovery fail, then cancel before delivery. For fresh opens and shared borrowers, require every caller to receive the failure and its own reason without entering another route. Reverse the order and require cancellation alone.
 
-Separate cancellation from event delivery. Stop propagation in an earlier listener and abort during discovery. Require zero startup effects after the last withdrawal. Dispatch an `abort` event without cancelling and require the real prerequisite to decide entry. Repeat with independent and shared opens, including callers reusing one signal.
+Separate cancellation from event delivery. Share a private dependent signal per caller signal across opens, admission and execution. Subscribe only while waiting. Stop propagation in an earlier listener and abort during discovery. Require zero startup effects after the last withdrawal. Dispatch an `abort` event without cancelling and require the real prerequisite to decide entry. Repeat with independent and shared opens, a full queue and a running callback, including callers reusing one signal. Only an explicit negative start acknowledgement permits reporting no effect. Damage the acknowledgement after execution and require uncertainty.
 
 Overlap requests on one signal across fresh opens and sharing scopes. Count host subscriptions separately from recipients. Cancel one signal while another stays live. Check each startup, reason and close right, then reuse the surviving signal. A single notification must reach every pending request without retaining finished ones.
 
