@@ -390,13 +390,22 @@ function denoHost(): Host {
 const waiting = `
 const { parentPort, workerData } = process.getBuiltinModule("node:worker_threads");
 const { file, symbols, bun } = workerData;
-// One open each, because two calls can declare the same C function differently.
-const functions = symbols.map(({ symbol, signature }) => {
-  const wanted = { [symbol]: signature };
-  return bun
-    ? require("bun:ffi").dlopen(file, wanted).symbols[symbol]
-    : process.getBuiltinModule("node:ffi").dlopen(file, wanted).functions[symbol];
+// Each open accepts one signature per symbol. Only another occurrence
+// of the same symbol needs another open. Keep caller slots in their original order.
+const batches = [];
+const occurrences = new Map();
+const slots = symbols.map(({ symbol, signature }) => {
+  const index = occurrences.get(symbol) ?? 0;
+  occurrences.set(symbol, index + 1);
+  (batches[index] ??= Object.create(null))[symbol] = signature;
+  return index;
 });
+const ffi = bun ? require("bun:ffi") : process.getBuiltinModule("node:ffi");
+const loaded = batches.map(wanted => {
+  const library = ffi.dlopen(file, wanted);
+  return bun ? library.symbols : library.functions;
+});
+const functions = symbols.map(({ symbol }, slot) => loaded[slots[slot]][symbol]);
 parentPort.on("message", ({ id, slot, args }) => {
   try {
     parentPort.postMessage({ id, value: functions[slot](...args) });
