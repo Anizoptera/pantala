@@ -13,7 +13,7 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 Start at the service workspace. Resolve each migrated package separately, then trace the CLI from its build inputs through the embedded binary to a returned answer. A development addon can pass while the shipped path fails. Batch affected package checks. Use the same candidate for all readers.
 
 - [ ] Reconcile the consumer inventory with ordinary launchers, Cargo exports and downstream readers. Edits: caller requirements. Keep missing projects, held uses and unexamined entry points visible. An omitted caller must not disappear with its adapter.
-- [ ] Remove legacy dependencies from the service build and database tests. Edits: selected features, service lock and any required maintained patch. Withhold inherited generation and check service protocol values, exports and downstream readers. Replace only generation the service needs. Verify patch replay and [removal per migrated package](docs/measurements.md#installed-binding-clients). Reject either legacy crate. Keep held consumers separate.
+- [ ] Check the service's generated exports and downstream readers with inherited generation disabled. Edits: affected service readers and exports. Keep held consumers separate. [Removal from build and test dependencies](docs/measurements.md#installed-binding-clients) alone cannot prove wire compatibility.
 - [ ] Rebuild the stale combined library in isolation. Edits: CLI release inputs. Verify the packed dependency and a returned answer at the ordinary launcher. Reject stale and missing embedded assets.
 
 [Installed service evidence](docs/measurements.md#installed-binding-clients) covers metadata, catalog, fingerprint lifetime and palette reads on Bun FFI and development addon recovery. Keep declaration, join-order and bundled import checks separate from runtime coverage.
@@ -30,7 +30,7 @@ The [installed C client](scripts/c-client.mts) exercises competing variadic alia
 
 Use [source requirements](docs/compatibility.md#proof-of-coverage) for the operation under review. Extend the existing outside clients. Do not build a parallel registry of implementation names.
 
-The [development service inventory](docs/measurements.md#installed-binding-clients) matches Rust modules, tables and binary exports, including the separately opened highlighter. The consumer workspace retains external legacy trait users.
+The [development service inventory](docs/measurements.md#installed-binding-clients) matches Rust modules, tables and binary exports, including the separately opened highlighter.
 
 - [ ] Reconcile pinned references with their public interfaces and upstream examples. Edits: [bridge comparisons](docs/compatibility.md#other-bridges). For each capability identify the preserved outcome, counterexample or evidence for exclusion. Removing a local example cannot remove the obligation.
 - [ ] Reconcile host capabilities independently of available bindings. Edits: host expectations. Vary permissions and target builds. Separate unavailable prerequisites from unsupported operations.
