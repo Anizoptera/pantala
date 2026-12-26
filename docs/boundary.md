@@ -593,6 +593,8 @@ Keep the reservation until the accepting owner has recorded the work or refusal 
 
 Keep the only recoverable input with its owner while [waiting for capacity](measurements.md#cancellation-across-the-boundary). Dropping a queued send can destroy its payload. If mutable input must be captured at submission, reserve space for that snapshot synchronously or refuse before acceptance. Waiting for space and then reading live bytes changes the command.
 
+**Proposed recovery.** Distinguish a full queue from a request that cannot fit even in an empty one. Only the first can benefit from waiting. Report whether the producer ran. A getter can change its answer on the next read, so never reconstruct and resubmit a refused call behind the caller's back.
+
 Keep facts separate in the entry where they can differ. Record what the executor confirms about acceptance, stop acknowledgement, outcome and last access. The binding tracks delivery and what it must still release or transfer. A stop request can cross a committed write. Preserve the request's cause, any producer or transport failure, effect status and cleanup failure together. [Picking the most severe one](measurements.md#lifecycle-sources) can lose the fact that retry would repeat the write.
 
 **An [early wake](measurements.md#callback-delivery) cannot prove acceptance.** With a known request key, mark readiness on the reserved attempt. Resume collection once both readiness and acceptance hold. With a receipt returned synchronously, install its waiter before yielding. An inline wake can defer lookup once if the host guarantees registration runs first. Otherwise require readiness to survive until registration. Drop stale wakes without saving unmatched IDs.

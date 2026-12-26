@@ -184,7 +184,7 @@ The methods are typed from the declarations. **The declarations must match the l
 - **Structs.** `Point.write(value)` and `Point.read(bytes)` convert, with C's padding. Pass the bytes for a pointer, or name `Point` itself as the type to pass it by value.
 - **Variables.** `{ data: type }` reads the value on every call. `{ data: "address" }` gives its place.
 - **Callbacks.** A function works during the call. With `keep: true` it works until the library closes. If it throws, C gets `failure`, finishes, and then the call throws. With `anyThread: true` C may call it from its own threads, and it then runs later and returns nothing.
-- **Later.** Do not touch the buffers until the promise settles. Bun and Node run these calls one after the other on one worker. Deno can overlap them. They cannot be cancelled.
+- **Later.** Leave buffers untouched until the promise settles. These calls cannot be cancelled. Deno can overlap them. Bun and Node run them one at a time on one worker per open library. If it exits before replying, the promise rejects with `effect: "uncertain"`. Check what changed before repeating the operation. The next `later` call starts a replacement worker.
 - **Memory.** `copyMemory` and `viewMemory` read what an address points to, `addressOf` gives the address of a buffer and `cFunctionAt` calls a function pointer. You have to know that the memory is still valid.
 
 | | Bun | Node.js | Deno |

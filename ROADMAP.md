@@ -96,8 +96,8 @@ Use the [outside clients](docs/measurements.md#installed-binding-clients). Build
 - [x] Installed C aliases preserve both signatures and execution modes under prototype names.
 - [x] Failed conversion releases unpublished C callbacks while preserving a nested registration through library close.
 - [x] The installed foreign callback client observes both native return and JS delivery before withdrawal.
-- [ ] C worker handoff. Edits: C host. Refuse a post, lose the worker with two outstanding calls and check idle exit, uncertain effects and a fresh answer.
-- [ ] Node module input. Edits: C and service worker startup. Exercise both from module input as well as file clients.
+- [x] Refused Node posts leave no live port. Losing a worker rejects both outstanding calls with uncertain effects. A fresh call succeeds.
+- [x] Node module input starts both C and service workers. The restricted installed client checks service delivery.
 - [x] Disposable Linux builds leave both native and Wasm incremental caches empty.
 - [ ] **@deprecated as routine closure** — the Linux check exceeded the local ceiling under concurrent builds. Edits: Linux driver. Separate compilation and execution costs on an uncontended host. Require installed clients and Rust suites on both architectures through cleanup within budget.
 - [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
