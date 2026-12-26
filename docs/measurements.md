@@ -445,6 +445,10 @@ Compare the installed and packed runtimes on the same fresh binary. Fail this su
 
 Check aggregate answers against the caller's independent list of required members and each member's detail read. Include members the caller recognizes outside its ordinary roster. Equal aggregates can both omit a row or attach the right value to the wrong key.
 
+**Nested rename (macOS arm64, 2026-12-26).** Build `echo(Page) -> Page` twice, changing only the Serde name of `Author.name` to `displayName` below `Page.authors: Vec<Author>`. Both directions of the generated types changed. The symbol stayed the same. Bun, Node and Deno FFI returned the expected page on matched builds and refused both crossed pairs at open. Strict TypeScript with bundler resolution consumed inferred `openService` and `cachedBinding` wrapper declarations and rejected the old field. A changed fingerprint alone tests the reader, without exercising the producer.
+
+**Worker permission (Node, macOS arm64, 2026-12-26).** Open the joined metadata and catalog tables with only one carrier allowed. Make each reader first in a fresh process. Dropping its grant after delivery blocked both cached and detached calls on FFI and Node-API. Require normal exit too. A continuously waiting FFI worker prevented exit after the same correct refusals. This comparison covers idle revocation only.
+
 If concurrent edits break the baseline, build both pairs from one committed snapshot in isolation. Resolve the public entry, generated tables, runtime and binary inside that snapshot. A result there applies only to that revision. Keep the live checkout’s freshness check intact.
 
 Check the snapshot against the commit tree. Archive rules can omit example and test directories that Cargo needs even for unrelated builds. Read missing inputs from the same commit, since a live file can already belong to a different crate.
