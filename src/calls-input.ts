@@ -17,11 +17,19 @@ export const ARRAYS = {
 };
 
 /** The memory of an array of these numbers. A list of another kind is copied and checked. */
-function arrayBytes(name: string, form: ArrayForm, value: unknown): Uint8Array {
+function arrayBytes(
+  name: string,
+  form: ArrayForm,
+  value: unknown,
+  lifetime: "borrow" | "snapshot",
+): Uint8Array {
   const Numbers = ARRAYS[form];
   const kind = arrayKind(value);
   const typed = kind !== undefined && ArrayBuffer.isView(value);
-  if (typed && kind === Numbers.name) return byteSpan(value);
+  if (typed && kind === Numbers.name) {
+    const bytes = byteSpan(value);
+    return lifetime === "snapshot" ? bytes.slice() : bytes;
+  }
   // Text or a list in place of bytes is nearly always a mistake.
   if (form === "u8" || !(typed || Array.isArray(value)))
     throw new TypeError("Pass a " + Numbers.name + " to " + name + ".");
@@ -101,7 +109,8 @@ export function encode(
   form: CallForm,
   args: unknown[],
   object: number | undefined,
-  share: () => Uint8Array,
+  // Only an immediate call has a lane. A queued request must own every byte.
+  share?: () => Uint8Array,
 ): Request {
   const { takes } = form;
   if (args.length > takes.length)
@@ -119,10 +128,13 @@ export function encode(
     text = only;
   } else {
     const json: unknown[] = object === undefined ? [] : [object];
+    // A composite request copies its views into the frame before yielding.
+    const lifetime = share || takes.length > 1 || object !== undefined ? "borrow" : "snapshot";
     for (const [index, crosses] of takes.entries()) {
       // A missing argument becomes null, which Rust reads as None or refuses.
       if (crosses === "json") json.push(args[index]);
-      else if (crosses !== "text") arrays.push(arrayBytes(form.name, crosses, args[index]));
+      else if (crosses !== "text")
+        arrays.push(arrayBytes(form.name, crosses, args[index], lifetime));
     }
     const beside: Beside = { parts: [], length: 0 };
     if (json.length) text = print(service, form.packs ? pack(json, beside) : json) ?? "";
@@ -131,7 +143,8 @@ export function encode(
   const [array] = arrays;
   if (!array) {
     if (frame) return { length: frame.length, bytes: frame };
-    if (text.length * 3 <= ROOM) return { length: encoder.encodeInto(text, share()).written };
+    if (share && text.length * 3 <= ROOM)
+      return { length: encoder.encodeInto(text, share()).written };
     const bytes = encoder.encode(text);
     return { length: bytes.length, bytes };
   }
@@ -139,11 +152,14 @@ export function encode(
   if (!text && arrays.length === 1) return { length: array.length, bytes: array };
   // The lengths of the arrays, the arrays and the JSON. Each starts at a multiple of eight, so Rust
   // can read numbers in place.
+  // Size the queued frame exactly. The UTF-8 upper bound could retain triple
+  // the JSON bytes for the entire wait.
+  if (!share && text) frame ??= encoder.encode(text);
   let at = aligned(4 * arrays.length);
   let room = at + (frame?.length ?? 3 * text.length);
   for (const part of arrays) room += aligned(part.length);
-  const own = room > ROOM ? new Uint8Array(room) : undefined;
-  const target = own ?? share();
+  const shared = share && room <= ROOM ? share() : undefined;
+  const target = shared ?? new Uint8Array(room);
   for (const [index, part] of arrays.entries()) {
     for (let byte = 0; byte < 4; byte++) target[4 * index + byte] = part.length >>> (8 * byte);
     target.set(part, at);
@@ -153,19 +169,7 @@ export function encode(
     target.set(frame, at);
     at += frame.length;
   } else if (text) at += encoder.encodeInto(text, target.subarray(at)).written;
-  return { length: at, bytes: own?.subarray(0, at) };
-}
-
-/** A request that nothing the caller does later can change. */
-export function encodeForLater(
-  service: object,
-  form: CallForm,
-  args: unknown[],
-  object: number | undefined,
-): Request {
-  const room = new Uint8Array(ROOM);
-  const { length, bytes = room } = encode(service, form, args, object, () => room);
-  return { length, bytes: bytes.slice(0, length) };
+  return { length: at, bytes: shared ? undefined : at === room ? target : target.subarray(0, at) };
 }
 
 export function callbackAnswer(service: object, value: unknown) {

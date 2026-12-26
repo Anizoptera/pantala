@@ -1,14 +1,6 @@
 import type { Binding, CallForm, CallTable, NativeSymbols, WasmSource } from "./binding";
 import { isNativeError, isPromise } from "./brands";
-import {
-  ARRAYS,
-  ROOM,
-  callbackAnswer,
-  encode,
-  encodeForLater,
-  encoder,
-  printing,
-} from "./calls-input";
+import { ARRAYS, ROOM, callbackAnswer, encode, encoder, printing } from "./calls-input";
 import type { Request } from "./calls-input";
 import { callerWithdrawal, hostBinding } from "./acquire";
 import type { Withdrawal } from "./withdrawal";
@@ -616,7 +608,9 @@ function openService<T extends object>(
       try {
         let prepared: Request | undefined;
         if (turn) {
-          prepared = encodeForLater(service, form, args, identify?.());
+          prepared = encode(service, form, args, identify?.());
+          // A small subview may keep a much larger caller buffer alive.
+          args.length = 0;
           await turn.ready;
         }
         const start = (outcome: number, bytes: Uint8Array) =>
