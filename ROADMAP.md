@@ -14,7 +14,7 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 
 ### Service upgrade
 
-- [ ] Verify the [runtime substitution](docs/measurements.md#installed-binding-clients) verdict without a private installation. Edits: installed driver and test. Accept complete matches. Reject refusal, mismatched binaries, missing methods and missing answers on both sides.
+- [x] [Runtime substitution](docs/measurements.md#installed-binding-clients) rejects refusal, binary mismatch, missing calls and shared omissions in the public regression test.
 - [ ] Rebuild the current consumer before testing substitution. Edits: private build outputs. A concurrent module rename blocks the build. Require a fresh baseline and a separate candidate verdict.
 - [ ] Rebuild the joined service in isolation. Edits: private installation, Rust dependency, generated tables and vendored JS. Require both metadata readers and the catalog to match the old pair. The old tables lack fingerprints.
 - [ ] Cross old and new service endpoints in both directions. Edits: installed client. Require compatible answers or refusal before dispatch with upgrade instructions.
