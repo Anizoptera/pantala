@@ -101,7 +101,7 @@ Use the [outside clients](docs/measurements.md#installed-binding-clients). Build
 - [x] Both Linux architectures [reuse compilation and rerun tests](docs/measurements.md#installed-binding-clients) within budget on warm builds. An older Rust edit and a broken installed client fail independently on ARM64.
 - [x] On ARM64 and emulated x64, backdated native and Wasm errors surface without downloading or recompiling third-party crates.
 - [x] On an ARM64 builder with cached Docker tools, cold Cargo builds, source rebuilds and warm runs finished within the local ceiling. A backdated Rust test and all three JS runtimes reported the requested CPU on both Linux targets.
-- [ ] Keep Linux inputs on one revision. Edits: Linux driver. Ignore dirty tool pins, reject a mismatched lock and rerun installed clients without fetching unchanged JS dependencies.
+- [x] Linux uses committed tool pins despite a dirty checkout. A manifest mismatch fails the frozen install. Both targets reuse unchanged JS dependencies and rerun the clients.
 - [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
 - [ ] Enforce [exposure limits](docs/boundary.md#release-exposure) before choosing routes. Edits: generation and artifact checks. Inspect JS, native paths, stderr, errors and unused fallback code separately.
 - [ ] Verify automatic choices on live inputs. Edits: selector and installed clients. Change permission, size and available capacity without reopening. Compare forced routes, fidelity and owner continuity.
