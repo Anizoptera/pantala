@@ -212,6 +212,8 @@ Both route orders gave these results with separate tables. With one shared table
 
 ### Native initialization
 
+Count worker loader calls separately from library initializers. A shared image can initialize once across repeated opens. Check each answer in declaration order with repeated symbols interleaved among distinct ones. Use conflicting signatures on a variadic function to expose accidental alias sharing.
+
 **A failed bind can run code (macOS arm64, 2026-12-20).** A C library wrote one marker from its initializer and a second from an integer function returning 17. In fresh processes Bun 1.5.0, Node 26.15.1 and Deno 2.9.9 delivered both markers and 17. Requesting a missing symbol in that library produced the first marker before throwing on all three. A missing file produced neither marker. Node gave `ERR_FFI_CALL_FAILED` for both failures. Two runs agreed. No claim about unloading or other libraries follows.
 
 Check the delivered value independently of entry. With `result` and `returns` but no `return` on Node, both markers survived and JS received `undefined`. Adding `return: "int32"` restored 17. Keep the missing path inside the permitted directory. With permission for the original file alone, Deno rejected the other path before file discovery.
