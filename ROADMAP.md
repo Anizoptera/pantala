@@ -77,6 +77,7 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 - [x] Truncated event headers report uncertainty. The next installed operation succeeds.
 - [x] Damaged callback and completion kinds leave the enclosing call intact.
 - [ ] Eliminate repeated scans during [queue handoff](docs/measurements.md#avoidable-work). Edits: calls-queue. Compare burst drains with and without withdrawal and check FIFO across refills.
+- [ ] Keep live memory independent of past withdrawals. Edits: calls-queue. Hold a survivor through cancellation churn and check heap after collection.
 - [ ] Confirm caller recovery on overload before adding refusals. Edits: call contract. The saturation client requires submission-time values. Deferred reads would change them.
 - [ ] Bound waiting snapshots before copying. Edits: call admission and encoder. Saturate count and bytes separately. Check mutation after submission, reentry and rollback on conversion failure.
 - [ ] Carry each reservation through execution and unread delivery. Edits: port and Rust executor. Saturate each stage separately. Retries share the budget and restore it once.
