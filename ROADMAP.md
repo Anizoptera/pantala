@@ -8,12 +8,16 @@ The [HLD](HLD.md) requires one typed operation per job, full `ts-rs` replacement
 
 Read top down. Dependencies precede users. Among ready tasks, prefer the most caller harm or blocked work removed per unit of effort. Skip only the step a hold prevents. An unchecked comparison names a decision, not a promise to copy a reference.
 
+## Native worker startup
+
+- [ ] Isolate the [last startup failure](docs/boundary.md#execution-and-lifetime) without changing policy. Edits: task pool and tests. Overlap failed starts with zero and one surviving worker. Count every poll and terminal outcome.
+- [ ] Remove inline execution on worker exhaustion. Edits: task pool and installed contract. The maintainer decides whether a failed first start gets one extra attempt. Require no stranded call, no double settlement and successful later submission.
+
 ## Evidence for installed calls
 
 Use the [outside clients](docs/measurements.md#installed-binding-clients). Build once per input set and run isolated clients in parallel against that archive. A passing example covers only its observed route.
 
 - [ ] Derive [expected calls](docs/compatibility.md#proof-of-coverage) from the metadata and catalog entry points and pinned interfaces first. Edits: installed checks. Remove a required call with its test and reject the omission. Allow an unrelated missing export.
-- [ ] Resolve [worker startup failure](docs/boundary.md#execution-and-lifetime) before relying on off-thread execution. Edits: Rust pool, port and service client. Fail overlapping starts with zero and one ready worker. Require no inline poll on JS, no stranded call and no double settlement. Confirm any changed refusal contract first.
 - [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish skipped engines and SIMD, refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
 - [ ] Enforce [exposure limits](docs/boundary.md#release-exposure) before choosing routes. Edits: generation and artifact checks. Inspect JS, native paths, stderr, errors and unused fallback code separately.
 - [ ] Verify automatic choices on live inputs. Edits: selector and installed clients. Change permission, size and available capacity without reopening. Compare forced routes, fidelity and owner continuity.

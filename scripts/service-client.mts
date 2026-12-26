@@ -661,7 +661,7 @@ await checkBridgeShapes(file, readFileSync(moduleFile), addonFile, Boolean(scope
   assert(!stale.ok && /Rebuild it/.test(String(stale.error.causes[0])));
 }
 
-// A caller of a withholding service learns what to do next, and never why.
+// Withholding changes the JS error. The native panic hook can still write to stderr.
 {
   assert(!/secret/i.test(secretTools.symbol));
   const opened = await openService(nativeCalls(file, secretTools));
@@ -731,7 +731,7 @@ async function routeOf(binding: Parameters<typeof openService>[0]) {
   const tools = statelessService(wordTools, prefer(words, module));
   assert.equal(tools.build(), "unix");
   assert.equal(await tools.longestWord("a bbb cc"), "bbb");
-  // A missing library costs nothing, and a stopped module is replaced for the next call.
+  // A clean native refusal permits Wasm. A trap requires a fresh instance on the next call.
   const portable = statelessService(wordTools, nativeCalls(file + ".missing", wordTools), module);
   const interrupted = settled(portable.longestWord("a bbb"));
   assert.throws(() => portable.countWords("stop"));

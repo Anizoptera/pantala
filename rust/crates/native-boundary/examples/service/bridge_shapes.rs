@@ -562,5 +562,5 @@ fn on_a_thread(_: impl Future<Output = ()>) {}
 
 #[cfg(target_family = "wasm")]
 async fn off_this_thread<T>(_: impl FnOnce() -> T) -> Result<T, String> {
-    Err("WebAssembly has no threads".to_owned())
+    Err("This Wasm build has no worker threads".to_owned())
 }

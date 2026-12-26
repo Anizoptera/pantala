@@ -6,7 +6,8 @@
 //! fingerprint of all signatures, and the library answers one of all types in them. A library built
 //! from other source is refused while opening, before anything ran.
 //!
-//! A `pub fn` runs on the calling thread. A `pub async fn` runs on another one and returns a promise.
+//! A `pub fn` runs on the calling thread. A `pub async fn` returns a promise. Native services
+//! normally use worker threads. This Wasm build polls when JavaScript drains the port.
 //! A type with public `&self` methods becomes an object JavaScript closes. A [`Callback`] argument is
 //! a JavaScript function.
 //!
@@ -19,8 +20,9 @@
 //!
 //! A function that returns a [`Stream`] gives JavaScript an async iterator.
 //!
-//! `#[export(limit = 64)]` runs at most that many `pub async fn`s at once for each opened service.
-//! Further calls wait their turn in JavaScript. Without it, every call starts.
+//! `#[export(limit = 64)]` limits outstanding async submissions per opened module. JavaScript
+//! queues copies of further arguments. This bounds neither queued bytes nor work still running
+//! after cancellation. Without a limit JavaScript submits immediately.
 //!
 //! Every exported module also gets `serve_call`, for a host that loads the library as a Node-API addon
 //! instead of through FFI. Forward one addon function to it and name that function to `addonCalls`.

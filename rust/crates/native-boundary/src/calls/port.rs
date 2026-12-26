@@ -248,7 +248,7 @@ impl Port {
         Ok(())
     }
 
-    /// Run a function away from the calling thread. Its answer arrives as an event.
+    /// Register the task before submission so an immediate answer can find its recipient.
     pub fn start(
         self: &Arc<Self>,
         spawn: Option<pool::Spawn>,

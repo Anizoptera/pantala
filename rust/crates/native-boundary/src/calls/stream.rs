@@ -16,8 +16,8 @@ type Source<T> = Pin<Box<dyn futures_core::Stream<Item = T> + Send>>;
 
 /// Return this from an exported function and JavaScript reads it with `for await`.
 ///
-/// Rust works only while JavaScript waits for a value, so a slow reader slows Rust down. Values that
-/// are ready together cross together, so Rust can be up to 64 values ahead of the reader.
+/// A pending read polls the source for up to 64 ready values on native hosts and one on Wasm.
+/// A separate producer must bound its own backlog.
 /// Leaving the loop drops the stream at its next `.await`. After a panic, or a value JavaScript
 /// cannot hold, the values before it still arrive. The loop then throws.
 pub struct Stream<T>(Mutex<Rest<T>>);
@@ -151,7 +151,7 @@ impl Clock {
     }
 }
 
-/// WebAssembly has no clock of its own, and no thread to switch to. Hand over each value at once.
+// This build imports no clock. Yield after one item rather than delaying the JS thread.
 #[cfg(target_family = "wasm")]
 impl Clock {
     fn start() -> Self {

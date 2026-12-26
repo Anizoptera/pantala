@@ -309,8 +309,8 @@ export type ServiceBuilds = {
 };
 
 /**
- * Offer a generated service from every build you ship. The best one for this runtime and this service
- * comes first. Use `prefer` only if you need another order.
+ * Offer the supplied builds in the default order for this host and callback contract.
+ * Use `prefer` for a different order.
  */
 export function offerBuilds<T extends object>(
   table: CallTable<T>,
@@ -321,13 +321,13 @@ export function offerBuilds<T extends object>(
   if (native !== undefined) offers.push(nativeCalls(native, table));
   if (builds.addon) {
     const { file, serve, exportsInUse } = builds.addon;
-    // Every Node can load an addon, and it starts a small call sooner than the experimental FFI
-    // there. FFI stays first where the service runs a callback at once, which an addon refuses.
+    // The addon led FFI on small Node calls, but cannot return an immediate callback.
+    // Permission and actual availability are checked on open.
     const node = typeof Bun === "undefined" && !("Deno" in globalThis);
     const first = node && !table.calls.some(({ callsBack }) => callsBack);
     offers.splice(first ? 0 : offers.length, 0, addonCalls(file, serve, table, exportsInUse));
   }
-  // One thread, and a panic ends the module. It can only do less than the others.
+  // This build polls on the JS thread. It can still serve callbacks an addon refuses.
   if (wasm) offers.push(wasmCalls(wasm, table));
   if (!offers.length) throw new TypeError("Name at least one build: `native`, `addon` or `wasm`.");
   return alternatives(offers);

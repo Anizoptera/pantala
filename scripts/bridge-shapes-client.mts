@@ -103,7 +103,7 @@ function checkValues(service: Shapes) {
   assert.throws(() => service.addExactly(-1, 1), { effect: "none" });
   // @ts-expect-error a bigint is no number
   assert.throws(() => service.addExactly(1n, 1), TypeError);
-  // Asked for, every integer is exact, at any depth.
+  // Exercise both the scalar width boundary and nested signed balances.
   const largest = 2n ** 64n - 1n;
   for (const id of [0n, 5n, 2n ** 53n + 1n, largest]) assert.equal(service.sameId(id), id);
   for (const id of [-1n, largest + 1n])
@@ -121,7 +121,7 @@ function checkValues(service: Shapes) {
   const large = [-(2 ** 53 - 1), 0, 2 ** 53 - 1];
   assert.deepEqual(service.largeNumbers(large), large);
 
-  // An error is a value with whatever fields it has, and nothing is thrown.
+  // A domain error preserves its cause as a value. Transport failures can still throw.
   const inner = { code: "inner", message: "Inner\0Error", cause: null };
   const error = { code: "outer", message: "Manual Error", cause: inner };
   assert.deepEqual(service.refuse(), { ok: false, error });
@@ -233,7 +233,7 @@ async function checkLater(service: Shapes, route: string) {
   for await (const chunk of service.failingChunks()) chunks.push(chunk);
   assert.deepEqual(chunks, [{ Ok: new TextEncoder().encode("partial") }, { Err: "boom" }]);
 
-  // A ReadableStream goes in one chunk at a time, so nothing piles up.
+  // Await each write. The collector retains the entire payload until finish.
   const collector = service.collectChunks();
   const source = new Blob(["ab", "cd"]).stream();
   await source.pipeTo(new WritableStream({ write: (chunk) => collector.write(chunk) }));
@@ -242,6 +242,8 @@ async function checkLater(service: Shapes, route: string) {
   const asked = await service.askFromThreads(8, async (number) => number);
   assert.deepEqual(
     asked,
-    route === "Wasm" ? { ok: false, error: "WebAssembly has no threads" } : { ok: true, value: 28 },
+    route === "Wasm"
+      ? { ok: false, error: "This Wasm build has no worker threads" }
+      : { ok: true, value: 28 },
   );
 }
