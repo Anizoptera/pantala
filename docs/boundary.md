@@ -399,6 +399,8 @@ For a session that reads commands at dispatch, [convert once](compatibility.md#c
 
 **Choose delivery before registration.** Match every thread the producer can use to the [answer it needs](compatibility.md#proposed-operation-model). A callback can run inline during setup and later on a worker. Use one pointer valid for both. Where delivery differs, the native entry dispatches by owning thread and environment. Never hold a lock or exclusive borrow across reentrant JS.
 
+Until argument conversion succeeds, the invocation owns even callbacks intended for retention. Reject a later argument and count live registrations before closing the library. A nested successful call must keep its own registrations.
+
 | Producer needs | Proposed delivery |
 |---|---|
 | An answer before return | On the owning JS thread use an ordinary direct callback. On a foreign thread use a host that returns the answer there or a native bridge that waits for the matching JS reply. Only the foreign caller may wait, and only if JS can progress independently. |
