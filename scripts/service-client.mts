@@ -630,6 +630,7 @@ if (addonFile) {
     | "text"
     | "event"
     | "kind"
+    | "asDone"
     | "asCallback"
     | "short"
     | "status"
@@ -661,9 +662,9 @@ if (addonFile) {
         fault = undefined;
         return 7 * 4;
       }
-      if (fault === "kind" || fault === "asCallback") {
-        assert.equal(output[0], fault === "kind" ? 2 : 1);
-        output[0] = fault === "kind" ? 0xff : 2;
+      if (fault === "kind" || fault === "asCallback" || fault === "asDone") {
+        assert.equal(output[0], fault === "asCallback" ? 1 : 2);
+        output[0] = { kind: 0xff, asCallback: 2, asDone: 1 }[fault];
         fault = undefined;
       }
     }
@@ -708,13 +709,15 @@ if (addonFile) {
   assert.equal(fault, undefined);
   assert.equal(stops, 1);
   let callbacks = 0;
-  // Keep the outer call live through both damaged events on the same port.
+  // Keep the outer call live through damaged events on the same port.
   const sibling = await opened.value.sumAnswers([1], async () => {
-    fault = "kind";
-    const refused = await opened.value.sumAnswers([1], () => ++callbacks);
-    assert(!refused.ok);
-    assert.equal(callbacks, 0);
-    assert.equal(fault, undefined);
+    for (const damage of ["kind", "asDone"] as const) {
+      fault = damage;
+      const refused = await opened.value.sumAnswers([1], () => ++callbacks);
+      assert(!refused.ok);
+      assert.equal(callbacks, 0);
+      assert.equal(fault, undefined);
+    }
     fault = "asCallback";
     await assert.rejects(opened.value.listRowsLater(3), lost);
     assert.equal(fault, undefined);

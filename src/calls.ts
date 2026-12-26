@@ -733,7 +733,7 @@ function openService<T extends object>(
     // cannot turn a live completion into authority to invoke a JS function.
     const call = pending.get(id);
     if (!call) {
-      if (event[0] === DONE) return; // A cancelled call can finish late.
+      // Rust ignores stale IDs. Trusting DONE here could strand a question.
       if (event[0] !== ASKED || event[1] !== 0 || event.length < 12)
         return refuse(id, "Invalid native callback header.");
       return ask(id, header.getUint32(8, true), event.subarray(12));
