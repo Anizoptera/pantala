@@ -21,6 +21,8 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 - [x] A single workspace pin preserves per-crate features and resolves one library and derive.
 - [x] Both locked graphs resolve the same new library and derive. The dependent planner proof passes.
 - [x] The migrated service matches clean generation and packed JS. Each public read works first under Bun FFI. The roster and detail comparison rejects omitted and misassigned matrix rows.
+- [ ] Protect generated service setup from the first symbol read through method construction. Edits: native adapter, calls and installed client. Fail setup and close together. Require one close, both causes and no retry.
+- [ ] Protect C method construction after load. Edits: C adapter and installed client. Lose an address after successful load and check one close even on failure.
 - [ ] Check [shared recovery](docs/boundary.md#runtime-coverage) through both metadata readers and the catalog in either opening order. Edits: joined service and installed client. Vary missing members, permission and rollback. Preserve fixed selection and block outer retries on uncertainty.
 - [ ] Reject [service signature drift](README.md#bind-a-service) even when lookup succeeds. Edits: generator and installed client. Change one nested type under the same name.
 - [ ] Preserve wrapper inference. Edits: generator and outside client. Emit and consume declarations without private adapter types or compiler dependencies.
