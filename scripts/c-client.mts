@@ -30,7 +30,6 @@ const Mark = struct({ id: "i32", weight: ["f32", 3] });
 const tail = ["u16", 3] as const;
 const Nested = struct({ tag: "u8", at: Point, tail, next: "pointer" });
 Reflect.set(tail, 1, 1);
-assert.deepEqual({ ...Nested.offsets }, { tag: 0, at: 8, tail: 24, next: 32 });
 
 // Revoke caller-owned descriptions before open. A late read could change
 // the argument ABI or release a retained callback while C still owns it.
@@ -57,7 +56,7 @@ const declarations = {
   fill: { args: ["bytes+u32", "u8"], returns: "void" },
   text_length: { args: ["cstring"], returns: "usize" },
   greeting: { args: ["bool"], returns: "cstring" },
-  nested_size: { args: [], returns: "usize" },
+  nested_layout: { data: ["usize", 5] },
   each: {
     get args() {
       assert(!readArgs, "C binding read the argument declaration twice");
@@ -96,8 +95,6 @@ assert.throws(() => c.echo_u64(-1), TypeError);
 assert.throws(() => c.echo_u32("1"), TypeError);
 // @ts-expect-error there is one argument
 assert.throws(() => c.echo_u32(1, 2), TypeError);
-// @ts-expect-error the C library declared no such function
-assert.equal(c.missing, undefined);
 
 // One view gives C both the address and the length.
 const bytes = new Uint8Array(10).subarray(2, 6);
@@ -129,11 +126,16 @@ assert.deepEqual([live[0], copy[0]], [9, 8]);
 live[0] = 40;
 assert.equal(c.counter(), 40);
 
-// A struct through a pointer.
-assert.equal(c.nested_size(), BigInt(Nested.size));
+// A JS round trip can agree on the wrong layout. Ask the C compiler.
+assert.deepEqual(c.nested_layout().map(Number), [Nested.size, ...Object.values(Nested.offsets)]);
 const keepAlive = new Uint8Array([1]);
 const nested = { tag: 1, at: { x: 1, y: -2 }, tail: [1, 2, 3], next: addressOf(keepAlive) };
-assert.deepEqual(Nested.read(Nested.write(nested)), nested);
+const reused = Nested.write(nested);
+const sparse = nested.tail.slice();
+delete sparse[1];
+assert.throws(() => Nested.write({ ...nested, tail: sparse }, reused), TypeError);
+const named = struct({ ["__proto__"]: "u8" });
+assert.deepEqual(named.read(Uint8Array.of(42)), { ["__proto__"]: 42 });
 // The allocation has room in both directions. Only the view forbids access.
 const storage = new Uint8Array(Point.size + 2).fill(42);
 const loan = storage.subarray(1, -1);

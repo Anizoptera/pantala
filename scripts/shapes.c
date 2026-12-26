@@ -48,7 +48,10 @@ Mark weigh(int32_t by, double scale, Mark m, uint8_t more, Point p) {
 double crowded(int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, int64_t f, Point p) {
   return a + b + c + d + e + f + p.x + p.y;
 }
-size_t nested_size(void) { return sizeof(Nested); }
+size_t nested_layout[] = {
+  sizeof(Nested), offsetof(Nested, tag), offsetof(Nested, at),
+  offsetof(Nested, tail), offsetof(Nested, next)
+};
 
 typedef int32_t (*Each)(int32_t, const char *);
 int32_t each(Each run, int32_t times) {
