@@ -69,22 +69,17 @@ else {
   // A damaged fixture must fail on hosts that can execute its SIMD instructions.
   const vector = [1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11];
   assert(!validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, ...vector])));
-  const wasm = bloodModule(build, declarations);
-  const rejected = await openService(wasm);
-  assert(!rejected.ok && rejected.error.effect === "none");
-  const recovered = await openService(prefer(wasm, bloodLibrary(file, declarations)));
-  assert(recovered.ok && recovered.route === "FFI");
-  assert.deepEqual(
-    recovered.steps.map((step) => step.route),
-    ["Wasm", "FFI"],
+  const rejected = await openService(
+    prefer(bloodModule(build, declarations), bloodLibrary(file, declarations)),
   );
-  assert.equal(recovered.value.crash_heap(3n), 3n);
-  recovered.value.close();
+  assert(!rejected.ok && rejected.error.kind === "failed" && rejected.error.effect === "none");
+  assert.deepEqual(rejected.steps, [{ route: "Wasm", status: "check failed" }]);
+  assert(rejected.error.causes[0] instanceof Reflect.get(globalThis, "WebAssembly").CompileError);
   // The worker repeats this client. Count its coverage separately from its host's.
   const host = "Deno" in globalThis ? "Deno" : "Bun" in globalThis ? "Bun" : "Node.js";
   const thread = isMainThread ? "main" : "worker";
   console.log(
-    `Not run: ${host} ${thread} Blood Wasm execution. SIMD validation failed. FFI recovery passed.`,
+    `Not run: ${host} ${thread} Blood Wasm execution. SIMD validation failed. Selection stopped.`,
   );
 }
 
@@ -102,8 +97,16 @@ async function checkBothBuilds(library: string, module: Uint8Array) {
   either.value.close();
   // Only its bytes tell the signatures. A wrong declaration stops there before anything ran.
   const wrong = { crash_half: { args: ["i32"], returns: "f64" } } as const;
-  const mistaken = await openService(bloodModule(module, wrong));
-  assert(!mistaken.ok && mistaken.error.effect === "none");
+  const mismatch = bloodModule(module, wrong);
+  const mistaken = await openService(mismatch);
+  assert(!mistaken.ok && mistaken.error.kind === "refused" && mistaken.error.effect === "none");
+  // Both signatures take JS numbers. Only the native declaration below matches its ABI.
+  const recovered = await openService(
+    prefer(mismatch, bloodLibrary(library, { crash_half: half })),
+  );
+  assert(recovered.ok && recovered.route === "FFI");
+  assert.equal(recovered.value.crash_half(5), 2.5);
+  recovered.value.close();
 }
 
 // A worker has its own record and ends without taking the process with it.
