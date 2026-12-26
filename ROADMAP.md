@@ -15,7 +15,8 @@ Start with the service's generated contracts. [Dependency removal and protocol t
 - [ ] Trace service export roots from the writers to application imports. Edits: caller requirements. An omitted root must remain visible even if its adapter disappears.
 - [ ] Regenerate those exports together in isolation. Edits: affected declarations and generators. Compare clean output against the committed contracts with inherited generation disabled.
 - [ ] Compile the downstream readers against that output. Edits: service readers. Withhold a required field and locate the failing reader.
-- [ ] Verify the ordinary CLI with the combined library. Edits: release inputs. Resolve the isolated packages before bundling. Require a native integrity result on a disposable database.
+- [ ] Build the combined library from the verified service revision in isolation. Edits: release inputs. The interrupted release build cleared patch checks but produced no verified artifact. Require a fresh binary before bundling.
+- [ ] Verify the ordinary CLI with that library. Edits: isolated package links and bundle. Require a native integrity result on a disposable database. Reject resolution through live workspace packages.
 - [ ] Omit the combined asset at bundle time. Edits: isolated CLI build. Require failure at native resolution even with a working development addon.
 - [ ] Reconcile remaining projects against ordinary launchers and downstream readers. Edits: caller requirements. Keep held uses and missing entry points visible.
 - [ ] Fix the service test feedback loop. Edits: test invocation and build reuse. Compare identical inputs through cleanup under the local budgets. Cold compilation exceeded five minutes. A warm rerun cannot clear it.
