@@ -67,7 +67,12 @@ const simd = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, ...vector]);
 // Node types leave WebAssembly out.
 const { Module, validate } = Reflect.get(globalThis, "WebAssembly");
 if (validate(simd)) await checkBothBuilds(file, readFileSync(moduleFile));
-else console.log("Not run: the Blood module, because this runtime has no WebAssembly SIMD.");
+else {
+  // The worker repeats this client. Count its coverage separately from its host's.
+  const host = "Deno" in globalThis ? "Deno" : "Bun" in globalThis ? "Bun" : "Node.js";
+  const thread = isMainThread ? "main" : "worker";
+  console.log(`Not run: ${host} ${thread} Blood Wasm. SIMD validation failed.`);
+}
 
 async function checkBothBuilds(library: string, module: Uint8Array) {
   await checkBloodModule(module);

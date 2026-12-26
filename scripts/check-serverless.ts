@@ -106,17 +106,17 @@ async function browsers(own: string) {
     },
   });
   const page = server.url.href;
-  const chrome = "/Applications/Google Chrome.app";
-  const engines = [
-    ...(process.platform === "darwin" ? (["webkit"] as const) : []),
-    ...(existsSync(chrome) ? (["chrome"] as const) : []),
-  ];
-  for (const engine of ["webkit", "chrome"] as const)
-    if (!engines.includes(engine as never))
-      console.log("Not run: this machine has no " + engine + ".");
+  const engines: ("webkit" | "chrome")[] = [];
+  if (process.platform === "darwin") engines.push("webkit");
+  else console.log("Not run: WebKit. This driver selects WebKit only on macOS.");
+  if (existsSync("/Applications/Google Chrome.app")) engines.push("chrome");
+  else console.log("Not run: Chrome. No app at /Applications/Google Chrome.app.");
   const firefox = process.env.FIREFOX ?? "/Applications/Firefox.app/Contents/MacOS/firefox";
   const hasFirefox = existsSync(firefox);
-  if (!hasFirefox) console.log("Not run: this machine has no firefox. FIREFOX can name its file.");
+  if (!hasFirefox)
+    console.log(
+      "Not run: Firefox. Set FIREFOX to an existing executable. The configured or default path was not found.",
+    );
   await Promise.all([
     hasFirefox && inFirefox(firefox, own, page + "firefox", reported.promise),
     ...engines.map(async (backend) => {
