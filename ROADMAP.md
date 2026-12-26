@@ -19,8 +19,9 @@ Use [isolated installs](docs/boundary.md#package-adoption) before consumer edits
 - [x] Both mixed binary and table pairs fail symbol lookup with rebuild instructions. Loading effects remain uncertain.
 - [x] Rebuilding the previous pair in isolation restores all four answers.
 - [x] A single workspace pin preserves per-crate features and resolves one library and derive.
-- [ ] Refresh independent consumers of the Rust pin. Edits: dependent lockfiles. Require locked resolution in each workspace, including the separate verifier.
+- [x] Both locked graphs resolve the same new library and derive. The dependent planner proof passes.
 - [ ] Migrate the live service as a unit. Edits: authorized pins, bindings and embedded copies. Require clean regeneration, installed runtime identity and the same public reads.
+- [ ] Detect shared omissions inside the metadata matrix. Edits: outside client and substitution test. Remove a non-sample row and corrupt a surviving row on both installs. Require the roster and detail reads to expose both.
 - [ ] Check [shared recovery](docs/boundary.md#runtime-coverage) through both metadata readers and the catalog in either opening order. Edits: joined service and installed client. Vary missing members, permission and rollback. Preserve fixed selection and block outer retries on uncertainty.
 - [ ] Reject [service signature drift](README.md#bind-a-service) even when lookup succeeds. Edits: generator and installed client. Change one nested type under the same name.
 - [ ] Preserve wrapper inference. Edits: generator and outside client. Emit and consume declarations without private adapter types or compiler dependencies.
