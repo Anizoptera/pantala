@@ -93,7 +93,9 @@ Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole
 
 Use the [outside clients](docs/measurements.md#installed-binding-clients). Build once per input set and run isolated clients in parallel against that archive. A passing example covers only its observed route.
 
-- [ ] Preserve C alias names across worker dispatch. Edits: C binding, hosts and installed client. Call the same variadic symbol with different signatures and prototype names on both paths.
+- [x] Installed C aliases preserve both signatures and execution modes under prototype names.
+- [ ] Release kept callbacks on conversion failure. Edits: C binding. Reject after registration and count live addresses before close, including nested success.
+- [ ] Observe both sides of foreign delivery. Edits: C client and fixture. Require the JS value and native return before closing the binding.
 - [x] Disposable Linux builds leave both native and Wasm incremental caches empty.
 - [ ] **@deprecated as routine closure** — the Linux check exceeded the local ceiling under concurrent builds. Edits: Linux driver. Separate compilation and execution costs on an uncontended host. Require installed clients and Rust suites on both architectures through cleanup within budget.
 - [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
