@@ -495,6 +495,26 @@ async function checkJoined(service: { search: TextSearch; documents: DocumentToo
   assert.equal(search.reverse("ab"), "ba");
   const opened = search.openDocument("a\nb\nc");
   assert(opened.ok);
+  // Interrupt a real handoff between siblings. Neither garbage collection
+  // nor closing the service may be needed to release the rejected batch.
+  const beforeCut = search.openDocuments();
+  const registry = FinalizationRegistry.prototype;
+  const register = registry.register;
+  const interrupted = Error("interrupted registration");
+  let registrations = 0;
+  try {
+    registry.register = function (...args) {
+      if (++registrations === 2) throw interrupted;
+      return register.apply(this, args);
+    };
+    assert.throws(() => documents.cutDocument(opened.value, true), {
+      effect: "uncertain",
+      cause: interrupted,
+    });
+  } finally {
+    registry.register = register;
+  }
+  assert.equal(search.openDocuments(), beforeCut);
   const cut = documents.cutDocument(opened.value, true);
   assert.equal(cut.count, 3);
   assert.deepEqual(cut.note, [Infinity, 0, 1]);

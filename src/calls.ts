@@ -507,18 +507,26 @@ function openService<T extends object>(
         throw callFailure("This " + type + " belongs to another opened service.", "none");
       return id;
     }
-    for (const [form, number, part] of from.get(type) ?? [])
-      object[form.name] = method(form, number, part, identify);
-    object.close = () => {
+    function close() {
       if (!open) return;
       open = false;
       forgotten.unregister(object);
       releaseObject(id);
-    };
-    // Lets the object stand in an argument list.
-    Object.defineProperty(object, "toJSON", { value: identify });
-    forgotten.register(object, id, object);
-    return Object.freeze(object);
+    }
+    // Rust relinquished this ID with the reply. Until the caller receives
+    // the wrapper, even failure inside registration must return it here.
+    try {
+      for (const [form, number, part] of from.get(type) ?? [])
+        object[form.name] = method(form, number, part, identify);
+      object.close = close;
+      // Lets the object stand in an argument list.
+      Object.defineProperty(object, "toJSON", { value: identify });
+      Object.freeze(object);
+      forgotten.register(object, id, object);
+      return object;
+    } catch (error) {
+      return rollbackBinding(error, close);
+    }
   }
 
   // Only calls lending functions need slots. One service owns the registry

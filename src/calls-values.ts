@@ -26,8 +26,8 @@ function invalidReply(): never {
 // Only decoded, never published values enter here. JSON cannot supply a
 // callable own property, so a field named "close" cannot impersonate a handle.
 // Reuse the abandoned batch as the work list. Byte views have no children.
-export function discardUnread(batch: unknown[], at: number) {
-  const failures: unknown[] = [];
+export function discardUnread(batch: unknown[], at: number, interrupted?: unknown[]) {
+  const failures = interrupted ?? [];
   for (; at < batch.length; at++) {
     const item = batch[at];
     if (!item || typeof item !== "object" || ArrayBuffer.isView(item)) continue;
@@ -42,6 +42,10 @@ export function discardUnread(batch: unknown[], at: number) {
         if (child && typeof child === "object") batch.push(child);
     }
   }
+  if (interrupted) {
+    if (failures.length === 1) throw failures[0];
+    throw new AggregateError(failures, "Native reply delivery failed.", { cause: failures[0] });
+  }
   if (failures.length)
     throw new AggregateError(failures, "Could not release unread stream objects.");
 }
@@ -53,8 +57,22 @@ function readBeside(bytes: Uint8Array, hold: (type: string, id: number) => unkno
   const end = HEADER + header.getUint32(4, true);
   if (end > bytes.length) invalidReply();
   const secret = header.getFloat64(8, true);
-  return JSON.parse(decoder.decode(bytes.subarray(HEADER, end)), (_, value) => {
+  let failures: unknown[] | undefined;
+  const result: unknown = JSON.parse(decoder.decode(bytes.subarray(HEADER, end)), (_, value) => {
     if (!Array.isArray(value) || value[0] !== secret) return value;
+    // Rust transferred every handle together. Finish visiting the reply so
+    // later handles can be released too. Successful reads need no second list.
+    try {
+      return revive(value);
+    } catch (error) {
+      (failures ??= []).push(error);
+      return null;
+    }
+  });
+  if (failures) discardUnread([result], 0, failures);
+  return result;
+
+  function revive(value: unknown[]) {
     const [, first, second] = value as [number, number | string, number | string];
     if (typeof first === "string") return BigInt(first);
     if (!Number.isSafeInteger(first) || first < 0) invalidReply();
@@ -62,7 +80,7 @@ function readBeside(bytes: Uint8Array, hold: (type: string, id: number) => unkno
     if (!Number.isSafeInteger(second) || second < 0 || first + second > bytes.length - end)
       invalidReply();
     return bytes.slice(end + first, end + first + second);
-  });
+  }
 }
 
 type Cells = ArrayLike<unknown>;
