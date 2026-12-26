@@ -99,6 +99,7 @@ Use the [outside clients](docs/measurements.md#installed-binding-clients). Build
 - [x] Refused Node posts leave no live port. Losing a worker rejects both outstanding calls with uncertain effects. A fresh call succeeds.
 - [x] Node module input starts both C and service workers. The restricted installed client checks service delivery.
 - [x] Both Linux architectures [reuse compilation and rerun tests](docs/measurements.md#installed-binding-clients) within budget on warm builds. An older Rust edit and a broken installed client fail independently on ARM64.
+- [ ] Keep dependency builds on Rust edits. Edits: Linux driver. Backdate native and Wasm failures and require both to surface without downloading or rebuilding unchanged dependencies.
 - [ ] **@deprecated as routine closure** — cold Linux builds exceeded the local ceiling under contention. Edits: Linux driver. Separate compilation and execution costs on an uncontended host. Require installed clients and Rust suites on both architectures through cleanup within budget.
 - [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
 - [ ] Enforce [exposure limits](docs/boundary.md#release-exposure) before choosing routes. Edits: generation and artifact checks. Inspect JS, native paths, stderr, errors and unused fallback code separately.
