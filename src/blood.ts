@@ -40,6 +40,28 @@ const runtime = {
   blood_last_trap_msg: { args: [], returns: "cstring" },
 } as const satisfies CDeclarations;
 
+// A getter can change the ABI even between two reads during construction.
+// Check the same private argument list that dispatch will use.
+function captureFunctions(declarations: BloodDeclarations) {
+  return Object.entries(declarations).map(([name, form]) => {
+    const args = [...form.args];
+    // Blood keeps the record of a crash on the thread that ran the call. A `later` call runs on
+    // another thread, and a callback can enter the library again and erase the record.
+    if (form.later || args.some((type) => typeof type === "object" && "callback" in type))
+      throw new TypeError(
+        "Blood functions take no `later` and no callbacks. To keep the event loop free, open the library in a Worker and call " +
+          name +
+          " there.",
+      );
+    // Native callers can supply a C symbol alias alongside the Blood signature.
+    const { symbol }: CFunction = form;
+    return [
+      name,
+      { args, returns: form.returns, ...(symbol === undefined ? {} : { symbol }) },
+    ] as const;
+  });
+}
+
 /**
  * Experimental. Bind functions of a library built with `blood build --emit cdylib`. The declarations
  * must match its header: a wrong one can corrupt memory, and nothing can check it.
@@ -48,20 +70,9 @@ export function bloodLibrary<const D extends BloodDeclarations>(
   file: string,
   declarations: D,
 ): Binding<CLibrary<D>> {
-  const names = Object.keys(declarations);
-  for (const name of names) {
-    const { args, later }: CFunction = (declarations as Record<string, CFunction>)[name]!;
-    // Blood keeps the record of a crash on the thread that ran the call. A `later` call runs on
-    // another thread, and a callback can enter the library again and erase the record.
-    if (later || args?.some((type) => typeof type === "object" && "callback" in type))
-      throw new TypeError(
-        "Blood functions take no `later` and no callbacks. To keep the event loop free, open the library in a Worker and call " +
-          name +
-          " there.",
-      );
-  }
+  const functions = captureFunctions(declarations);
   // Ours last, so a declaration of the same name cannot replace the crash check.
-  const library = cLibrary(file, { ...(declarations as CDeclarations), ...runtime });
+  const library = cLibrary(file, { ...Object.fromEntries(functions), ...runtime });
   return adapted(library, (exports, release) => {
     const calls = exports as CLibrary<typeof runtime> &
       Record<string, (...args: never[]) => unknown>;
@@ -69,7 +80,7 @@ export function bloodLibrary<const D extends BloodDeclarations>(
     // allocator caches when it is done.
     calls.blood_thread_enter();
     const methods: Record<string, unknown> = Object.create(null);
-    for (const name of names) {
+    for (const [name] of functions) {
       const call = calls[name]!;
       methods[name] = (...args: never[]) => {
         const answer = call(...args);
@@ -155,7 +166,8 @@ export function bloodModule<const D extends BloodDeclarations>(
   declarations: D,
 ): Binding<CLibrary<D>> {
   const required: Record<string, WasmSignature> = {};
-  for (const [name, { args, returns }] of Object.entries<BloodFunction>(declarations))
+  const functions = captureFunctions(declarations);
+  for (const [name, { args, returns }] of functions)
     required[name] = {
       parameters: args.flatMap((type) =>
         type === "bytes+usize" || type === "bytes+u32" ? ["i32", "i32"] : [carrier(type, name)],
@@ -227,9 +239,7 @@ export function bloodModule<const D extends BloodDeclarations>(
         }
       };
     }
-    return Object.fromEntries(
-      Object.entries<BloodFunction>(declarations).map(([name, form]) => [name, method(name, form)]),
-    );
+    return Object.fromEntries(functions.map(([name, form]) => [name, method(name, form)]));
   }) as Binding<CLibrary<D>>;
 }
 
