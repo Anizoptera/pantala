@@ -163,11 +163,11 @@ function cross(
     throw new TypeError("This value contains itself or lies deeper than " + DEEPEST + " levels.");
   // Storage survives a prototype change. Enumerating a view as a record
   // would turn its elements into fields or silently erase a DataView.
-  const view = ArrayBuffer.isView(value);
+  const view = ArrayBuffer.isView(value) ? value : undefined;
   const numbers = view ? arrayKind(value) : undefined;
-  if (beside && numbers === "Uint8Array") {
+  if (view && beside && numbers === "Uint8Array") {
     // A later getter can change this span or return it again with different contents.
-    const span = byteSpan(value);
+    const span = byteSpan(view);
     charge?.((beside.parts.length ? 0 : 8) + span.length);
     const bytes = new Uint8Array(span);
     const place = wireList([beside.length, bytes.length]);
