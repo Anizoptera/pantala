@@ -6,8 +6,7 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Trap a Wasm service while Rust awaits JS and another call waits for capacity. Edits: scripts/service-client.mts. Require uncertain and no-effect rejections respectively, with a working sibling.
-- [ ] Give the service one phase for admission, drain and interruption. Edits: src/calls.ts, src/calls-lanes.ts, src/ownership.ts, src/binding.ts, README.md. Every trap must settle outstanding calls without another wakeup.
+- [ ] Fix the packed client failure "A Wasm trap stranded outstanding calls". Edits: src/calls.ts, src/calls-lanes.ts, src/ownership.ts, src/binding.ts, README.md. Queue before the callback starts or a wakeup can hide the hang. Require uncertain for submitted work, no effect for queued work and a working sibling.
 - [ ] Keep direct and worker timing separate from correctness. Edits: scripts/compare-routes.mts. Capture the start of the worst interval for correlation with scheduling in the same run.
 
 - [ ] On recurrence of a [Bun addon callback stall](docs/measurements.md#turns-of-about-2-ms) under tracing, correlate scheduling and delivery. Keep first progress, count and sum.

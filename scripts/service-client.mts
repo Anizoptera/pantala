@@ -633,13 +633,32 @@ for (const [binding, route] of [
 
 // Two instances share the compiled code and no objects. One that stopped leaves the other working.
 {
-  const [first, second] = await Promise.all([openService(wasm), openService(wasm)]);
+  const shared = wasmCalls(moduleBytes, { ...textSearch, limit: 1 });
+  const [first, second] = await Promise.all([openService(shared), openService(shared)]);
   assert(first.ok && second.ok);
   const kept = second.value.openDocument("a\nb");
   assert(kept.ok);
+  // No reply can wake the first instance. The trap alone must settle
+  // both the submitted call and the one still waiting in JavaScript.
+  const entered = Promise.withResolvers<void>();
+  const blocked = settled(
+    first.value.sumAnswers([1], () => {
+      entered.resolve();
+      return new Promise<number>(() => {});
+    }),
+  );
+  const queued = settled(first.value.runningTotal([1]));
+  await entered.promise;
   const answer = second.value.sumAnswers([1, 2], async (n) => n);
-  assert.throws(() => first.value.powerOfTwo(64));
+  assert.throws(() => first.value.powerOfTwo(64), { effect: "uncertain" });
   assert.throws(() => first.value.reverse("ab"), { effect: "none" });
+  const guard = setTimeout(() => assert.fail("A Wasm trap stranded outstanding calls"), 10_000);
+  try {
+    assert.equal((await blocked).effect, "uncertain");
+    assert.equal((await queued).effect, "none");
+  } finally {
+    clearTimeout(guard);
+  }
   assert.deepEqual(await answer, { ok: true, value: 3 });
   assert.equal(second.value.lineCount(kept.value), 2);
   first.value.close();
