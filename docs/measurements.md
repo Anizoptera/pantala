@@ -72,7 +72,17 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 With [the comparison](../scripts/compare-routes.mts) at `e25c716`, existing FFI and Wasm files, a fresh addon copy and Node old space 512 MB, all twelve answers and shutdowns matched. Same-binding gaps stayed below 0.48 ms. First Bun addon opening reached **168.23 ms** with 3.75 ms CPU. On separate fresh copies, loading just the addon after stat took 67.60 ms via `process.dlopen` and 52.78 via `createRequire`. Switching loaders on those paths in new processes took 2.16 and 2.12 ms. Changing loaders cannot be counted as a cold-load fix.
 
-**Worker creation.** Deno addon first call and two ports reached 12.87 and 11.87 ms in that comparison. Separately time the parent through the [worker client's](../scripts/worker-client.mts) constructor, readiness, both checked answers and exit, with 1 ms ticks. In fresh Deno processes the constructor alone took 13.79 ms for FFI, 13.64 for the addon and 13.77 for an echo worker importing no service. All later gaps stayed below 2.7 ms. A module Web Worker echo constructor took 6.13 ms and lacks the same exit receipt.
+**Cold entry.** Async inspection does not move Bun's native load off the caller. In one process use a fresh copy per operation and check the forwarding function after `createRequire`. The loader alone took 38.02–52.45 ms after stat, 38.68–45.81 after reading the whole file, 39.20–45.38 after checking execute access and 40.81 after opening and closing the file. Avoid those extra reads.
+
+**Worker creation.** Deno addon first call and two ports reached 12.87 and 11.87 ms in the route comparison. For a service owned entirely by a worker, measure the parent separately. Use the [worker client's](../scripts/worker-client.mts) joined service with a fresh process and file per route at `cf6f7fb`. Sample at 1 ms and at construction, ready, both checked replies and natural exit. All six jobs returned both answers and exited zero. Peak parent gaps in ms for FFI / addon:
+
+| Host | Constructor | Until ready after construction | First job | Reused job | Exit |
+|---|---|---|---|---|---|
+| Bun | 1.39 / 1.42 | 1.26 / 1.26 | 0.89 / 1.25 | 0.11 / 0.17 | 1.15 / 1.25 |
+| Node | 0.65 / 0.63 | 1.32 / 1.50 | 0.98 / 1.27 | 0.12 / 0.40 | 0.84 / 0.99 |
+| Deno | 14.28 / 13.73 | 2.57 / 2.54 | 1.54 / 2.60 | 0.33 / 0.31 | 0.67 / 0.62 |
+
+Deno charged 2.94 / 2.77 ms CPU during construction. An echo worker importing no service took 13.77 ms to construct. A module Web Worker echo constructor took 6.13 ms and lacks the same exit receipt. Include construction even when the application starts the worker before interaction.
 
 **Callback copies.** On macOS, compare the packed Node Wasm client at `6a7724f` and `0e2709f` (new archive SHA-256 `1123ae6d307f9916cf0d63a6d749ef99672ba31e6a0870f31d8e095f17f9103d`). Count `Uint8Array.set` calls with identical source and destination addresses during `sumAnswers`. For 20,000 answers the count fell from 20,000 to zero. Both sums and callback counts matched.
 

@@ -10,6 +10,8 @@ Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same
 
 ### Opening and ownership
 
+The [cold-file comparison](docs/measurements.md#turns-of-about-2-ms) separates direct entry from parent responsiveness. The maintainer decides whether interactive callers must own startup before interaction. Preserve the direct API and report startup separately in either case.
+
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms. Separate first use of a file, a new binding and a new owner. Each host's FFI loader and both Bun addon loaders crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry.
 - [ ] Keep worker startup below 4 ms on the parent. Deno exceeded 32 ms before ready. Even an echo worker exceeded 4 ms in construction. Measure construction separately from ready, first use of a sibling and exit.
 - [ ] Keep parent delivery below 4 ms through first and reused jobs on Node FFI and Deno addon. Require both replies and natural exit.
