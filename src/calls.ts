@@ -128,8 +128,11 @@ export function openService<T extends object>(
   }
   let awake = false;
   function stayAwake() {
-    awake = true;
-    host?.busy();
+    if (!awake) {
+      awake = true;
+      host?.busy();
+    }
+    // A queued caller may need a pending stop receipt to release capacity.
     host?.await?.();
   }
   function ended() {
@@ -504,6 +507,7 @@ export function openService<T extends object>(
         pending.set(id, recipient);
         signal?.watch(abort);
         stayAwake();
+        host?.poke?.();
         if (signal?.aborted) abort();
       });
     };
