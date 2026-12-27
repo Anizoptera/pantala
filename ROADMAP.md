@@ -8,9 +8,14 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same trace, including CPU at the gap. A passing repeat cannot explain a stall. Keep actual answers, cancellation and natural exit in every comparison.
 
-### Synchronous input capture
+### Reply ownership
+
+- [ ] Release handles if the caller skips collection or supplies too little space. A zero-capacity open left one document alive. Check the producer count after both failures and a successful handoff. Edits: rust/crates/native-boundary/src/calls.rs, rust/crates/native-boundary/src/calls/port.rs, scripts/every-ending.mts, README.md.
 
 - [ ] Avoid copying an oversized event into temporary storage before collection. Check the original bytes, handle release, cancellation and Wasm memory. Edits: rust/crates/native-boundary/src/calls.rs, rust/crates/native-boundary/src/calls/port.rs.
+
+### Synchronous input capture
+
 - [ ] Keep capture below 4 ms for a million plain numbers on Bun Wasm and Node Wasm, FFI and addon. Preserve one read per getter, immediate mutation and every prefix. Compare typed submission CPU. Edits: src/calls-input.ts.
 - [ ] Separate Node automatic FFI input capture from delivery on a million plain numbers if the 4 ms CPU miss recurs. Keep immediate mutation and every prefix check. Compare matching typed input on the same job.
 
