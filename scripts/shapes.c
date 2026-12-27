@@ -100,6 +100,8 @@ static void (*listener)(uint32_t);
 void listen(void (*run)(uint32_t)) { listener = run; }
 void unlisten(void) { listener = NULL; }
 void notify(uint32_t value) { listener(value); }
+void *get_notify(void) { return (void *)notify; }
+void *get_listener(void) { return (void *)listener; }
 static void *from_thread(void *value) { listener((uint32_t)(uintptr_t)value); return 0; }
 // Join off the JS thread. Delivery can need JS before this thread returns,
 // or the thread can return before JS receives the notification.

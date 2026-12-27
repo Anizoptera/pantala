@@ -310,12 +310,24 @@ function convert(
   ];
 }
 
+// A retained pointer can be called through another binding or by address.
+// The JS stack owns synchronous errors. Undefined means outside C, null means no failure yet.
+let callbackFailure: { cause: unknown } | null | undefined;
+
+function invokeC(name: string, enter: RawFunction, raw: RawValue[]) {
+  const outer = callbackFailure;
+  callbackFailure = null;
+  try {
+    const result = enter(...raw);
+    if (callbackFailure) throw callbackError(name, callbackFailure);
+    return result;
+  } finally {
+    callbackFailure = outer;
+  }
+}
+
 /** The function C gets. Nothing may be thrown into C. */
-function guarded(
-  type: CCallback,
-  run: (...args: unknown[]) => unknown,
-  failed: (cause: unknown) => void,
-) {
+function guarded(type: CCallback, run: (...args: unknown[]) => unknown) {
   const failure = type.returns === "void" ? undefined : scalar(type.returns, type.failure);
   return (...raw: (number | bigint)[]) => {
     try {
@@ -327,7 +339,8 @@ function guarded(
       if (type.returns === "void") return undefined;
       return scalar(type.returns, value);
     } catch (cause) {
-      failed(cause);
+      if (callbackFailure === undefined || ("anyThread" in type && type.anyThread)) report(cause);
+      else callbackFailure ??= { cause };
       return failure;
     }
   };
@@ -470,16 +483,10 @@ export function cLibrary<const D extends CDeclarations>(
         );
       let lent: typeof kept | undefined;
       let retained: typeof kept | undefined;
-      let thrown: { cause: unknown } | undefined;
-      let running = true;
-      const failed = (cause: unknown) => {
-        if (running) thrown ??= { cause };
-        else report(cause);
-      };
       try {
         const raw = pass(name, prepared, args, (type, run) => {
           const registrations = type.keep ? (retained ??= []) : (lent ??= []);
-          const callback = host.callback(opened, rawCallback(type), guarded(type, run, failed));
+          const callback = host.callback(opened, rawCallback(type), guarded(type, run));
           registrations.push(callback);
           return callback.address;
         });
@@ -490,8 +497,7 @@ export function cLibrary<const D extends CDeclarations>(
           kept.push(...retained);
           retained = undefined;
         }
-        const result = enter(...raw);
-        if (thrown) throw callbackError(name, thrown);
+        const result = invokeC(name, enter, raw);
         if (isPromise(result)) {
           // The synchronous owner guard has returned. A failed delivery
           // cannot certify non-entry unless the worker refused submission.
@@ -499,7 +505,6 @@ export function cLibrary<const D extends CDeclarations>(
         }
         return answer(returns, result);
       } finally {
-        running = false;
         if (retained) for (const callback of retained) callback.close();
         if (lent) for (const callback of lent) callback.close();
       }
@@ -522,7 +527,10 @@ async function laterAnswer(returns: CFunction["returns"], result: Promise<unknow
 }
 
 function callbackError(name: string, thrown: { cause: unknown }) {
-  return new Error("A function passed to " + name + " threw. C carried on and finished.", thrown);
+  return withEffect(
+    new Error("A callback threw during " + name + ". C finished.", thrown),
+    "uncertain",
+  );
 }
 
 /**
@@ -538,8 +546,10 @@ export function cFunctionAt<
   const call = (...given: unknown[]) =>
     answer(
       returns,
-      enter(
-        ...pass("The function", prepared, given, () => {
+      invokeC(
+        "The function",
+        enter,
+        pass("The function", prepared, given, () => {
           throw new TypeError("Pass the address of a function C can call.");
         }),
       ),

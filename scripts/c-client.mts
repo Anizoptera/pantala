@@ -70,6 +70,8 @@ const declarations = {
   listen: { args: [listener.proxy], returns: "void" },
   unlisten: { args: [], returns: "void" },
   notify: { args: ["u32"], returns: "void" },
+  get_notify: { args: [], returns: "pointer" },
+  get_listener: { args: [], returns: "pointer" },
   mark_js_thread: { args: [], returns: "void" },
   gather: { args: ["cstring", "...", "i32", "i64"], returns: "i64", later: true },
   release_fill: { args: [], returns: "bool" },
@@ -225,6 +227,22 @@ c.notify(1);
 c.notify(2);
 c.unlisten();
 assert.deepEqual(heard, [1, 2]);
+
+const notifyAt = cFunctionAt(c.get_notify()!, ["u32"], "void");
+const failure = new Error("listener");
+const receive = (value: number) => {
+  if (value === 3) throw failure;
+  assert.throws(() => notifyAt(3), { cause: failure, effect: "uncertain" });
+  heard.push(value);
+};
+c.listen(receive);
+const original = c.get_listener();
+c.listen(receive);
+assert.notEqual(c.get_listener(), original);
+assert.throws(() => c.notify(3), { cause: failure, effect: "uncertain" });
+c.notify(4);
+c.unlisten();
+assert.deepEqual(heard, [1, 2, 4]);
 
 // A tick before native entry proves nothing. Only JS can release the waiting worker.
 c.mark_js_thread();
