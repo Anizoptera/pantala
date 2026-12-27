@@ -6,7 +6,8 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Verify the single-symbol Node FFI waiter on joined services through first reply, reuse, loss and shutdown.
+- [ ] Correlate Bun addon callback stalls with main-thread scheduling and delivery. Keep first progress, count and sum.
+- [ ] Correlate Node FFI stream stalls with main-thread scheduling and delivery. Check every row in order through exit.
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms including repeated opens. Each host's FFI loader alone crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry. Count the loader even when inspection meets the target.
 - [ ] Keep worker startup and delivery below 4 ms on the parent. Deno exceeded 8 ms before the first message and Node FFI missed 4 ms during work. Include Deno addon first submission and first use of a sibling. Require the actual reply and natural exit for each transport.
 - [ ] Separate Node automatic FFI input capture from delivery on a million plain numbers if the 4 ms CPU miss recurs. Keep immediate mutation and every prefix check. Compare matching typed input on the same job.

@@ -62,6 +62,14 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+**Opening versus delivery.** Run the [comparison](../scripts/compare-routes.mts) on macOS at `d04278a`, packed archive SHA-256 `ef4a12c6776105a785be967e18ef3444a5a31a41ba28bc2877a2b9f0cc598003`. Use existing release FFI and Wasm files, a fresh addon copy, Node old space 512 MB and sequential fresh processes in automatic, FFI, addon, Wasm order on Bun, Node and Deno. All answers matched. The following jobs crossed 32 ms. A low CPU charge leaves time waiting and time runnable indistinguishable.
+
+| Job | Longest gap (ms) | Thread CPU in that gap (ms) |
+|---|---:|---:|
+| Bun addon open | 168.31 | 5.29 |
+| Bun addon callbacks | 57.50 | 0.45 |
+| Node FFI stream | 36.31 | 0.71 |
+
 **Whole-route check.** Use the uninstrumented `3e56d30` archive (SHA-256 `2f0511805ebeb77fa583a864e3a240fc8cb84cda51046e001d154aed003710ca`), stripped macOS examples on existing paths and [the comparison](../scripts/compare-routes.mts) sequentially in fresh processes with Node old space at 512 MB. All twelve routes matched. No 32 ms error occurred. Gaps over 8 ms were Bun automatic opening (8.78), Deno automatic opening (9.75), Deno FFI callbacks (8.61) and Deno addon first delivery and two ports (18.88 and 13.52).
 
 On Node automatic FFI the million-number job reached 5.65 ms elapsed and 4.43 ms CPU in one interval. Submission used 2.60 ms CPU. With a matching typed array the peak interval used 0.31 ms CPU. Both kept the original values after immediate mutation. Prefer typed input when the caller already has it. Converting a plain list before timing would hide work.
