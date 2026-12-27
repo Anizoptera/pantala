@@ -193,6 +193,23 @@ try {
       { ok: true, value: ones.length },
     );
     assert.equal(answers, ones.length);
+    // Aborting only requests cleanup. Time through the producer's answer
+    // and release, then exercise the same service with the numeric calls.
+    await measure("cancel", async (first) => {
+      const stop = new AbortController();
+      const result = await service.readUntilStopped(
+        "a\nb",
+        () => {
+          first();
+          stop.abort();
+        },
+        stop.signal,
+      );
+      assert(stop.signal.aborted && result.ok);
+      assert.equal(service.lineCount(result.value), 2);
+      result.value.close();
+    });
+    assert.equal(service.openDocuments(), 0);
     const floats = new Float32Array(1000000).fill(1);
     const list = Array.from(floats);
     for (const input of [list, floats]) {
