@@ -350,6 +350,12 @@ export function openService<T extends object>(
         // Queuing and caller getters can both revoke access after admission. Cleanup and
         // collection of earlier calls still belong to this port even if new work is denied.
         requireAccess(authorize);
+        // A direct call needs only the port. Start delivery after validation
+        // so refusal still means no effect and leaves direct methods usable.
+        if (form.later && host?.listen) {
+          host.listen(port);
+          delete host.listen;
+        }
         entered = true;
         const packed = current.enter(((port << CALL_BITS) | number) >>> 0, length, bytes);
         rethrow(form.name);
@@ -669,15 +675,13 @@ export function openService<T extends object>(
     return Object.freeze(methods);
   });
   const joined = [exports, ...others].map((methods, index) => [parts[index]?.name, methods]);
-  // Finish all fallible projection before Rust retains a callback. Listener
-  // startup can still fail after OPEN_PORT, so unwind in normal close order.
+  // Finish all fallible projection before Rust retains a callback.
   const methods = table.parts ? Object.freeze(Object.fromEntries(joined)) : exports!;
   serviceState.set(methods, state);
   if (table.port) {
     host = makePort({ drain, expectsSignal, invoke, interrupt });
     try {
       port = JSON.parse(decoder.decode(request(OPEN_PORT, address(host.signal))));
-      host.listen(port);
     } catch (error) {
       return rollBack(error, shut);
     }

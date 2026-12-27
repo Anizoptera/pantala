@@ -4,7 +4,7 @@ import type { Worker } from "node:worker_threads";
 import { ROOM } from "./calls-input";
 import { CLOSE_PORT, NEXT_EVENT, WAIT } from "./calls-wire";
 import type { Entry } from "./calls-wire";
-import { bunFfi, ffiAllowed } from "./native";
+import { bunFfi, ffiAllowed, workerAllowed } from "./native";
 
 // Most of a frame belongs to the application.
 const TURN = 2;
@@ -67,7 +67,8 @@ export type PortHost = {
    * it, so only a caller who lends a function to a direct call needs one.
    */
   invoke?(): bigint;
-  listen(port: number): void;
+  /** Prepare the first delayed submission before Rust can owe an answer. */
+  listen?(port: number): void;
   /** Keep the process alive while an answer is due. */
   busy(): void;
   idle(): void;
@@ -119,7 +120,6 @@ function bunPort(
       invoke = new JSCallback(hooks.invoke, { args: ["u32", "u32"], returns: "void" });
       return BigInt(invoke.ptr ?? 0);
     },
-    listen() {},
     busy: () => channel?.port1.ref(),
     idle: () => channel?.port1.unref(),
     close() {
@@ -239,7 +239,7 @@ function closeAll() {
   for (const close of atExit) close();
 }
 
-const directPort: PortHost = { signal: 0n, listen() {}, busy() {}, idle() {}, close() {} };
+const directPort: PortHost = { signal: 0n, busy() {}, idle() {}, close() {} };
 
 function nodePort(
   hooks: PortHooks,
@@ -304,6 +304,10 @@ function workerPort(
   return {
     signal: 0n,
     listen(port) {
+      if (!workerAllowed())
+        throw new Error(
+          "Worker permission denied. Start with --allow-worker and keep access until the first delayed call.",
+        );
       const call = ((port << 12) | NEXT_EVENT) >>> 0;
       const { isMainThread, Worker } = process.getBuiltinModule("node:worker_threads");
       worker = new Worker(source, {
@@ -344,8 +348,9 @@ function workerPort(
       worker?.postMessage(true, noTransfers);
     },
     close() {
+      if (!stop) return;
       if (canClose) worker?.postMessage(false, noTransfers);
-      if (stop) atExit.delete(stop);
+      atExit.delete(stop);
       stop = undefined;
       if (!atExit.size) process.off("exit", closeAll);
     },
@@ -365,5 +370,5 @@ export function wasmPort(hooks: PortHooks): PortHost {
     // Delivery owns yielding on every host. This only coalesces wakeups.
     queueMicrotask(look);
   }
-  return { signal: 0n, listen() {}, busy: poke, idle() {}, poke, close() {} };
+  return { signal: 0n, busy: poke, idle() {}, poke, close() {} };
 }

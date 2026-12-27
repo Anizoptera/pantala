@@ -48,10 +48,23 @@ if (!process.permission.has("worker")) {
     cLibrary(file, { address: { symbol: wordTools.symbol, data: "address" } }),
   );
   assert(c().ok);
-  // C workers start on demand. Opening with a grant cannot reserve it.
+  // Opening a mixed service must not reserve a worker for direct use.
+  const idle = [nativeCalls(file, wordTools), addonCalls(addon, "callTextSearch", wordTools)].map(
+    (binding) => {
+      const service = cachedBinding(binding)();
+      assert(service.ok);
+      assert.equal(service.value.countWords("direct only"), 2);
+      return service.value;
+    },
+  );
   const pending = delayed();
   assert(pending.ok);
   process.permission.drop("worker");
+  assert.equal(await longestWord("still running"), "running");
+  for (const service of idle) {
+    await assert.rejects(service.longestWord("never submitted"), { effect: "none" });
+    assert.equal(service.countWords("still direct"), 2);
+  }
   await assert.rejects(pending.value.echo_i8(5), { effect: "none" });
   process.permission.drop("ffi");
   assert(!read().ok);
