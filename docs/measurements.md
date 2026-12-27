@@ -10,7 +10,7 @@ Use the [documented order](../README.md#call-rust-from-javascript) for the callb
 
 Run [compare-routes.mts](../scripts/compare-routes.mts) once per route in separate processes with the same release builds and packed runtime. Check the actual route, direct answers, every row against the producer's JSON, callback count and running totals. Compare direct batch medians separately from opening, first async call, competing ports, stream progress, callback bursts and synchronous submission. The last timestamp measures the close request. Require natural process exit too.
 
-Exit 2 means all answers matched but a timer gap exceeded 32 ms. Exit 1 means the comparison failed or ended early. Even on exit 0 inspect every `over` and `warning` against the 4 ms goal. Compare `cpuAtGap` with `maxCpu` before attributing a late timer to work on the JS thread. Use `submitCpu` for work before the promise returns. A timer interval can include submission and delivery together.
+Exit 2 means all answers matched but a timer gap exceeded 32 ms. Exit 1 means the comparison failed or ended early. Even on exit 0 inspect each job’s `level` for `over` and `warning` against the 4 ms goal. Keep elapsed time intact. Only `cpuAtGap` measures CPU during the longest gap. Compare it with `maxCpu` before attributing a late timer to work on the JS thread. Use `submitCpu` for work before the promise returns. A timer interval can include submission and delivery together.
 
 | Call | Bun: FFI, addon, Wasm | Node: FFI, addon, Wasm | Deno: FFI, Wasm |
 |---|---|---|---|
@@ -82,7 +82,7 @@ Loading on a worker before binding on the caller changes where library construct
 
 **Worker ownership.** At `33720b8`, run the [worker client's](../scripts/worker-client.mts) two jobs with a fresh file per host and route. Measure the parent at construction, each 1 ms tick, ready, both replies and natural exit. All six pairs of answers matched. Peak gaps through exit stayed under 1.70 ms on Bun and Node. Deno construction alone took 18.99 ms for FFI and 13.81 ms for the addon. Subsequent intervals peaked at 2.38 ms. One run cannot bound scheduling delays.
 
-**Deno addon listeners.** Run the packed [comparison](../scripts/compare-routes.mts) on macOS with the same warm release addon in fresh Deno processes. Rotate three paths over nine rounds without a concurrent build. Compare the immediate wait at `144750a` with the queued wait at `1628495` and the latter with exports supplied via `createRequire` to exercise the worker. Archive SHA-256 before `dbde000f41cc8b5a54d685303f8ea921433f8ca6ed691885496ab1444afc853a`, after `7e68e65b35a94fc3c3448b191cb0138e2cc6f2b3448e4e5f5e297a6f5cdd35ec`.
+**Deno addon listeners.** Run the packed [comparison](../scripts/compare-routes.mts) on macOS with the same warm release addon in fresh Deno processes. Rotate three paths over nine rounds without a concurrent build. Compare the immediate wait at `144750a` with the queued wait at `1628495` and the latter with exports supplied via `createRequire` to exercise the worker. That worker control applies only to the earlier builds. Since `33720b8`, supply a shallow copy for the worker control because exact cached exports can use the native wait. Archive SHA-256 before `dbde000f41cc8b5a54d685303f8ea921433f8ca6ed691885496ab1444afc853a`, after `7e68e65b35a94fc3c3448b191cb0138e2cc6f2b3448e4e5f5e297a6f5cdd35ec`.
 
 | Median ms | Worker | Immediate wait | Queued wait |
 |---|---:|---:|---:|

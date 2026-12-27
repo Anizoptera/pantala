@@ -27,7 +27,6 @@ Read the [HLD](HLD.md) first. It alone says what this library is for. Every othe
 - **Run `bun run check` alone and never pipe it.** Only its own exit status counts. Run `bun run check:installed` for anything that changes what is shipped.
 - **Run `bun run check:linux` after changing how values, structs or threads cross, and before any release.** A wrong register returns a wrong value without an error, and a Mac cannot show it.
 - **A failed run is evidence.** Read the value or order that broke it. A delay or a passing retry proves nothing.
-- **Read each [route comparison](scripts/compare-routes.mts) result.** Exit zero still allows frame misses and warnings. Inspect `level` per job. Keep elapsed gaps intact and use `cpuAtGap` from that interval to investigate them. A different interval's `maxCpu` cannot explain the gap.
 - **Local checks include cleanup.** Target / warn / error in seconds for a unit case 0.3 / 1 / 5, fast lane 3 / 20 / 30, hook 1 / 10 / 20 and complete routine lane 30 / 240 / 300. Allow 8–15× headroom on shared CI. Keep benchmarks and release checks separate. Preserve detection and fidelity. Wait for the effect, use timeouts only to expose a freeze.
 - Toolchain versions come only from `.tool-versions` and `rust-toolchain.toml`.
 - Work order: [ROADMAP](ROADMAP.md). Keep each unresolved caller loss as an unchecked task until its own check passes. A diagnosis closes the investigation only. Preserve the failing operation, route and acceptance condition as the task even when a package check passes. Move the evidence to its owning document.
