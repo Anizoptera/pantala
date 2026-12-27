@@ -433,6 +433,23 @@ async function checkLater(service: TextSearch, route: string) {
       ["AbortError", "none", "during conversion"],
     );
 
+  // A bulk conversion must observe changes made by earlier getters,
+  // refuse coercion and never reread the caller after submission.
+  const bulk = Array<number>(8192).fill(1);
+  let visits = 0;
+  Object.defineProperty(bulk, 0, {
+    get() {
+      visits++;
+      bulk[1] = 7;
+      return 3;
+    },
+  });
+  const sums = service.runningTotal(bulk);
+  Reflect.set(bulk, 7999, "2");
+  assert.equal((await sums)[8191], 8200);
+  assert.equal(visits, 1);
+  await assert.rejects(service.runningTotal(bulk), { effect: "none" });
+
   // Rust has its own copy once a call is made, so the caller can give its buffer away at once.
   const given = new Float32Array([1, 2]);
   const total = service.runningTotal(given);

@@ -43,6 +43,8 @@ If only the last row has no column, the list is written twice. The function then
 
 For `runningTotal` on release FFI, compare a million ones before and after moving width selection out of the element loop and converting numeric views to floats in bulk. Synchronous submission in ms, sixth of ten sorted observations after two warmups, alternating order in one process. Plain array on Bun 1.63 → 1.37, Node 4.76 → 2.33, Deno 1.48 → 0.87. Float64Array to f32 on Bun 2.08 → 0.64, Node 4.28 → 1.08, Deno 2.23 → 0.56. Total time also fell in those six cases. Matching Float32Array bypasses conversion and moved both ways. These samples include allocation and JIT effects and give no tail guarantee.
 
+**Keep small getter reads out of the bulk float loop.** Alternate the packed runtime at `3eee9bf` and the split loop in fresh processes per host and route. Submit a million ones six times, pass a two-element list with a getter, then submit five more times. Mutate immediately and check every prefix. On Node and Deno the median submission CPU after the getter fell from 6.33–7.16 ms to 0.73–1.16 ms across FFI, Wasm and the Node addon. On Bun FFI it went from 0.81 to 0.83 ms and median total time from 2.64 to 3.18 ms. First submission CPU fell on all eight routes. The split uses the existing inline buffer size. A getter on a large list still shares the bulk loop.
+
 **Fractions need `float_roundtrip`.** With the default parser of serde_json 1.0.157, 10,491 of 100,000 random fractions below 1 reached Rust with another last digit. None of 100,000 amounts with two decimals did, so chosen samples showed nothing. An unoptimized build took 3.83 ms instead of 3.46 ms for 10,000 random fractions there and back.
 
 ## Turns of about 2 ms

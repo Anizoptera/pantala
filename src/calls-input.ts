@@ -44,15 +44,17 @@ function arrayBytes(
   // Charge the destination width. A plain array can have an enormous sparse length.
   if (!Number.isSafeInteger(length) || length < 0) throw lost("invalid array length", name);
   reserve?.(priorBytes + length * Numbers.BYTES_PER_ELEMENT);
-  const copy = new Numbers(length);
+  // Only numeric views can change float width in bulk without coercing
+  // caller objects. Narrowing integers still needs an exact round trip.
   const floating = form === "f64" || form === "f32";
-  // Typed numeric storage has no getters or holes. The host can convert
-  // widths in bulk. BigInt elements and narrowing integers still need the
-  // same per-element refusal as plain lists. Never coerce a caller object.
-  if (floating && typed && kind !== "BigInt64Array" && kind !== "BigUint64Array") {
-    copy.set(list as ArrayLike<number>);
+  if (floating && (typed || length * Numbers.BYTES_PER_ELEMENT > ROOM)) {
+    const copy = new ARRAYS[form](length);
+    if (typed && kind !== "BigInt64Array" && kind !== "BigUint64Array")
+      copy.set(list as ArrayLike<number>);
+    else captureFloats(list, copy, length, name, form);
     return new Uint8Array(copy.buffer);
   }
+  const copy = new Numbers(length);
   for (let index = 0; index < length; index++) {
     // Read once, because reading can run the caller's code.
     const number = list[index];
@@ -61,12 +63,33 @@ function arrayBytes(
       // A typed array would turn 1.5 or 300 into another integer without a word.
       if (floating || copy[index] === number) continue;
     }
-    const found = typeof number === "number" ? number : typeof number;
-    throw new TypeError(
-      name + " did not run: element " + index + " is " + found + ", which is no " + form + ".",
-    );
+    invalidElement(name, index, number, form);
   }
   return new Uint8Array(copy.buffer);
+}
+
+// Small lists with accessors can slow later bulk reads at the same site
+// on V8. Keep the large float loop independent of those reads. A separate
+// validation pass would read getters twice and could copy a different value.
+function captureFloats(
+  list: ArrayLike<unknown>,
+  copy: Float32Array | Float64Array,
+  length: number,
+  name: string,
+  form: ArrayForm,
+) {
+  for (let index = 0; index < length; index++) {
+    const number = list[index];
+    if (typeof number !== "number") invalidElement(name, index, number, form);
+    copy[index] = number;
+  }
+}
+
+function invalidElement(name: string, index: number, value: unknown, form: ArrayForm): never {
+  const found = typeof value === "number" ? value : typeof value;
+  throw new TypeError(
+    name + " did not run: element " + index + " is " + found + ", which is no " + form + ".",
+  );
 }
 
 // Bit operators would lose the size of an array above 2 GB.
