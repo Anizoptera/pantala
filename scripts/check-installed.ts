@@ -8,7 +8,21 @@ import { name, version } from "../package.json";
 import { checkServerless } from "./check-serverless";
 import { together, withoutSurvivors } from "./together";
 
-// A release strips its symbols, and then only the module that withholds nothing may name itself.
+// Compare the minified client with both fallback artifacts. Public JS names
+// survive minification. Only the producer's internal names are withheld.
+async function checkDisclosure(dir: string, builds: string[]) {
+  const entry = join(dir, "secretTools.ts");
+  const { secretTools } = await import(entry);
+  const built = await Bun.build({ entrypoints: [entry], minify: true, target: "bun" });
+  const [client] = built.outputs;
+  if (!built.success || !client) throw new AggregateError(built.logs, "No service client.");
+  const js = await client.text();
+  assert(js.includes("halfLater") && js.includes(secretTools.symbol), "Missing JS control");
+  for (const hidden of ["secret_tools", "half_later", "the secret formula"])
+    assert(!js.includes(hidden), "Client reveals producer detail " + hidden);
+  await together(builds.map(requireWithheld));
+}
+
 async function requireWithheld(file: string) {
   const shipped = Buffer.from(await Bun.file(file).arrayBuffer());
   assert(shipped.includes("word_tools"), file + " names no module, so this check sees nothing.");
@@ -106,7 +120,7 @@ try {
       const exact = "serde_json/arbitrary_precision,serde_json/preserve_order";
       await copyFile(await build(["--features", exact]), serviceExact);
       await copyFile(await build(["--target", "wasm32-unknown-unknown"]), serviceWasm);
-      await together([service, serviceWasm].map(requireWithheld));
+      await checkDisclosure(dir, [service, serviceWasm]);
     })(),
     Bun.write(
       join(dir, "package.json"),

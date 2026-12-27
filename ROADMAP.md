@@ -12,7 +12,6 @@ Use the [route comparison](docs/measurements.md#which-build-to-try-first) for ma
 
 The [service client](scripts/service-client.mts) checks host progress between two ports even when both close inside a callback chain.
 
-- [ ] Exercise withheld operations on each build and compare what the client, fallback binaries and diagnostics disclose together. Edits: `scripts/service-client.mts`, `scripts/check-installed.ts`, `rust/crates/native-boundary/examples/service.rs`.
 - [ ] Compare the selected build with permitted alternatives under the same load and record the remaining frame overruns. Edits: `scripts/compare-routes.mts`, [measurements](docs/measurements.md).
 
 ## First release

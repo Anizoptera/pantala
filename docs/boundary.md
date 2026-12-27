@@ -64,7 +64,7 @@ Reserve the call allowance before conversion. Grow the same reservation before a
 
 ## Revealing less
 
-`withhold` keeps the module name out of the C symbol and Rust's messages out of JavaScript. The installed check searches the stripped library and module for specific fixture names. That cannot establish what the combined JavaScript, fallback builds and diagnostics disclose. The names of functions and fields that cross stay visible, and so do source paths unless the build removes them.
+`withhold` keeps the module name out of the C symbol and producer failure text out of JS replies. Check the [combined exposure](measurements.md#consumer-trials) of the generated client, native and Wasm builds. The installed check rejects internal names in these fixtures. It cannot hide public JS names, shared identifiers, panic literals, stderr or source paths. Keep sensitive data out of diagnostics on the producer side.
 
 ## Checks
 

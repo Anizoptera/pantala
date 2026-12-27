@@ -430,6 +430,7 @@ pub fn call_text_search(
     [
         text_search::serve_call,
         document_tools::serve_call,
+        secret_tools::serve_call,
         word_tools::serve_call,
         eager_source::serve_call,
         few_places::serve_call,

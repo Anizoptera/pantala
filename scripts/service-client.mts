@@ -1142,10 +1142,15 @@ await checkEveryEnding(wasmCalls(readFileSync(moduleFile), lifeCycles), 10);
   assert(!stale.ok && /\brebuild\b/i.test(stale.error.message));
 }
 
-// Withholding changes the JS error. The native panic hook can still write to stderr.
-{
+// The same interface must survive fallback. A native unwind leaves the
+// service alive, while a Wasm trap ends the instance and loses the reply.
+for (const build of [
+  nativeCalls(file, secretTools),
+  wasmCalls(readFileSync(moduleFile), secretTools),
+  ...(addonFile ? [addonCalls(addonFile, "callTextSearch", secretTools)] : []),
+]) {
   assert(!/secret/i.test(secretTools.symbol));
-  const opened = await openService(nativeCalls(file, secretTools));
+  const opened = await openService(build);
   assert(opened.ok);
   const { value } = opened;
   assert.deepEqual(
@@ -1155,8 +1160,13 @@ await checkEveryEnding(wasmCalls(readFileSync(moduleFile), lifeCycles), 10);
   // @ts-expect-error a string is no number
   assert.throws(() => value.half("1"), { effect: "none", message: /: the arguments do not fit$/ });
   const lost = { effect: "uncertain", message: /: the function failed$/ };
-  assert.throws(() => value.half(1), lost);
-  await assert.rejects(value.halfLater(1), lost);
+  if (opened.route === "Wasm") {
+    await assert.rejects(value.halfLater(1), { effect: "uncertain", message: /was interrupted/ });
+    assert.throws(() => value.half(4), { effect: "none" });
+  } else {
+    assert.throws(() => value.half(1), lost);
+    await assert.rejects(value.halfLater(1), lost);
+  }
   value.close();
 }
 
