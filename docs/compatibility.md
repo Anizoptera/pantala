@@ -91,3 +91,4 @@ Record the consumer revision, library revision, packed artifact identity, host, 
 - **Support, use and removal are three claims.** The library can do it. The caller's ordinary command goes through it, which shows when you take the operation away and the command fails. The old crate is gone from the resolved build and test dependencies.
 - **Change a shared type once** and check both directions: the type checker must reject the old client, and a stale library must be refused while opening.
 - **A refusal proves a limit,** never that the job is done.
+- **Test the promise at the point of loss.** A timer gap measures host availability. Thread CPU measures work charged to the thread. Neither proves which operation blocked it. Keep the original workload when testing a different delivery strategy.

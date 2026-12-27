@@ -29,4 +29,4 @@ Read the [HLD](HLD.md) first. It alone says what this library is for. Every othe
 - **A failed run is evidence.** Read the value or order that broke it. A delay or a passing retry proves nothing.
 - **Keep the local checks fast:** a unit case under 1 s, the hook under 10 s, a complete check under 4 minutes, cleanup included. Never trade away what a check detects.
 - Toolchain versions come only from `.tool-versions` and `rust-toolchain.toml`.
-- Work order: [ROADMAP](ROADMAP.md). Keep each unresolved caller loss there until its own check passes. A package pass cannot close a failed responsiveness or consumer check. Move the evidence to its owning document.
+- Work order: [ROADMAP](ROADMAP.md). Keep each unresolved caller loss as an unchecked task until its own check passes. A diagnosis closes the investigation only. Preserve the failing operation, route and acceptance condition as the task even when a package check passes. Move the evidence to its owning document.

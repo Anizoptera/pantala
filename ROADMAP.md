@@ -8,11 +8,12 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 Use the [coverage rules](docs/compatibility.md#before-you-call-something-covered) before claiming the [HLD](HLD.md) is met. Keep package checks separate from the release rehearsal below.
 
-Use the [route comparison](docs/measurements.md#which-build-to-try-first) for matching jobs. Count gaps from submission through settlement, including the first and last interval.
-
-The [service client](scripts/service-client.mts) checks host progress between two ports even when both close inside a callback chain.
-
-**[Frame goal unmet](docs/measurements.md#turns-of-about-2-ms).** Yielding between decoder steps cannot interrupt argument capture or a running Wasm poll. Keep these cases in the release comparison even when package checks pass.
+- [ ] Check that route selection preserves the declared operations and disclosure policy through actual dispatch, including partial grants. Edits: binding and choice client.
+- [ ] Check ownership from admission through cancellation, callback failure and shutdown. A stopped reader must release its work without losing other replies. Edits: service and lifetime client.
+- [ ] Keep [two concurrent Wasm replies](docs/measurements.md#turns-of-about-2-ms) below the frame limit through production and delivery. Keep row order, early cancellation and the original workload. Edits: producer, delivery and route comparison.
+- [ ] Keep million-element submission below the frame limit without observing later mutations. Edits: input conversion and route comparison.
+- [ ] Make a [route comparison](scripts/compare-routes.mts) that reports a blocking error fail after collecting all jobs. Keep the CPU and wall observations distinct.
+- [ ] Reconcile the packed clients with the generator, foreign calls, Blood and [consumer trials](docs/measurements.md#consumer-trials). Identify which conclusions still rely on older artifacts. Edits: compatibility and measurements.
 
 ## First release
 
