@@ -60,7 +60,11 @@ struct Exported<'a> {
 }
 
 struct Argument {
+    /// What only TypeScript calls it.
     name: Ident,
+    /// What the generated code calls it. It keeps values of its own beside the arguments, so a
+    /// function may take a `request` or a `reply` without meeting one of them.
+    bound: Ident,
     /// What serde builds before the call.
     owned: Type,
     borrowed: bool,
@@ -374,6 +378,7 @@ fn one_call(
             {
                 arguments.push(Argument {
                     name: format_ident!("this"),
+                    bound: format_ident!("argument_0"),
                     wire: Wire::Object,
                     optional: false,
                     owned: parse_quote!(#on),
@@ -415,6 +420,7 @@ fn one_call(
         }
         arguments.push(Argument {
             name: name.ident.clone(),
+            bound: format_ident!("argument_{}", arguments.len()),
             wire: match wire(&owned) {
                 _ if optional_object || is_object(&owned) => Wire::Object,
                 _ if is_named(&owned, "Callback") => Wire::Function,
@@ -442,7 +448,7 @@ fn one_call(
     let mut passed: Vec<_> = arguments
         .iter()
         .map(|argument| {
-            let name = &argument.name;
+            let name = &argument.bound;
             match (argument.borrowed, &argument.wire, arguments.len()) {
                 // This already borrows from the request.
                 (true, Wire::Text, 1) => quote!(#name),
@@ -462,7 +468,7 @@ fn one_call(
     let create =
         cancellation.map(|_| quote!(let cancellation = #krate::calls::Cancellation::default();));
     let ident = &sig.ident;
-    // A bare name would find the argument that carries the same one.
+    // A bare name would find a value of the generated code first, such as `request`.
     let path = function
         .on
         .map_or_else(|| quote!(self::), |on| quote!(#on::));
@@ -612,7 +618,7 @@ fn one_call(
 /// The statements that bind every argument.
 fn decode(krate: &TokenStream, arguments: &[Argument]) -> TokenStream {
     if let [only] = arguments {
-        let name = &only.name;
+        let name = &only.bound;
         match &only.wire {
             Wire::Text => return quote!(let #name = #krate::calls::text(request)?;),
             Wire::Array(element) => {
@@ -624,7 +630,7 @@ fn decode(krate: &TokenStream, arguments: &[Argument]) -> TokenStream {
     let (arrays, elements): (Vec<_>, Vec<_>) = arguments
         .iter()
         .filter_map(|argument| match &argument.wire {
-            Wire::Array(element) => Some((&argument.name, element)),
+            Wire::Array(element) => Some((&argument.bound, element)),
             _ => None,
         })
         .unzip();
@@ -641,7 +647,7 @@ fn decode(krate: &TokenStream, arguments: &[Argument]) -> TokenStream {
     let number: Type = parse_quote!(::core::primitive::u32);
     let maybe_number: Type = parse_quote!(::core::option::Option<#number>);
     let (names, types) = (
-        json.iter().map(|argument| &argument.name),
+        json.iter().map(|argument| &argument.bound),
         json.iter().map(|argument| match argument.wire {
             Wire::Object if optional_value(&argument.owned).is_some() => &maybe_number,
             Wire::Object => &number,
@@ -651,7 +657,9 @@ fn decode(krate: &TokenStream, arguments: &[Argument]) -> TokenStream {
     let find = json
         .iter()
         .filter(|argument| matches!(argument.wire, Wire::Object))
-        .map(|Argument { name, owned, .. }| match optional_value(owned) {
+        .map(|Argument {
+                  bound: name, owned, ..
+              }| match optional_value(owned) {
             Some(object) => quote! {
                 let #name = match #name {
                     ::core::option::Option::Some(id) => ::core::option::Option::Some(

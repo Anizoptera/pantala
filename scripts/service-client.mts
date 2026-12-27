@@ -159,6 +159,9 @@ function check(service: TextSearch, route: string) {
     // A short answer makes the next one try columns again.
     service.listAnything(seed, 0);
   }
+  // Rust names its functions and arguments freely, also as the generated code does.
+  const two = Uint8Array.of(1, 2);
+  assert.equal(service.request(two, "é", 3, null, [4], 0.5, true), "[1, 2] é 3 None [4] 0.5 true");
   // Deeper than columns can go. The second answer would be the first to try them.
   for (const _ of [1, 2, 3]) {
     // Rust itself goes one call deeper for each link, and WebAssembly has less room for that.
@@ -305,6 +308,10 @@ async function checkLater(service: TextSearch, route: string) {
   }
 
   assert.deepStrictEqual(await service.listRowsLater(5000), service.listRows(5000));
+  assert.equal(
+    await service.reply(Uint8Array.of(1, 2), "é", 3, 9, Float64Array.of(1.5), Uint32Array.of(6)),
+    "[1, 2] é 3 Some(9) [1.5] [6] false",
+  );
 
   // A function that keeps asking must not keep timers from running.
   let asking = true;

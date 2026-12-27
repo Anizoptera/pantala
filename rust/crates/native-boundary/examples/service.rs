@@ -801,6 +801,32 @@ pub mod text_search {
         serde_json::to_string(&list_anything(seed, count)).expect("anything is JSON")
     }
 
+    /// Every name the generated code uses for itself, for a function and for its arguments.
+    pub fn request(
+        request: &[u8],
+        reply: &str,
+        port: u32,
+        owner: Option<u32>,
+        id: Vec<u32>,
+        value: f64,
+        answer: bool,
+    ) -> String {
+        format!("{request:?} {reply} {port} {owner:?} {id:?} {value} {answer}")
+    }
+
+    pub async fn reply(
+        request: &[u8],
+        reply: &str,
+        port: u32,
+        result: Option<u32>,
+        values: Vec<f64>,
+        stream: Vec<u32>,
+        cancellation: native_boundary::calls::Cancellation,
+    ) -> String {
+        let stopped = cancellation.is_requested();
+        format!("{request:?} {reply} {port} {result:?} {values:?} {stream:?} {stopped}")
+    }
+
     pub fn chain(length: usize) -> Option<Link> {
         (0..length).fold(None, |next, _| {
             Some(Link {
