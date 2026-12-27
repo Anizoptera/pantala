@@ -6,7 +6,9 @@ The studies behind older decisions, their programs and their raw tables are in t
 
 ## Which build to try first
 
-Use the [documented order](../README.md#call-rust-from-javascript) for the callback contract. [compare-routes.mts](../scripts/compare-routes.mts) reports µs per call below, the fastest of 1,495 short samples on a busy machine. A minimum says little about typical latency or total cost through shutdown. Recheck conversion costs on the candidate because JSON arguments now require an owned snapshot.
+Use the [documented order](../README.md#call-rust-from-javascript) for the callback contract. The historical table below gives µs per call, the fastest of 1,495 short samples on a busy machine. A minimum says little about typical latency or total cost through shutdown.
+
+Run [compare-routes.mts](../scripts/compare-routes.mts) once per route in separate processes with the same release builds and packed runtime. Check the actual route, direct answers, every row against the producer's JSON, callback count and running totals. Compare direct batch medians separately from opening, first async call, competing ports, stream progress, callback bursts and synchronous submission. The last timestamp measures the close request. Require natural process exit too.
 
 | Call | Bun: FFI, addon, Wasm | Node: FFI, addon, Wasm | Deno: FFI, Wasm |
 |---|---|---|---|

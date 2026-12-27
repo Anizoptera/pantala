@@ -1,67 +1,164 @@
-// Copy beside `textSearch.ts` and the release builds of the `service` example as `s.dylib`, `s.node`
-// and `s.wasm`, with the packed library in `node_modules`. scripts/check-installed.ts builds them.
+// Run beside the generated table and packed package. Pass native, Wasm and addon
+// paths, then FFI, Wasm or Node-API. Use a fresh process for each route.
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { addonCalls, nativeCalls, openService, wasmCalls } from "native-boundary/binding";
-import { textSearch } from "./textSearch.ts";
-const d = import.meta.dirname,
-  deno = "Deno" in globalThis;
-const routes: Record<string, any> = {
-  ffi: nativeCalls(d + "/s.dylib", textSearch),
-  wasm: wasmCalls(readFileSync(d + "/s.wasm"), textSearch),
+import { nativeCalls, wasmCalls, addonCalls, openService } from "native-boundary/binding";
+import { textSearch, type TextSearch } from "./textSearch.ts";
+
+process.exitCode = 1;
+const [, , native, wasm, addon, route] = process.argv;
+assert(native && wasm && (route === "FFI" || route === "Wasm" || (route === "Node-API" && addon)));
+const now = () => performance.now();
+const host = "Deno" in globalThis ? "deno" : "Bun" in globalThis ? "bun" : "node";
+const open = async () => {
+  const start = now();
+  const build =
+    route === "FFI"
+      ? nativeCalls(native, textSearch)
+      : route === "Wasm"
+        ? wasmCalls(readFileSync(wasm), textSearch)
+        : addonCalls(addon!, "callTextSearch", textSearch);
+  const result = await openService(build);
+  if (!result.ok) throw result.error;
+  assert.equal(result.route, route);
+  console.log(host, route, "open ms", now() - start);
+  return result.value;
 };
-if (!deno) routes.addon = addonCalls(d + "/s.node", "callTextSearch", textSearch);
-const open: Record<string, any> = {};
-for (const [k, b] of Object.entries(routes)) {
-  const o: any = await openService(b);
-  if (!o.ok) throw o.error;
-  open[k] = o.value;
-}
-const b = (n: number) => new Uint8Array(n).fill(7),
-  f = (n: number) => new Float64Array(n).fill(1.5);
-const cases: [string, (s: any) => unknown][] = [
-  ["number", (s) => s.powerOfTwo(5)],
-  ...[10, 1000, 100_000].map((n) => {
-    const t = "x".repeat(n);
-    return ["text " + n, (s: any) => s.reverse(t)] as any;
-  }),
-  ...[100, 10_000, 1_000_000].map((n) => {
-    const x = b(n);
-    return ["bytes both ways " + n, (s: any) => s.mask(1, x)] as any;
-  }),
-  ...[100, 1_000_000].map((n) => {
-    const x = b(n);
-    return ["bytes in " + n, (s: any) => s.checksum(x)] as any;
-  }),
-  ...[100, 100_000].map((n) => {
-    const x = f(n);
-    return ["f64 both ways " + n, (s: any) => s.scale(x, 2)] as any;
-  }),
-  ...[10, 1000].map((n) => ["records out " + n, (s: any) => s.listRows(n, null)] as any),
-];
-const host = deno ? "deno" : typeof Bun !== "undefined" ? "bun" : "node";
-for (const [label, call] of cases) {
-  const names = Object.keys(open),
-    samples: Record<string, number[]> = Object.fromEntries(names.map((n) => [n, []]));
-  let reps = 1;
-  for (;;) {
-    const t = performance.now();
-    for (let i = 0; i < reps; i++) call(open.ffi);
-    if (performance.now() - t > 0.2) break;
-    reps *= 2;
+
+// Include both edges. A timer alone misses a stall that ends with the promise.
+async function measure<T>(job: string, start: (first: () => void) => Promise<T>) {
+  let gap = 0,
+    first: number | undefined;
+  const tick = () => {
+    const end = now();
+    gap = Math.max(gap, end - last);
+    last = end;
+  };
+  const timer = setInterval(tick, 1);
+  const began = now();
+  let last = began;
+  try {
+    const pending = start(() => {
+      first ??= now();
+    });
+    const submit = now() - began;
+    const answer = await pending;
+    tick();
+    const level = gap > 32 ? "error" : gap > 8 ? "warning" : gap >= 4 ? "over" : "ok";
+    console.log(
+      JSON.stringify({
+        host,
+        route,
+        job,
+        submit,
+        first: (first ?? last) - began,
+        total: last - began,
+        gap,
+        level,
+      }),
+    );
+    return answer;
+  } finally {
+    clearInterval(timer);
   }
-  for (let round = 0; round < 1500; round++)
-    for (let j = 0; j < names.length; j++) {
-      const n = names[(j + round) % names.length],
-        s = open[n],
-        t = performance.now();
-      for (let i = 0; i < reps; i++) call(s);
-      if (round >= 5) samples[n].push(((performance.now() - t) * 1e6) / reps);
-    }
-  const med = (n: string) => samples[n].reduce((least, time) => Math.min(least, time));
-  console.log(
-    host.padEnd(5),
-    label.padEnd(26),
-    names.map((n) => n + " " + Math.round(med(n)) + " ns").join("  "),
-  );
 }
-process.exit(0);
+
+function direct(s: TextSearch) {
+  function sample<T>(name: string, call: () => T, expected: T) {
+    assert.deepEqual(call(), expected);
+    // Fastest-only results hide GC and scheduling.
+    let count = 1;
+    const batch = () => {
+      const start = now();
+      for (let i = 0; i < count; i++) call();
+      return now() - start;
+    };
+    while (batch() < 0.2) count *= 2;
+    const ns = Array.from({ length: 21 }, () => (batch() * 1e6) / count).sort((a, b) => a - b);
+    console.log(host, route, name, "ns median/max", ns[10], ns.at(-1));
+  }
+  sample("number", () => s.powerOfTwo(5), 32);
+  for (const n of [10, 1000, 100000]) {
+    const text = "a".repeat(n - 1) + "b";
+    sample("text " + n, () => s.reverse(text), "b" + text.slice(0, -1));
+  }
+  for (const n of [100, 10000, 1000000]) {
+    const bytes = new Uint8Array(n).fill(7);
+    sample("mask " + n, () => s.mask(1, bytes), new Uint8Array(n).fill(6));
+    sample("checksum " + n, () => s.checksum(bytes), 7 * n);
+  }
+  for (const n of [100, 100000]) {
+    const values = new Float64Array(n).fill(1.5);
+    sample("scale " + n, () => s.scale(values, 2), new Float64Array(n).fill(3));
+  }
+  for (const n of [10, 1000])
+    sample("rows " + n, () => s.listRows(n, null), JSON.parse(s.listRowsJson(n, null)));
+}
+
+const service = await open();
+try {
+  assert.deepEqual(
+    await measure("first call", () => service.runningTotal([1, 2])),
+    Float32Array.of(1, 3),
+  );
+  direct(service);
+  const sibling = await open();
+  try {
+    const n = 10000;
+    const expected = JSON.parse(service.listRowsJson(n, null));
+    function check(rows: Awaited<ReturnType<TextSearch["listRowsLater"]>>) {
+      assert.equal(rows.length, n);
+      for (let i = 0; i < n; i++) assert.deepEqual(rows[i], expected[i]);
+    }
+    check(await measure("rows", () => service.listRowsLater(n)));
+    for (const rows of await measure("two ports", (first) =>
+      Promise.all(
+        [service, sibling].map(async (s) => {
+          const result = await s.listRowsLater(n);
+          first();
+          return result;
+        }),
+      ),
+    ))
+      check(rows);
+    check(
+      await measure("stream", async (first) => {
+        const rows = [];
+        for await (const row of await service.streamRows(n)) {
+          if (!rows.length) first();
+          rows.push(row);
+        }
+        return rows;
+      }),
+    );
+    const ones = new Uint32Array(20000).fill(1);
+    let answers = 0;
+    assert.deepEqual(
+      await measure("callbacks", (first) =>
+        service.sumAnswers(ones, (n) => {
+          if (!answers++) first();
+          return n;
+        }),
+      ),
+      { ok: true, value: ones.length },
+    );
+    assert.equal(answers, ones.length);
+    const floats = new Float32Array(1000000).fill(1);
+    const list = Array.from(floats);
+    for (const input of [list, floats]) {
+      const totals = await measure(input === list ? "plain" : "typed", () =>
+        service.runningTotal(input),
+      );
+      assert.equal(totals.length, input.length);
+      for (let i = 0; i < totals.length; i++) assert.equal(totals[i], i + 1);
+    }
+  } finally {
+    sibling.close();
+  }
+} finally {
+  // A close request can precede worker exit. Let the host prove natural shutdown.
+  const start = now();
+  service.close();
+  console.log(host, route, "close request ms", now() - start);
+}
+process.exitCode = 0;
