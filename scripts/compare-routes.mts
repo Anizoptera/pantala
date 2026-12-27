@@ -186,18 +186,20 @@ try {
         return rows;
       }),
     );
-    const ones = new Uint32Array(20000).fill(1);
+    // Count and sum alone survive a permutation of the questions.
+    const questions = Uint32Array.from({ length: 20000 }, (_, i) => i + 1);
     let answers = 0;
     assert.deepEqual(
       await measure("callbacks", (first) =>
-        service.sumAnswers(ones, (number) => {
-          if (!answers++) first();
+        service.sumAnswers(questions, (number) => {
+          if (!answers) first();
+          assert.equal(number, ++answers);
           return number;
         }),
       ),
-      { ok: true, value: ones.length },
+      { ok: true, value: (questions.length * (questions.length + 1)) / 2 },
     );
-    assert.equal(answers, ones.length);
+    assert.equal(answers, questions.length);
     // Aborting only requests cleanup. Time through the producer's answer
     // and release, then exercise the same service with the numeric calls.
     await measure("cancel", async (first) => {
@@ -215,17 +217,24 @@ try {
       result.value.close();
     });
     assert.equal(service.openDocuments(), 0);
-    const floats = new Float32Array(1000000).fill(1);
+    // Distinct neighbours expose skipped or repeated reads. Keep every
+    // partial sum exact in f32, including the final mutation check.
+    const floats = new Float32Array(1000000);
+    for (let i = 0; i < floats.length; i++) floats[i] = 1 + (i % 7);
     const list = Array.from(floats);
     for (const input of [list, floats]) {
       const totals = await measure(input === list ? "plain" : "typed", () => {
         const answer = service.runningTotal(input);
         // Moving capture past submission can buy a better time with the wrong answer.
-        input[0] = 0;
+        input[0] = input[input.length - 1] = 0;
         return answer;
       });
       assert.equal(totals.length, input.length);
-      for (let i = 0; i < totals.length; i++) assert.equal(totals[i], i + 1);
+      let sum = 0;
+      for (let i = 0; i < totals.length; i++) {
+        sum += 1 + (i % 7);
+        assert.equal(totals[i], sum);
+      }
     }
   } finally {
     await measure("second close request", () => Promise.resolve(sibling.close()));

@@ -10,7 +10,6 @@ Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same
 
 ### Synchronous input capture
 
-- [ ] Make reordered inputs and callback arguments visible before comparing routes. Repeated ones hide both defects. Edits: scripts/compare-routes.mts.
 - [ ] Keep capture below 4 ms for a million plain numbers on Bun Wasm and Node Wasm, FFI and addon. Preserve one read per getter, immediate mutation and every prefix. Compare typed submission CPU. Edits: src/calls-input.ts.
 - [ ] Separate Node automatic FFI input capture from delivery on a million plain numbers if the 4 ms CPU miss recurs. Keep immediate mutation and every prefix check. Compare matching typed input on the same job.
 
