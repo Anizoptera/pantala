@@ -1,0 +1,152 @@
+// The law of every crossing: a value arrives as the same value, or the call is refused before Rust
+// runs. Examples miss whatever nobody thought of, so the kinds of value come from the host's own list
+// of classes, and each one is tried in every place a value can stand and on every way into Rust.
+import { strict as assert } from "node:assert";
+// @ts-ignore The import exists only there.
+import type { Shapes } from "./shapes.ts";
+
+type Way = readonly [name: string, send: (value: never) => unknown];
+
+/** One of each class this host can make without starting anything: no window, socket or thread. */
+function everyKind() {
+  const kinds: [string, unknown][] = [
+    ["NaN", Number.NaN],
+    ["Infinity", Infinity],
+    ["-Infinity", -Infinity],
+    ["-0", -0],
+    ["bigint", 1n],
+    ["symbol", Symbol("a")],
+    ["function", () => 1],
+    ["class", Map],
+    ["half a surrogate pair", "\ud800"],
+    ["invalid Date", new Date(Number.NaN)],
+    ["pending promise", new Promise(() => {})],
+    ["null prototype", Object.assign(Object.create(null), { a: 1 })],
+    [
+      "hidden state",
+      new (class {
+        #a = 1;
+        get a() {
+          return this.#a;
+        }
+      })(),
+    ],
+    [
+      "fields of a class",
+      new (class {
+        a = 1;
+      })(),
+    ],
+    ["prints NaN", { toJSON: () => Number.NaN }],
+    ["list with a hole", Array(2)],
+    ["plain", { a: [1, "b", null, true, { c: 0.5 }], "": {}, b: [] }],
+  ];
+  for (const name of Object.getOwnPropertyNames(globalThis)) {
+    if (!/^[A-Z]/.test(name)) continue;
+    const Kind = (globalThis as Record<string, unknown>)[name];
+    if (typeof Kind !== "function" || typeof Kind.prototype !== "object") continue;
+    // Workers, sockets and channels are all event targets, and they keep a process alive.
+    if (Kind.prototype instanceof EventTarget || Kind === FinalizationRegistry) continue;
+    for (const given of [[], [["ab"]], [8], [() => {}], [new ArrayBuffer(8)], ["a:b"]])
+      try {
+        kinds.push([name, Reflect.construct(Kind, given)]);
+        break;
+      } catch {}
+  }
+  return kinds;
+}
+
+/** What the caller meant, as the plain data Rust can hold. A value that names its own JSON means that. */
+function data(value: unknown): unknown {
+  // JSON.stringify drops the sign, and JavaScript calls the two equal. An integer in Rust could not
+  // take it either, and Math.round gives one easily.
+  if (Object.is(value, -0)) return 0;
+  if (typeof value !== "object" || value === null) return value;
+  if ("toJSON" in value && typeof value.toJSON === "function")
+    return value.toJSON() === null ? NOT_DATA : data(value.toJSON());
+  // new Number(1) and its kin mean what they wrap.
+  if (typeof value.valueOf === "function" && typeof value.valueOf() !== "object")
+    return value.valueOf();
+  // Rust has one word for nothing.
+  if (Array.isArray(value)) return Array.from(value, (item) => data(item) ?? null);
+  const plain = [Object.prototype, null].includes(Object.getPrototypeOf(value));
+  const shown = plain || Object.prototype.toString.call(value) === "[object Object]";
+  const fields = Object.entries(value).filter(([, item]) => item !== undefined);
+  // Fields of its own are the whole of a plain object. Anything else holds more than they show.
+  if (!shown || (!plain && !fields.length)) return NOT_DATA;
+  return Object.fromEntries(fields.map(([key, item]) => [key, data(item)]));
+}
+const LATER = "answer of a later callback";
+const NOT_DATA = Symbol("only a refusal is right");
+
+const places: [string, (value: unknown) => unknown][] = [
+  ["alone", (value) => value],
+  ["in a field", (value) => ({ a: value, b: null, c: {} })],
+  ["in a list", (value) => [1, value]],
+  ["deep", (value) => ({ a: [{ b: [value] }], c: "d" })],
+];
+
+function answer(result: { ok: true; value: unknown } | { ok: false; error: string }) {
+  if (!result.ok) throw new Error(result.error);
+  return result.value;
+}
+
+export async function checkEveryValue(service: Shapes, direct: boolean) {
+  const bytes = new Uint8Array(1);
+  const ways: Way[] = [
+    ["argument", (value) => service.sameJson(value)],
+    ["beside bytes", (value) => service.sameBeside(value, bytes)],
+    ["later", (value) => service.sameLater(value)],
+    [LATER, async (value) => answer(await service.askJsonLater(() => value))],
+    ...(direct
+      ? ([["answer of a callback", (value) => answer(service.askJson(() => value))]] as Way[])
+      : []),
+  ];
+  const broken: string[] = [];
+  let same = 0;
+  let refused = 0;
+  for (const [kind, value] of everyKind())
+    for (const [place, put] of places)
+      for (const [way, send] of ways) {
+        const given = put(value);
+        // The types let neither into a field that takes any JSON. Rust would see where the bytes lie,
+        // or the digits, because its JSON type cannot tell that they stand for something.
+        if (
+          way !== "argument" &&
+          way !== "later" &&
+          (typeof value === "bigint" || value instanceof Uint8Array)
+        )
+          continue;
+        // This one waits for a promise, as it should. These never settle.
+        if (given instanceof Promise && way === LATER) continue;
+        let got: unknown;
+        try {
+          got = await send(given as never);
+        } catch {
+          refused++;
+          continue;
+        }
+        try {
+          assert.deepStrictEqual(got, data(given));
+          same++;
+        } catch {
+          broken.push(`${kind} ${place}, ${way}: ${JSON.stringify(got)}`);
+        }
+      }
+  assert.deepEqual(broken, []);
+  // Refusing everything would keep the law too.
+  assert(same > 100 && refused > 100, `${same} arrived and ${refused} were refused`);
+
+  // Rust's own numbers arrive as they are, whichever way this host and this length choose.
+  const odd = [Number.NaN, Infinity, -Infinity, -0, 0.1];
+  for (const [which, number] of odd.entries())
+    assert.deepStrictEqual(service.oddNumber(which), number);
+  for (const count of [1, 5, 200]) {
+    const expected = Array.from({ length: count }, (_, which) => {
+      const exact = odd[which % 5]!;
+      return { exact, short: exact, maybe: which % 2 ? null : exact, pair: [exact, 1] };
+    });
+    // Twice, because the first answer decides how the next one crosses.
+    for (let time = 0; time < 3; time++) assert.deepStrictEqual(service.readings(count), expected);
+  }
+}

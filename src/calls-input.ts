@@ -58,24 +58,99 @@ const aligned = (length: number) => Math.ceil(length / 8) * 8;
 /** Bytes found inside JSON. */
 type Beside = { parts: Uint8Array[]; length: number };
 
-/** Replace bytes at any depth by where they lie beside the JSON, and big integers by their digits. */
-function pack(value: unknown, beside: Beside): unknown {
-  if (typeof value === "bigint") return String(value);
-  if (typeof value !== "object" || value === null) return value;
-  if (isUint8Array(value)) {
+/** Rust reads no deeper, and a value that contains itself never ends. */
+const DEEPEST = 128;
+
+const REMEDIES: Record<string, string> = {
+  Promise: "Await it first.",
+  Map: "Pass Object.fromEntries(map).",
+  Set: "Pass [...set].",
+  function: "Only an argument of its own can be a function.",
+};
+
+const lost = (kind: string, key: string) =>
+  new TypeError(
+    "JSON would lose this " +
+      kind +
+      (key ? " at " + JSON.stringify(key) : "") +
+      ". " +
+      (REMEDIES[kind] ??
+        "Pass null for no value, a plain object, a list, or numbers as an argument of their own."),
+  );
+
+const prototypeOf = Object.getPrototypeOf as (value: object) => object | null;
+
+/**
+ * The one judge of what crosses inside JSON. It returns what to print, or throws while nothing ran.
+ *
+ * Printing alone gives {} or null for whatever it has no word for, and Rust would run as if the
+ * caller had given nothing. So this names what is allowed, and everything else is refused. A list of
+ * what is lost would miss the next class a host adds. Bytes become their place beside the JSON and
+ * big integers their digits, where the call has room for them.
+ */
+function cross(value: unknown, beside: Beside | undefined, key: string, depth: number): unknown {
+  switch (typeof value) {
+    case "string":
+    case "boolean":
+    case "undefined":
+      return value;
+    case "number":
+      if (Number.isFinite(value)) return value;
+      throw lost(String(value), key);
+    case "bigint":
+      if (beside) return String(value);
+  }
+  if (typeof value !== "object") throw lost(typeof value, key);
+  if (value === null) return value;
+  if (depth === DEEPEST)
+    throw new TypeError("This value contains itself or lies deeper than " + DEEPEST + " levels.");
+  if (Array.isArray(value)) {
+    let changed: unknown[] | undefined;
+    for (let index = 0; index < value.length; index++) {
+      const item: unknown = value[index];
+      const crossed = cross(item, beside, key, depth + 1);
+      if (crossed !== item) (changed ??= value.slice())[index] = crossed;
+    }
+    return changed ?? value;
+  }
+  const prototype = prototypeOf(value);
+  // The second test finds the plain objects of another page or realm.
+  const plain =
+    prototype === Object.prototype || prototype === null || prototypeOf(prototype) === null;
+  if (!plain && beside && isUint8Array(value)) {
     const bytes = byteSpan(value);
     const place = [beside.length, bytes.length];
     beside.parts.push(bytes);
     beside.length += bytes.length;
     return place;
   }
-  if (Array.isArray(value)) return value.map((item) => pack(item, beside));
-  // Objects of the service and dates print themselves.
-  if ("toJSON" in value) return value;
-  const entries = Object.entries(value);
-  // Without fields it may be a Map, which printing refuses. A copy would hide that.
-  if (!entries.length) return value;
-  return Object.fromEntries(entries.map(([key, item]) => [key, pack(item, beside)]));
+  if (!plain && arrayKind(value)) throw lost(arrayKind(value)!, key);
+  // Objects of the service and dates say themselves what they are.
+  if ("toJSON" in value && typeof value.toJSON === "function") {
+    const said: unknown = value.toJSON(key);
+    if (said === null && tag(value) === "Date") throw lost("invalid Date", key);
+    return cross(said, beside, key, depth + 1);
+  }
+  if (!plain) {
+    const kind = tag(value);
+    if (/^(Number|String|Boolean)$/.test(kind))
+      return cross(value.valueOf(), beside, key, depth + 1);
+    if (kind !== "Object") throw lost(kind, key);
+  }
+  let empty = true;
+  let changed: Record<string, unknown> | undefined;
+  // Listing the fields first would take several times as long.
+  for (const name in value) {
+    if (!Object.hasOwn(value, name)) continue;
+    empty = false;
+    const item = (value as Record<string, unknown>)[name];
+    const crossed = cross(item, beside, name, depth + 1);
+    // The copy already has the field, so even one named __proto__ is only overwritten.
+    if (crossed !== item) (changed ??= { ...value })[name] = crossed;
+  }
+  // A class that shows no fields keeps its state where printing cannot see it.
+  if (empty && !plain) throw lost("object without fields of its own", key);
+  return changed ?? value;
 }
 
 function framed(text: string, beside?: Beside, offset = 0): Uint8Array {
@@ -99,45 +174,11 @@ function framed(text: string, beside?: Beside, offset = 0): Uint8Array {
 /** The service whose arguments are being printed. It accepts only objects of its own. */
 export let printing: object | undefined;
 
-/** JSON prints these as null or {}, so Rust would run as if the caller had given nothing. */
-function refuseLost(value: unknown, key = ""): void {
-  let kind: string;
-  if (typeof value === "number") {
-    if (Number.isFinite(value)) return;
-    kind = String(value);
-  } else {
-    if (typeof value !== "object" || value === null) return;
-    if (Array.isArray(value)) {
-      for (const item of value) refuseLost(item, key);
-      return;
-    }
-    let empty = true;
-    // Listing the fields first would take several times as long.
-    for (const name in value) {
-      if (!Object.hasOwn(value, name)) continue;
-      empty = false;
-      refuseLost((value as Record<string, unknown>)[name], name);
-    }
-    if (!empty) return;
-    kind = tag(value);
-    if (!(/^(Map|Set)$/.test(kind) || (kind === "Date" && Number.isNaN(Number(value))))) return;
-  }
-  throw new TypeError(
-    "JSON would lose this " +
-      kind +
-      (key ? " at " + JSON.stringify(key) : "") +
-      ". Pass null for no value, a plain object, a list, or numbers as an argument of their own.",
-  );
-}
-
-function print(service: object, value: unknown): string | undefined {
+function print(service: object, value: unknown, beside?: Beside): string | undefined {
   const outer = printing;
   printing = service;
   try {
-    const text = JSON.stringify(value);
-    // Only these two can hide a loss. Every other request is spared the walk.
-    if (/null|{}/.test(text)) refuseLost(value);
-    return text;
+    return JSON.stringify(cross(value, beside, "", 0));
   } finally {
     printing = outer;
   }
@@ -174,13 +215,14 @@ export function encode(
     const lifetime = share || takes.length > 1 || object !== undefined ? "borrow" : "snapshot";
     for (const [index, crosses] of takes.entries()) {
       // A missing argument becomes null, which Rust reads as None or refuses.
-      if (crosses === "json") json.push(args[index]);
+      // A function has become its number by now.
+      if (crosses === "json" || crosses === "function") json.push(args[index]);
       else if (crosses !== "text")
         arrays.push(arrayBytes(form.name, crosses, args[index], lifetime));
     }
     if (json.length) {
       if (form.packs) beside = { parts: [], length: 0 };
-      text = print(service, beside ? pack(json, beside) : json) ?? "";
+      text = print(service, json, beside) ?? "";
       if (!beside?.parts.length) beside = undefined;
     }
   }
@@ -231,7 +273,7 @@ function callbackReply(id: number, status: "answer" | "failure", text: string, b
 /** Throws where the value cannot cross, so the caller of an immediate call learns it as well as Rust. */
 export function callbackAnswer(id: number, service: object, value: unknown): Uint8Array {
   const beside: Beside = { parts: [], length: 0 };
-  const text = print(service, pack(value, beside)) ?? "null";
+  const text = print(service, value, beside) ?? "null";
   return callbackReply(id, "answer", text, beside.parts.length ? beside : undefined);
 }
 

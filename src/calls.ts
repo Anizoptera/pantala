@@ -558,9 +558,15 @@ function openService<T extends object>(
   // across reentrant calls, but each call releases only its own numbers.
   function lend(form: CallForm, args: unknown[]) {
     let slots: number[] | undefined;
-    for (let index = 0; index < args.length; index++) {
+    for (const [index, crosses] of form.takes.entries()) {
+      if (crosses !== "function") continue;
       const argument = args[index];
-      if (typeof argument !== "function") continue;
+      if (typeof argument !== "function") {
+        reclaim(slots);
+        throw new TypeError(
+          "Pass a function to " + form.name + " as argument " + (index + 1) + ".",
+        );
+      }
       if (!slots && !form.later) connect(form.name);
       functions.set(++lastFunction, argument as (...args: unknown[]) => unknown);
       args[index] = lastFunction;

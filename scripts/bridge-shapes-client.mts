@@ -2,6 +2,7 @@
 // Where a value comes back differently from theirs, docs/compatibility.md tells it too.
 import { strict as assert } from "node:assert";
 import { addonCalls, nativeCalls, openService, wasmCalls } from "native-boundary/binding";
+import { checkEveryValue } from "./every-value.mts";
 // @ts-ignore The import exists only there.
 import { shapes } from "./shapes.ts";
 // @ts-ignore The import exists only there.
@@ -25,6 +26,7 @@ export async function checkBridgeShapes(
     if (!opened.ok) throw new AggregateError(opened.error.causes, opened.error.message);
     assert.equal(opened.route, route);
     checkValues(opened.value);
+    await checkEveryValue(opened.value, !(route === "Node-API" || (scoped && route === "FFI")));
     checkCallback(opened.value, route === "Node-API" || (scoped && route === "FFI"));
     checkObjects(opened.value);
     await checkLater(opened.value, route);
@@ -58,6 +60,12 @@ function checkValues(service: Shapes) {
   // @ts-expect-error a Date is no text
   assert.throws(() => service.halfEmpty([new Date(Number.NaN)]), TypeError);
   assert.deepEqual([service.addOrOne(1), service.addOrOne(1, 5)], [2, 6]);
+  // A function crosses as a number, which Rust must never take for one of the caller.
+  // @ts-expect-error a function is no number
+  assert.throws(() => service.addOrOne(() => 1), /lose this function/);
+  // @ts-expect-error a number is no function
+  assert.throws(() => service.catch(1), /Pass a function to catch as argument 1/);
+  assert.throws(() => service.sameJson(Promise.resolve(1) as never), /Await it first/);
   assert.deepEqual(service.nestedNumbers(), [[[1]], [[1]]]);
 
   // Keys stay data, whatever they mean to JavaScript or C.
@@ -264,7 +272,7 @@ async function checkLater(service: Shapes, route: string) {
   cyclic.self = cyclic;
   for (const [answer, reason] of [
     [async () => new Map() as never, /JSON would lose this Map/],
-    [async () => cyclic as never, /circular|cyclic|call stack/i],
+    [async () => cyclic as never, /contains itself/],
     [() => Promise.reject(new Error("no name")), /no name/],
   ] as const) {
     const failed = await service.introduceLater(answer, greetLater);

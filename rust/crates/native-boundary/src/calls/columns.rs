@@ -4,7 +4,7 @@
 //! A column holds one field of every record. The column of a nested record holds a column for each
 //! of its fields, and the column of a list holds the lengths and one column with all elements.
 //!
-//! The answer must equal what JSON would give, because the caller cannot see which one crossed.
+//! The answer must equal what `Reply::json` would give, because the caller cannot see which one crossed.
 //! Whatever has no column, or would look different in JSON, leaves the whole list to JSON.
 
 use std::fmt;
@@ -384,12 +384,7 @@ impl<'a> Serializer for Cell<'a> {
     }
 
     fn serialize_f64(self, value: f64) -> Result<(), NoColumns> {
-        // JSON has no NaN and no infinity, and its writer puts null there.
-        if value.is_finite() {
-            self.number(value)
-        } else {
-            self.null()
-        }
+        self.number(value)
     }
 
     fn serialize_bool(self, value: bool) -> Result<(), NoColumns> {

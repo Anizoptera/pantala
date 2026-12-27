@@ -55,7 +55,7 @@ type ReplyHandles = {
   release(id: number): void;
 };
 
-/** JSON in which arrays that start with a secret number stand for objects, big integers and the bytes beside it. */
+/** JSON in which arrays that start with a secret number stand for objects, big integers, NaN, infinities and the bytes beside it. */
 function readBeside(bytes: Uint8Array, handles: ReplyHandles): unknown {
   if (bytes.length < HEADER) invalidReply();
   const header = new DataView(bytes.buffer, bytes.byteOffset, HEADER);
@@ -79,7 +79,9 @@ function readBeside(bytes: Uint8Array, handles: ReplyHandles): unknown {
 
   function revive(value: unknown[]) {
     const [, first, second] = value as [number, number | string, number | string];
-    if (typeof first === "string") return failures ? null : BigInt(first);
+    // The digits of a big integer, or a number JSON has no word for.
+    if (typeof first === "string")
+      return failures ? null : /\d/.test(first) ? BigInt(first) : Number(first);
     if (!Number.isSafeInteger(first) || first < 0) invalidReply();
     if (typeof second === "string")
       return failures ? handles.release(first) : handles.wrap(second, first);

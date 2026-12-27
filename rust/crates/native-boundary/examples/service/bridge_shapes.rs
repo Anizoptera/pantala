@@ -162,6 +162,15 @@ pub struct Visit {
     others: Vec<Held<shapes::Bird>>,
 }
 
+/// Numbers that JSON has no word for, in every place a field can be.
+#[derive(Clone, Serialize, TS)]
+pub struct Reading {
+    exact: f64,
+    short: f32,
+    maybe: Option<f64>,
+    pair: (f64, u8),
+}
+
 #[calls::export]
 pub mod shapes {
     use native_boundary::calls::{BigInt, Bytes, Callback, Stream};
@@ -249,6 +258,46 @@ pub mod shapes {
 
     pub fn same_json(value: serde_json::Value) -> serde_json::Value {
         value
+    }
+
+    /// The same, where JavaScript also looks for bytes.
+    pub fn same_beside(value: serde_json::Value, bytes: Bytes) -> serde_json::Value {
+        drop(bytes);
+        value
+    }
+
+    /// The same, after a turn in a queue.
+    pub async fn same_later(value: serde_json::Value) -> serde_json::Value {
+        value
+    }
+
+    pub fn ask_json(ask: Callback<(), serde_json::Value>) -> Result<serde_json::Value, String> {
+        ask.call(()).map_err(|error| error.to_string())
+    }
+
+    pub async fn ask_json_later(
+        ask: Callback<(), serde_json::Value>,
+    ) -> Result<serde_json::Value, String> {
+        ask.request(()).await.map_err(|error| error.to_string())
+    }
+
+    /// NaN, both infinities, -0 and 0.1 in turn.
+    pub fn odd_number(which: usize) -> f64 {
+        [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -0.0, 0.1][which % 5]
+    }
+
+    /// A long list crosses as columns and a short one as JSON.
+    pub fn readings(count: usize) -> Vec<Reading> {
+        let reading = |which| {
+            let exact = odd_number(which);
+            Reading {
+                exact,
+                short: exact as f32,
+                maybe: (which % 2 == 0).then_some(exact),
+                pair: (exact, 1),
+            }
+        };
+        (0..count).map(reading).collect()
     }
 
     pub fn deep_json(depth: u32) -> serde_json::Value {

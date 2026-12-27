@@ -214,7 +214,7 @@ export type ArrayForm = "u8" | "i8" | "u16" | "i16" | "u32" | "i32" | "f32" | "f
 export type CallForm = {
   readonly name: string;
   /** How each argument crosses. A lone string is bare text. */
-  readonly takes: readonly ("text" | "json" | ArrayForm)[];
+  readonly takes: readonly ("text" | "json" | "function" | ArrayForm)[];
   readonly returns: "nothing" | "text" | "json" | "object" | "stream" | ArrayForm;
   /** Whether the answer is a result object. */
   readonly fails: boolean;
@@ -224,8 +224,6 @@ export type CallForm = {
   readonly object?: string;
   /** Whether it returns a promise. */
   readonly later?: true;
-  /** Whether it can run a JavaScript function before it returns. */
-  readonly callsBack?: true;
   /** Whether it cleans up after a cancellation and then still answers. */
   readonly endsItself?: true;
   /** Whether it starts at once, however many calls run. */
@@ -338,10 +336,11 @@ export function offerBuilds<T extends object>(
   if (native !== undefined) offers.push(nativeCalls(native, table));
   if (builds.addon) {
     const { file, serve, exportsInUse } = builds.addon;
-    // The addon led FFI on small Node calls, but cannot return an immediate callback.
+    // The addon led FFI on small Node calls, but cannot run a function before the call returns.
     // Permission and actual availability are checked on open.
     const node = typeof Bun === "undefined" && !("Deno" in globalThis);
-    const first = node && !table.calls.some(({ callsBack }) => callsBack);
+    const first =
+      node && !table.calls.some(({ later, takes }) => !later && takes.includes("function"));
     offers.splice(first ? 0 : offers.length, 0, addonCalls(file, serve, table, exportsInUse));
   }
   // This build polls on the JS thread. It can still serve callbacks an addon refuses.

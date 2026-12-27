@@ -322,6 +322,16 @@ fn mark<S: Serializer>(
     }
 }
 
+/// Write NaN or an infinity, spelled the way JavaScript reads it.
+pub(super) fn mark_odd_number<S: Serializer>(serializer: S, value: f64) -> Result<S::Ok, S::Error> {
+    let word = match value {
+        f64::INFINITY => "Infinity",
+        f64::NEG_INFINITY => "-Infinity",
+        _ => "NaN",
+    };
+    mark(serializer, |_, _| Ok(format!("[{},\"{word}\"]", secret())))
+}
+
 impl<T: Object> Serialize for Held<T> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         mark(serializer, |port, beside| {

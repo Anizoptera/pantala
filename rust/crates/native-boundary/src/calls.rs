@@ -68,6 +68,7 @@ pub use held::Object;
 pub use held::{BigInt, Bytes, Held};
 #[doc(hidden)]
 pub use numbers::{memory, numbers};
+use odd_numbers::WithOddNumbers;
 #[doc(hidden)]
 pub use port::Port;
 pub use stream::Stream;
@@ -79,6 +80,7 @@ mod habit;
 mod held;
 mod loaded;
 mod numbers;
+mod odd_numbers;
 mod pool;
 mod port;
 mod stream;
@@ -218,10 +220,10 @@ impl Reply<'_> {
         value: &(impl Serialize + ?Sized),
     ) -> Result<(), Failure> {
         let (written, beside) = held::writing(port, || {
-            value.serialize(&mut serde_json::Serializer::with_formatter(
+            value.serialize(WithOddNumbers(&mut serde_json::Serializer::with_formatter(
                 &mut *self,
                 SafeIntegers,
-            ))
+            )))
         });
         written.map_err(|error| Failure {
             outcome: Outcome::Lost,

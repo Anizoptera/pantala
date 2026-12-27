@@ -54,6 +54,12 @@ assert(
 const native = nativeCalls(file, textSearch);
 const wasm = wasmCalls(readFileSync(moduleFile), textSearch);
 
+const asJson = (value: unknown): unknown => {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (Array.isArray(value)) return value.map(asJson);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, asJson(item)]));
+};
 const same = (numbers: ArrayLike<number>, wanted: ArrayLike<number>) =>
   assert.deepEqual(Array.from(numbers), Array.from(wanted));
 
@@ -120,13 +126,16 @@ function check(service: TextSearch, route: string) {
   const converted = Object.defineProperty(new Int16Array([3, 5]), "length", { value: 0 });
   same(service.scale(converted as unknown as number[], 2), [6, 10]);
 
-  // Records cross as columns when they are flat. The caller must see what JSON would have given.
+  // Records cross as columns when they are flat. The caller must see what JSON would have given, and
+  // the NaN that JSON has no word for.
   const json = (count: number, change?: "noNote" | "nested" | "notFinite" | "ratio") =>
     JSON.parse(service.listRowsJson(count, change));
   for (const count of [0, 1, 7, 8, 9, 5000])
     for (const change of [undefined, "noNote", "nested", "notFinite", "ratio"] as const) {
       const rows = service.listRows(count, change);
       const wanted = json(count, change);
+      if (change === "notFinite" && count)
+        wanted.find((row: { score: unknown }) => row.score === null).score = Number.NaN;
       assert.deepStrictEqual(rows, wanted);
       // The order of the fields too.
       assert.equal(JSON.stringify(rows), JSON.stringify(wanted));
@@ -138,7 +147,8 @@ function check(service: TextSearch, route: string) {
     assert.equal(JSON.stringify(groups), JSON.stringify(wanted));
   }
   for (let seed = 0; seed < 400; seed++) {
-    const anything = service.listAnything(seed, seed % 90);
+    // Rust prints null for NaN and infinities here. every-value.mts checks that they arrive.
+    const anything = asJson(service.listAnything(seed, seed % 90));
     const wanted = JSON.parse(service.listAnythingJson(seed, seed % 90));
     assert.deepStrictEqual(anything, wanted, "seed " + seed);
     assert.equal(JSON.stringify(anything), JSON.stringify(wanted), "seed " + seed);
