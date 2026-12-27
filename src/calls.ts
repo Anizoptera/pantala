@@ -85,6 +85,7 @@ export function openService<T extends object>(
   function stayAwake() {
     awake = true;
     host?.busy();
+    host?.await?.();
   }
   function ended() {
     if (--accepted) return;
@@ -457,24 +458,26 @@ export function openService<T extends object>(
     };
   }
 
-  // Runs when Rust says its queue is no longer empty. It says so once, so whoever stops early has
-  // to come back.
-  let returning = false;
+  // Runs when Rust says its queue is no longer empty. It says so once and is silent until the queue
+  // was emptied, so whoever stops early has to come back.
+  let delivering = false;
   function drain() {
-    if (returning) return;
+    if (delivering) return;
+    delivering = true;
+    deliver();
+  }
+  // Waiting for a signal that never comes would keep the process, or its exit, waiting too.
+  const expectsSignal = () => awake && !delivering && pending.size + leaving.size > 0;
+  function deliver() {
     const end = turnEnds();
     try {
       // Handling an event can close the port.
       for (;;) {
         const event = port ? request(NEXT_EVENT, new Uint8Array([0])) : undefined;
-        if (!event?.length) return;
+        if (!event?.length) break;
         receive(event);
         if (performance.now() < end) continue;
-        returning = true;
-        nextTurn(() => {
-          returning = false;
-          drain();
-        });
+        nextTurn(deliver);
         return;
       }
     } catch (cause) {
@@ -489,6 +492,8 @@ export function openService<T extends object>(
         release();
       }
     }
+    delivering = false;
+    host?.await?.();
   }
 
   function receive(event: Uint8Array) {
@@ -577,7 +582,7 @@ export function openService<T extends object>(
   // startup can still fail after OPEN_PORT, so unwind in normal close order.
   const methods = table.parts ? Object.freeze(Object.fromEntries(joined)) : exports!;
   if (table.port) {
-    host = makePort({ drain, invoke });
+    host = makePort({ drain, expectsSignal, invoke });
     try {
       port = JSON.parse(decoder.decode(request(OPEN_PORT, address(host.signal))));
       host.listen(port);

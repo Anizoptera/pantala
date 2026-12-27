@@ -20,8 +20,10 @@ export function nextTurn(work: () => void) {
 
 /** What Rust makes JavaScript do. */
 export type PortHooks = {
-  /** Take every waiting event. */
+  /** Take every waiting event. This can go on in later turns. */
   drain(): void;
+  /** Whether Rust owes an answer that somebody waits for and will signal. */
+  expectsSignal(): boolean;
   /** Run a function on this thread, now. */
   invoke(slot: number, length: number): void;
 };
@@ -39,6 +41,8 @@ export type PortHost = {
   /** Keep the process alive while an answer is due. */
   busy(): void;
   idle(): void;
+  /** Wait for the next signal, where the host has to. Called whenever one can be expected. */
+  await?(): void;
   /** Look for events after a step that can create some on this thread. */
   poke?(): void;
   close(): void;
@@ -112,15 +116,14 @@ function denoPort(
   const reply = new Uint8Array(ROOM);
   let invoke: DenoCallback | undefined;
   let call = 0;
-  let due = false;
   let waiting = false;
-  // Wait only while an answer is due. The wait itself keeps Deno running, and cancelling ends it.
+  // The wait itself keeps Deno running. Cancelling ends it.
   async function wait() {
+    if (waiting || !hooks.expectsSignal()) return;
     waiting = true;
-    do {
-      waiting = due && (await enter(call, new Uint8Array([1]), 1, reply, ROOM)) % 4 === 0;
-      if (waiting) hooks.drain();
-    } while (waiting);
+    const signalled = (await enter(call, new Uint8Array([1]), 1, reply, ROOM)) % 4 === 0;
+    waiting = false;
+    if (signalled) hooks.drain();
   }
   return {
     signal: 0n,
@@ -134,13 +137,9 @@ function denoPort(
     listen(port) {
       call = ((port << 12) | NEXT_EVENT) >>> 0;
     },
-    busy() {
-      due = true;
-      if (!waiting) void wait();
-    },
-    idle() {
-      due = false;
-    },
+    busy() {},
+    idle() {},
+    await: () => void wait(),
     close() {
       afterwards(() => invoke?.close());
     },
@@ -236,19 +235,12 @@ function workerPort(
 ): PortHost {
   let worker: Worker | undefined;
   let stop: (() => void) | undefined;
-  // Node can revoke FFI between the last answer and exit. A blocked worker
-  // then has no wakeup. Allow one outstanding wait, rearmed only after drain.
-  let busy = false;
+  // Node can revoke FFI between the last answer and exit. Nothing could wake a blocked worker then,
+  // so it waits only while an answer is due.
   let waiting = false;
-  function arm() {
-    if (!busy || waiting) return;
-    waiting = true;
-    worker?.postMessage(true, noTransfers);
-  }
   function deliver() {
-    hooks.drain();
     waiting = false;
-    arm();
+    hooks.drain();
   }
   return {
     signal: 0n,
@@ -269,16 +261,12 @@ function workerPort(
       if (!atExit.size) process.once("exit", closeAll);
       atExit.add(stop);
     },
-    busy() {
-      worker?.ref();
-      if (canClose) {
-        busy = true;
-        arm();
-      }
-    },
-    idle() {
-      busy = false;
-      worker?.unref();
+    busy: () => worker?.ref(),
+    idle: () => worker?.unref(),
+    await() {
+      if (!canClose || waiting || !hooks.expectsSignal()) return;
+      waiting = true;
+      worker?.postMessage(true, noTransfers);
     },
     close() {
       if (canClose) worker?.postMessage(false, noTransfers);

@@ -16,6 +16,15 @@ async function requireWithheld(file: string) {
     assert(!shipped.includes(withheld), file + " reveals the withheld name " + withheld);
 }
 
+// It normally takes a second. Killing it here names it, long before the whole check counts as frozen.
+async function requireEnd(command: string[]) {
+  const client = Bun.spawn(command, { stdout: "ignore", stderr: "pipe", timeout: 60_000 });
+  const said = await new Response(client.stderr).text();
+  const code = await client.exited;
+  if (code)
+    throw new Error(`${command.join(" ")} ended with ${client.signalCode ?? code}.\n${said}`);
+}
+
 // Keep the importer outside this package's self-reference and path aliases.
 // A hard kill skips finally. Identify the owner so abandoned installs can be
 // distinguished from concurrent checks between reads.
@@ -28,6 +37,7 @@ try {
   const serviceWasm = join(dir, "service.wasm");
   const serviceClient = join(dir, "service-client.mts");
   const permissions = join(dir, "worker-permission.mts");
+  const idleClient = join(dir, "idle-client.mts");
   const shapes = join(dir, "shapes." + suffix);
   const cClient = join(dir, "c-client.mts");
   const wasmClient = join(dir, "wasm-client.mts");
@@ -44,6 +54,7 @@ try {
     mkdir(installed, { recursive: true }),
     copyFile("scripts/service-client.mts", serviceClient),
     copyFile("scripts/worker-permission.mts", permissions),
+    copyFile("scripts/idle-client.mts", idleClient),
     copyFile("scripts/bridge-shapes-client.mts", join(dir, "bridge-shapes-client.mts")),
     copyFile("scripts/every-value.mts", join(dir, "every-value.mts")),
     copyFile("scripts/every-ending.mts", join(dir, "every-ending.mts")),
@@ -105,6 +116,7 @@ try {
   await $`tar -xzf ${archive} -C ${installed} --strip-components 1`;
   const builds = [service, serviceWasm, serviceAddon];
   const restricted = `--permission --allow-fs-read=${dir} --allow-fs-write=${dir}`.split(" ");
+  const isolated = ["--no-prompt", "--cached-only", "--node-modules-dir=manual"];
   const clients = together([
     // Each launch forbids or lacks the routes it names.
     $`bun --no-addons ${withheldClient} Node-API ${builds}`,
@@ -139,6 +151,10 @@ try {
     // It reads the crash message through a pointer, which Deno grants only for every library.
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi --allow-read ${bloodClient} ${blood} ${shapes} ${bloodModule}`,
     checkServerless(dir, installed, serviceWasm),
+    requireEnd(["bun", idleClient, service]),
+    requireEnd(["node", idleClient, service]),
+    requireEnd(["node", ...restricted, "--allow-ffi", "--allow-worker", idleClient, service]),
+    requireEnd(["deno", "run", ...isolated, `--allow-ffi=${service}`, idleClient, service]),
     $`bun ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     $`bun ${serviceClient} ${serviceExact} ${serviceWasm} ${serviceAddon}`,
     $`node ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
