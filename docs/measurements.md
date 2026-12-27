@@ -62,6 +62,16 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+**Separate inspection from entry.** With the stripped macOS example and a new process per case, open a missing path first through `nativeCalls` on Deno. Switching from `node:fs` to native stat reduced CPU from 4.80 to 1.01 ms for a fresh open and 3.47 to 0.53 ms for a cached one. Both packed clients refused a missing path and a directory, reported a failed check for a child of a regular file and reversed text on a real library. Inspection cannot bound entry. On separate fresh copies, time just the host FFI load of the search symbol, then verify its type fingerprint.
+
+| Host | First load, elapsed / CPU (ms) | Same path loaded again, elapsed / CPU (ms) |
+|---|---:|---:|
+| Bun | **165.49** / 2.91 | 0.07 / 0.07 |
+| Node | **53.99** / 1.77 | 0.11 / 0.11 |
+| Deno | **64.44** / 5.50 | 0.41 / 0.41 |
+
+These are synchronous calls without the package. The second keeps the first mapping live. It does not measure a replacement file or a separate process.
+
 **On-demand reply workers.** Run the same macOS route comparison below at `01c4ad4` (packed JS SHA-256 `bb16bff9aa5a4a56bb9d17993345e1812d168faaaa53d188856c4a6e93e2f8dd`). All twelve route runs returned matching answers. Charge first use to the route. Below are the longest gaps in ms for services that can start a reply worker.
 
 | Route | Open | First delayed call | Second open |

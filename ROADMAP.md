@@ -7,6 +7,7 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 ## Readiness before release
 
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms including repeated opens. Bun's host loader alone crossed 32 ms on fresh files. Deno first opens and a Node FFI second open exceeded 4 ms CPU. Preserve synchronous calls, callback affinity and single entry.
+  - [ ] Use the Node FFI module selected by the permission check without constructing another resolver. Edits: src/native.ts. Verify the direct symbol and the unavailable route on packaged clients.
 - [ ] Keep worker startup and delivery below 4 ms on the parent. Deno exceeded 8 ms before the first message and Node FFI missed 4 ms during work. Include Deno addon first submission and first use of a sibling. Require the actual reply and natural exit for each transport.
 - [ ] On recurrence of Deno callback intervals above 20 ms CPU, trace the host and callback replies together. The isolated timer comparison reproduced elapsed gaps only. Preserve count, sum and first progress.
 - [ ] Keep Bun automatic callback delivery and Node Wasm streams below 4 ms elapsed. The paired controls and repeat jobs passed. On recurrence trace scheduling and delivery together, retaining the count, sum and row order checks.

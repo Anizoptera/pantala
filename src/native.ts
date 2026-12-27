@@ -6,6 +6,23 @@ import { rollBack } from "./release";
 const nodeModule = () => process.getBuiltinModule("node:module");
 const nodeFiles = () => process.getBuiltinModule("node:fs");
 
+// Loading node:fs on Deno can spend a frame before the first stat even
+// starts. Both readers follow links and expose missing paths as ENOENT.
+type DenoFile = { isFile: boolean };
+type DenoFiles = {
+  stat(path: string): Promise<DenoFile>;
+  statSync(path: string): DenoFile;
+  permissions: {
+    querySync(spec: { name: "ffi" | "read"; path?: string }): { state: string };
+  };
+};
+const denoFiles = () => (globalThis as { Deno?: DenoFiles }).Deno;
+
+function inspectionFailure(error: unknown) {
+  if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") return "file unavailable";
+  throw error;
+}
+
 export const hasNativeLoader = () => typeof globalThis.process?.getBuiltinModule === "function";
 
 // Some hosts expose Node's permission API but implement no checks.
@@ -56,15 +73,7 @@ function fileAccess(file: string, system = false) {
   if (typeof file !== "string" || !file || (!system && !isAbsolute(file)) || file.includes("\0")) {
     throw new TypeError("Pass an absolute native library filename.");
   }
-  const deno = (
-    globalThis as {
-      Deno?: {
-        permissions: {
-          querySync(spec: { name: "ffi" | "read"; path?: string }): { state: string };
-        };
-      };
-    }
-  ).Deno;
+  const deno = denoFiles();
   function canInspect() {
     return deno
       ? deno.permissions.querySync({ name: "read", path: file }).state === "granted"
@@ -85,9 +94,14 @@ function fileAccess(file: string, system = false) {
         deferred.push(file);
         return;
       }
-      return nodeFiles().statSync(file, { throwIfNoEntry: false })?.isFile()
-        ? undefined
-        : "file unavailable";
+      try {
+        const found = deno
+          ? deno.statSync(file).isFile
+          : nodeFiles().statSync(file, { throwIfNoEntry: false })?.isFile();
+        return found ? undefined : "file unavailable";
+      } catch (error) {
+        return inspectionFailure(error);
+      }
     },
   };
 }
@@ -105,10 +119,13 @@ export function checkFiles(check: (files: string[]) => string | undefined) {
 
 async function inspectFile(file: string) {
   try {
-    return (await nodeFiles().promises.stat(file)).isFile() ? undefined : "file unavailable";
+    const deno = denoFiles();
+    const found = deno
+      ? (await deno.stat(file)).isFile
+      : (await nodeFiles().promises.stat(file)).isFile();
+    return found ? undefined : "file unavailable";
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "file unavailable";
-    throw error;
+    return inspectionFailure(error);
   }
 }
 
