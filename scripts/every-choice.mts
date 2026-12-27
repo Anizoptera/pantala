@@ -173,7 +173,8 @@ export async function checkEveryChoice(
 ) {
   const noAddon = `${native}.${process.pid}.node`;
   const files = { native, addon, wasm, noAddon };
-  for (const file of node && !withheld.length ? [native, addon] : []) {
+  const replaceable = node ? [native, addon] : deno ? [addon] : [];
+  for (const file of withheld.length ? [] : replaceable) {
     if (!file) continue;
     // Both fresh copies own port one. A waiter following the changed
     // path would wait forever on the idle copy, even during shutdown.
@@ -199,7 +200,8 @@ export async function checkEveryChoice(
       await owner.value.longestWord("a bb").then(
         (word) => assert.equal(word, "bb"),
         (error) => {
-          assert.equal(error.effect, "uncertain");
+          // A synchronous identity check can refuse before submission.
+          assert.equal(error.effect, deno ? "none" : "uncertain");
           assert.match(error.cause.message, /native library changed/);
         },
       );

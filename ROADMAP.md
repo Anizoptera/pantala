@@ -14,7 +14,7 @@ Count [cold startup](docs/measurements.md#turns-of-about-2-ms) on the caller. Ke
 
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms. Separate first use of a file, a new binding and a new owner. Each host's FFI loader and both Bun addon loaders crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry.
 - [ ] Keep worker startup below 4 ms on the parent. Deno exceeded 32 ms before ready. Even an echo worker exceeded 4 ms in construction. Measure construction separately from ready, first use of a sibling and exit.
-- [ ] Keep Deno addon listener creation below 4 ms on first delayed use of each port. Check the first reply, two concurrent results and natural exit. Preserve direct calls without listener startup.
+- [ ] Keep Deno addon listener creation below 4 ms on first delayed use of each port. Compare a nonblocking wait on the same live Rust port with the worker. Require the first reply, two concurrent results, cancellation and natural exit. Reject a replacement before waiting. Preserve direct calls without listener startup and worker delivery for forwarding-only addons. Edits: src/calls-port.ts, src/calls-deno.ts, src/calls-hosts.ts, scripts/every-choice.mts.
 - [ ] Keep parent delivery below 4 ms through first and reused jobs on Node FFI and Deno addon. Require both replies and natural exit.
 
 ### Synchronous input capture
