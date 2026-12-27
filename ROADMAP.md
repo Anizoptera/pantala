@@ -6,6 +6,9 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
+- [ ] Preserve the cause of a nested Wasm trap across an immediate callback. Verify one callback, uncertain outer effects and refusal of the next call. Edits: scripts/service-client.mts, src/calls.ts, README.md.
+- [ ] Remove redundant callback copies and wakeups. Check direct reentry, delayed answers, cancellation and ordered stream delivery on the packed routes. Edits: src/calls-input.ts, src/calls.ts.
+
 Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same trace, including CPU at the gap. A passing repeat cannot explain a stall. Keep actual answers, cancellation and natural exit in every comparison.
 
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms including repeated opens. Each host's FFI loader alone crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry. Count the loader even when inspection meets the target.

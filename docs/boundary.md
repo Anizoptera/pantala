@@ -66,6 +66,7 @@ A loader's own error can name private paths. It stays in `error.causes`, and the
 - **A generated callback** lives as long as the call that received it. Clear the function and port together when the call ends. A promise kept by the caller can stay pending forever. Its late answer or failure must not run a printer after cancellation.
 - **A C registration** with `keep: true` lives until the library closes. C can distinguish registrations by address even for the same function. Register once and multiplex subscriptions by context where C allows it. Withdrawal in C does not notify the binding. Bound registrations per opening and wait for C to stop using them before closing.
 - **A synchronous callback failure** belongs to the innermost active C call on this JS thread. Save the first cause until C returns and restore the enclosing call on every exit. A queued delivery has no waiting caller and must report separately.
+- **Generated callbacks** prepare either an answer or a failure before sending. Send once. A failed send cannot establish that the producer received nothing. A nested trap stops the service, so preserve the original error for the enclosing caller and never send into the stopped instance.
 
 ## Work that takes time
 
