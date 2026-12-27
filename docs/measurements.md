@@ -60,7 +60,11 @@ Compare two concurrent 10,000-row replies against the JSON result, checking orde
 | Node Wasm | 4.90 → 5.59 | 3.38 → 2.71 | 7.93 → 11.68 | 13.65 → 19.04 |
 | Deno Wasm | 3.73 → 2.91 | 3.73 → 2.78 | 3.87 → 6.82 | 7.65 → 8.67 |
 
-Prefer the smaller slice for native responsiveness. Wasm shares the clock with native ports and can still spend a whole slice inside one poll. Its first reply came later on all three hosts. Do not extrapolate to timer-only hosts. Halving the whole budget from 2 to 0.015625 ms on Bun FFI raised the two-reply time with timer continuations from 5.38 to 135.02 ms, versus 4.14 to 5.31 with `setImmediate` (third of four sorted samples).
+Prefer the smaller slice for native responsiveness. Wasm shares the clock with native ports and can still spend a whole slice inside one poll. Its first reply came later on all three hosts. Do not extrapolate to timer-only hosts. Repeatedly halving the whole budget from 2 to 0.015625 ms on Bun FFI raised the two-reply time with timer continuations from 5.38 to 135.02 ms, versus 4.14 to 5.31 with `setImmediate` (third of four sorted samples).
+
+**Where yielding stops.** On the same release Wasm build, bracket each event request through collection and each decoder step with the thread CPU clock. Across ten pairs per host the largest single request took 5.09 ms on Bun, 4.40 on Node and 3.92 on Deno. The largest decoder steps took 0.98, 0.59 and 0.76 ms. The producer's `list_rows_later` constructs all rows without suspending. Shortening a JS slice cannot interrupt that work. Use a pull stream for incremental results.
+
+On those same instances, alternate six submissions per input kind to `runningTotal`. Mutate the first element immediately and check every prefix sum. On Node the first million-element plain array took 3.62 ms of submission CPU including 3.05 in validation and conversion. The first matching Float32Array took 0.21 ms in total. The instrumented run did not reproduce the 6.70 ms submission above. Moving list reads past a yield would let a caller change the answer.
 
 On the packed runtime from `77a5683` (archive SHA-256 `f6bdea9009752fc6d2d11b31c5da1a11abbe070813e600c986d05705c24af8e2`) with stripped release examples from `27e011e`, automatic selection chose FFI on all three hosts with full grants. The service includes an immediate callback. The addon supports only the measured subset. One process per route, one async observation per job, sequential launches, no concurrent lab build. Times in ms.
 

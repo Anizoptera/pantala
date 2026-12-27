@@ -12,10 +12,7 @@ Use the [route comparison](docs/measurements.md#which-build-to-try-first) for ma
 
 The [service client](scripts/service-client.mts) checks host progress between two ports even when both close inside a callback chain.
 
-**[Frame goal unmet](docs/measurements.md#turns-of-about-2-ms).** Yielding between decoder steps cannot interrupt argument capture or a running Wasm poll.
-
-- [ ] Check synchronous input capture against the frame limit while preserving the caller's right to mutate immediately. Compare plain lists and typed views at submission. Edits: `src/calls-input.ts`, [measurements](docs/measurements.md).
-- [ ] Separate time inside one Wasm poll from adjacent polls and decoding when two ports compete. Check responsiveness and time to first answer together. Edits: `src/calls-port.ts`, [measurements](docs/measurements.md).
+**[Frame goal unmet](docs/measurements.md#turns-of-about-2-ms).** Yielding between decoder steps cannot interrupt argument capture or a running Wasm poll. Keep these cases in the release comparison even when package checks pass.
 
 ## First release
 
