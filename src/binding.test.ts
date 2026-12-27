@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { cachedBinding, openService, prefer } from "./binding";
-import { hostBinding } from "./acquire";
+import { adapted, hostBinding } from "./acquire";
 
 // Observe the owner and the caller separately. A successful answer can hide an extra open or a
 // library that was never released.
@@ -21,6 +21,38 @@ function countedHost() {
   };
   return host;
 }
+
+test("a failed adapter returns ownership even when cleanup also fails", async () => {
+  const setup = Error("thread registration");
+  const cleanup = Error("unload");
+  const next = countedHost();
+  for (const cached of [false, true]) {
+    let releases = 0;
+    const raw = hostBinding(
+      "library",
+      () => ({
+        exports: methods,
+        release() {
+          releases++;
+          throw cleanup;
+        },
+      }),
+      () => methods,
+    );
+    const plan = prefer(
+      adapted(raw, () => {
+        throw setup;
+      }),
+      hostBinding("other", next.acquire, () => methods),
+    );
+    const result = cached ? cachedBinding(plan)() : await openService(plan);
+    expect([result.ok, releases, next.opened()]).toEqual([false, 1, 0]);
+    if (!result.ok) {
+      expect(result.error.effect).toBe("uncertain");
+      expect(result.error.causes[0]).toMatchObject({ errors: [setup, cleanup] });
+    }
+  }
+});
 
 test("a build that is ruled out leaves the next one, and one that was entered ends the search", async () => {
   // Reading anything from what was thrown could run foreign code.

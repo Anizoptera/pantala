@@ -129,14 +129,14 @@ export type OpenLibrary = { readonly exports: unknown; release(): void; node?: D
 
 // Until the adapter returns a releasable service, the selector owns nothing.
 // Only synchronous preparation can safely relinquish the library on throw.
-export function prepareLibrary<Service extends { exports: unknown; release(): void }>(
-  opened: OpenLibrary,
-  prepare: (library: OpenLibrary) => Service,
+export function prepareLibrary<Library extends { release?(): void }, Service extends OpenLibrary>(
+  opened: Library,
+  prepare: (library: Library) => Service,
 ): Service {
   try {
     return prepare(opened);
   } catch (failure) {
-    return rollBack(failure, opened.release);
+    return rollBack(failure, () => opened.release?.());
   }
 }
 

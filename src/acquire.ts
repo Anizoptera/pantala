@@ -3,7 +3,7 @@ import type { Owner } from "./ownership";
 import { exposeCached } from "./ownership";
 import { isPromise } from "./brands";
 import { pendingWork } from "./release";
-import { checkFiles } from "./native";
+import { checkFiles, prepareLibrary } from "./native";
 import { explained, explanation } from "./explained";
 import { waitForCheck, Withdrawal } from "./withdrawal";
 
@@ -59,8 +59,11 @@ export function adapted<T extends object>(
     routesOf(binding).map((route) => ({
       ...route,
       acquire() {
-        const { exports, release = () => {} } = route.acquire();
-        return adapt(exports, release);
+        // The selector cannot clean up an owner it never received. Keep
+        // projection and thread registration inside the same rollback scope.
+        return prepareLibrary(route.acquire(), ({ exports, release = () => {} }) =>
+          adapt(exports, release),
+        );
       },
     })),
   );

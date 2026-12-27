@@ -241,6 +241,7 @@ Copy the declarations from the header Blood writes. They follow the same rules a
 - **Both builds capture the declaration when you create the binding.** Create a new binding to change a signature. A later edit must never change how a checked call reads its answer.
 - **No `later` and no callbacks.** The note stays on the thread that ran the call, and a nested call can erase it. For long work open the library in a `Worker`.
 - **Keep the default runtime names.** A library built with `--rt-prefix` does not open.
+- **Startup failure.** If thread setup throws, the binding releases the library. Inspect `error.causes` for setup and cleanup failures before retrying.
 - **Some crashes still end the process,** for example a second crash while Blood cleans up after the first.
 - **[Compiler check](docs/compatibility.md#blood).** Blood 0.0.25 native and Wasm on macOS arm64, on Bun, Node.js and Deno. The installed check keeps the capped 0.0.23 module to test memory reuse.
 

@@ -6,7 +6,6 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Check that a failed adapter setup releases the acquired library exactly once and keeps both errors. Edits: acquisition, binding tests.
 - [ ] Revoke a grant during C conversion. Require zero native entries and no retained callbacks. Edits: C dispatch, installed client.
 - [ ] Check the C failure channel before and after submission. Preserve synchronous refusal of a closed library as required by the existing caller. Edits: C client, README.
 - [ ] Compare Blood operations across native and Wasm, including aliases, runtime names and rejected declarations. Edits: Blood declarations, clients.
