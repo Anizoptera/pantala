@@ -352,10 +352,7 @@ export function openService<T extends object>(
         requireAccess(authorize);
         // A direct call needs only the port. Start delivery after validation
         // so refusal still means no effect and leaves direct methods usable.
-        if (form.later && host?.listen) {
-          host.listen(port);
-          delete host.listen;
-        }
+        if (form.later) host?.ensureListener?.(port);
         entered = true;
         const packed = current.enter(portCall(port, number), length, bytes);
         rethrow(form.name);

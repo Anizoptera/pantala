@@ -67,8 +67,8 @@ export type PortHost = {
    * it, so only a caller who lends a function to a direct call needs one.
    */
   invoke?(): bigint;
-  /** Prepare the first delayed submission before Rust can owe an answer. */
-  listen?(port: number): void;
+  /** Ensure delivery before submission. Only the host knows whether it already listens. */
+  ensureListener?(port: number): void;
   /** Keep the process alive while an answer is due. */
   busy(): void;
   idle(): void;
@@ -182,8 +182,8 @@ function denoPort(
       );
       return BigInt(deno.UnsafePointer.value(invoke.pointer));
     },
-    listen(port) {
-      call = portCall(port, NEXT_EVENT);
+    ensureListener(port) {
+      call ||= portCall(port, NEXT_EVENT);
     },
     busy() {},
     idle() {},
@@ -232,11 +232,11 @@ const addon = { exports: {} };
 process.dlopen(addon, file);
 const enter = () => addon.exports[serve](symbol, call, wait, reply);`);
 
-const atExit = new Set<() => void>();
+const atExit = new Map<Worker, () => void>();
 // Wait commands carry only a boolean. The host retains all reply storage.
 const noTransfers: never[] = [];
 function closeAll() {
-  for (const close of atExit) close();
+  for (const close of atExit.values()) close();
 }
 
 const directPort: PortHost = { signal: 0n, busy() {}, idle() {}, close() {} };
@@ -293,7 +293,16 @@ function workerPort(
   canClose?: () => boolean,
 ): PortHost {
   let worker: Worker | undefined;
-  let stop: (() => void) | undefined;
+  // Detach before notifying the service. Loss and normal shutdown can
+  // arrive together, and interruption can synchronously close this port.
+  function detach() {
+    const live = worker;
+    if (!live) return;
+    worker = undefined;
+    atExit.delete(live);
+    if (!atExit.size) process.off("exit", closeAll);
+    return live;
+  }
   // Node can revoke FFI between the last answer and exit. Nothing could wake a blocked worker then,
   // so it waits only while an answer is due.
   let waiting = false;
@@ -303,7 +312,8 @@ function workerPort(
   }
   return {
     signal: 0n,
-    listen(port) {
+    ensureListener(port) {
+      if (worker) return;
       if (!workerAllowed())
         throw new Error(
           "Worker permission denied. Start with --allow-worker and keep access until the first delayed call.",
@@ -318,27 +328,25 @@ function workerPort(
       // It can fail then, or exit without a JS error. Normal close
       // disarms both signals before the worker reports its exit.
       const lost = (cause: unknown) => {
-        if (!worker || !stop) return;
-        worker = undefined;
-        hooks.interrupt(cause);
+        if (detach()) hooks.interrupt(cause);
       };
       const receive = canClose ? deliver : hooks.drain;
       worker.on("message", (signal: number | string) => {
+        if (!worker) return;
         if (typeof signal === "string") lost(new Error(signal));
         else receive();
       });
       worker.on("error", lost);
       worker.once("exit", (code) => {
-        if (stop && worker) lost(new Error("Event waiter exited (" + code + ")."));
+        if (worker) lost(new Error("Event waiter exited (" + code + ")."));
       });
       worker.unref();
       // Node waits for its workers before it exits, and this one waits for Rust.
       const close = portCall(port, CLOSE_PORT);
-      stop = () => {
-        if (!canClose || canClose()) entry(close, new Uint8Array(1), 0, new Uint8Array(ROOM), ROOM);
-      };
       if (!atExit.size) process.once("exit", closeAll);
-      atExit.add(stop);
+      atExit.set(worker, () => {
+        if (!canClose || canClose()) entry(close, new Uint8Array(1), 0, new Uint8Array(ROOM), ROOM);
+      });
     },
     busy: () => worker?.ref(),
     idle: () => worker?.unref(),
@@ -348,11 +356,8 @@ function workerPort(
       worker?.postMessage(true, noTransfers);
     },
     close() {
-      if (!stop) return;
-      if (canClose) worker?.postMessage(false, noTransfers);
-      atExit.delete(stop);
-      stop = undefined;
-      if (!atExit.size) process.off("exit", closeAll);
+      const live = detach();
+      if (canClose) live?.postMessage(false, noTransfers);
     },
   };
 }
