@@ -45,7 +45,11 @@ export function nativeCallsBinding<T extends object>(
     descriptor[WAIT] = wait;
   }
   const host = library(file, descriptor);
+  // Port services already keep their code resident for Rust threads. Reuse
+  // that binding's checked symbols, never its lanes, callbacks or port.
+  let resident: { library: OpenLibrary; entry: Entry } | undefined;
   function acquire() {
+    if (resident) return connect(resident.library, resident.entry);
     let opened: ReturnType<typeof host.acquire>;
     try {
       opened = host.acquire();
@@ -59,9 +63,14 @@ export function nativeCallsBinding<T extends object>(
     return prepareLibrary(opened, prepare);
   }
   function prepare(opened: OpenLibrary) {
-    const symbols = opened.exports;
-    const entries = names.map((name) => entryOf(symbols, name));
+    const entries = names.map((name) => entryOf(opened.exports, name));
     const entry = checkedEntry(table, entries, new Uint8Array(1));
+    const service = connect(opened, entry);
+    // Until the first port opens, preparation failure still unloads the library.
+    if (table.port) resident = { library: opened, entry };
+    return service;
+  }
+  function connect(opened: OpenLibrary, entry: Entry) {
     return openService(
       table,
       () => nativeLane(entry),
@@ -72,7 +81,7 @@ export function nativeCallsBinding<T extends object>(
             file,
             signature,
             symbol: table.symbol,
-            exports: symbols,
+            exports: opened.exports,
             entry,
             node: opened.node,
             listen,
