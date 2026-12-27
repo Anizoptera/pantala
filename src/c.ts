@@ -1,4 +1,5 @@
 import { byteSpan, isPromise, isUint8Array } from "./brands";
+import { cSpan } from "./c-arguments";
 import { hostBinding, unavailableBinding } from "./acquire";
 import type { Binding } from "native-boundary/binding";
 import { awayFromLoop, cHost } from "./c-hosts";
@@ -144,7 +145,6 @@ export type CLibrary<D extends CDeclarations> = {
       : never;
 };
 
-const encoder = new TextEncoder();
 const isStruct = (type: unknown): type is Struct<object> =>
   typeof type === "object" && type !== null && "fields" in type;
 const isCallback = (type: unknown): type is CCallback =>
@@ -291,14 +291,9 @@ function convert(
       if (typeof value !== "function") throw new TypeError("Pass a function to " + name + ".");
       raw.push(make(type, value as (...args: unknown[]) => unknown));
     } else if (type === "cstring") {
-      if (value === null) return void raw.push(null);
-      if (typeof value !== "string" || /\p{Surrogate}|\0/u.test(value))
-        throw new TypeError("Pass " + name + " a well-formed string without a zero character.");
-      raw.push(encoder.encode(value + "\0"));
+      raw.push(cSpan(name, value, true));
     } else if (type === "bytes" || type === "bytes+usize" || type === "bytes+u32") {
-      if (value !== null && !isUint8Array(value))
-        throw new TypeError("Pass a Uint8Array or null to " + name + ".");
-      const span = value === null ? null : byteSpan(value);
+      const span = cSpan(name, value, false);
       raw.push(span);
       const length = span?.length ?? 0;
       if (type === "bytes+usize") raw.push(BigInt(length));

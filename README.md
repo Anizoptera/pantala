@@ -247,6 +247,8 @@ Copy the declarations from the header Blood writes. They follow the same rules a
 
 - **Both builds capture the declaration when you create the binding.** Set `symbol` to call an export under a different method name. Give every alias of that export the same signature. Keep the runtime's thread, allocator and crash functions out of the declarations. Create a new binding to change a signature.
 - **Mixed offers.** A missing native loader blocks that route before entry. Supply both builds with `prefer(bloodLibrary(file, declarations), bloodModule(bytes, declarations))` to keep Wasm available. Loading a broken library ends the search.
+- **Wasm memory.** Overlapping byte views of the same buffer see one another's writes. Changes are copied back even after a trap. A returned `cstring` must be valid UTF-8 ending in a zero byte. Invalid text loses the answer after the call ran.
+- **Wasm traps.** Open a fresh instance after a trap in the allocator, the function or cleanup. An allocation failure before function entry has `effect: "none"`. A release failure after the call has `effect: "uncertain"`. Do not repeat that call blindly.
 - **No `later` and no callbacks.** The note stays on the thread that ran the call, and a nested call can erase it. For long work open the library in a `Worker`.
 - **Keep the default runtime names.** A library built with `--rt-prefix` does not open.
 - **Startup failure.** If thread setup throws, the binding releases the library. Inspect `error.causes` for setup and cleanup failures before retrying.

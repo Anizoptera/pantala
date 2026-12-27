@@ -1,7 +1,7 @@
 import { adapted } from "./acquire";
 import type { Binding, WasmSource } from "native-boundary/binding";
 import type { WasmSignature } from "./binding";
-import { byteSpan, isUint8Array } from "./brands";
+import { cSpan } from "./c-arguments";
 import { cLibrary } from "./c";
 import type {
   CArgument,
@@ -12,6 +12,7 @@ import type {
   Scalar,
 } from "native-boundary/c";
 import { withEffect } from "./explained";
+import { rollBack } from "./release";
 import { fromScalar, scalar } from "./layout";
 import { moduleBinding } from "./wasm";
 
@@ -197,43 +198,67 @@ export function bloodModule<const D extends BloodDeclarations>(
     if (!memory) throw new Error("The module does not export its memory.");
     const calls = exports as Record<string, (...raw: unknown[]) => number | bigint | undefined>;
     const { __blood_last_trap_ptr: lastCrash } = calls;
-    const bytesAt = (at: number, length?: number) => new Uint8Array(memory.buffer, at, length);
+    // Both allocation and the function itself can grow memory, detaching earlier views.
+    const buffer = () => memory.buffer;
+    const bytesAt = (at: number, length?: number) => new Uint8Array(buffer(), at, length);
     let crashed = false;
 
-    /** Lay bytes where the module can reach them. */
-    function lend(bytes: Uint8Array) {
-      if (!bytes.length) return 0;
-      const at = Number(calls.blood_alloc?.(bytes.length, 1)) >>> 0;
-      if (!at) throw new RangeError("The module has no room for " + bytes.length + " bytes.");
-      bytesAt(at).set(bytes);
-      return at;
+    // A runtime trap can strand allocator state just like a function trap.
+    // A normal null allocation instead leaves earlier loans safe to return.
+    function runtimeCall(symbol: string, a: number, b: number) {
+      try {
+        return Number(calls[symbol]!(a | 0, b | 0)) >>> 0;
+      } catch (error) {
+        crashed = true;
+        throw error;
+      }
     }
 
     function method(name: string, { args, returns, symbol = name }: BloodFunction) {
       return (...given: unknown[]) => {
         let entered = false;
-        const lent: { at: number; bytes: Uint8Array; back: boolean }[] = [];
-        try {
+        const lent: Loan[] = [];
+        function release() {
+          if (!crashed)
+            for (const { at, bytes } of lent) runtimeCall("blood_free", at, bytes.length);
+        }
+        function lend(bytes: Uint8Array, back: boolean) {
+          const at = runtimeCall("blood_alloc", bytes.length, 1);
+          if (!at) throw new RangeError("The module has no room for " + bytes.length + " bytes.");
+          if (at + bytes.length > buffer().byteLength) {
+            crashed = true;
+            throw new RangeError("Blood returned memory outside the module. Open it again.");
+          }
+          bytesAt(at, bytes.length).set(bytes);
+          lent.push({ at, bytes, back });
+          return at | 0;
+        }
+        function execute() {
           // A crash leaves its stack and its locks as they were.
           if (crashed) throw new Error(name + " did not run: the module crashed. Open it again.");
           if (given.length !== args.length)
             throw new TypeError(name + " takes " + args.length + " arguments, not " + given.length);
-          const raw = args.flatMap((type, i) => {
-            const value = given[i];
-            if (typeof type !== "string") return [];
-            const text = type === "cstring";
-            if (!text && !type.startsWith("bytes")) return toModule(type as Scalar, value);
-            if (value !== null && !(text ? isText(value) : isUint8Array(value)))
-              throw new TypeError("Pass " + name + (text ? cText : " a Uint8Array or null."));
-            const bytes = text
-              ? new TextEncoder().encode(value === null ? "" : value + "\0")
-              : value === null
-                ? new Uint8Array()
-                : byteSpan(value as Uint8Array);
-            const at = lend(bytes);
-            lent.push({ at, bytes, back: !text });
-            return type === "bytes" || text ? at | 0 : [at | 0, bytes.length];
-          });
+          // Validate every width before invoking even the module allocator.
+          const raw: (number | bigint)[] = [];
+          const inputs: Argument[] = [];
+          for (const [i, type] of args.entries()) {
+            if (typeof type !== "string")
+              throw new TypeError("Wasm cannot pass a struct by value.");
+            if (
+              type !== "cstring" &&
+              type !== "bytes" &&
+              type !== "bytes+usize" &&
+              type !== "bytes+u32"
+            ) {
+              raw.push(toModule(type, given[i]));
+              continue;
+            }
+            const bytes = cSpan(name, given[i], type === "cstring");
+            if (bytes?.length) inputs.push({ slot: raw.length, bytes, back: type !== "cstring" });
+            raw.push(0);
+            if (type === "bytes+usize" || type === "bytes+u32") raw.push((bytes?.length ?? 0) | 0);
+          }
+          borrowRanges(inputs, raw, lend);
           let answer: number | bigint | undefined;
           entered = true;
           try {
@@ -241,23 +266,32 @@ export function bloodModule<const D extends BloodDeclarations>(
           } catch (cause) {
             crashed = true;
             // The record starts with the number that `blood_last_trap_code` gives natively.
-            const record = bytesAt(Number(lastCrash?.()) >>> 0, 4).slice();
-            const [code = 0] = new Int32Array(record.buffer);
+            const at = Number(lastCrash?.()) >>> 0;
+            const code = new DataView(buffer(), at, 4).getInt32(0, true);
             throw crash(name, code, "Open the module again.", cause);
           } finally {
             // Also after a crash. What the function changed before it stays changed natively too.
-            for (const { at, bytes, back } of lent)
-              if (back && at) bytes.set(bytesAt(at, bytes.length));
+            for (const { at, bytes, back } of lent) if (back) bytes.set(bytesAt(at, bytes.length));
           }
           if (returns === "void" || typeof returns !== "string") return undefined;
           if (returns !== "cstring") return fromModule(returns, answer ?? 0);
-          const text = answer ? bytesAt(Number(answer) >>> 0) : undefined;
-          return text ? new TextDecoder().decode(text.subarray(0, text.indexOf(0))) : null;
+          if (!answer) return null;
+          const text = bytesAt(Number(answer) >>> 0);
+          const end = text.indexOf(0);
+          if (end < 0) throw new RangeError(name + " returned text without a closing zero byte.");
+          return utf8.decode(text.subarray(0, end));
+        }
+        try {
+          let answer;
+          try {
+            answer = execute();
+          } catch (failure) {
+            return rollBack(failure, release);
+          }
+          release();
+          return answer;
         } catch (error) {
           throw withEffect(error, entered ? "uncertain" : "none");
-        } finally {
-          if (!crashed)
-            for (const { at, bytes } of lent) if (at) calls.blood_free?.(at, bytes.length);
         }
       };
     }
@@ -265,5 +299,53 @@ export function bloodModule<const D extends BloodDeclarations>(
   }) as Binding<CLibrary<D>>;
 }
 
-const cText = " a well-formed string without a zero character.";
-const isText = (value: unknown) => typeof value === "string" && !/\p{Surrogate}|\0/u.test(value);
+// A leading BOM belongs to the returned string. Missing terminators and
+// invalid UTF-8 cannot be repaired without changing the producer's answer.
+const utf8 = new TextDecoder("utf-8", { ignoreBOM: true, fatal: true });
+
+type Loan = { bytes: Uint8Array; back: boolean; at: number };
+type Argument = { slot: number; bytes: Uint8Array; back: boolean };
+
+// Equal or overlapping views must point into the same allocation. Group by
+// backing store, then merge only connected spans to avoid lending gaps.
+function borrowRanges(
+  inputs: Argument[],
+  raw: (number | bigint)[],
+  lend: (bytes: Uint8Array, back: boolean) => number,
+) {
+  if (inputs.length < 2) {
+    const only = inputs[0];
+    if (only) raw[only.slot] = lend(only.bytes, only.back);
+    return;
+  }
+  const groups = new Map<ArrayBufferLike, Argument[]>();
+  for (const input of inputs) {
+    const buffer = input.bytes.buffer;
+    const group = groups.get(buffer);
+    if (group) group.push(input);
+    else groups.set(buffer, [input]);
+  }
+  for (const group of groups.values()) {
+    group.sort((a, b) => a.bytes.byteOffset - b.bytes.byteOffset);
+    for (let first = 0; first < group.length;) {
+      const { bytes, back } = group[first]!;
+      const start = bytes.byteOffset;
+      let end = start + bytes.length;
+      let next = first + 1;
+      while (next < group.length) {
+        const view = group[next]!.bytes;
+        if (view.byteOffset >= end) break;
+        end = Math.max(end, view.byteOffset + view.length);
+        next++;
+      }
+      const base = lend(
+        end - start === bytes.length ? bytes : new Uint8Array(bytes.buffer, start, end - start),
+        back,
+      );
+      while (first < next) {
+        const view = group[first++]!;
+        raw[view.slot] = (base + view.bytes.byteOffset - start) | 0;
+      }
+    }
+  }
+}

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import type { Binding } from "native-boundary/binding";
 import { cachedBinding, openService, prefer, wasmBinding } from "native-boundary/binding";
+import { bloodModule } from "native-boundary/blood";
 
 // A host can end quietly while something is still awaited. Only the last line clears this.
 process.exitCode = 1;
@@ -261,4 +262,46 @@ export function rejectNarrowFallback(
   prefer(general, narrow);
 }
 
+// Blood ABI fixture. The bump allocator traps on length 13 and free traps
+// on 17. write stores 42 at p+1 then traps or reads q. echo and bad return
+// their pointer unchanged. Memory ends in ff 00 61 62.
+const loans = bloodModule(
+  Buffer.from(
+    "AGFzbQEAAAABHAVgAn9/AX9gAn9/AGAAAX9gA39/fwF/YAF/AX8DBwYAAQIDBAQFAwEAAQYHAX8BQcAACwdSBwZtZW1vcnkCAAtibG9vZF9hbGxvYwAACmJsb29kX2ZyZWUAARVfX2Jsb29kX2xhc3RfdHJhcF9wdHIAAgV3cml0ZQADBGVjaG8ABANiYWQABQpJBhQAIABBDUYEQAALIwAjACAAaiQACwsAIAFBEUYEQAALCwQAQQQLFwAgAEEBakEqOgAAIAIEQAALIAEtAAALBAAgAAsEACAACwsSAgBBBAsBCQBB/P8DCwT/AGFiAA4EbmFtZQcHAQAEbmV4dA==",
+    "base64",
+  ),
+  {
+    write: { args: ["bytes", "bytes", "i32"], returns: "i32" },
+    echo: { args: ["cstring"], returns: "cstring" },
+    bad: { args: ["u32"], returns: "cstring" },
+  },
+);
+async function borrow() {
+  const opened = await openService(loans);
+  if (!opened.ok) throw opened.error;
+  return opened.value;
+}
+
+for (const size of [4, 13, 17]) {
+  const service = await borrow();
+  const storage = new Uint8Array(size + 2).fill(7);
+  const left = storage.subarray(1, -1);
+  const right = left.subarray(1);
+  if (size === 4) {
+    assert.equal(service.write(left, right, 0), 42);
+    assert.deepEqual([...storage], [7, 7, 42, 7, 7, 7]);
+    storage.fill(7);
+  }
+  assert.throws(() => service.write(left, right, Number(size === 4)), {
+    effect: size === 13 ? "none" : "uncertain",
+  });
+  assert.equal(storage[2], size === 13 ? 7 : 42);
+  assert.throws(() => service.echo("again"), { effect: "none" });
+  service.close();
+}
+const strings = await borrow();
+assert.equal(strings.echo("\ufeffword"), "\ufeffword");
+for (const address of [65532, 65534])
+  assert.throws(() => strings.bad(address), { effect: "uncertain" });
+strings.close();
 process.exitCode = 0;
