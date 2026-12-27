@@ -5,7 +5,7 @@ import { ProducerFailure, asError, callFailure, cancelled, replyFailure } from "
 import { ARRAYS, ROOM, callbackAnswer, callbackFailure, encode, printing } from "./calls-input";
 import type { Request } from "./calls-input";
 import type { Lane } from "./calls-lanes";
-import { nextTurn, turnEnds } from "./calls-port";
+import { nextTurn, turnSpent } from "./calls-port";
 import type { PortHooks, PortHost } from "./calls-port";
 import { inputBudget, moduleQueue } from "./calls-queue";
 import { stream } from "./calls-stream";
@@ -498,25 +498,34 @@ export function openService<T extends object>(
 
   // Runs when Rust says its queue is no longer empty. It says so once and is silent until the queue
   // was emptied, so whoever stops early has to come back.
-  let delivering = false;
+  const pollEvent = new Uint8Array([0]);
+  let delivery: "idle" | "running" | "scheduled" = "idle";
   function drain() {
-    if (delivering) return;
-    delivering = true;
+    // The last caller can cancel after a yield. Let admission collect its
+    // receipt now, without reentering an actual callback on the stack.
+    if (delivery === "running" || (delivery === "scheduled" && awake)) return;
     deliver();
   }
+  function resume() {
+    if (delivery === "scheduled") deliver();
+  }
   // Waiting for a signal that never comes would keep the process, or its exit, waiting too.
-  const expectsSignal = () => awake && !delivering && pending.size + leaving.size > 0;
+  const expectsSignal = () => awake && delivery === "idle" && pending.size + leaving.size > 0;
   function deliver() {
-    const end = turnEnds();
+    delivery = "running";
     try {
       // Handling an event can close the port.
       for (;;) {
-        const event = port ? request(NEXT_EVENT, new Uint8Array([0])) : undefined;
+        // An idle port owes no JS answers. Collect stop receipts before
+        // admission even if another port has spent this turn.
+        if (awake && turnSpent()) {
+          delivery = "scheduled";
+          nextTurn(resume);
+          return;
+        }
+        const event = port ? request(NEXT_EVENT, pollEvent) : undefined;
         if (!event?.length) break;
         receive(event);
-        if (performance.now() < end) continue;
-        nextTurn(deliver);
-        return;
       }
     } catch (cause) {
       // A broken port or unreadable header loses the recipient. No caller
@@ -530,7 +539,7 @@ export function openService<T extends object>(
         release();
       }
     }
-    delivering = false;
+    delivery = "idle";
     host?.await?.();
   }
 

@@ -9,7 +9,9 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 Use the [coverage rules](docs/compatibility.md#before-you-call-something-covered) before claiming the [HLD](HLD.md) is met. Keep package checks separate from the release rehearsal below.
 
 Use the [route comparison](docs/measurements.md#which-build-to-try-first) for matching jobs. Count gaps from submission through settlement, including the first and last interval.
-- [ ] Stop ports and callback chains spending a fresh frame budget per wake. Check progress on competing ports, cancellation and shutdown. Edits: `src/calls-port.ts`, `src/calls.ts`, `scripts/service-client.mts`.
+
+The [service client](scripts/service-client.mts) checks host progress between two ports even when both close inside a callback chain.
+
 - [ ] Break up [large replies](docs/measurements.md#turns-of-about-2-ms) without publishing partial answers or reusing borrowed memory. Compare rows, streams and [retention](docs/measurements.md#what-the-hosts-do). Edits: `src/calls-values.ts`, `src/calls.ts`.
 - [ ] Reduce synchronous input conversion while preserving the snapshot before caller mutation. Compare plain lists and typed storage. Edits: `src/calls-input.ts`, `scripts/service-client.mts`.
 - [ ] Check the selected build against permitted alternatives under load, including what the client, fallback binaries and diagnostics disclose together. Edits: `scripts/every-choice.mts`, `scripts/check-installed.ts`, [measurements](docs/measurements.md).

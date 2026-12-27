@@ -9,8 +9,21 @@ import { ffiAllowed } from "./native";
 // A frame has 16 ms and most of them belong to the application. The clock stands still in a
 // Cloudflare Worker, which has no frames either.
 const TURN = 2;
-/** A moment to stop at, so that timers, input and drawing get their turn. */
-export const turnEnds = () => performance.now() + TURN;
+// All ports on this JS thread compete with the same input and timers. A callback
+// can wake another port before returning, so check at delivery, never at enqueue.
+let deadline: number | undefined;
+function resetTurn() {
+  deadline = undefined;
+}
+
+export function turnSpent() {
+  const now = performance.now();
+  if (deadline === undefined) {
+    deadline = now + TURN;
+    nextTurn(resetTurn);
+  }
+  return now >= deadline;
+}
 
 /** Go on after everything else that is due. Pages have no `setImmediate`. */
 export function nextTurn(work: () => void) {
@@ -279,7 +292,6 @@ function workerPort(
 /** One thread runs everything, so look for events right after each step. */
 export function wasmPort(hooks: PortHooks): PortHost {
   let due = false;
-  let end: number | undefined;
   function look() {
     due = false;
     hooks.drain();
@@ -287,14 +299,8 @@ export function wasmPort(hooks: PortHooks): PortHost {
   function poke() {
     if (due) return;
     due = true;
-    if (end === undefined) {
-      end = turnEnds();
-      nextTurn(() => (end = undefined));
-    }
-    // Microtasks come before timers and drawing. A function that asks JavaScript in a loop would
-    // chain them without an end.
-    if (performance.now() < end) queueMicrotask(look);
-    else nextTurn(look);
+    // Delivery owns yielding on every host. This only coalesces wakeups.
+    queueMicrotask(look);
   }
   return { signal: 0n, listen() {}, busy: poke, idle() {}, poke, close() {} };
 }

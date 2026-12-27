@@ -585,7 +585,32 @@ for (const [binding, route] of [
   opened.value.close();
 }
 
-// Two instances share the compiled code and nothing else. One that stopped leaves the other working.
+// Charge a slow caller to the same turn as a second port it wakes. The
+// deliberate stall models user work. Only event order decides the test.
+{
+  const [first, second] = await Promise.all([openService(wasm), openService(wasm)]);
+  assert(first.ok && second.ok);
+  const order: string[] = [];
+  const outer = first.value.sumAnswers([1], async (n) => {
+    setImmediate(() => order.push("host"));
+    const inner = second.value.sumAnswers([2], (m) => {
+      order.push("second");
+      return m;
+    });
+    second.value.close();
+    const start = performance.now();
+    while (performance.now() - start < 4) {
+      // Spend the frame after scheduling the second port.
+    }
+    assert.deepEqual(await inner, { ok: true, value: 2 });
+    return n;
+  });
+  first.value.close();
+  assert.deepEqual(await outer, { ok: true, value: 1 });
+  assert.deepEqual(order, ["host", "second"]);
+}
+
+// Two instances share the compiled code and no objects. One that stopped leaves the other working.
 {
   const [first, second] = await Promise.all([openService(wasm), openService(wasm)]);
   assert(first.ok && second.ok);
