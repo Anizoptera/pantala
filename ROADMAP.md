@@ -8,6 +8,12 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same trace, including CPU at the gap. A passing repeat cannot explain a stall. Keep actual answers, cancellation and natural exit in every comparison.
 
+### Synchronous input capture
+
+- [ ] Make reordered inputs and callback arguments visible before comparing routes. Repeated ones hide both defects. Edits: scripts/compare-routes.mts.
+- [ ] Keep capture below 4 ms for a million plain numbers on Bun Wasm and Node Wasm, FFI and addon. Preserve one read per getter, immediate mutation and every prefix. Compare typed submission CPU. Edits: src/calls-input.ts.
+- [ ] Separate Node automatic FFI input capture from delivery on a million plain numbers if the 4 ms CPU miss recurs. Keep immediate mutation and every prefix check. Compare matching typed input on the same job.
+
 ### Synchronous startup on the caller
 
 Count [cold startup](docs/measurements.md#turns-of-about-2-ms) on the caller. Keep direct calls direct and include scheduling gaps in elapsed time even when the trace explains them.
@@ -16,10 +22,6 @@ Count [cold startup](docs/measurements.md#turns-of-about-2-ms) on the caller. Ke
 - [ ] Keep worker startup below 4 ms on the parent. Deno exceeded 32 ms before ready. Even an echo worker exceeded 4 ms in construction. Measure construction separately from ready, first use of a sibling and exit.
 - [ ] Keep Deno addon listener creation below 4 ms on first delayed use of each port. Check the first reply, two concurrent results and natural exit. Preserve direct calls without listener startup.
 - [ ] Keep parent delivery below 4 ms through first and reused jobs on Node FFI and Deno addon. Require both replies and natural exit.
-
-### Synchronous input capture
-
-- [ ] Keep capture below 4 ms for a million plain numbers on Bun Wasm and Node Wasm, FFI and addon. Preserve one read per getter, immediate mutation and every prefix. Compare typed submission CPU. Edits: src/calls-input.ts.
 
 ### Shared delivery budget
 
@@ -36,7 +38,6 @@ Count [cold startup](docs/measurements.md#turns-of-about-2-ms) on the caller. Ke
 ### Trace on recurrence
 
 - [ ] On recurrence of Deno callback intervals above 20 ms CPU, trace the host and callback replies together. The paired trace caught scheduling delay but no CPU spike. Preserve count, sum and first progress.
-- [ ] Separate Node automatic FFI input capture from delivery on a million plain numbers if the 4 ms CPU miss recurs. Keep immediate mutation and every prefix check. Compare matching typed input on the same job.
 - [ ] On recurrence of a Service parent frame miss, correlate its scheduling trace with worker start, delivery and exit. Require the actual payload and shutdown receipt. A worker returning only markers cannot establish delivery cost.
 - [ ] On recurrence of a Node addon or Deno automatic callback gap above 32 ms, correlate the host scheduling trace with delivery and the reply after await. [Timing both](docs/measurements.md#turns-of-about-2-ms) did not reproduce the miss. Keep the original errors visible.
 
