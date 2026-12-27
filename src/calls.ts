@@ -37,6 +37,7 @@ import {
   address,
   encodedId,
 } from "./calls-wire";
+import { withEffect } from "./explained";
 import { rollBack } from "./release";
 import { closedByUsing } from "./ownership";
 import type { Withdrawal } from "./withdrawal";
@@ -265,8 +266,9 @@ export function openService<T extends object>(
       const argument = args[index];
       if (typeof argument !== "function") {
         reclaim(slots);
-        throw new TypeError(
-          "Pass a function to " + form.name + " as argument " + (index + 1) + ".",
+        throw withEffect(
+          new TypeError("Pass a function to " + form.name + " as argument " + (index + 1) + "."),
+          "none",
         );
       }
       if (!slots && !form.later) connect(form.name);
@@ -304,6 +306,7 @@ export function openService<T extends object>(
       const outer = thrown;
       thrown = undefined;
       const current = lane();
+      let entered = false;
       depth++;
       try {
         const { length, bytes } =
@@ -312,6 +315,7 @@ export function openService<T extends object>(
           stillWanted(signal);
           admit?.(length);
         }
+        entered = true;
         const packed = current.enter(((port << CALL_BITS) | number) >>> 0, length, bytes);
         rethrow(form.name);
         const outcome = receiptOutcome(packed);
@@ -326,6 +330,8 @@ export function openService<T extends object>(
             );
           throw replyFailure(form.name, outcome, cause);
         }
+      } catch (error) {
+        throw withEffect(error, entered ? "uncertain" : "none");
       } finally {
         depth--;
         thrown = outer;
@@ -356,9 +362,10 @@ export function openService<T extends object>(
       try {
         if (source !== undefined) signal = callerWithdrawal(source);
       } catch (cause) {
-        throw new TypeError("Pass an AbortSignal to " + form.name + " last, or nothing.", {
-          cause,
-        });
+        throw withEffect(
+          new TypeError("Pass an AbortSignal to " + form.name + " last, or nothing.", { cause }),
+          "none",
+        );
       }
       letIn(signal);
       let slots: number[] | undefined;
@@ -400,7 +407,8 @@ export function openService<T extends object>(
         id = call(args, submissionId, prepared, signal, admit);
       } catch (error) {
         end();
-        throw error;
+        // `call` spoke for itself. Everything before it only prepares.
+        throw withEffect(error, "none");
       }
       return new Promise((resolve, reject) => {
         const abort = () => {

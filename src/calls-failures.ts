@@ -1,5 +1,6 @@
 import type { CallForm } from "./binding";
 import { isNativeError } from "./brands";
+import { withEffect } from "./explained";
 import { LOST, REFUSED } from "./calls-wire";
 
 // Nothing in this instance can run again. A new one can.
@@ -37,10 +38,14 @@ export function replyFailure(name: string, outcome: number, cause: unknown) {
     : callFailure(message + ".", effect, { cause });
 }
 
+/**
+ * What a function threw belongs to its caller and passes unchanged. Only a refusal by another call
+ * stays in `cause`: on the call around it, which ran, it would promise that nothing did.
+ */
 export function asError(cause: unknown, name: string) {
-  return isNativeError(cause)
+  return isNativeError(cause) && !("effect" in cause && cause.effect === "none")
     ? cause
-    : new Error("A function passed to " + name + " threw.", { cause });
+    : withEffect(new Error("A function passed to " + name + " threw.", { cause }), "uncertain");
 }
 
 export function cancelled(form: CallForm, started: boolean, cause: unknown) {

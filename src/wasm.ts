@@ -1,6 +1,7 @@
 import type { WasmImports, WasmSignature, WasmSource } from "./binding";
 import { isPromise, isUint8Array } from "./brands";
 import { hostBinding } from "./acquire";
+import { withEffect } from "./explained";
 import { pendingWork } from "./release";
 import { scalarTypes, verifySignatures } from "./wasm-signatures";
 
@@ -184,7 +185,10 @@ export function moduleBinding(
           args.length !== sig.parameters.length ||
           !sig.parameters.every((type, i) => valid(type, args[i]))
         )
-          throw new TypeError("Pass exact scalar arguments matching the Wasm signature.");
+          throw withEffect(
+            new TypeError("Pass exact scalar arguments matching the Wasm signature."),
+            "none",
+          );
         return invoke(() => call(...args));
       };
     }

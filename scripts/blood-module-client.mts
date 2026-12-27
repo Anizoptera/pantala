@@ -52,8 +52,11 @@ export async function checkBloodModule(source: WasmSource) {
   first.crash_fill(bytes, 255, 99);
   first.crash_fill(new Uint8Array(), 1, 99);
   assert.deepEqual([...new Uint8Array(bytes.buffer)], [0, 0, 255, 255, 255, 255, 0, 0]);
-  assert.throws(() => first.crash_fill(bytes, 256, 99), TypeError);
-  assert.throws(() => first.crash_divide(2 ** 31, 1), TypeError);
+  const refused = { name: "TypeError", effect: "none" };
+  assert.throws(() => first.crash_fill(bytes, 256, 99), refused);
+  assert.throws(() => first.crash_divide(2 ** 31, 1), refused);
+  // @ts-expect-error there are two arguments
+  assert.throws(() => first.crash_divide(1), refused);
 
   // The number of the crash is the one the native build reports, and so is what it changed.
   const byZero = crashed(() => first.crash_divide(1, 0));

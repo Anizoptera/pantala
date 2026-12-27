@@ -1,4 +1,5 @@
 import { isPromise } from "./brands";
+import { withEffect } from "./explained";
 import { pendingWork, rollBack } from "./release";
 import type { Closable } from "./binding";
 
@@ -22,7 +23,7 @@ export const closedByUsing: object | null = Symbol.dispose
 
 function requireAccess({ authorize }: Owner<object>) {
   if (authorize && !authorize())
-    throw new Error("Binding permission denied. Check the file grant.");
+    throw withEffect(new Error("Binding permission denied. Check the file grant."), "none");
 }
 
 // Cached readers never close. Pin the owner even for a detached method
@@ -32,9 +33,13 @@ export function exposeCached<T extends object>(owner: Owner<T>): T {
   eachMethod(owner.methods, (place, method) => {
     view.put(place, function (...args: unknown[]) {
       requireAccess(owner);
-      const result: unknown = Reflect.apply(method, owner.methods, args);
-      if (isPromise(result) && !owner.later) pendingWork(result, () => owner);
-      return result;
+      try {
+        const result: unknown = Reflect.apply(method, owner.methods, args);
+        if (isPromise(result) && !owner.later) pendingWork(result, () => owner);
+        return result;
+      } catch (failure) {
+        throw withEffect(failure, "uncertain");
+      }
     });
   });
   return view.done();
@@ -75,8 +80,13 @@ export function exposeFresh<T extends object>(owner: Owner<T>): T & Closable {
     view.put(place, function (...args: unknown[]) {
       if (live) requireAccess(live.owner);
       // Asking for the grant can close the service.
-      if (!live) throw new Error("Binding closed. Open a new service.");
-      return invoke(live.owner, live.calls[slot]!, args);
+      if (!live) throw withEffect(new Error("Binding closed. Open a new service."), "none");
+      try {
+        return invoke(live.owner, live.calls[slot]!, args);
+      } catch (failure) {
+        // Only what refused the call knows that nothing ran, and it said so.
+        throw withEffect(failure, "uncertain");
+      }
     });
   });
   view.put({ key: "close" }, () => {

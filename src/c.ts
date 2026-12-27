@@ -3,6 +3,7 @@ import { hostBinding } from "./acquire";
 import type { Binding } from "native-boundary/binding";
 import { awayFromLoop, cHost } from "./c-hosts";
 import type { RawFunction, RawSignature, RawType, RawValue } from "./c-hosts";
+import { withEffect } from "./explained";
 import { captureField, fromScalar, layout, load, scalar, sizeOf } from "./layout";
 import { library, prepareLibrary } from "./native";
 import type { NativeSymbols, OpenLibrary } from "./native";
@@ -265,7 +266,15 @@ function readText(raw: number | bigint) {
 type MakeCallback = (type: CCallback, run: (...args: unknown[]) => unknown) => bigint;
 
 /** Turn JavaScript arguments into what the host takes, or throw before anything runs. */
-function pass(
+function pass(name: string, prepared: Prepared, args: unknown[], make: MakeCallback): RawValue[] {
+  try {
+    return convert(name, prepared, args, make);
+  } catch (error) {
+    throw withEffect(error, "none");
+  }
+}
+
+function convert(
   name: string,
   { types, variadic }: Prepared,
   args: unknown[],

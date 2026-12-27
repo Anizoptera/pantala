@@ -1,5 +1,5 @@
 // The law of every crossing: a value arrives as the same value, or the call is refused before Rust
-// runs. Examples miss whatever nobody thought of, so the kinds of value come from the host's own list
+// runs and the error says so. Examples miss whatever nobody thought of, so the kinds of value come from the host's own list
 // of classes, and each one is tried in every place a value can stand and on every way into Rust.
 import { strict as assert } from "node:assert";
 // @ts-ignore The import exists only there.
@@ -79,6 +79,7 @@ function data(value: unknown): unknown {
   return Object.fromEntries(fields.map(([key, item]) => [key, data(item)]));
 }
 const LATER = "answer of a later callback";
+const DIRECT = "answer of a callback";
 
 const places: [string, (value: unknown) => unknown][] = [
   ["alone", (value) => value],
@@ -87,8 +88,11 @@ const places: [string, (value: unknown) => unknown][] = [
   ["deep", (value) => ({ a: [{ b: [value] }], c: "d" })],
 ];
 
+/** Rust got to see the failure and answered with it, so this call did not fail. */
+class ToldByRust extends Error {}
+
 function answer(result: { ok: true; value: unknown } | { ok: false; error: string }) {
-  if (!result.ok) throw new Error(result.error);
+  if (!result.ok) throw new ToldByRust(result.error);
   return result.value;
 }
 
@@ -121,9 +125,7 @@ export async function checkEveryValue(service: Shapes, direct: boolean) {
     ["beside bytes", (value) => service.sameBeside(value, bytes)],
     ["later", (value) => service.sameLater(value)],
     [LATER, async (value) => answer(await service.askJsonLater(() => value))],
-    ...(direct
-      ? ([["answer of a callback", (value) => answer(service.askJson(() => value))]] as Way[])
-      : []),
+    ...(direct ? ([[DIRECT, (value) => answer(service.askJson(() => value))]] as Way[]) : []),
   ];
   const broken: string[] = [];
   let same = 0;
@@ -145,8 +147,12 @@ export async function checkEveryValue(service: Shapes, direct: boolean) {
         let got: unknown;
         try {
           got = await send(given as never);
-        } catch {
+        } catch (error) {
           refused++;
+          // An answer is judged after Rust asked for it.
+          const effect = way === DIRECT ? "uncertain" : "none";
+          if (!(error instanceof ToldByRust) && (error as { effect?: string }).effect !== effect)
+            broken.push(`${kind} ${place}, ${way}: not refused with effect ${effect}: ${error}`);
           continue;
         }
         try {

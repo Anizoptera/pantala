@@ -144,7 +144,7 @@ for (const phase of ["discovery", "startup"]) {
   };
   assert.equal(a.value.next(), 10);
   // A second grow would also throw, hiding a call after close.
-  assert.throws(a.value.next);
+  assert.throws(a.value.next, { effect: "none" });
   assert.equal(grows, 1);
   const current = new Uint8Array(memory.buffer);
   assert.deepEqual([current[0], current[65_536]], [88, 0]);
@@ -166,7 +166,7 @@ for (const phase of ["discovery", "startup"]) {
   assert(opened.ok);
   started = true;
   assert.throws(opened.value.fail, (error) => {
-    assert(error instanceof AggregateError);
+    assert(error instanceof AggregateError && Reflect.get(error, "effect") === "uncertain");
     assert.equal(error.errors[0].cause, cause);
     return error.errors[1] instanceof WebAssembly.RuntimeError;
   });
@@ -186,8 +186,10 @@ for (const phase of ["discovery", "startup"]) {
     wasmBinding(bytes, { next }, { env: { memory: makeMemory(), answer } }),
   )();
   assert(opened.ok);
-  assert.throws(opened.value.next);
+  assert.throws(opened.value.next, { effect: "uncertain" });
   assert.equal(asked, 2);
+  // @ts-expect-error there is no argument
+  assert.throws(() => opened.value.next(1), { name: "TypeError", effect: "none" });
 }
 
 // JavaScript can pass the controller instead of its signal. Nothing opens then.

@@ -11,6 +11,7 @@ import type {
   CLibrary,
   Scalar,
 } from "native-boundary/c";
+import { withEffect } from "./explained";
 import { fromScalar, scalar } from "./layout";
 import { moduleBinding } from "./wasm";
 
@@ -195,7 +196,11 @@ export function bloodModule<const D extends BloodDeclarations>(
         // A crash leaves its stack and its locks as they were.
         if (crashed) throw refused(name + " did not run: the module crashed. Open it again.");
         if (given.length !== args.length)
-          throw new TypeError(name + " takes " + args.length + " arguments, not " + given.length);
+          throw withEffect(
+            new TypeError(name + " takes " + args.length + " arguments, not " + given.length),
+            "none",
+          );
+        let entered = false;
         const lent: { at: number; bytes: Uint8Array; back: boolean }[] = [];
         try {
           const raw = args.flatMap((type, i) => {
@@ -215,6 +220,7 @@ export function bloodModule<const D extends BloodDeclarations>(
             return type === "bytes" || text ? at | 0 : [at | 0, bytes.length];
           });
           let answer: number | bigint | undefined;
+          entered = true;
           try {
             answer = calls[name]!(...raw);
           } catch (cause) {
@@ -232,6 +238,8 @@ export function bloodModule<const D extends BloodDeclarations>(
           if (returns !== "cstring") return fromModule(returns, answer ?? 0);
           const text = answer ? bytesAt(Number(answer) >>> 0) : undefined;
           return text ? new TextDecoder().decode(text.subarray(0, text.indexOf(0))) : null;
+        } catch (error) {
+          throw withEffect(error, entered ? "uncertain" : "none");
         } finally {
           if (!crashed)
             for (const { at, bytes } of lent) if (at) calls.blood_free?.(at, bytes.length);

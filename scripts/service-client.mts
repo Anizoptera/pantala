@@ -9,6 +9,7 @@ import {
   offerBuilds,
   openService,
   prefer,
+  cachedBinding,
   statelessService,
   wasmCalls,
 } from "native-boundary/binding";
@@ -296,8 +297,14 @@ async function checkLater(service: TextSearch, route: string) {
         }),
       (error) => error instanceof Error && error.cause === opaque,
     );
+    const ran = { name: "TypeError", effect: "uncertain" };
     // @ts-expect-error Rust cannot wait for a promise here
-    assert.throws(() => document.keepLines(async () => true), TypeError);
+    assert.throws(() => document.keepLines(async () => true), ran);
+    // A refusal inside the function proves nothing about the call around it, which ran.
+    // @ts-expect-error a number is no text
+    const inner = () => service.reverse(1) === "";
+    assert.throws(inner, { effect: "none" });
+    assert.throws(() => document.keepLines(inner), { effect: "uncertain" });
   }
 
   // The answer of an async function lies in the middle of an event, whatever its size.
@@ -548,10 +555,7 @@ for (const [binding, route] of [
   check(opened.value, route);
   await checkLater(opened.value, route);
   // A panic stays inside Rust natively. WebAssembly cannot recover, so its instance is finished.
-  assert.throws(
-    () => opened.value.powerOfTwo(64),
-    route === "Wasm" ? Error : { effect: "uncertain" },
-  );
+  assert.throws(() => opened.value.powerOfTwo(64), { effect: "uncertain" });
   if (route !== "Wasm") assert.equal(opened.value.reverse("ab"), "ba");
   else assert.throws(() => opened.value.reverse("ab"), { effect: "none", message: /new service/ });
   opened.value.close();
@@ -1244,6 +1248,22 @@ if (!scoped) await checkEveryChoice(file, moduleFile, addonFile);
   assert.equal(portable.countWords("a b"), 2);
   assert.throws(() => portable.countWords("stop"));
   assert.equal(await portable.longestWord("a bbb cc"), "bbb");
+  // The function reports that another service stopped. Its own call ran, so it must not run again.
+  const spent = cachedBinding(module)();
+  assert(spent.ok);
+  assert.throws(() => spent.value.countWords("stop"), { effect: "uncertain" });
+  const asking = statelessService(
+    { ...shapes, stateless: true },
+    wasmCalls(readFileSync(moduleFile), shapes),
+  );
+  let asked = 0;
+  const ask = () => {
+    // Without this a replay would go on until the memory is full.
+    if (asked++) throw new Error("The call ran again.");
+    return spent.value.countWords("a");
+  };
+  assert.throws(() => asking.askJson(ask), { effect: "uncertain" });
+  assert.equal(asked, 1);
   // A wrong argument is wrong everywhere, so it goes to one route only.
   // @ts-expect-error a number is no text
   assert.throws(() => tools.countWords(1), TypeError);

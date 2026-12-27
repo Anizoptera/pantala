@@ -64,7 +64,10 @@ function checkValues(service: Shapes) {
   // @ts-expect-error a function is no number
   assert.throws(() => service.addOrOne(() => 1), /lose this function/);
   // @ts-expect-error a number is no function
-  assert.throws(() => service.catch(1), /Pass a function to catch as argument 1/);
+  assert.throws(() => service.catch(1), {
+    effect: "none",
+    message: /Pass a function to catch as argument 1/,
+  });
   assert.throws(() => service.sameJson(Promise.resolve(1) as never), /Await it first/);
   assert.deepEqual(service.nestedNumbers(), [[[1]], [[1]]]);
 

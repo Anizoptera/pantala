@@ -98,12 +98,13 @@ assert.equal(c.echo_f32(0.5), 0.5);
 assert.deepEqual([c.invert(true), c.invert(false)], [false, true]);
 assert.deepEqual([c.echo_pointer(null), c.echo_pointer(16n)], [null, 16n]);
 assert.equal(c.mixed(-1, 0.25, 65_535, 0.5), 65_534.75);
-for (const wrong of [128, 1.5, NaN]) assert.throws(() => c.echo_i8(wrong), TypeError);
-assert.throws(() => c.echo_u64(-1), TypeError);
+const unfit = { name: "TypeError", effect: "none" };
+for (const wrong of [128, 1.5, NaN]) assert.throws(() => c.echo_i8(wrong), unfit);
+assert.throws(() => c.echo_u64(-1), unfit);
 // @ts-expect-error a string is no number
-assert.throws(() => c.echo_u32("1"), TypeError);
+assert.throws(() => c.echo_u32("1"), unfit);
 // @ts-expect-error there is one argument
-assert.throws(() => c.echo_u32(1, 2), TypeError);
+assert.throws(() => c.echo_u32(1, 2), unfit);
 
 // One view gives C both the address and the length.
 const bytes = new Uint8Array(10).subarray(2, 6);
@@ -140,10 +141,10 @@ assert.deepEqual([...shared], [5, 5, 5]);
 // What the caller gave away looks empty. It must neither pass for that nor show C where it was.
 const given = Uint8Array.of(1, 2);
 structuredClone(given.buffer, { transfer: [given.buffer] });
-for (const gone of [given, old]) assert.throws(() => c.sum(gone), TypeError);
+for (const gone of [given, old]) assert.throws(() => c.sum(gone), unfit);
 assert(Object.is(c.echo_f32(-0), -0) && Object.is(c.mixed(0, -0, 0, 0), 0));
 assert.deepEqual([c.text_length("é"), c.text_length(""), c.text_length(null)], [2n, 0n, 99n]);
-assert.throws(() => c.text_length("a\0b"), TypeError);
+assert.throws(() => c.text_length("a\0b"), unfit);
 assert.deepEqual([c.greeting(true), c.greeting(false)], ["héllo", null]);
 
 // Exported data is read when asked, never remembered from opening.
@@ -211,7 +212,8 @@ assert.throws(
       calls++;
       throw new RangeError("mine");
     }, 3),
-  (error: Error) => error.cause instanceof RangeError,
+  (error: Error & { effect?: string }) =>
+    error.cause instanceof RangeError && error.effect === "uncertain",
 );
 assert.equal(calls, 1);
 // @ts-expect-error C waits for a number
@@ -256,7 +258,7 @@ const closing = await open(
 const lastly = new Uint8Array(5);
 const unfinished = closing.slow_fill(lastly, 3);
 closing.close();
-assert.throws(() => closing.slow_fill(lastly, 4));
+assert.throws(() => closing.slow_fill(lastly, 4), { effect: "none" });
 while (!c.release_fill()) await new Promise((done) => setTimeout(done, 1));
 assert.equal(await unfinished, 5);
 assert.deepEqual([...lastly], [3, 3, 3, 3, 3]);
@@ -324,6 +326,7 @@ variadic.close();
 const address = c.get_negate();
 assert(address);
 assert.equal(cFunctionAt(address, ["i32"], "i32")(5), -5);
+assert.throws(() => cFunctionAt(address, ["i32"], "i32")(0.5), unfit);
 if (host === "node") {
   assert.throws(() => cLibrary(file, { twice: { args: [Point], returns: Point } }), /by value/);
   // Node would run it on the wrong thread, so C never gets it.
