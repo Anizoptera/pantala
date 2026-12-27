@@ -60,6 +60,7 @@ try {
   const client = join(dir, "client.mts");
   const service = join(dir, "service." + suffix);
   const serviceAddon = join(dir, "service.node");
+  const serviceExact = join(dir, "service-exact." + suffix);
   const serviceWasm = join(dir, "service.wasm");
   const serviceClient = join(dir, "service-client.mts");
   const permissions = join(dir, "worker-permission.mts");
@@ -137,6 +138,10 @@ try {
       const native = await build([]);
       await copyFile(native, service);
       await copyFile(native, serviceAddon);
+      // Another crate in the same build can turn these on, and then serde_json carries every number
+      // and every object another way.
+      const exact = "serde_json/arbitrary_precision,serde_json/preserve_order";
+      await copyFile(await build(["--features", exact]), serviceExact);
       await copyFile(await build(["--target", "wasm32-unknown-unknown"]), serviceWasm);
       await together([service, serviceWasm].map(requireWithheld));
     })(),
@@ -173,6 +178,7 @@ try {
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi --allow-read ${bloodClient} ${blood} ${shapes} ${bloodModule}`,
     checkServerless(dir, installed, serviceWasm),
     $`bun ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
+    $`bun ${serviceClient} ${serviceExact} ${serviceWasm} ${serviceAddon}`,
     $`node ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     // Records must arrive where making code from text is forbidden.
     // Eval workers inherit the launcher's input mode. Keep the restricted client in ESM.
