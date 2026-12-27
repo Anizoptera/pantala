@@ -6,8 +6,6 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Preserve nested byte spans and refuse other memory views even when their prototype looks like a plain record. Check arguments and callback replies before timing them. Edits: src/calls-input.ts, scripts/every-value.mts, scripts/service-client.mts.
-
 Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same trace, including CPU at the gap. A passing repeat cannot explain a stall. Keep actual answers, cancellation and natural exit in every comparison.
 
 ### Synchronous startup on the caller
