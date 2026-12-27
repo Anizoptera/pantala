@@ -75,6 +75,25 @@ test("a build that is ruled out leaves the next one, and one that was entered en
   expect([entries, releases, last.opened()]).toEqual([2, 2, 0]);
 });
 
+test("a restored grant cannot restart a cached opening after another build ran", () => {
+  let allowed = false;
+  const first = countedHost();
+  const entered = countedHost();
+  const read = cachedBinding(
+    prefer(
+      hostBinding("first", first.acquire, () => methods, { authorize: () => allowed }),
+      hostBinding<typeof methods>("second", entered.acquire, () => {
+        throw Error("initializer failed");
+      }),
+    ),
+  );
+  const failed = read();
+  expect(failed).toMatchObject({ ok: false, error: { effect: "uncertain" } });
+  allowed = true;
+  expect(read()).toBe(failed);
+  expect([first.opened(), entered.opened(), entered.releases]).toEqual([0, 1, 1]);
+});
+
 test("opening cannot join itself, and a reporter sees the published service", () => {
   let duringOpen: unknown;
   let duringReport: unknown;
@@ -126,7 +145,10 @@ test("a grant is asked for on every use, and its return needs no second opening"
     authorize: () => allowed,
   });
   const get = cachedBinding(plan);
-  expect(get().ok).toBe(false);
+  const denied = get();
+  expect(denied.ok).toBe(false);
+  // Diagnostics leave the library. Editing a step must not disable grant recovery.
+  expect(Reflect.set(denied.steps[0]!, "reason", "missing")).toBe(false);
   allowed = true;
   const first = get();
   if (!first.ok) throw first.error;

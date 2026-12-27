@@ -316,7 +316,7 @@ The derive cannot look inside `with`, `serialize_with`, `deserialize_with`, `int
 
 `nativeCalls`, `wasmCalls`, `offerBuilds`, `cLibrary` and the others only describe a build. Two functions open it:
 
-- **`cachedBinding(binding)`** returns a reader that opens at the first call and keeps the library for good. Call the reader each time: it asks for a revoked permission again. A second argument hears which builds were passed over.
+- **`cachedBinding(binding)`** returns a reader that opens at the first call and keeps the library for good. Call the reader each time to recheck access. A restored grant can restart a search refused before loading. Once an initializer fails, the reader keeps that failure even if another build becomes available. A second argument hears which builds were passed over.
 - **`await openService(binding, signal)`** opens a service of your own. Close it on every path, or use `using`. Readers who need the same instance share the promise and agree on who closes it.
 
 `prefer(first, second)` tries the builds in order. The first sets the interface, and the others must accept every argument it accepts.

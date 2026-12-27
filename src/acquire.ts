@@ -102,8 +102,15 @@ export function failure(
       value: Object.freeze(causes),
     },
   ) as OpenFailure;
-  // A cached failure is shared by everyone who asks again.
-  return Object.freeze({ ok: false, error, steps: Object.freeze(steps) } as const);
+  // Cached readers consult these facts again after handing them to the caller.
+  // Leave the caller's causes alone. Only the decision and its steps are ours.
+  Object.freeze(error);
+  return Object.freeze({ ok: false, error, steps: published(steps) } as const);
+}
+
+function published(steps: readonly Attempt[]) {
+  for (const step of steps) Object.freeze(step);
+  return Object.freeze(steps);
 }
 
 const deniedReason = "permission denied";
@@ -114,6 +121,9 @@ export function reuse<T extends object>(
   settled: BindingResult<T>,
 ): BindingResult<T> | undefined {
   if (settled.ok) return deniedHandoff(binding, settled, "reuse") ?? settled;
+  // An earlier denied grant cannot undo a later initializer. Only a
+  // search that exhausted its alternatives before entry may restart.
+  if (settled.error.kind !== "refused") return settled;
   for (const [i, step] of settled.steps.entries()) {
     if (step.status !== "blocked" || step.reason !== deniedReason) continue;
     try {
@@ -258,8 +268,12 @@ function acquisition<T extends object, V extends object>(
           throw explained("Permission revoked during open.");
         if (!signal?.aborted) {
           steps.push({ route: route.label, status: "ready" });
-          Object.freeze(steps);
-          return Object.freeze({ ok: true, value, route: route.label, steps } as const);
+          return Object.freeze({
+            ok: true,
+            value,
+            route: route.label,
+            steps: published(steps),
+          } as const);
         }
       }
     } catch (cause) {
