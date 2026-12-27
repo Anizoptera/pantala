@@ -9,12 +9,13 @@
 //      module that stopped starts again, and a build that was missing is found once it is needed.
 // The order and these rules are written down here again, so the selector cannot excuse itself.
 import { strict as assert } from "node:assert";
-import { copyFileSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { dirname } from "node:path";
 import { createRequire } from "node:module";
 import {
   addonCalls,
   joinCalls,
+  nativeCalls,
   offerBuilds,
   openService,
   statelessService,
@@ -172,6 +173,36 @@ export async function checkEveryChoice(
 ) {
   const noAddon = `${native}.${process.pid}.node`;
   const files = { native, addon, wasm, noAddon };
+  if (node && !withheld.length) {
+    // Both fresh copies own port one. A waiter following the changed
+    // path would wait forever on the idle copy, even during shutdown.
+    const link = native + "." + process.pid + ".link";
+    const first = link + ".first";
+    const second = link + ".second";
+    try {
+      copyFileSync(native, first);
+      copyFileSync(native, second);
+      symlinkSync(first, link);
+      const owner = await openService(nativeCalls(link, wordTools));
+      const other = await openService(nativeCalls(second, wordTools));
+      assert(owner.ok && other.ok);
+      rmSync(link);
+      symlinkSync(second, link);
+      // Some loaders retain the original mapping for this path.
+      await owner.value.longestWord("a bb").then(
+        (word) => assert.equal(word, "bb"),
+        (error) => {
+          assert.equal(error.effect, "uncertain");
+          assert.match(error.cause.message, /native library changed/);
+        },
+      );
+      owner.value.close();
+      assert.equal(await other.value.longestWord("ccc d"), "ccc");
+      other.value.close();
+    } finally {
+      for (const path of [link, first, second]) rmSync(path, { force: true });
+    }
+  }
   // A supplier can consume a one-shot resource. Only a later public call
   // may ask again after a failed read, even if the same offer occurs twice.
   let reads = 0;

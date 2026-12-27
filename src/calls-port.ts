@@ -241,7 +241,10 @@ if (workerData.onDemand) {
 // calls, so the waiter needs one symbol regardless of the join size.
 const ffiWaiter = waiter(`
 const { functions } = process.getBuiltinModule("node:ffi").dlopen(file, { [symbol]: workerData.signature });
-const enter = () => functions[symbol](call, wait, wait.length, reply, reply.length);`);
+const fn = functions[symbol];
+// A replacement can own the same port number. Waiting there can block even shutdown.
+if (fn.pointer !== workerData.pointer) throw new Error("The native library changed before its waiter started. Open a new service and check pending effects.");
+const enter = () => fn(call, wait, wait.length, reply, reply.length);`);
 // Rust pins the code on port creation. Bind the same address so a waiter
 // cannot load a replacement file with a different set of live ports.
 const bunWaiter = waiter(`
@@ -273,7 +276,7 @@ function nodePort(
         hooks,
         entry,
         ffiWaiter,
-        { file, signature, symbol },
+        { file, signature, symbol, pointer: node.getSymbol(symbol) },
         process.permission && ffiAllowed,
       )
     : directPort;
