@@ -465,11 +465,18 @@ async function checkLater(service: TextSearch, route: string) {
     { maxByteLength: 100_000 },
   ]);
   const following = new Uint8Array(growing);
+  const fixed = new Uint8Array(growing, 0, 2);
   assert.equal(service.checksum(following.fill(1)), 2);
   growing.resize(100_000);
   assert.equal(service.checksum(following.fill(1)), 100_000);
   growing.resize(1);
   assert.equal(service.checksum(following), 1);
+  // Both report length zero. Only the tracking view is still valid.
+  growing.resize(0);
+  assert.equal(service.checksum(following), 0);
+  assert.throws(() => service.checksum(fixed), { name: "TypeError", effect: "none" });
+  growing.resize(2);
+  assert.equal(service.checksum(fixed.fill(3)), 6);
   assert.equal(service.checksum(new Uint8Array(new SharedArrayBuffer(3)).fill(2)), 6);
 
   // A stream works only for its reader, and leaving the loop ends it.
