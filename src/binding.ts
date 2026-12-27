@@ -10,7 +10,7 @@ import {
 import { moduleBinding } from "./wasm";
 import { explained } from "./explained";
 import { addonCallsBinding, nativeCallsBinding, wasmCallsBinding } from "./calls-hosts";
-import { joinedTable } from "./calls-tables";
+import { captureTable, joinedTable } from "./calls-tables";
 import { exposeFresh, serviceState } from "./ownership";
 import { isPromise } from "./brands";
 
@@ -186,12 +186,13 @@ export type CallTable<T extends object> = {
   readonly types: number;
   /** Whether anything outlives a call: an object, a later answer or a function argument. */
   readonly port: boolean;
-  /** How many async calls run at once. Further ones wait. */
+  /** Positive safe integer. Zero would leave even the first async call waiting forever. */
   readonly limit?: number;
   /**
    * Budget for encoded arguments and a per-call allowance, 256 MB by default. A lone call can
    * exceed it. Further calls that do not fit are refused with `effect: "none"`. A cancelled
    * function still running keeps its reservation. Stream reads bypass admission.
+   * Supply a nonnegative safe integer before offering builds. Zero admits only a lone call.
    */
   readonly inputLimit?: number;
   readonly calls: readonly CallForm[];
@@ -216,7 +217,7 @@ export function joinCalls<T extends Record<string, object>>(tables: {
 
 /** Offer a generated service from a Rust library through FFI. */
 export function nativeCalls<T extends object>(file: string, table: CallTable<T>): Binding<T> {
-  return nativeCallsBinding(file, table);
+  return nativeCallsBinding(file, captureTable(table));
 }
 
 /**
@@ -232,7 +233,7 @@ export function addonCalls<T extends object>(
   table: CallTable<T>,
   exportsInUse?: () => object,
 ): Binding<T> {
-  return addonCallsBinding(file, serve, table, exportsInUse);
+  return addonCallsBinding(file, serve, captureTable(table), exportsInUse);
 }
 
 /**
@@ -243,7 +244,7 @@ export function wasmCalls<T extends object>(
   source: WasmSource | (() => WasmSource),
   table: CallTable<T>,
 ): Binding<T> {
-  return wasmCallsBinding(source, table);
+  return wasmCallsBinding(source, captureTable(table));
 }
 
 /** The builds of one Rust library that you ship. Leave out the others, or pass `undefined`. */
@@ -267,27 +268,28 @@ export type ServiceBuilds = {
  * Use `prefer` for a different order.
  */
 export function offerBuilds<T extends object>(
-  table: CallTable<T>,
+  declaration: CallTable<T>,
   builds: ServiceBuilds,
 ): Binding<T> {
+  const table = captureTable(declaration);
   const { native, wasm } = builds;
   const offers: Binding<T>[] = [];
   // An opened service owns all its objects. Pick a build that can answer the whole table
   // before loading, when switching instances is still possible.
   const immediate = table.calls.some(({ later, takes }) => !later && takes.includes("function"));
   if (native !== undefined) offers.push(nativeCallsBinding(native, table, immediate && !!wasm));
-  if (immediate && wasm) offers.push(wasmCalls(wasm, table));
+  if (immediate && wasm) offers.push(wasmCallsBinding(wasm, table));
   if (builds.addon) {
     const { file, serve, exportsInUse } = builds.addon;
     // The addon led FFI on small Node calls, but cannot run a function before the call returns.
     // Permission and actual availability are checked on open.
     const node = typeof Bun === "undefined" && !("Deno" in globalThis);
-    const addon = addonCalls(file, serve, table, exportsInUse);
+    const addon = addonCallsBinding(file, serve, table, exportsInUse);
     if (node && !immediate) offers.unshift(addon);
     else offers.push(addon);
   }
   // Wasm polls on the JS thread. Keep it last when the other builds can do the same job.
-  if (!immediate && wasm) offers.push(wasmCalls(wasm, table));
+  if (!immediate && wasm) offers.push(wasmCallsBinding(wasm, table));
   if (!offers.length) throw new TypeError("Name at least one build: `native`, `addon` or `wasm`.");
   return alternatives(offers);
 }

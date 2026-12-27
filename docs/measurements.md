@@ -67,6 +67,7 @@ These are maximum gaps between start, 1 ms timer ticks and settlement in one pas
 
 **Memory**
 
+- To detect retention by an idle stream, keep the iterator open after one `readChunks` result and drop the caller's reference. In Node with `--expose-gc`, a weak reference to that chunk survived collection on FFI, addon and Wasm when the iterator kept its last settled promise. With the queue cleared when idle, it cleared on all three. An unrelated unheld object cleared and an explicitly held chunk survived in each run. This measures reachability under forced collection, not peak memory or normal collection latency.
 - `Worker.terminate()` during a flood of thread-safe callbacks ended the process with SIGSEGV on Bun 1.4.5. The port stops its native threads from calling before it lets go.
 - Growing unshared WebAssembly memory empties every existing view, `grow(0)` included. Growing shared memory leaves the old view at its old length.
 - Two WebAssembly instances can share memory and still give out the same handles. An object therefore belongs to its instance, never to a number.

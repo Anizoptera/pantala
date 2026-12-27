@@ -51,6 +51,34 @@ type Pending = {
   finish(runsOn?: boolean): void;
 };
 
+// A caller may keep an unanswered promise forever. Its reactions may retain this
+// loan, but ending the call must sever both the caller function and the service.
+type CallbackLoan = {
+  active:
+    | {
+        run: (...args: unknown[]) => unknown;
+        service: object;
+        send: (bytes: Uint8Array) => void;
+      }
+    | undefined;
+};
+
+// Keep reactions outside openService so a pending promise cannot retain the port
+// or the native event buffer. A late value or rejection can itself run user code.
+async function answerLater(id: number, loan: CallbackLoan, result: unknown) {
+  let bytes: Uint8Array;
+  try {
+    const value = await result;
+    if (!loan.active) return;
+    bytes = callbackAnswer(id, loan.active.service, value);
+  } catch (error) {
+    if (!loan.active) return;
+    bytes = callbackFailure(id, error);
+  }
+  // Conversion can cancel its own call.
+  loan.active?.send(bytes);
+}
+
 function submissionId(outcome: number, bytes: Uint8Array) {
   if (outcome >= REFUSED) throw new ProducerFailure(decoder.decode(bytes));
   return Number(decoder.decode(bytes));
@@ -103,7 +131,7 @@ export function openService<T extends object>(
       host?.idle();
     }
   }
-  const functions = new Map<number, (...args: unknown[]) => unknown>();
+  const functions = new Map<number, CallbackLoan>();
   let lastFunction = 0;
   /** Stands for this service while arguments are printed. */
   const service = {};
@@ -256,14 +284,24 @@ export function openService<T extends object>(
         );
       }
       if (!slots && !form.later) connect(form.name);
-      functions.set(++lastFunction, argument as (...args: unknown[]) => unknown);
+      functions.set(++lastFunction, {
+        active: {
+          run: argument as (...args: unknown[]) => unknown,
+          service,
+          send: replyToCallback,
+        },
+      });
       args[index] = lastFunction;
       (slots ??= []).push(lastFunction);
     }
     return slots;
   }
   function reclaim(slots?: number[]) {
-    if (slots) for (const slot of slots) functions.delete(slot);
+    if (!slots) return;
+    for (const slot of slots) {
+      functions.get(slot)!.active = undefined;
+      functions.delete(slot);
+    }
   }
 
   function method(form: CallForm, number: number, part: Part, identify?: () => number) {
@@ -298,7 +336,7 @@ export function openService<T extends object>(
       depth++;
       try {
         const { length, bytes } =
-          prepared ?? encode(service, form, args, object, () => current.request());
+          prepared ?? encode(service, form, args, object, () => current.request(), admit);
         if (!prepared) {
           stillWanted(signal);
           admit?.(length);
@@ -356,11 +394,11 @@ export function openService<T extends object>(
       let slots: number[] | undefined;
       let turn: ReturnType<NonNullable<typeof reserve>> | undefined;
       let holds: number | undefined;
-      // The size is known only once the arguments are converted. Nothing entered Rust before that.
+      // Charge known storage before copying, then settle the exact wire length at dispatch.
       const admit = (bytes: number) => {
         // A reader that cannot read on would never make room.
         if (form.unlimited) return;
-        if (!part.input.take(bytes))
+        if (!part.input.resize(holds, bytes))
           throw callFailure(
             form.name +
               " did not run: the arguments of calls that have not ended fill the inputLimit. Await some of them first.",
@@ -384,11 +422,12 @@ export function openService<T extends object>(
         // Idle hosts need not wait for a stop. Collect any receipts before charging new work,
         // or a full budget could refuse the very call that would wake the host again.
         if (!awake && leaving.size) drain();
+        admit(0);
         slots = lend(form, args);
         turn = reserve?.(signal);
         let prepared: Request | undefined;
         if (turn?.ready) {
-          prepared = encode(service, form, args, identify?.());
+          prepared = encode(service, form, args, identify?.(), undefined, admit);
           admit(prepared.length);
           // A small subview may keep a much larger caller buffer alive.
           args.length = 0;
@@ -516,9 +555,9 @@ export function openService<T extends object>(
   }
 
   // Rust writes `()`, the tuple of a function without arguments, as null.
-  function run(slot: number, json: Uint8Array) {
+  function run(loan: CallbackLoan | undefined, json: Uint8Array) {
     const args = readValue(json, wrapAny) as unknown[] | null;
-    const lent = functions.get(slot);
+    const lent = loan?.active?.run;
     if (lent) return lent(...(args ?? []));
     // Its call was cancelled while the question was on its way. The objects in it are ours by now,
     // and nobody else will ever see them to close them.
@@ -528,10 +567,15 @@ export function openService<T extends object>(
 
   // Rust waits for this answer on another thread, so the function can take its time.
   function ask(id: number, slot: number, json: Uint8Array) {
-    void (async () => callbackAnswer(id, service, await run(slot, json)))().then(
-      replyToCallback,
-      (error: unknown) => replyToCallback(callbackFailure(id, error)),
-    );
+    const loan = functions.get(slot);
+    try {
+      const value = run(loan, json);
+      if (loan) void answerLater(id, loan, value);
+    } catch (error) {
+      // Rust may still be awaiting a question that arrived after its slot expired.
+      // Refuse it explicitly. An already withdrawn question ignores the reply.
+      replyToCallback(callbackFailure(id, error));
+    }
   }
 
   function replyToCallback(bytes: Uint8Array) {
@@ -542,7 +586,7 @@ export function openService<T extends object>(
   // Rust calls this on our own stack. Nothing may be thrown through it.
   function invoke(slot: number, length: number) {
     try {
-      const value = run(slot, lane().collect(length));
+      const value = run(functions.get(slot), lane().collect(length));
       if (isPromise(value)) {
         value.catch(() => {});
         throw new TypeError("Rust cannot wait for a promise here. Return the value itself.");

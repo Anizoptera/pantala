@@ -13,6 +13,27 @@ type RawTable = Pick<
 export const partsOf = ({ parts, symbol, types, limit, inputLimit }: RawTable) =>
   parts ?? [{ name: "", symbol, types, limit, inputLimit, first: 0 }];
 
+// A zero concurrency limit queues even the first call forever. NaN makes every
+// byte comparison false. Reject both before loading, even for one member of a join.
+function checkedLimits<T extends { limit?: number | undefined; inputLimit?: number | undefined }>(
+  part: T,
+): T {
+  const { limit, inputLimit } = part;
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1))
+    throw new RangeError("Use a positive safe integer for limit, or omit it.");
+  if (inputLimit !== undefined && (!Number.isSafeInteger(inputLimit) || inputLimit < 0))
+    throw new RangeError("Use a nonnegative safe integer for inputLimit, or omit it.");
+  return part;
+}
+
+/** Construction and opening can be separated by an await. Use the same limits at both. */
+export function captureTable<T extends object>(table: CallTable<T>): CallTable<T> {
+  const copy = checkedLimits({ ...table });
+  return copy.parts
+    ? { ...copy, parts: copy.parts.map((part) => checkedLimits({ ...part })) }
+    : copy;
+}
+
 /** Streams have a class of their own, which no other module can name. */
 export const isClass = (on: string | undefined) => on !== undefined && !on.endsWith("()");
 
@@ -34,7 +55,7 @@ export function joinedTable(tables: Readonly<Record<string, RawTable>>) {
       owners.set(on, name);
     }
     const { symbol, types, limit, inputLimit } = table;
-    parts.push({ name, symbol, types, limit, inputLimit, first: calls.length });
+    parts.push(checkedLimits({ name, symbol, types, limit, inputLimit, first: calls.length }));
     calls.push(...table.calls);
   }
   if (calls.length >= TYPES)

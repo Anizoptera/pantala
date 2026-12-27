@@ -17,7 +17,7 @@ export function stream(
   let ready: unknown[] = [];
   let at = 0;
   let open = true;
-  let last: Promise<unknown> = Promise.resolve();
+  let last: Promise<unknown> | undefined;
   let reading = 0;
   function close() {
     open = false;
@@ -27,7 +27,9 @@ export function stream(
     try {
       return await read(release !== undefined);
     } finally {
-      reading--;
+      // The settled promise owns the delivered item. An idle iterator must not pin
+      // its last chunk (or a native handle) until the caller asks for another one.
+      if (!--reading) last = undefined;
       release?.();
     }
   }
@@ -64,7 +66,8 @@ export function stream(
     next: () => {
       const release = open ? holdRead() : undefined;
       const pull = () => take(release);
-      const taken = reading++ ? last.then(pull, pull) : pull();
+      reading++;
+      const taken = last ? last.then(pull, pull) : pull();
       last = taken;
       return taken;
     },
@@ -76,7 +79,6 @@ export function stream(
           stop.abort();
           const unread = ready;
           ready = [];
-          last = Promise.resolve();
           discardUnread(unread, at);
         }
       }

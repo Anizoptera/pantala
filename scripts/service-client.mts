@@ -319,6 +319,37 @@ async function checkLater(service: TextSearch, route: string) {
     service.sumAnswers([1], () => (controller.abort("stop"), 1), controller.signal),
   );
   assert.deepEqual([(await late).name, (await late).effect], ["AbortError", "uncertain"]);
+  // Resolving a callback after cancellation must not execute a second user operation
+  // just to serialize an answer that no recipient can use.
+  for (const fails of [false, true]) {
+    const stop = new AbortController();
+    let started!: () => void;
+    const entered = new Promise<void>((resolve) => (started = resolve));
+    let finish!: () => void;
+    let reads = 0;
+    const reply = new Promise<number>((resolve, reject) => {
+      finish = () => {
+        if (fails) reject({ toString: () => String(++reads) });
+        // @ts-expect-error A late answer from JS could have a printer even for a numeric result.
+        else resolve({ toJSON: () => ++reads });
+      };
+    });
+    const waiting = service.sumAnswers(
+      [1],
+      () => {
+        started();
+        return reply;
+      },
+      stop.signal,
+    );
+    await entered;
+    stop.abort();
+    await assert.rejects(waiting, { name: "AbortError" });
+    finish();
+    // Let pending promise reactions run and show the same service can answer another question.
+    assert.deepEqual(await service.sumAnswers([2], (n) => n), { ok: true, value: 2 });
+    assert.equal(reads, 0);
+  }
   // Work that lets go gives its place back. One lost notice here would leave the next call waiting.
   const everyone = new AbortController();
   const silence = new Promise<never>(() => {});
@@ -569,10 +600,79 @@ for (const [binding, route] of [
   second.value.close();
 }
 
+// Refuse impossible queues before loading. A joined service can hide the broken
+// module until a caller first submits to that group.
+for (const options of [{ limit: 0 }, { limit: 1.5 }, { inputLimit: NaN }, { inputLimit: -1 }]) {
+  const invalid = { ...textSearch, ...options };
+  assert.throws(() => offerBuilds(invalid, { native: file }), RangeError);
+  assert.throws(() => joinCalls({ wordTools, invalid }), RangeError);
+}
+
+// Zero lets one call through. A younger call started by a getter cannot take its place.
+{
+  const table = { ...textSearch, inputLimit: 0 };
+  const binding = nativeCalls(file, table);
+  table.inputLimit = Number.MAX_SAFE_INTEGER;
+  const opened = await openService(binding);
+  assert(opened.ok);
+  const service = opened.value;
+  let younger: Promise<void> | undefined;
+  const values = Object.defineProperty([1], 0, {
+    get() {
+      younger = assert.rejects(service.runningTotal([2]), {
+        effect: "none",
+        message: /inputLimit/,
+      });
+      return 1;
+    },
+  });
+  assert.deepEqual(await service.runningTotal(values), Float32Array.of(1));
+  assert(younger);
+  await younger;
+  service.close();
+}
+
+// A lower bound must not charge omitted keys or count nested lists twice.
+// Check the last fitting wire byte and the first one that does not fit.
+{
+  const value = { list: [[0], [], "😀"] };
+  Object.defineProperty(value, "x".repeat(5000), { enumerable: true, value: undefined });
+  const bytes = new TextEncoder().encode(JSON.stringify([value])).length;
+  const inputLimit = 2 * (1024 + bytes);
+  const opened = await openService(nativeCalls(file, { ...shapes, inputLimit }));
+  assert(opened.ok);
+  const service = opened.value;
+  const first = service.sameLater(value);
+  let reads = 0;
+  const huge = Object.defineProperty(Array(5000), 0, { get: () => ++reads });
+  const inputs: Parameters<typeof service.sameLater>[0][] = [
+    huge,
+    {
+      text: "a".repeat(5000),
+      get next() {
+        return ++reads;
+      },
+    },
+    { list: [[0], [], "😀!"] },
+  ];
+  const refused = inputs.map((input) =>
+    assert.rejects(service.sameLater(input), { effect: "none", message: /inputLimit/ }),
+  );
+  const exact = service.sameLater(value);
+  await Promise.all(refused);
+  assert.equal(reads, 0);
+  assert.deepEqual(await first, { list: value.list });
+  assert.deepEqual(await exact, { list: value.list });
+  service.close();
+}
+
 // Calls that have not ended hold their arguments. Past the bound the next one is refused before it
 // runs, whether it would wait for a place or not, and room comes back once they end.
 for (const binding of [
   nativeCalls(file, { ...textSearch, inputLimit: 100_000 }),
+  ...(addonFile
+    ? [addonCalls(addonFile, "callTextSearch", { ...textSearch, inputLimit: 100_000 })]
+    : []),
   wasmCalls(readFileSync(moduleFile), { ...textSearch, inputLimit: 100_000 }),
 ]) {
   const opened = await openService(binding);
@@ -584,6 +684,14 @@ for (const binding of [
   let answer!: (value: number) => void;
   const asked = new Promise<number>((resolve) => (answer = resolve));
   const running = service.sumAnswers([1], () => asked);
+  // The target byte count is known from the list length, even when the elements
+  // are getters. Admission after copying would run them for a request that cannot fit.
+  let reads = 0;
+  const tooMany = Object.defineProperty(Array(large.length).fill(1), 0, {
+    get: () => ++reads,
+  });
+  await assert.rejects(service.runningTotal(tooMany), { effect: "none", message: /inputLimit/ });
+  assert.equal(reads, 0);
   await assert.rejects(service.runningTotal(large), { effect: "none", message: /inputLimit/ });
   answer(1);
   await running;

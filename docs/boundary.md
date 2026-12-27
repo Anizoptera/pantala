@@ -43,7 +43,8 @@ A loader's own error can name private paths. It stays in `error.causes`, and the
 - **A service** refuses new calls, answers accepted ones and drops the objects. The generated service counts admissions through both the service and its objects. Let it start closing immediately. Waiting for promises on the outer view first would leave detached methods usable during shutdown.
 - **An object** belongs to the service that made it. JavaScript holds a counted reference. Rust frees it on `close()`, after garbage collection, or when the service or its thread ends, whichever comes first. An answer that never arrives frees the objects inside it.
 - **Memory** lent to a call is borrowed until the call returns. Whatever Rust keeps is copied first, and so is whatever JavaScript receives. A caller may reuse or transfer its buffer as soon as the call was made.
-- **A generated callback** lives as long as the call that received it. A C registration with `keep: true` lives until the library closes. Each registration retains a wrapper even for the same function. Withdrawal in C does not notify the binding. Bound the number of registrations per opening and wait for C to stop using them before closing.
+- **A generated callback** lives as long as the call that received it. Clear the function and port together when the call ends. A promise kept by the caller can stay pending forever. Its late answer or failure must not run a printer after cancellation.
+- **A C registration** with `keep: true` lives until the library closes. Each registration retains a wrapper even for the same function. Withdrawal in C does not notify the binding. Bound the number of registrations per opening and wait for C to stop using them before closing.
 
 ## Work that takes time
 
@@ -55,7 +56,9 @@ A loader's own error can name private paths. It stays in `error.causes`, and the
 
 ## Refuse, never guess
 
-Print the checked fields and list elements from an owned snapshot. Printing the original after checking it reads getters twice, and a later field can change an earlier one. Isolate the encoder's lists from inherited printers. Capture byte spans per occurrence because two fields can share storage yet show different bytes. A `Map` or `NaN` in JSON is refused. Missing fields are omitted and missing list elements mean `null`. Temporary memory scales with the JSON structure and copied spans. The input budget applies after conversion.
+Print the checked fields and list elements from an owned snapshot. Printing the original after checking it reads getters twice, and a later field can change an earlier one. Isolate the encoder's lists from inherited printers. Capture byte spans per occurrence because two fields can share storage yet show different bytes. A `Map` or `NaN` in JSON is refused. Missing fields are omitted and missing list elements mean `null`.
+
+Reserve the call allowance before conversion. Grow the same reservation before allocating numeric arrays and copying nested spans, and while walking JSON. Use a lower bound until encoding settles the exact length. A worst-case UTF-8 estimate would reject valid calls. A check only after encoding would let a getter spend the same budget again. Temporary memory still scales with the JSON structure and copied spans.
 
 ## Revealing less
 

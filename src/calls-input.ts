@@ -22,6 +22,8 @@ function arrayBytes(
   form: ArrayForm,
   value: unknown,
   lifetime: "borrow" | "snapshot",
+  priorBytes: number,
+  reserve?: (bytes: number) => void,
 ): Uint8Array {
   const Numbers = ARRAYS[form];
   const kind = arrayKind(value);
@@ -29,13 +31,20 @@ function arrayBytes(
   if (typed) {
     // Refuses a buffer the caller gave away. Its length alone would pass for an empty list.
     const bytes = byteSpan(value);
-    if (kind === Numbers.name) return lifetime === "snapshot" ? bytes.slice() : bytes;
+    if (kind === Numbers.name) {
+      reserve?.(priorBytes + bytes.length);
+      return lifetime === "snapshot" ? bytes.slice() : bytes;
+    }
   }
   // Text or a list in place of bytes is nearly always a mistake.
   if (form === "u8" || !(typed || Array.isArray(value)))
     throw new TypeError("Pass a " + Numbers.name + " to " + name + ".");
   const list = value as ArrayLike<unknown>;
-  const copy = new Numbers(typed ? elementCount(value) : list.length);
+  const length = typed ? elementCount(value) : list.length;
+  // Charge the destination width. A plain array can have an enormous sparse length.
+  if (!Number.isSafeInteger(length) || length < 0) throw lost("invalid array length", name);
+  reserve?.(priorBytes + length * Numbers.BYTES_PER_ELEMENT);
+  const copy = new Numbers(length);
   for (let index = 0; index < copy.length; index++) {
     // Read once, because reading can run the caller's code.
     const number = list[index];
@@ -57,6 +66,11 @@ const aligned = (length: number) => Math.ceil(length / 8) * 8;
 
 /** Bytes found inside JSON. */
 type Beside = { parts: Uint8Array[]; length: number };
+
+// Bound the snapshot without reading user fields twice or implementing another JSON
+// serializer. Charge only bytes guaranteed to survive printing. UTF-8 needs at least
+// one byte per UTF-16 unit. The final encoding accounts for escapes and wider text.
+type Charge = (additional: number) => void;
 
 /** Rust reads no deeper, and a value that contains itself never ends. */
 const DEEPEST = 128;
@@ -95,9 +109,17 @@ function wireList<T extends unknown[]>(values: T): T {
  * what is lost would miss the next class a host adds. Bytes become their place beside the JSON and
  * big integers their digits, where the call has room for them.
  */
-function cross(value: unknown, beside: Beside | undefined, key: string, depth: number): unknown {
+function cross(
+  value: unknown,
+  beside: Beside | undefined,
+  key: string,
+  depth: number,
+  charge?: Charge,
+): unknown {
   switch (typeof value) {
     case "string":
+      charge?.(value.length);
+      return value;
     case "boolean":
     case "undefined":
       return value;
@@ -117,7 +139,9 @@ function cross(value: unknown, beside: Beside | undefined, key: string, depth: n
     prototype === Object.prototype || prototype === null || prototypeOf(prototype) === null;
   if (!plain && beside && isUint8Array(value)) {
     // A later getter can change this span or return it again with different contents.
-    const bytes = new Uint8Array(byteSpan(value));
+    const span = byteSpan(value);
+    charge?.((beside.parts.length ? 0 : 8) + span.length);
+    const bytes = new Uint8Array(span);
     const place = wireList([beside.length, bytes.length]);
     beside.parts.push(bytes);
     beside.length += bytes.length;
@@ -129,21 +153,25 @@ function cross(value: unknown, beside: Beside | undefined, key: string, depth: n
   if (typeof describe === "function") {
     const said: unknown = Reflect.apply(describe, value, [key]);
     if (said === null && tag(value) === "Date") throw lost("invalid Date", key);
-    return cross(said, beside, key, depth + 1);
+    return cross(said, beside, key, depth + 1, charge);
   }
   // Only print owned data. A second read, even through slice or spread, can run a getter
   // again or observe a change made by a later field after the first one passed validation.
   if (Array.isArray(value)) {
     const list: unknown[] = [];
     const length = value.length;
+    if (!Number.isSafeInteger(length) || length < 0) throw lost("invalid array length", key);
+    // One byte per item and one separator or bracket. Leave the other bracket
+    // for the parent's item charge, even if this list is itself inside a list.
+    charge?.(2 * length);
     for (let index = 0; index < length; index++)
-      list.push(cross(value[index], beside, String(index), depth + 1));
+      list.push(cross(value[index], beside, String(index), depth + 1, charge));
     return wireList(list);
   }
   if (!plain) {
     const kind = tag(value);
     if (/^(Number|String|Boolean)$/.test(kind))
-      return cross(value.valueOf(), beside, key, depth + 1);
+      return cross(value.valueOf(), beside, key, depth + 1, charge);
     if (kind !== "Object") throw lost(kind, key);
   }
   let empty = true;
@@ -152,7 +180,10 @@ function cross(value: unknown, beside: Beside | undefined, key: string, depth: n
   for (const name of Object.keys(value)) {
     empty = false;
     const item: unknown = name === "toJSON" ? describe : Reflect.get(value, name);
-    fields[name] = cross(item, beside, name, depth + 1);
+    const field = cross(item, beside, name, depth + 1, charge);
+    // An omitted field contributes neither its name nor a colon.
+    if (field !== undefined) charge?.(name.length + 3);
+    fields[name] = field;
   }
   // A class that shows no fields keeps its state where printing cannot see it.
   if (empty && !plain) throw lost("object without fields of its own", key);
@@ -180,11 +211,16 @@ function framed(text: string, beside?: Beside, offset = 0): Uint8Array {
 /** The service whose arguments are being printed. It accepts only objects of its own. */
 export let printing: object | undefined;
 
-function print(service: object, value: unknown, beside?: Beside): string | undefined {
+function print(
+  service: object,
+  value: unknown,
+  beside?: Beside,
+  charge?: Charge,
+): string | undefined {
   const outer = printing;
   printing = service;
   try {
-    return JSON.stringify(cross(value, beside, "", 0));
+    return JSON.stringify(cross(value, beside, "", 0, charge));
   } finally {
     printing = outer;
   }
@@ -200,6 +236,7 @@ export function encode(
   object: number | undefined,
   // Only an immediate call has a lane. A queued request must own every byte.
   share?: () => Uint8Array,
+  reserve?: (bytes: number) => void,
 ): Request {
   const { takes } = form;
   if (args.length > takes.length)
@@ -209,6 +246,7 @@ export function encode(
   let text = "";
   let beside: Beside | undefined;
   const arrays: Uint8Array[] = [];
+  let arraySize = 0;
   if (takes[0] === "text") {
     const [only] = args;
     // The encoder would replace half of a surrogate pair without a word.
@@ -223,16 +261,27 @@ export function encode(
       // A missing argument becomes null, which Rust reads as None or refuses.
       // A function has become its number by now.
       if (crosses === "json" || crosses === "function") json.push(args[index]);
-      else if (crosses !== "text")
-        arrays.push(arrayBytes(form.name, crosses, args[index], lifetime));
+      else if (crosses !== "text") {
+        const bytes = arrayBytes(form.name, crosses, args[index], lifetime, arraySize, reserve);
+        arrays.push(bytes);
+        arraySize += aligned(bytes.length);
+      }
     }
     if (json.length) {
+      let minimum = aligned(4 * arrays.length) + arraySize;
+      const charge = reserve && ((bytes: number) => reserve((minimum += bytes)));
       if (form.packs) beside = { parts: [], length: 0 };
-      text = print(service, wireList(json), beside) ?? "";
+      text = print(service, wireList(json), beside, charge) ?? "";
       if (!beside?.parts.length) beside = undefined;
     }
   }
   const [array] = arrays;
+  // UTF-8 needs at least one byte per UTF-16 unit. Never refuse on worst-case
+  // capacity. The actual byte count decides admission after encoding.
+  if (text)
+    reserve?.(
+      aligned(4 * arrays.length) + arraySize + text.length + (beside ? 8 + beside.length : 0),
+    );
   if (!array) {
     if (!beside && share && text.length * 3 <= ROOM)
       return { length: encoder.encodeInto(text, share()).written };
@@ -244,8 +293,7 @@ export function encode(
   // The lengths of the arrays, the arrays and the JSON. Each starts at a multiple of eight, so Rust
   // can read numbers in place.
   let at = aligned(4 * arrays.length);
-  let prefix = at;
-  for (const part of arrays) prefix += aligned(part.length);
+  const prefix = at + arraySize;
   // Direct calls encode into the destination. A queued call must not
   // retain the worst-case UTF-8 capacity for its entire wait.
   const frame = beside || (!share && text) ? framed(text, beside, prefix) : undefined;
