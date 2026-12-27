@@ -343,30 +343,44 @@ export function encode(
 
 // Rust uses zero for a direct callback and a question ID for an async one.
 // Reserve the ID and status up front to avoid copying the payload to prepend them.
-function callbackReply(id: number, status: "answer" | "failure", text: string, beside?: Beside) {
-  const reply = framed(text, beside, 5);
-  new DataView(reply.buffer).setUint32(0, id, true);
+const CALLBACK_HEADER = 5;
+function callbackReply(id: number, status: "answer" | "failure", reply: Uint8Array) {
+  // Wasm lends a view at an offset inside the instance's memory.
+  new DataView(reply.buffer, reply.byteOffset).setUint32(0, id, true);
   reply[4] = status === "answer" ? 1 : 0;
   return reply;
 }
 
 /** Throws where the value cannot cross, so the caller of an immediate call learns it as well as Rust. */
-export function callbackAnswer(id: number, service: object, value: unknown): Uint8Array {
+export function callbackAnswer(
+  id: number,
+  service: { request(): Uint8Array },
+  value: unknown,
+): Uint8Array {
   const beside: Beside = { parts: [], length: 0 };
   const text = print(service, value, beside) ?? "null";
-  return callbackReply(id, "answer", text, beside.parts.length ? beside : undefined);
+  // Printing can reenter Rust and grow Wasm memory. Borrow only after
+  // conversion, through the synchronous send that consumes this reply.
+  const packed = beside.parts.length ? beside : undefined;
+  if (packed || CALLBACK_HEADER + 3 * text.length > ROOM)
+    return callbackReply(id, "answer", framed(text, packed, CALLBACK_HEADER));
+  const room = service.request();
+  const { written } = encoder.encodeInto(text, room.subarray(CALLBACK_HEADER));
+  return callbackReply(id, "answer", room.subarray(0, CALLBACK_HEADER + written));
 }
 
 export function callbackFailure(id: number, error: unknown) {
   // Even a plain object with no prototype can throw during conversion.
   // Rust still needs its failure reply or the pending call never resumes.
+  let bytes: Uint8Array;
   try {
-    return callbackReply(id, "failure", String(error));
+    bytes = framed(String(error), undefined, CALLBACK_HEADER);
   } catch {
-    return callbackReply(
-      id,
-      "failure",
+    bytes = framed(
       "The JS callback threw a value without a printable message.",
+      undefined,
+      CALLBACK_HEADER,
     );
   }
+  return callbackReply(id, "failure", bytes);
 }

@@ -58,7 +58,7 @@ type CallbackLoan = {
   active:
     | {
         run: (...args: unknown[]) => unknown;
-        service: object;
+        service: Pick<Lane, "request">;
         send: (bytes: Uint8Array) => void;
       }
     | undefined;
@@ -146,7 +146,7 @@ export function openService<T extends object>(
   const functions = new Map<number, CallbackLoan>();
   let lastFunction = 0;
   /** Stands for this service while arguments are printed. */
-  const service = {};
+  const service = { request: () => lane().request() };
   /** Which calls make up each class, by module and by class alone. */
   const classes = new Map<string, [CallForm, number, Part][]>();
   const parts = partsOf(table).map(({ name, limit, inputLimit, first }, index, all) => {
