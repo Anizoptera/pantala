@@ -1,54 +1,42 @@
-import type { Binding, BindingResult, Attempt, OpenFailure, incompatible } from "./binding";
+import type { Attempt, Binding, BindingResult, OpenFailure } from "./binding";
 import type { Owner } from "./ownership";
 import { exposeCached } from "./ownership";
-import { isPromise, pendingWork, releaseOnce } from "./release";
+import { isPromise, pendingWork } from "./release";
 import { checkFiles } from "./native";
 import { explained, explanation } from "./explained";
-import { stopRetry } from "./retry";
-import type { Discovery, DiscoveryState } from "./withdrawal";
 import { waitForCheck, Withdrawal } from "./withdrawal";
 
 type Acquisition = { exports: unknown; release?: () => void };
-// JS can throw any value, including undefined.
-export type ReleaseFailure = { cause: unknown };
-// Only read-only discovery may outlive a withdrawal. A synchronous attempt
-// must finish rollback before anyone can report what happened.
-export type Opening = DiscoveryState & {
-  steps: Attempt[];
-  causes: unknown[];
-  settleWithdrawals(): void;
-  cleanup?: ReleaseFailure | undefined;
-};
 
+/**
+ * One build. Whatever can rule it out is known before `acquire`. Loading a library can already run
+ * its code, so from then on it either answers or ends the search.
+ */
 type Route<T> = {
   label: string;
-  // A sibling already owns startup. Stop this request without poisoning the cache.
-  acquire: () => Acquisition | null;
-  project: (exports: unknown) => T | typeof incompatible;
+  acquire: () => Acquisition;
+  project: (exports: unknown) => T;
+  /** Why it cannot be used, or nothing. Files to look at later go into the list. */
   check?: (deferredFiles?: string[]) => string | undefined;
-  checkAsync?: () => Discovery;
+  checkAsync?: () => Promise<string | undefined>;
   authorize?: () => boolean;
   /** Promises are ordinary answers here. Keep the owner until they settle. */
   later?: boolean;
 };
 
-// The public plan is opaque. No client can replace an adapter, obtain the raw
-// entry point or manufacture a clean refusal by returning a lookalike object.
-type Offers<T> = {
-  routes: readonly Route<T>[];
-  cached<R>(attempt: (route: Route<T>) => R | undefined): R | undefined;
-};
-const installations = new WeakMap<object, Offers<object>>();
-function plan<T extends object>(offers: Offers<T>): Binding<T> {
+// The public binding is opaque, so nobody can replace a route or call it without its checks.
+const installations = new WeakMap<object, readonly Route<object>[]>();
+
+function plan<T extends object>(routes: readonly Route<T>[]): Binding<T> {
   const binding = Object.freeze({});
-  installations.set(binding, offers);
+  installations.set(binding, routes);
   return binding as Binding<T>;
 }
 
-function offersFor<T extends object>(binding: Binding<T>) {
-  const offers = installations.get(binding);
-  if (!offers) throw new TypeError("Use a binding created by this installation.");
-  return offers as Offers<T>;
+function routesOf<T extends object>(binding: Binding<T>) {
+  const routes = installations.get(binding);
+  if (!routes) throw new TypeError("Use a binding created by this installation.");
+  return routes as readonly Route<T>[];
 }
 
 export function hostBinding<T extends object>(
@@ -58,8 +46,7 @@ export function hostBinding<T extends object>(
   options: Pick<Route<T>, "check" | "checkAsync" | "authorize" | "later"> = {},
 ): Binding<T> {
   // Callers pass a whole host adapter as options, and it has its own acquire.
-  const route = { ...options, label, acquire, project };
-  return plan({ routes: [route], cached: (attempt) => attempt(route) });
+  return plan([{ ...options, label, acquire, project }]);
 }
 
 /** The same routes, with `adapt` run on each opened instance. It then owns the release. */
@@ -67,50 +54,24 @@ export function adapted<T extends object>(
   binding: Binding<T>,
   adapt: (exports: unknown, release: () => void) => Required<Acquisition>,
 ) {
-  return alternatives(
-    offersFor(binding).routes.map((route) =>
-      hostBinding(
-        route.label,
-        () => {
-          const opened = route.acquire();
-          return opened && adapt(opened.exports, opened.release ?? (() => {}));
-        },
-        route.project,
-        route,
-      ),
-    ),
+  return plan(
+    routesOf(binding).map((route) => ({
+      ...route,
+      acquire() {
+        const { exports, release = () => {} } = route.acquire();
+        return adapt(exports, release);
+      },
+    })),
   );
 }
 
-export function alternatives<T extends object>(bindings: Binding<T>[]) {
-  // Flatten before opening. An outer choice must see a failed inner rollback,
-  // and a repeated branch must not give an acquisition another attempt.
-  const offers = new Set<Route<T>>();
-  for (const binding of bindings) for (const offer of offersFor(binding).routes) offers.add(offer);
-  const ordered = [...offers];
-  return plan<T>({
-    routes: ordered,
-    cached(attempt) {
-      for (const route of ordered) {
-        const result = attempt(route);
-        if (result !== undefined) return result;
-      }
-    },
-  });
-}
+/** All routes in order, each once, so nothing is opened a second time. */
+export const alternatives = <T extends object>(bindings: Binding<T>[]) =>
+  plan([...new Set(bindings.flatMap(routesOf))]);
 
 /** One binding per route, in order. */
 export const eachRoute = <T extends object>(binding: Binding<T>) =>
-  offersFor(binding).routes.map((route) =>
-    plan<T>({ routes: [route], cached: (attempt) => attempt(route) }),
-  );
-
-function history(steps: readonly Attempt[]) {
-  // Shared handoffs can fail after publication froze the same attempt list.
-  if (Object.isFrozen(steps)) return steps;
-  for (const step of steps) Object.freeze(step);
-  return Object.freeze(steps);
-}
+  routesOf(binding).map((route) => plan([route]));
 
 export function failure(
   kind: OpenFailure["kind"],
@@ -123,113 +84,79 @@ export function failure(
       ? "Opening cancelled. Check effects before retrying."
       : "Check prerequisites and compatibility.",
 ) {
-  // Only a clean refusal permits another attempt. A failed startup or
-  // a ready service lost in handoff is therefore always last.
+  // Only what stopped before loading leaves nothing behind. A failed startup or a ready service
+  // lost in handoff is therefore always last.
   const last = steps.at(-1)?.status;
   const effect: OpenFailure["effect"] =
     last === "failed" || last === "cancelled" || last === "ready" ? "uncertain" : "none";
-  // One abort can wake many callers between routes. Only failures and
-  // uncertain effects need a stack before anyone reads the result.
-  let diagnostic: OpenFailure | undefined;
-  if (kind === "cancelled" && effect === "none") {
-    return Object.freeze({
-      ok: false,
-      get error() {
-        return readError();
-      },
-      steps: history(steps),
-    } as const);
-  }
-  return Object.freeze({ ok: false, error: readError(), steps: history(steps) } as const);
-
-  function readError() {
-    if (diagnostic) return diagnostic;
-    let detail = "";
-    for (const step of steps) {
-      if (detail) detail += ", ";
-      detail += step.route + " " + step.status;
-      if (step.status === "blocked") detail += " (" + step.reason + ")";
-    }
-    // The formatter receives the error before freeze finishes. It must not
-    // be able to change what took effect or advise an unsafe retry.
-    const error = new Error();
-    Object.defineProperty(error, "message", { value: detail ? detail + ". " + next : next });
-    Object.defineProperty(error, "kind", { value: kind, enumerable: true });
-    Object.defineProperty(error, "effect", { value: effect, enumerable: true });
-    // An opaque native cause can expose file paths or run code when serialized.
-    // Cache before freeze so a reentrant formatter sees the same error.
-    diagnostic = Object.defineProperty(error, "causes", {
+  const tried = steps.map(
+    (step) => `${step.route} ${step.status}${step.status === "blocked" ? ` (${step.reason})` : ""}`,
+  );
+  const message = tried.length ? `${tried.join(", ")}. ${next}` : next;
+  // A native cause can name file paths, so it stays out of whatever prints or serializes the error.
+  const error = Object.defineProperty(
+    Object.assign(new Error(message), { kind, effect }),
+    "causes",
+    {
       value: Object.freeze(causes),
-    }) as OpenFailure;
-    if (kind !== "refused") stopRetry(diagnostic);
-    try {
-      Object.freeze(diagnostic);
-    } catch {
-      // Bun calls the application's stack formatter during freeze. If it throws,
-      // Bun installs a fallback stack but leaves the error writable. Finish
-      // freezing that same error so reporting cannot strand a waiting caller.
-      Object.freeze(diagnostic);
-    }
-    return diagnostic;
-  }
+    },
+  ) as OpenFailure;
+  // A cached failure is shared by everyone who asks again.
+  return Object.freeze({ ok: false, error, steps: Object.freeze(steps) } as const);
 }
 
 const deniedReason = "permission denied";
-export function reuse<T extends object>(binding: Binding<T>, settled: BindingResult<T>) {
-  // Only a live grant can invalidate a pinned installation. Keep the registered
-  // host even across revocation. A denial before acquisition owns nothing.
-  if (!settled.ok) {
-    if (settled.error.kind === "refused") {
-      for (const [i, step] of settled.steps.entries()) {
-        if (step.status !== "blocked" || step.reason !== deniedReason) continue;
-        try {
-          if (offersFor(binding).routes[i]?.authorize?.()) return undefined;
-        } catch (cause) {
-          return failure("failed", [{ route: step.route, status: "check failed" }], [cause]);
-        }
-      }
-    }
-    return settled;
-  }
-  return deniedHandoff(binding, settled.steps, "reuse", failure) ?? settled;
-}
 
-export function deniedHandoff<T extends object, R>(
+/** What a settled opening means now. A missing grant that is back asks for a new attempt. */
+export function reuse<T extends object>(
   binding: Binding<T>,
-  steps: readonly Attempt[],
-  phase: "open" | "reuse",
-  deny: (kind: "refused" | "failed", steps: readonly Attempt[], causes: unknown[]) => R,
-) {
-  const route = offersFor(binding).routes[steps.length - 1];
-  if (route?.authorize) {
+  settled: BindingResult<T>,
+): BindingResult<T> | undefined {
+  if (settled.ok) return deniedHandoff(binding, settled, "reuse") ?? settled;
+  for (const [i, step] of settled.steps.entries()) {
+    if (step.status !== "blocked" || step.reason !== deniedReason) continue;
     try {
-      if (route.authorize()) return;
+      if (routesOf(binding)[i]?.authorize?.()) return undefined;
     } catch (cause) {
-      if (phase === "open") return deny("failed", steps, [cause]);
-      return deny("failed", [{ route: route.label, status: "check failed" }], [cause]);
+      return failure("failed", [{ route: step.route, status: "check failed" }], [cause]);
     }
-    // Startup already ran on initial publication. A denial on reuse
-    // blocks a new borrower without executing the producer again.
-    if (phase === "open") return deny("failed", steps, [explained("Permission denied.")]);
-    return deny("refused", [{ route: route.label, status: "blocked", reason: deniedReason }], []);
   }
+  return settled;
 }
 
-export function acquireCached<T extends object>(
+export function deniedHandoff<T extends object>(
   binding: Binding<T>,
-  mismatch: typeof incompatible,
-): BindingResult<T> | { pending: BindingResult<T> } {
-  const owner = acquisition<T, T>(mismatch, exposeCached);
-  const result = offersFor(binding).cached((route) => {
+  { steps }: BindingResult<T>,
+  phase: "open" | "reuse",
+) {
+  const route = routesOf(binding)[steps.length - 1];
+  if (!route?.authorize) return;
+  // Right after opening, the library has run. A later refusal runs nothing.
+  const opening = phase === "open";
+  try {
+    if (route.authorize()) return;
+  } catch (cause) {
+    return failure("failed", opening ? steps : [{ route: route.label, status: "check failed" }], [
+      cause,
+    ]);
+  }
+  return opening
+    ? failure("failed", steps, [explained("Permission denied.")])
+    : failure("refused", [{ route: route.label, status: "blocked", reason: deniedReason }], []);
+}
+
+export function acquireCached<T extends object>(binding: Binding<T>): BindingResult<T> {
+  const owner = acquisition<T, T>(exposeCached);
+  for (const route of routesOf(binding)) {
     try {
       const denied = route.authorize && !route.authorize();
-      const attempt = owner.attempt(route, denied ? deniedReason : route.check?.());
-      return attempt === null ? { pending: owner.busy(route) } : attempt;
+      const result = owner.attempt(route, denied ? deniedReason : route.check?.());
+      if (result) return result;
     } catch (cause) {
       return owner.checkFailed(route, cause);
     }
-  });
-  return result ?? owner.unavailable();
+  }
+  return owner.unavailable();
 }
 
 function discover(route: Route<object>) {
@@ -251,72 +178,43 @@ export function callerWithdrawal(source: AbortSignal) {
   return caller;
 }
 
-export function openingSignal(source?: AbortSignal) {
-  if (source === undefined) return;
-  // Validate before starting discovery (a rejected compile needs a reader)
-  // and before lending an existing instance to an uncancellable caller.
+// Suspend only for host discovery. Enter, project and hand off in the same
+// continuation so there is no intermediate promise carrying an unowned service.
+export async function acquireFresh<T extends object, V extends object>(
+  binding: Binding<T>,
+  expose: (owner: Owner<T>) => V,
+  source?: AbortSignal,
+): Promise<BindingResult<V>> {
+  let signal: Withdrawal | undefined;
   try {
-    const caller = callerWithdrawal(source);
-    return caller.aborted ? failure("cancelled", [], [caller.reason]) : caller;
+    signal = source && callerWithdrawal(source);
   } catch (cause) {
     return failure("failed", [], [cause], "Pass controller.signal or omit the signal.");
   }
-}
-
-// Suspend only for host discovery. Enter, project and hand off in the same
-// continuation so there is no intermediate promise carrying an unowned service.
-// Only a caller supplying a sharing group can get its unfinished history back.
-export async function acquireFresh<
-  T extends object,
-  V extends object,
-  Group extends Opening = never,
->(
-  binding: Binding<T>,
-  mismatch: typeof incompatible,
-  expose: (owner: Owner<T>) => V,
-  signal?: Withdrawal,
-  opening?: Group,
-): Promise<BindingResult<V> | NoInfer<Group>> {
-  const owner = acquisition(mismatch, expose, signal, opening);
-  for (const route of offersFor(binding).routes) {
+  const owner = acquisition(expose, signal);
+  for (const route of routesOf(binding)) {
     if (signal?.aborted) break;
     try {
       const check = discover(route);
-      // The host can cancel a borrower and then throw. Only the wait on
-      // a returned prerequisite can safely outlive that borrower.
-      opening?.settleWithdrawals();
-      let blocked: string | undefined;
-      if (typeof check === "object") {
-        blocked = await waitForCheck(check, signal, opening);
-        if (opening) opening.awaitingCheck = false;
-      } else blocked = check;
+      const blocked = typeof check === "object" ? await waitForCheck(check, signal) : check;
       if (signal?.aborted) break;
       // Discovery may have yielded or called the host since the first check.
       const denied = blocked === undefined && route.authorize && !route.authorize();
-      // A caller lost during authorization never joined the sibling's startup.
-      opening?.settleWithdrawals();
       const result = owner.attempt(route, denied ? deniedReason : blocked);
-      if (result === null) return owner.busy(route);
-      // Only a clean refusal ends this attempt here. A ready service can
-      // still need rollback if no borrower accepts it during publication.
       if (result) return result;
-      opening?.settleWithdrawals();
     } catch (cause) {
-      if (opening) opening.awaitingCheck = false;
       return owner.checkFailed(route, cause);
     }
   }
   return owner.unavailable();
 }
 
-function acquisition<T extends object, V extends object, Group extends Opening = never>(
-  mismatch: typeof incompatible,
+function acquisition<T extends object, V extends object>(
   expose: (owner: Owner<T>) => V,
   signal?: Withdrawal,
-  opening?: Group,
 ) {
-  const steps = opening?.steps ?? [];
-  const causes = opening?.causes ?? [];
+  const steps: Attempt[] = [];
+  const causes: unknown[] = [];
 
   function checkFailed(route: Route<T>, cause: unknown) {
     steps.push({ route: route.label, status: "check failed" });
@@ -324,23 +222,13 @@ function acquisition<T extends object, V extends object, Group extends Opening =
     return unavailable("failed");
   }
 
-  function unavailable(kind?: OpenFailure["kind"], cleanup?: ReleaseFailure) {
-    // Withdrawal can follow a failed check or startup. Keep that failure
-    // first. Shared borrowers insert their own reasons at delivery.
-    const aborted = signal?.aborted;
-    if (opening && cleanup) opening.cleanup = cleanup;
-    // Nobody can receive a group error after the last withdrawal.
-    // Freeze the shared history once for all private reports.
-    if (opening && aborted) {
-      history(steps);
-      return opening;
-    }
-    if (aborted) causes.push(signal.reason);
-    if (cleanup && opening) return failure("failed", steps, [...causes, cleanup.cause]);
-    if (cleanup) causes.push(cleanup.cause);
-    return failure(kind ?? (aborted ? "cancelled" : "refused"), steps, causes);
+  function unavailable(kind?: OpenFailure["kind"]) {
+    // Withdrawal can follow a failed check or startup. Keep that failure first.
+    if (signal?.aborted) causes.push(signal.reason);
+    return failure(kind ?? (signal?.aborted ? "cancelled" : "refused"), steps, causes);
   }
 
+  /** The service, the end of the search, or nothing: this route was not entered, try the next. */
   function attempt(route: Route<T>, blocked: string | undefined) {
     if (blocked !== undefined) {
       steps.push({ route: route.label, status: "blocked", reason: blocked });
@@ -349,18 +237,16 @@ function acquisition<T extends object, V extends object, Group extends Opening =
     }
     if (signal?.aborted) return unavailable();
     let acquired: Acquisition | undefined;
-    let status: "failed" | "refused" | "cancelled" = "refused";
+    let status: "failed" | "cancelled" = "cancelled";
     try {
-      const current = route.acquire();
-      if (current === null) return null;
-      acquired = current;
-      const methods = signal?.aborted ? mismatch : route.project(acquired.exports);
-      if (isPromise(methods)) {
-        const release = acquired.release;
-        acquired = undefined;
-        pendingWork(methods, release && (() => releaseOnce(release)));
-      }
-      if (methods !== mismatch && !signal?.aborted) {
+      acquired = route.acquire();
+      if (!signal?.aborted) {
+        const methods = route.project(acquired.exports);
+        if (isPromise(methods)) {
+          const { release } = acquired;
+          acquired = undefined;
+          pendingWork(methods, release);
+        }
         const value = expose({
           methods,
           release: acquired.release,
@@ -371,35 +257,26 @@ function acquisition<T extends object, V extends object, Group extends Opening =
           throw explained("Permission revoked during open.");
         if (!signal?.aborted) {
           steps.push({ route: route.label, status: "ready" });
-          return Object.freeze({
-            ok: true,
-            value,
-            route: route.label,
-            steps: history(steps),
-          } as const);
+          Object.freeze(steps);
+          return Object.freeze({ ok: true, value, route: route.label, steps } as const);
         }
       }
-      if (!signal?.aborted) causes.push(new Error("Incompatible producer."));
     } catch (cause) {
       causes.push(cause);
       status = "failed";
     }
-
-    // Roll back once, outside the acquisition catch. Release itself can
-    // withdraw a caller, then throw any value (including undefined).
-    let cleanup: ReleaseFailure | undefined;
+    // Release can withdraw the caller too, and then throw anything, even undefined.
+    let cleanup: { cause: unknown } | undefined;
     try {
-      if (acquired?.release) releaseOnce(acquired.release);
+      acquired?.release?.();
     } catch (cause) {
       cleanup = { cause };
+      status = "failed";
     }
-    if (cleanup) status = "failed";
-    else if (status === "refused" && signal?.aborted) status = "cancelled";
     steps.push({ route: route.label, status });
-    if (status !== "refused") return unavailable(status, cleanup);
+    if (signal?.aborted) causes.push(signal.reason);
+    if (cleanup) causes.push(cleanup.cause);
+    return failure(status, steps, causes);
   }
-  function busy(route: Route<T>) {
-    return checkFailed(route, explained("Registration still in progress."));
-  }
-  return { attempt, busy, checkFailed, unavailable };
+  return { attempt, checkFailed, unavailable };
 }

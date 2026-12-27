@@ -12,7 +12,6 @@ import type {
   Scalar,
 } from "native-boundary/c";
 import { fromScalar, scalar } from "./layout";
-import { stopRetry } from "./retry";
 import { moduleBinding } from "./wasm";
 
 /** A function a Blood library marks with `@export`. */
@@ -108,7 +107,7 @@ function crash(name: string, code: number, message: string | null, cause?: unkno
     name + " crashed. Check what it changed before calling it again. " + (message ?? ""),
     { cause },
   );
-  return stopRetry(Object.assign(error, { effect: "uncertain", code } as const));
+  return Object.assign(error, { effect: "uncertain", code } as const);
 }
 
 // The names Blood gives its allocator and its crash record there.

@@ -11,18 +11,6 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    "./bun": {
-      "types": "./dist/bun.d.ts",
-      "import": "./dist/bun.js"
-    },
-    "./node": {
-      "types": "./dist/node.d.ts",
-      "import": "./dist/node.js"
-    },
-    "./open": {
-      "types": "./dist/open.d.ts",
-      "import": "./dist/open.js"
-    },
     "./binding": {
       "types": "./dist/binding.d.ts",
       "import": "./dist/binding.js"
@@ -34,10 +22,6 @@
     "./blood": {
       "types": "./dist/blood.d.ts",
       "import": "./dist/blood.js"
-    },
-    "./generate": {
-      "types": "./dist/generate.d.ts",
-      "import": "./dist/generate.js"
     }
   },
   "scripts": {

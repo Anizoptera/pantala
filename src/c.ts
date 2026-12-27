@@ -1,13 +1,11 @@
 import { byteSpan, isPromise, isUint8Array } from "./brands";
 import { hostBinding } from "./acquire";
-import type { NativeSymbols } from "./binding";
 import type { Binding } from "native-boundary/binding";
 import { awayFromLoop, cHost } from "./c-hosts";
 import type { RawFunction, RawSignature, RawType, RawValue } from "./c-hosts";
 import { captureField, fromScalar, layout, load, scalar, sizeOf } from "./layout";
 import { library, prepareLibrary } from "./native";
-import type { OpenLibrary } from "./native";
-import { stopRetry } from "./retry";
+import type { NativeSymbols, OpenLibrary } from "./native";
 
 /** A single C value. `pointer` is an address and `usize` is `size_t`. */
 export type Scalar =
@@ -467,7 +465,7 @@ export function cLibrary<const D extends CDeclarations>(
           retained = undefined;
         }
         const result = enter(...raw);
-        if (thrown) throw stopRetry(callbackError(name, thrown));
+        if (thrown) throw callbackError(name, thrown);
         if (isPromise(result)) return result.then((value) => answer(returns, value));
         return answer(returns, result);
       } finally {

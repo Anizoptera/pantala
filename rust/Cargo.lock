@@ -937,7 +937,6 @@ dependencies = [
  "serde_core",
  "serde_json",
  "smol_str",
- "syn 3.0.10",
  "tokio",
  "url",
  "uuid",

@@ -4,6 +4,5 @@
 
 #[cfg(feature = "calls")]
 pub mod calls;
-pub mod reply;
 #[cfg(feature = "types")]
 pub mod types;

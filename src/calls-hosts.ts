@@ -1,4 +1,4 @@
-import type { Binding, CallTable, NativeSymbols, WasmSource } from "./binding";
+import type { Binding, CallTable, WasmSource } from "./binding";
 import { hostBinding } from "./acquire";
 import { openService } from "./calls";
 import { entryOf, nativeLane, wasmLanes } from "./calls-lanes";
@@ -9,7 +9,7 @@ import { WAIT } from "./calls-wire";
 import type { Entry } from "./calls-wire";
 import { explained } from "./explained";
 import { addon, library, prepareLibrary } from "./native";
-import type { OpenLibrary } from "./native";
+import type { NativeSymbols, OpenLibrary } from "./native";
 import { moduleBinding } from "./wasm";
 
 // Close after the running callback returned. A host may still be inside the one being closed.

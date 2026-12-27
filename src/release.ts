@@ -1,44 +1,24 @@
 import { isPromise } from "./brands";
-import { stopRetry } from "./retry";
 
 export { isPromise };
 
-// A contract violation cannot prove last access. Hand the reservation to
-// the promise before throwing, including when a callback already closed us.
-export function pendingWork(value: Promise<unknown>, finish?: () => void): never {
-  const error = new TypeError("Expected synchronous completion. Do not retry pending work.", {
+// A promise where the contract says the work is done may still use the library's memory. Give it the
+// right to unload, before throwing. A failed release then has no caller left and surfaces as an
+// unhandled rejection.
+export function pendingWork(value: Promise<unknown>, finish: () => void = () => {}): never {
+  Promise.prototype.then.call(value, finish, finish);
+  throw new TypeError("Expected a synchronous answer. Do not repeat the call: it still runs.", {
     cause: value,
   });
-  let releaseFailure: unknown;
-  Object.defineProperty(error, "cleanup", { get: () => releaseFailure });
-  function settled() {
-    try {
-      finish?.();
-    } catch (cleanup) {
-      releaseFailure = cleanup;
-    }
-  }
+}
+
+/** Undo a setup that failed. The caller learns why it failed, and whether undoing it did too. */
+export function rollBack(failure: unknown, release: () => void): never {
   try {
-    Promise.prototype.then.call(value, settled, settled);
-  } catch (observation) {
-    // A broken species leaves the borrow outstanding. Never guess a safe time.
-    throw stopRetry(
-      new AggregateError(
-        [error, observation],
-        "Cannot observe completion. Keep the library loaded.",
-        { cause: observation },
-      ),
-    );
+    release();
+  } catch (cleanup) {
+    // oxlint-disable-next-line eslint/preserve-caught-error -- `errors` has it. The cause is what came first.
+    throw new AggregateError([failure, cleanup], "Setup and cleanup failed.", { cause: failure });
   }
-  throw stopRetry(error);
-}
-
-export function synchronous(value: unknown): void {
-  if (isPromise(value)) pendingWork(value);
-}
-
-export function releaseOnce(release: () => void): void {
-  const result = release();
-  synchronous(result);
-  if (result !== undefined) throw new TypeError("Release must return void. Cleanup is uncertain.");
+  throw failure;
 }

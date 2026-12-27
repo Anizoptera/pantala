@@ -38,6 +38,8 @@ RUN --mount=type=tmpfs,target=/cache BUN_INSTALL_CACHE_DIR=/cache bun install --
 FROM rust:${rust}-slim-bookworm AS target
 FROM --platform=$BUILDPLATFORM rust:${rust}-slim-bookworm AS compiler
 RUN rustup target add wasm32-unknown-unknown
+# together.ts names and ends hanging clients with pgrep and pkill.
+RUN apt-get update && apt-get install -y --no-install-recommends procps && rm -rf /var/lib/apt/lists/*
 
 FROM compiler AS compiler-amd64
 ENV CPU=x86_64

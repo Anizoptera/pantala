@@ -1,9 +1,8 @@
 import type { DynamicLibrary } from "node:ffi";
-import type { NativeSymbols } from "./binding";
-import { rollbackBinding } from "./open";
+import { rollBack } from "./release";
 
-// Resolve through the host only after admission. Browsers load this file too and have none of it. In particular, importing
-// node:ffi at module scope breaks even an addon-only build with FFI disabled.
+// Browsers load this file too and have none of these modules. Importing node:ffi at the top would
+// also break an addon-only build where FFI is disabled.
 const nodeModule = () => process.getBuiltinModule("node:module");
 const nodeFiles = () => process.getBuiltinModule("node:fs");
 
@@ -114,6 +113,15 @@ export function nodeFfi() {
   return process.getBuiltinModule?.("node:ffi");
 }
 
+/** What one host wants to hear about a function before it opens the library. */
+export type NativeSymbols = Readonly<
+  Record<
+    string,
+    | { readonly args: readonly string[]; readonly returns: string }
+    | { readonly arguments: readonly string[]; readonly return: string }
+    | { readonly parameters: readonly string[]; readonly result: string }
+  >
+>;
 export type OpenLibrary = { readonly exports: unknown; release(): void; node?: DynamicLibrary };
 
 // Until the adapter returns a releasable service, the selector owns nothing.
@@ -125,7 +133,7 @@ export function prepareLibrary<Service extends { exports: unknown; release(): vo
   try {
     return prepare(opened);
   } catch (failure) {
-    return rollbackBinding(failure, opened.release);
+    return rollBack(failure, opened.release);
   }
 }
 

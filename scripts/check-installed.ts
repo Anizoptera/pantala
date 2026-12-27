@@ -7,36 +7,6 @@ import { suffix } from "bun:ffi";
 import { name, version } from "../package.json";
 import { checkServerless } from "./check-serverless";
 import { together, withoutSurvivors } from "./together";
-import type { ConsumerReads } from "./consumer-reads";
-import { requireMatchingReads } from "./consumer-reads";
-
-// Separate processes keep the module cache and native host of one install
-// from satisfying the other. The caller owns the answers and private names.
-async function consumerReads(...install: [] | [string] | [string, "recover"]) {
-  const flags = install[1] === "recover" ? [] : ["--no-addons"];
-  return (await $`bun ${flags} .private/consumer.mts ${install}`.quiet().json()) as ConsumerReads;
-}
-
-async function checkConsumer(dir: string) {
-  const baseline = consumerReads();
-  const packed = consumerReads(dir);
-  const recovered = consumerReads(dir, "recover");
-  await together([baseline, packed, recovered]);
-  requireMatchingReads(await baseline, await packed);
-  const { recovery, ...answers } = await recovered;
-  assert.deepEqual(
-    recovery,
-    [
-      ["FFI", "blocked"],
-      ["Node-API", "ready"],
-    ],
-    "The local client must exercise Node-API with FFI unavailable.",
-  );
-  requireMatchingReads(await baseline, answers);
-  console.log(
-    "Bun FFI and Node-API recovery: packed reads, fingerprint and close sequence match the installed consumer.",
-  );
-}
 
 // A release strips its symbols, and then only the module that withholds nothing may name itself.
 async function requireWithheld(file: string) {
@@ -46,18 +16,11 @@ async function requireWithheld(file: string) {
     assert(!shipped.includes(withheld), file + " reveals the withheld name " + withheld);
 }
 
-const args = process.argv.slice(2);
-if (args.length > 1 || (args.length && args[0] !== "--consumer"))
-  throw new Error("Use bun run check:installed [--consumer].");
 // Keep the importer outside this package's self-reference and path aliases.
 // A hard kill skips finally. Identify the owner so abandoned installs can be
 // distinguished from concurrent checks between reads.
 const dir = await mkdtemp(join(tmpdir(), `native-boundary-install-${process.pid}-`));
 try {
-  // rustc names intermediate objects after the output stem on both targets.
-  const library = join(dir, "native-scale." + suffix);
-  const wasm = join(dir, "scale.wasm");
-  const client = join(dir, "client.mts");
   const service = join(dir, "service." + suffix);
   const serviceAddon = join(dir, "service.node");
   const withheldClient = join(dir, "withheld-client.mts");
@@ -74,24 +37,11 @@ try {
   const bloodModule = join(dir, "blood.wasm");
   const installed = join(dir, "node_modules", name);
   const archive = join(dir, name + "-" + version + ".tgz");
-  // The standalone fixture bypasses Cargo, so it needs the same target and linker explicitly.
-  const nativeTarget = process.env.CARGO_BUILD_TARGET;
-  const cc = nativeTarget && process.env.CC ? process.env.CC : "cc";
-  const nativeFlags = nativeTarget ? ["--target", nativeTarget, "-C", "linker=" + cc] : [];
-  const compile = [
-    "rustc",
-    "scripts/scale.rs",
-    "--edition=2024",
-    "--crate-type=cdylib",
-    "-O",
-    "-Dwarnings",
-  ];
+  // A cross build names its own linker, and the C fixtures need the same one.
+  const cc = (process.env.CARGO_BUILD_TARGET && process.env.CC) || "cc";
   await together([
     $`bun run pack:local ${dir}`.quiet(),
-    $`${compile} ${nativeFlags} -o ${library}`,
-    $`${compile} --target wasm32-unknown-unknown -o ${wasm}`,
     mkdir(installed, { recursive: true }),
-    copyFile("scripts/installed.mts", client),
     copyFile("scripts/service-client.mts", serviceClient),
     copyFile("scripts/worker-permission.mts", permissions),
     copyFile("scripts/bridge-shapes-client.mts", join(dir, "bridge-shapes-client.mts")),
@@ -165,8 +115,7 @@ try {
     // This service listens on a worker, so no worker means no native route.
     $`node ${restricted} --allow-addons --allow-ffi ${withheldClient} FFI,Node-API ${builds}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read ${withheldClient} FFI ${service} ${serviceWasm}`,
-    ...(args.length ? [checkConsumer(dir)] : []),
-    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${client} ${serviceClient} ${cClient} ${bloodClient} ${permissions} ${workerClient} ${withheldClient}`,
+    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${serviceClient} ${cClient} ${bloodClient} ${permissions} ${workerClient} ${withheldClient}`,
     $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-addons ${permissions} ${service} ${serviceAddon}`,
     $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-worker --allow-addons ${permissions} ${service} ${serviceAddon}`,
     $`tsc --ignoreConfig --strict --noEmit --target es2022 --module nodenext --lib es2023,dom,dom.iterable --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${join(dir, "browser-client.mts")} ${wasmClient}`,
@@ -198,9 +147,6 @@ try {
     $`cd ${dir} && node --disallow-code-generation-from-strings --input-type=module -e 'import "./service-client.mts"' ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${serviceWasm} --allow-ffi=${service} ${serviceClient} ${service} ${serviceWasm}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read --allow-ffi ${serviceClient} ${service} ${serviceWasm}`,
-    $`bun ${client} ${library} ${wasm}`,
-    $`node ${client} ${library} ${wasm}`,
-    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${wasm} --allow-ffi=${library} ${client} ${library} ${wasm}`,
   ]);
   await withoutSurvivors(dir, clients);
 } finally {

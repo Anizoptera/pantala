@@ -1,6 +1,4 @@
-import { isPromise, pendingWork, releaseOnce } from "./release";
-import { stopRetry } from "./retry";
-import { isNativeError } from "./brands";
+import { isPromise, pendingWork, rollBack } from "./release";
 import type { Closable } from "./binding";
 
 export type Owner<T> = {
@@ -41,43 +39,26 @@ export function exposeCached<T extends object>(owner: Owner<T>): T {
   return view.done();
 }
 
-// A service owns one reservation and each admitted call owns another.
-// Closing inside a callback cannot unmap its own stack.
-function activeCalls<T extends object>(owner: Owner<T>) {
-  const calls: Function[] = [];
+// The service and every admitted call count as a use. The last one to end releases the library, so
+// closing inside a callback cannot unmap its own stack.
+export function exposeFresh<T extends object>(owner: Owner<T>): T & Closable {
   let uses = 1;
-  function finish() {
-    if (--uses || !owner.release) return;
-    try {
-      releaseOnce(owner.release);
-    } catch (cause) {
-      // Preserve the original Error across rethrows without loading the selector.
-      // A primitive has no identity on which to carry the recovery decision.
-      throw stopRetry(
-        isNativeError(cause) ? cause : new Error("Binding close failed. Do not retry.", { cause }),
-      );
-    }
-  }
+  // A method that was taken off a closed service must not keep the instance alive.
+  let live: { owner: Owner<T>; calls: Function[] } | undefined = { owner, calls: [] };
 
-  function invoke(method: Function, args: unknown[]) {
+  function invoke({ methods, release, later }: Owner<T>, method: Function, args: unknown[]) {
+    const finish = () => {
+      if (!--uses) release?.();
+    };
     uses++;
     let result: unknown;
     try {
-      result = Reflect.apply(method, owner.methods, args);
+      result = Reflect.apply(method, methods, args);
     } catch (failure) {
-      try {
-        finish();
-      } catch (cleanup) {
-        throw stopRetry(
-          new AggregateError([failure, cleanup], "Call and release failed. Do not replay.", {
-            cause: cleanup,
-          }),
-        );
-      }
-      throw failure;
+      return rollBack(failure, finish);
     }
     if (isPromise(result)) {
-      if (!owner.later) pendingWork(result, finish);
+      if (!later) pendingWork(result, finish);
       // A failed release has no caller left. Let it surface as an unhandled rejection.
       void result.then(finish, finish);
       return result;
@@ -86,82 +67,22 @@ function activeCalls<T extends object>(owner: Owner<T>) {
     finish();
     return result;
   }
-  return { owner, calls, invoke, release: finish };
-}
 
-type Reservation = { release(): void };
-
-// Detached methods must release every reference to the instance on close.
-// Only the slot survives. A sibling may still own the very same calls.
-function serviceView(
-  calls: ReturnType<typeof activeCalls>,
-  closed: string,
-  borrower?: Reservation,
-) {
-  let live: typeof calls | undefined = calls;
-  function call(slot: number, args: unknown[]) {
-    if (!live) throw new Error(closed);
-    requireAccess(live.owner);
-    const method = live?.calls[slot];
-    if (!method) throw new Error("Binding closed during authorization.");
-    return live.invoke(method, args);
-  }
-  function close() {
-    const held = borrower ?? live;
-    live = borrower = undefined;
-    held?.release();
-  }
-  return { call, close };
-}
-
-export function exposeFresh<T extends object>(owner: Owner<T>): T & Closable {
-  const live = activeCalls(owner);
-  const { call, close } = serviceView(live, "Binding closed. Open a new service.");
   const view = newView<T & Closable>(closedByUsing);
   eachMethod(owner.methods, (place, fn) => {
-    view.put(place, freshMethod(call, live.calls.push(fn) - 1));
+    const slot = live!.calls.push(fn) - 1;
+    view.put(place, function (...args: unknown[]) {
+      if (live) requireAccess(live.owner);
+      // Asking for the grant can close the service.
+      if (!live) throw new Error("Binding closed. Open a new service.");
+      return invoke(live.owner, live.calls[slot]!, args);
+    });
   });
-  view.put({ key: "close" }, close);
-  return view.done();
-}
-
-// Capture only the slot and revocable call. Keep the existing function
-// shape here and the non-constructible methods on borrowed views.
-function freshMethod(call: ReturnType<typeof serviceView>["call"], slot: number) {
-  return function (...args: unknown[]) {
-    return call(slot, args);
-  };
-}
-
-// Capture once per instance. A borrower needs only its own close right and
-// a method per slot, never a second dispatch through a fresh service.
-export function exposeShared<T extends object>(owner: Owner<T>) {
-  const live = activeCalls(owner);
-  const places: Place[] = [];
-  eachMethod(owner.methods, (place, fn) => {
-    places.push(place);
-    live.calls.push(fn);
+  view.put({ key: "close" }, () => {
+    const held = live?.owner;
+    live = undefined;
+    if (held && !--uses) held.release?.();
   });
-  function borrow(reservation: Reservation): T & Closable {
-    const access = serviceView(live, "Borrow closed. Borrow the service again.", reservation);
-    return borrowedMethods<T>(places, access);
-  }
-  return { borrow, close: live.release };
-}
-
-// The factory retains the producer. Keep saved methods outside its scope
-// so a closed borrower pins neither the instance nor its opening signal.
-function borrowedMethods<T>(
-  places: Place[],
-  { call, close }: ReturnType<typeof serviceView>,
-): T & Closable {
-  const view = newView<T & Closable>(closedByUsing);
-  let slot = 0;
-  for (const place of places) {
-    const index = slot++;
-    view.put(place, (...args: unknown[]) => call(index, args));
-  }
-  view.put({ key: "close" }, () => close());
   return view.done();
 }
 

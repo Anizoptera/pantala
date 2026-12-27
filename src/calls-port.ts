@@ -1,5 +1,5 @@
 import type { DynamicLibrary } from "node:ffi";
-import type { NativeSymbols } from "./binding";
+import type { NativeSymbols } from "./native";
 import type { Worker } from "node:worker_threads";
 import { ROOM } from "./calls-input";
 import { CLOSE_PORT, NEXT_EVENT, WAIT } from "./calls-wire";

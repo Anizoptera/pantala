@@ -1,7 +1,4 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "categories": { "correctness": "error", "suspicious": "error" },
-  // bench/ holds the exact programs behind docs/benchmarks.md. Editing them for a lint rule would change
-  // what produced the figures (and `new Array(n)` there is deliberate preallocation in timed code).
-  "ignorePatterns": ["bench/**"]
+  "categories": { "correctness": "error", "suspicious": "error" }
 }

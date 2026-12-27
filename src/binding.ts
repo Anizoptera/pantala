@@ -5,25 +5,16 @@ import {
   deniedHandoff,
   eachRoute,
   failure,
-  hostBinding,
-  openingSignal,
   reuse,
 } from "./acquire";
-import { addon, library } from "./native";
 import { moduleBinding } from "./wasm";
 import { moduleStopped } from "./calls-failures";
 import { explained } from "./explained";
-import { stopRetry } from "./retry";
 import { addonCallsBinding, nativeCallsBinding, wasmCallsBinding } from "./calls-hosts";
 import { joinedTable } from "./calls-tables";
-import { bunValues, nodeValues } from "./host-values";
-import { share } from "./share";
 import { exposeFresh } from "./ownership";
 import { isPromise } from "./release";
 
-// An installed producer supplies a projection, never an open or cleanup loop.
-// Only a read-only check on an abandonable acquisition may return this value.
-export const incompatible = Symbol("incompatible producer");
 declare const serviceType: unique symbol;
 declare const callTypes: unique symbol;
 // Keep the mapped calls inline on a separate intersection member. Comparing
@@ -48,7 +39,7 @@ export type Closable = { close(): void } & ClosedByUsing;
 export type Attempt = Readonly<
   { route: string } & (
     | { status: "blocked"; reason: string }
-    | { status: "ready" | "refused" | "failed" | "check failed" | "cancelled" }
+    | { status: "ready" | "failed" | "check failed" | "cancelled" }
   )
 >;
 export type OpenFailure = Error & {
@@ -70,18 +61,6 @@ type SyncMethods<T> = {
         : never
       : never;
 };
-type Projection<T extends object> = (
-  exports: unknown,
-) => (T & SyncMethods<T>) | typeof incompatible;
-export type NativeSymbols = Readonly<
-  Record<
-    string,
-    | { readonly args: readonly string[]; readonly returns: string }
-    | { readonly arguments: readonly string[]; readonly return: string }
-    | { readonly parameters: readonly string[]; readonly result: string }
-  >
->;
-
 // Node-only projects can use native bindings without loading DOM declarations.
 type ImportedMemory = typeof globalThis extends { WebAssembly: { Memory: { prototype: infer M } } }
   ? M
@@ -168,44 +147,6 @@ export function wasmBinding<E extends Record<string, WasmSignature>>(
   });
 }
 
-export function nativeAddon<T extends object>(file: string, project: Projection<T>): Binding<T> {
-  const host = addon(file);
-  return hostBinding("Node-API", host.acquire, project, host);
-}
-
-export function bunHostValues<T extends object>(
-  file: string,
-  bridge: { shim: string; address: string },
-  project: Projection<T>,
-): Binding<T> {
-  const host = bunValues(file, bridge);
-  return hostBinding("Bun host values", host.acquire, project, host);
-}
-
-export function nodeHostValues<T extends object>(
-  file: string,
-  bridge: { bridge: string; abi: string; register: string; name: string },
-  project: Projection<T>,
-): Binding<T> {
-  const host = nodeValues(file, bridge, incompatible);
-  return hostBinding<T>(
-    "Node host values",
-    host.acquire,
-    (raw) => (raw === incompatible ? incompatible : project(raw)),
-    host,
-  );
-}
-
-export function nativeLibrary<T extends object>(
-  file: string,
-  symbols: NativeSymbols,
-  project: Projection<T>,
-): Binding<T> {
-  const host = library(file, symbols);
-  return hostBinding("FFI", host.acquire, project, host);
-}
-
-/** How one generated method encodes its arguments and reads its answer. */
 /** The Rust number whose typed array carries the values. */
 export type ArrayForm = "u8" | "i8" | "u16" | "i16" | "u32" | "i32" | "f32" | "f64";
 
@@ -371,9 +312,7 @@ export function cachedBinding<T extends object>(
         const current = reuse(binding, settled);
         if (current) return current;
       }
-      const result = acquireCached(binding, incompatible);
-      if ("pending" in result) return result.pending;
-      settled = result;
+      settled = acquireCached(binding);
     } finally {
       opening = false;
     }
@@ -386,7 +325,7 @@ export function cachedBinding<T extends object>(
       } catch {
         /* Reporting cannot undo publication. */
       }
-      return deniedHandoff(binding, settled.steps, "open", failure) ?? settled;
+      return deniedHandoff(binding, settled, "open") ?? settled;
     }
     return settled;
   };
@@ -432,8 +371,7 @@ export function statelessService<T extends object>(
       if (!opened.ok) {
         errors.push(opened.error);
         // Keep why the others were passed over.
-        if (opened.error.effect !== "none")
-          throw stopRetry(unanswered(name, errors, opened.error.effect));
+        if (opened.error.effect !== "none") throw unanswered(name, errors, opened.error.effect);
         if (opened.error.kind === "refused") continue;
         break;
       }
@@ -470,13 +408,5 @@ export function openService<T extends object>(
   binding: Binding<T>,
   signal?: AbortSignal,
 ): Promise<BindingResult<T & Closable>> {
-  const cancellation = openingSignal(signal);
-  if (cancellation && "error" in cancellation) return Promise.resolve(cancellation);
-  return acquireFresh(binding, incompatible, exposeFresh, cancellation);
-}
-
-export function shareService<T extends object>(
-  binding: Binding<T>,
-): (signal?: AbortSignal) => Promise<BindingResult<T & Closable>> {
-  return share(binding, incompatible);
+  return acquireFresh(binding, exposeFresh, signal);
 }

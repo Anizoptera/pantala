@@ -71,8 +71,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 chrono = { version = "0.4", default-features = false, features = ["serde", "clock"] }
 tokio = { version = "1", features = ["sync", "rt"] }
-# Parse declarations only in the offline binding generator. The library stays no_std.
-syn = { version = "3", default-features = false, features = ["full", "parsing"] }
 
 # The service example is an addon too.
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
@@ -81,11 +79,6 @@ napi-derive = "3"
 
 [lints]
 workspace = true
-
-# Cargo builds examples during tests but only runs their checks with this flag.
-[[example]]
-name = "ffi"
-test = true
 
 # The library that check-exports.ts opens from every host.
 [[example]]

@@ -37,9 +37,8 @@ import {
   address,
   encodedId,
 } from "./calls-wire";
-import { rollbackBinding } from "./open";
+import { rollBack } from "./release";
 import { closedByUsing } from "./ownership";
-import { stopRetry } from "./retry";
 import type { Withdrawal } from "./withdrawal";
 
 /** One module of an opened service. */
@@ -137,7 +136,7 @@ export function openService<T extends object>(
   let thrown: { cause: unknown } | undefined;
 
   function rethrow(name: string) {
-    if (thrown) throw stopRetry(asError(thrown.cause, name));
+    if (thrown) throw asError(thrown.cause, name);
   }
 
   function request(call: number, bytes: Uint8Array) {
@@ -252,7 +251,7 @@ export function openService<T extends object>(
       forgotten.register(object, id, object);
       return object;
     } catch (error) {
-      return rollbackBinding(error, close);
+      return rollBack(error, close);
     }
   }
 
@@ -583,7 +582,7 @@ export function openService<T extends object>(
       port = JSON.parse(decoder.decode(request(OPEN_PORT, address(host.signal))));
       host.listen(port);
     } catch (error) {
-      return rollbackBinding(error, shut);
+      return rollBack(error, shut);
     }
   }
   return {

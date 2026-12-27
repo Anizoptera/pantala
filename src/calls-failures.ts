@@ -1,15 +1,13 @@
 import type { CallForm } from "./binding";
 import { isNativeError } from "./brands";
 import { LOST, REFUSED } from "./calls-wire";
-import { stopRetry } from "./retry";
 
 // Nothing in this instance can run again. A new one can.
 export const stopped = new WeakSet<object>();
 export const moduleStopped = (error: unknown) => isNativeError(error) && stopped.has(error);
 
 export function callFailure(message: string, effect: "none" | "uncertain", options?: ErrorOptions) {
-  const error = Object.assign(new Error(message, options), { effect });
-  return effect === "none" ? error : stopRetry(error);
+  return Object.assign(new Error(message, options), { effect });
 }
 
 // The low two bits describe the outcome. A negative length would count

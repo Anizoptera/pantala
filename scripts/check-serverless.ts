@@ -38,9 +38,8 @@ export async function checkServerless(dir: string, installed: string, serviceWas
   const library = join(installed, "dist");
   const modules = (await readdir(library)).filter((name) => name.endsWith(".js"));
   await Promise.all(modules.map((name) => copyFile(join(library, name), join(own, name))));
-  // These entries are for a server. The browser would only say that it failed to fetch the client.
-  const forServers = ["bun.js", "node.js", "generate.js"];
-  for (const name of modules.filter((entry) => !forServers.includes(entry))) {
+  // The browser would only say that it failed to fetch the client.
+  for (const name of modules) {
     const needed = serverImport(await open(join(own, name)).text());
     if (needed)
       throw new Error(

@@ -1,10 +1,7 @@
 import type { WasmImports, WasmSignature, WasmSource } from "./binding";
-import { isNativeError, isUint8Array } from "./brands";
+import { isUint8Array } from "./brands";
 import { hostBinding } from "./acquire";
-import { synchronous } from "./release";
-import { stopRetry } from "./retry";
-import type { Discovery } from "./withdrawal";
-import { shareCheck } from "./withdrawal";
+import { isPromise, pendingWork } from "./release";
 import { scalarTypes, verifySignatures } from "./wasm-signatures";
 
 type ImportField = WasmImports[string][string];
@@ -88,7 +85,7 @@ export function moduleBinding(
   let pending = typeof given === "function" ? (given as () => WasmSource) : undefined;
   let source: Uint8Array<ArrayBuffer> | undefined;
   let compiled: WebAssembly.Module | undefined;
-  let checking: Discovery | undefined;
+  let checking: Promise<string | undefined> | undefined;
   let refusal: string | undefined;
   const fields = capture(imports);
   const exports = new Map<string, WasmSignature>();
@@ -139,16 +136,14 @@ export function moduleBinding(
           answer = operation();
         } catch (trap) {
           if (fault)
-            throw stopRetry(
-              new AggregateError([fault, trap], "Wasm callback and module failed. Do not replay.", {
-                cause: trap,
-              }),
+            throw new AggregateError(
+              [fault, trap],
+              "Wasm callback and module failed. Do not replay.",
+              { cause: trap },
             );
-          // A trap can follow a successful callback or a write to imported memory.
-          if (isNativeError(trap)) stopRetry(trap);
           throw trap;
         }
-        if (fault) throw stopRetry(fault);
+        if (fault) throw fault;
         return answer;
       } finally {
         fault = previous;
@@ -168,7 +163,7 @@ export function moduleBinding(
           if (fault) return field.failure;
           try {
             const answer = field.call(...args);
-            synchronous(answer);
+            if (isPromise(answer)) pendingWork(answer);
             if (valid(field.result, answer)) return answer;
             fault = new TypeError("Invalid Wasm callback result. Do not replay.");
           } catch (cause) {
@@ -212,7 +207,7 @@ export function moduleBinding(
         if (checking) return checking;
         const unread = unverified();
         return (checking = unread
-          ? shareCheck(WebAssembly.compile(unread).then(verify))
+          ? WebAssembly.compile(unread).then(verify)
           : Promise.resolve(refusal));
       },
     },

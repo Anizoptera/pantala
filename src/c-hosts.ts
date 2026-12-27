@@ -1,10 +1,9 @@
 import type { DynamicLibrary } from "node:ffi";
 import type { Worker } from "node:worker_threads";
-import type { NativeSymbols } from "./binding";
 import type { Field, Scalar, Struct } from "./c";
 import { sizeOf } from "./layout";
+import type { NativeSymbols } from "./native";
 import { nodeFfi } from "./native";
-import { stopRetry } from "./retry";
 
 /**
  * What crosses, in names every host shares. A pointer is passed as `u64` and a bool as `u8`, which
@@ -458,7 +457,7 @@ export function awayFromLoop(
       const error = new Error(`C worker exited (${code}). Effects uncertain. Do not replay.`, {
         cause,
       });
-      const failure = stopRetry(Object.assign(error, { effect: "uncertain" } as const));
+      const failure = Object.assign(error, { effect: "uncertain" } as const);
       for (const call of calls.values()) call.reject(failure);
       calls.clear();
     });

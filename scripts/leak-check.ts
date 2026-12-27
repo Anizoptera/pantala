@@ -101,7 +101,6 @@ for (const { path, mode, hash } of staged) {
   const prepare =
     action === "--prepare" &&
     mode.startsWith("100") &&
-    !path.startsWith("bench/") &&
     (path.endsWith(".ts") || path.endsWith(".json"));
   const text = prepare ? utf8.decode(before) : before.toString();
   check(path, text);

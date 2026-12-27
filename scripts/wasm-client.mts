@@ -1,12 +1,7 @@
 // Runs on each server host. Compiled code is shared here, while memory, state and failures are not.
 import assert from "node:assert/strict";
-import {
-  cachedBinding,
-  openService,
-  prefer,
-  shareService,
-  wasmBinding,
-} from "native-boundary/binding";
+import type { Binding } from "native-boundary/binding";
+import { cachedBinding, openService, prefer, wasmBinding } from "native-boundary/binding";
 
 // A host can end quietly while something is still awaited. Only the last line clears this.
 process.exitCode = 1;
@@ -69,8 +64,7 @@ const compileFailed = (cause: unknown) => assert(cause instanceof WebAssembly.Co
   assert(!initial.ok && initial.error.kind === "failed" && initial.error.causes.length === 1);
   compileFailed(initial.error.causes[0]);
   // Reuse a settled rejection so compilation cannot race the withdrawal.
-  const borrow = shareService(plan);
-  const pending = [openService(plan, stop.signal), borrow(stop.signal), borrow(stop.signal)];
+  const pending = [openService(plan, stop.signal), openService(plan, stop.signal)];
   queueMicrotask(() => stop.abort("withdraw"));
   for (const result of await Promise.all(pending)) {
     assert(!result.ok && result.error.kind === "failed" && result.error.effect === "none");
@@ -80,33 +74,29 @@ const compileFailed = (cause: unknown) => assert(cause instanceof WebAssembly.Co
   }
 }
 
-// Whoever withdraws learns whether startup already wrote, and a sibling still gets its service.
-for (const phase of ["discovery", "startup", "handoff"]) {
+// Whoever withdraws learns whether startup already wrote, and the next caller still gets a service.
+for (const phase of ["discovery", "startup"]) {
   const memory = makeMemory();
   const stop = new AbortController();
   const reason = Error("withdraw");
   const cancel = () => stop.abort(reason);
   const answer = answering(() => {
     if (phase === "startup") cancel();
-    if (phase === "handoff") queueMicrotask(cancel);
     return 5;
   });
-  const borrow = shareService(wasmBinding(bytes, { next }, { env: { memory, answer } }));
+  const plan = wasmBinding(bytes, { next }, { env: { memory, answer } });
   stop.signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
-  const withdrawn = borrow(stop.signal);
-  const sibling = phase === "startup" ? borrow() : undefined;
+  const withdrawn = openService(plan, stop.signal);
   if (phase === "discovery") cancel();
   const result = await withdrawn;
   assert.equal(first(memory), phase === "discovery" ? 0 : 88);
   assert(!result.ok && result.error.kind === "cancelled");
   assert.equal(result.error.effect, phase === "discovery" ? "none" : "uncertain");
   assert(result.error.causes.includes(reason));
-  if (sibling) {
-    const other = await sibling;
-    assert(other.ok);
-    assert.equal(other.value.next(), 10);
-    other.value.close();
-  }
+  const other = await openService(plan);
+  assert(other.ok);
+  assert.equal(other.value.next(), 10);
+  other.value.close();
 }
 
 // A module that traps while it starts has already written and called out. Nothing runs it again, no
@@ -180,6 +170,44 @@ for (const phase of ["discovery", "startup", "handoff"]) {
     assert.equal(error.errors[0].cause, cause);
     return error.errors[1] instanceof WebAssembly.RuntimeError;
   });
+}
+
+// A promise where the module waits for a number fails the call after the callback already ran.
+{
+  let asked = 0;
+  const answer = {
+    ...answering(() => 5),
+    call(): number {
+      // @ts-expect-error JavaScript can bypass the callback's signature
+      return asked++ ? Promise.resolve(5) : 5;
+    },
+  };
+  const opened = cachedBinding(
+    wasmBinding(bytes, { next }, { env: { memory: makeMemory(), answer } }),
+  )();
+  assert(opened.ok);
+  assert.throws(opened.value.next);
+  assert.equal(asked, 2);
+}
+
+// JavaScript can pass the controller instead of its signal. Nothing opens then.
+{
+  const memory = makeMemory();
+  const plan = wasmBinding(bytes, { next }, { env: { memory, answer: answering(() => 5) } });
+  // @ts-expect-error a controller is no signal
+  const rejected = await openService(plan, new AbortController());
+  assert(!rejected.ok && rejected.error.kind === "failed" && rejected.error.effect === "none");
+  assert.equal(rejected.steps.length, 0);
+  assert.equal(first(memory), 0);
+}
+
+// Method syntax permits narrower arguments even under strict TypeScript. Only compiled.
+export function rejectNarrowFallback(
+  general: Binding<{ scale(value: bigint): bigint }>,
+  narrow: Binding<{ scale(value: 1n): bigint }>,
+) {
+  // @ts-expect-error a build for one literal cannot replace a general operation
+  prefer(general, narrow);
 }
 
 process.exitCode = 0;
