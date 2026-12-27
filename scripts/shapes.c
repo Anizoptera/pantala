@@ -144,3 +144,20 @@ int32_t slow_fill(uint8_t *bytes, size_t length, uint8_t with) {
   memset(bytes, with, length);
   return (int32_t)length;
 }
+
+// One place, read as an integer or as a double.
+union either {
+  int64_t whole;
+  double part;
+};
+void halve(union either *value, int32_t is_whole) {
+  if (is_whole) value->whole /= 2;
+  else value->part /= 2;
+}
+
+// The numbers follow the struct in the same memory.
+struct counted {
+  size_t count;
+  int32_t numbers[];
+};
+void append(struct counted *list, int32_t number) { list->numbers[list->count++] = number; }

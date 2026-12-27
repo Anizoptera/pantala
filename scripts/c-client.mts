@@ -434,6 +434,9 @@ if (host === "bun") {
 const libc = await open(
   cLibrary(process.platform === "darwin" ? "libSystem.B.dylib" : "libc.so.6", {
     strlen: { args: ["cstring"], returns: "usize" },
+    strdup: { args: ["cstring"], returns: "pointer" },
+    lengthAt: { symbol: "strlen", args: ["pointer"], returns: "usize" },
+    free: { args: ["pointer"], returns: "void" },
     qsort: {
       args: [
         "bytes",
@@ -449,7 +452,35 @@ assert.equal(libc.strlen("four"), 4n);
 const order = new Uint8Array([3, 1, 2]);
 libc.qsort(order, 3, 1, (a, b) => (copyMemory(a!, 1)[0] ?? 0) - (copyMemory(b!, 1)[0] ?? 0));
 assert.deepEqual([...order], [1, 2, 3]);
+// Text that the caller has to free keeps its address, which a returned `cstring` would lose.
+const owned = libc.strdup("mine ü");
+const ownedText = new TextDecoder().decode(copyMemory(owned!, Number(libc.lengthAt(owned!))));
+libc.free(owned!);
+assert.equal(ownedText, "mine ü");
 libc.close();
+
+// Each member of a union is a struct over the same bytes.
+const Whole = struct({ whole: "i64" });
+const Part = struct({ part: "f64" });
+const Counted = struct({ count: "usize" });
+const unions = await open(
+  cLibrary(file, {
+    halve: { args: ["bytes", "i32"], returns: "void" },
+    append: { args: ["bytes", "i32"], returns: "void" },
+  }),
+);
+const value = Whole.write({ whole: 10n });
+unions.halve(value, 1);
+assert.deepEqual(Whole.read(value), { whole: 5n });
+Part.write({ part: 3 }, value);
+unions.halve(value, 0);
+assert.deepEqual(Part.read(value), { part: 1.5 });
+// An array behind a struct is the rest of the buffer.
+const list = Counted.write({ count: 0n }, new Uint8Array(8 + 4 * 4));
+for (const number of [7, -8]) unions.append(list, number);
+assert.deepEqual(Counted.read(list), { count: 2n });
+assert.deepEqual([...new Int32Array(list.buffer, 8, 2)], [7, -8]);
+unions.close();
 
 // Inherited names must neither select a worker nor disappear on the way to it.
 const renamed = await open(
