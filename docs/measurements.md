@@ -45,6 +45,23 @@ For `runningTotal` on release FFI, compare a million ones before and after movin
 
 ## Turns of about 2 ms
 
+**The 4 ms goal is unmet.** With the stripped release examples from `761d98b` and the shorter column slice (packed JS SHA-256 `590bdcfe81aadf23a9e75372d508c7b4f93d43cb912a4b2d56251ffb13b5a829`), the [route comparison](../scripts/compare-routes.mts) saw 7.02 ms of thread CPU between ticks on Bun Wasm for two ports. A million plain numbers on Node Wasm took 6.70 ms just to submit. Bun automatic FFI had a 66.17 ms callback gap with 0.13 ms of thread CPU. Keep the error visible even when the thread did little work. One pass per route cannot isolate scheduling, GC or time waiting on another thread.
+
+Compare two concurrent 10,000-row replies against the JSON result, checking order and values after timing. Alternate the packed clients in one process, one warmup then ten pairs. Each cell gives the sixth sorted sample in ms, 2 → 0.5 ms for resumable decoding only. Count gaps from submission through settlement with a 1 ms timer.
+
+| Route | Largest gap | Most thread CPU between ticks | First reply | Both replies |
+|---|---:|---:|---:|---:|
+| Bun FFI | 5.00 → 3.00 | 3.50 → 1.35 | 6.95 → 6.50 | 9.16 → 8.89 |
+| Node FFI | 4.55 → 3.90 | 3.63 → 1.42 | 7.62 → 9.76 | 10.94 → 16.63 |
+| Deno FFI | 2.94 → 2.60 | 2.63 → 2.09 | 3.83 → 3.76 | 6.12 → 6.55 |
+| Bun addon | 5.10 → 2.46 | 3.24 → 1.17 | 6.92 → 5.60 | 8.84 → 7.42 |
+| Node addon | 4.36 → 1.69 | 3.82 → 1.20 | 4.94 → 4.52 | 9.79 → 6.36 |
+| Bun Wasm | 3.16 → 3.61 | 3.11 → 3.46 | 4.02 → 6.20 | 7.87 → 8.76 |
+| Node Wasm | 4.90 → 5.59 | 3.38 → 2.71 | 7.93 → 11.68 | 13.65 → 19.04 |
+| Deno Wasm | 3.73 → 2.91 | 3.73 → 2.78 | 3.87 → 6.82 | 7.65 → 8.67 |
+
+Prefer the smaller slice for native responsiveness. Wasm shares the clock with native ports and can still spend a whole slice inside one poll. Its first reply came later on all three hosts. Do not extrapolate to timer-only hosts. Halving the whole budget from 2 to 0.015625 ms on Bun FFI raised the two-reply time with timer continuations from 5.38 to 135.02 ms, versus 4.14 to 5.31 with `setImmediate` (third of four sorted samples).
+
 On the packed runtime from `77a5683` (archive SHA-256 `f6bdea9009752fc6d2d11b31c5da1a11abbe070813e600c986d05705c24af8e2`) with stripped release examples from `27e011e`, automatic selection chose FFI on all three hosts with full grants. The service includes an immediate callback. The addon supports only the measured subset. One process per route, one async observation per job, sequential launches, no concurrent lab build. Times in ms.
 
 | Automatic route | Open | First async result after submission began | 10,000 rows, largest gap | Two ports, largest gap | Stream, largest gap | 20,000 callbacks, largest gap |

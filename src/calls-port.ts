@@ -9,20 +9,23 @@ import { ffiAllowed } from "./native";
 // A frame has 16 ms and most of them belong to the application. The clock stands still in a
 // Cloudflare Worker, which has no frames either.
 const TURN = 2;
+// Large column replies can resume cheaply on servers. Leave room for
+// the next indivisible Wasm poll. Timer-only hosts pay a delay per block.
+const COLUMN_TURN = typeof setImmediate === "function" ? 0.5 : TURN;
 // All ports on this JS thread compete with the same input and timers. A callback
 // can wake another port before returning, so check at delivery, never at enqueue.
-let deadline: number | undefined;
+let started: number | undefined;
 function resetTurn() {
-  deadline = undefined;
+  started = undefined;
 }
 
-export function turnSpent() {
+export function turnSpent(readingColumns: boolean) {
   const now = performance.now();
-  if (deadline === undefined) {
-    deadline = now + TURN;
+  if (started === undefined) {
+    started = now;
     nextTurn(resetTurn);
   }
-  return now >= deadline;
+  return now - started >= (readingColumns ? COLUMN_TURN : TURN);
 }
 
 /** Go on after everything else that is due. Pages have no `setImmediate`. */

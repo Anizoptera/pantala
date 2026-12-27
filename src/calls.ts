@@ -526,7 +526,7 @@ export function openService<T extends object>(
       for (;;) {
         // An idle port owes no JS answers. Collect stop receipts before
         // admission even if another port has spent this turn.
-        if (awake && turnSpent()) {
+        if (awake && turnSpent(reading !== undefined)) {
           delivery = "scheduled";
           nextTurn(resume);
           return;
