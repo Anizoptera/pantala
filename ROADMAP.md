@@ -6,8 +6,6 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Compare the Service's real joined tables on the vendored and packed readers. Check both carriers, startup and release. Keep its producer revision visible. Edits: measurements.
-- [ ] Remove repeated table capture from joined services without exposing mutable declarations to dispatch. Edits: call tables, installed client.
 - [ ] Check cold opening below 4 ms on the [public routes](docs/measurements.md#turns-of-about-2-ms) with immediate callbacks intact.
 - [ ] Check million-number submission below 4 ms including capture before caller mutation.
 - [ ] Check two-port delivery below 4 ms with complete rows. Keep wall gaps above 32 ms visible on every workload.

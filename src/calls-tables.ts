@@ -26,11 +26,23 @@ function checkedLimits<T extends { limit?: number | undefined; inputLimit?: numb
   return part;
 }
 
+// Only our own joins contain detached, immutable data throughout. A caller's
+// frozen object can still have getters. Keep no join alive for the next build.
+const joined = /* @__PURE__ */ new WeakSet<object>();
+
+function copyCall(call: CallForm) {
+  // Read each property once even when a declaration has accessors.
+  const form = { ...call };
+  form.takes = [...form.takes];
+  return form;
+}
+
 // The fingerprint identifies argument positions and the reply decoder as
 // well as the method name. Keep the same description from choice to dispatch.
 export function captureTable<T extends object>(table: CallTable<T>): CallTable<T> {
+  if (joined.has(table)) return table;
   const copy = checkedLimits({ ...table });
-  const calls = copy.calls.map(({ takes, ...form }) => ({ ...form, takes: [...takes] }));
+  const calls = copy.calls.map(copyCall);
   return copy.parts
     ? { ...copy, calls, parts: copy.parts.map((part) => checkedLimits({ ...part })) }
     : { ...copy, calls };
@@ -40,33 +52,44 @@ export function captureTable<T extends object>(table: CallTable<T>): CallTable<T
 export const isClass = (on: string | undefined) => on !== undefined && !on.endsWith("()");
 
 export function joinedTable(tables: Readonly<Record<string, RawTable>>) {
-  const entries = Object.entries(tables).map(
-    ([name, table]) => [name, captureTable(table)] as const,
-  );
-  const [first] = entries;
-  if (!first) throw new TypeError("Join at least one table.");
+  let port = false;
   const calls: CallForm[] = [];
   const parts = [];
   const owners = new Map<string, string>();
-  for (const [name, table] of entries) {
+  for (const [name, declaration] of Object.entries(tables)) {
+    const table = checkedLimits({ ...declaration });
     if (name === "close") throw new TypeError("Rename this group. The service owns close.");
     if (table.parts) throw new TypeError("Join the tables inside " + name + " here instead.");
-    for (const { on = "" } of table.calls.filter((form) => isClass(form.on))) {
+    const { symbol, types, limit, inputLimit } = table;
+    parts.push(Object.freeze({ name, symbol, types, limit, inputLimit, first: calls.length }));
+    port ||= table.port;
+    for (const call of table.calls) {
+      const form = copyCall(call);
+      Object.freeze(form.takes);
+      calls.push(Object.freeze(form));
+      const { on } = form;
+      if (on === undefined || !isClass(on)) continue;
       const owner = owners.get(on) ?? name;
       // An answer names only the class.
       if (owner !== name)
         throw new TypeError(owner + " and " + name + " both export " + on + ". Rename one.");
       owners.set(on, name);
     }
-    const { symbol, types, limit, inputLimit } = table;
-    parts.push({ name, symbol, types, limit, inputLimit, first: calls.length });
-    calls.push(...table.calls);
   }
+  const [first] = parts;
+  if (!first) throw new TypeError("Join at least one table.");
   if (calls.length >= TYPES)
     throw new TypeError("These tables hold " + calls.length + " calls. Join fewer.");
-  const port = entries.some(([, table]) => table.port);
-  const { symbol, types } = first[1];
-  return { symbol, types, port, calls, parts };
+  const { symbol, types } = first;
+  const result = Object.freeze({
+    symbol,
+    types,
+    port,
+    calls: Object.freeze(calls),
+    parts: Object.freeze(parts),
+  });
+  joined.add(result);
+  return result;
 }
 
 /**

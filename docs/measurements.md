@@ -213,6 +213,10 @@ Keep the rejected promise and the callback promise separate when diagnosing canc
 
 Use these as compatibility checks for the named operations. Consumer revisions, binary identities and private patches belong in the private consumer index. These are isolated copies. They establish neither deployment nor a release rehearsal.
 
+**Service with a shared join.** Compare packed JS SHA-256 `9ac506f3b77b984e04bb893dc8ad8eeaf74041ffcfedae43bb70e40647214786` with the vendored reader on Bun. Both exposed the same 48 groups on FFI and the development addon. Both preserved the digest of `abc` across immediate mutation, rejected updates after finalization and calls after close, returned identical highlighting spans and names, and refused a missing binary. The existing binary's source is unverified. In separate processes, opening after import used 10.29 / 15.42 ms of thread CPU on FFI / addon against 11.03 / 13.22 vendored. FFI took 940.48 ms elapsed. These single observations cannot rank the readers or locate the wait.
+
+Isolate preparing the 351 methods with `nativeCalls(file, joinCalls(tables))` on Bun. Check equality of the declarations first. Alternate 21 batches of 100 after three warmup batches per reader. Median thread CPU per preparation fell from 90 to 77 µs against `4c207a9`. This excludes loading the library.
+
 **Service with [the packed runtime from `22dc745`](#turns-of-about-2-ms).** On Bun the vendored runtime and the archive opened the same joined groups. The fingerprint of `abc` matched through both FFI and the development addon after immediate mutation. The normal caller rejected an update after finalization. Highlighting `const n = 1;` as TypeScript gave the same five spans and names. Withholding the binary prevented opening. This uses the consumer's existing binary, so it cannot establish that the producer sends the new cancellation receipt.
 
 **Earlier trials.** The following table used the JS package from `08d34c3`, SHA-256 `18fd2ca7d518ea925feb0ebcc2004b3fd4c109277cea74214aebd073e016759d` on 2026-12-27.

@@ -199,6 +199,12 @@ export async function checkEveryChoice(
   assert(count);
   const joined = joinCalls({ words: source });
   Reflect.set(count, "returns", "text");
+  // A joined declaration is itself shared across builds. Altering it between
+  // offers must not change the meaning of the same checked fingerprint.
+  const method = joined.calls.find(({ name }) => name === "countWords")!;
+  Reflect.set(method, "returns", "text");
+  Reflect.set(method.takes, "length", 0);
+  Reflect.set(joined.parts![0]!, "first", 1);
   const choice = offerBuilds(joined, { wasm: () => readFileSync(wasm) });
   Reflect.set(joined.calls, "length", 0);
   const selected = await openService(choice);

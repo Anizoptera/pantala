@@ -19,6 +19,8 @@ All hosts share the crossing, the port protocol, the queue and the errors. A hos
 
 **One signature for every service** is why the hosts need no table per function and why WebAssembly runs the same code. The symbol carries a fingerprint of all signatures, and the library answers one of all types inside them. A build from other source is refused while opening. That check comes before any call, because a changed field deep inside a type leaves every signature the same.
 
+Keep the joined declaration and its offsets together. Only the join can certify that its copies contain plain values throughout. A frozen caller object can still have getters. Copy other declarations at the point of binding so later edits cannot change what a checked symbol means.
+
 ## Choosing a build
 
 Before asking about a trade-off, run the operation on the permitted builds. A successful open can hide a refused callback. Where one build preserves the operation and another loses it, the [HLD](../HLD.md#who-decides) already decides. Respect explicit caller order.
