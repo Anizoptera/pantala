@@ -9,7 +9,7 @@
 //      module that stopped starts again, and a build that was missing is found once it is needed.
 // The order and these rules are written down here again, so the selector cannot excuse itself.
 import { strict as assert } from "node:assert";
-import { copyFileSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { copyFileSync, linkSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { dirname } from "node:path";
 import { createRequire } from "node:module";
 import {
@@ -190,12 +190,15 @@ export async function checkEveryChoice(
     try {
       copyFileSync(file, first);
       copyFileSync(file, second);
-      symlinkSync(first, link);
+      // Deno forbids symlinks with a directory-only write grant. Both
+      // links let a replacement name a second, already live library.
+      const linkFile = deno ? linkSync : symlinkSync;
+      linkFile(first, link);
       const owner = await openService(bind(link));
       const other = await openService(bind(second));
       assert(owner.ok && other.ok);
       rmSync(link);
-      symlinkSync(second, link);
+      linkFile(second, link);
       // Some loaders retain the original mapping for this path.
       await owner.value.longestWord("a bb").then(
         (word) => assert.equal(word, "bb"),
