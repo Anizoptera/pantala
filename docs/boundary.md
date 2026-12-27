@@ -23,7 +23,7 @@ All hosts share the crossing, the port protocol, the queue and the errors. A hos
 
 A build is ruled out **before** it loads, or it ends the search. Loading runs initializers, so once a library was entered nobody can prove that a second attempt is harmless.
 
-- Missing files, missing permissions, a host without the interface and a callback contract the host cannot keep are all found before loading. They lead to the next build.
+- Advance on a missing file, permission or interface only when the host can establish that before loading. A host may grant loading without file inspection. Opening an addon also leaves immediate callbacks unavailable. Check the actual operation when judging a route.
 - Whatever fails afterwards stops with `effect: "uncertain"`: a missing symbol, another fingerprint, a trap or a throw.
 - Check the grant again before dispatch, including on objects and stream readers. An object can outlive the grant, and conversion or a queue can separate the first check from entry. Keep cleanup independent of admission. A cached service can answer again when the grant returns.
 
@@ -46,7 +46,7 @@ A loader's own error can name private paths. It stays in `error.causes`, and the
 ## Work that takes time
 
 - **Limits.** Charge encoded input and a per-call allowance per open module, even without a concurrency limit. Waiting calls keep their order and their own copy of the arguments. A single oversized call may run alone and stream reads bypass admission to let a producer make progress. When Rust reports that cancelled work still runs, its stop event returns both the bytes and any place. Returning either when the promise rejects lets more work in while the old work still holds its input.
-- **Turns.** JavaScript delivers answers for about 2 ms and then lets timers, input and drawing go first. Without that a burst of answers blocks the loop for as long as it lasts.
+- **Turns.** Check the delivery budget between events. Yielding breaks up a burst but cannot interrupt a single decode, synchronous call or Wasm poll. The [measured stalls](measurements.md#turns-of-about-2-ms) exceed the frame goal on some hosts. The budget alone neither detects nor reports those overruns.
 - **Cancelling** rejects at once and drops the Rust future at its next `.await`. A function that must clean up takes a `Cancellation` and still delivers its answer.
 - **Streams** pull. The source is asked only when JavaScript wants more.
 - **Waking.** Bun and Deno let any thread call into JavaScript. Node does not, so a worker waits for Rust there and passes a message on.
@@ -57,7 +57,7 @@ Print the checked fields and list elements from an owned snapshot. Printing the 
 
 ## Revealing less
 
-`withhold` keeps the module name out of the C symbol and Rust's messages out of JavaScript. The installed check reads the stripped library and the module and fails if such a name is still inside. The names of functions and fields that cross stay visible, and so do source paths unless the build removes them.
+`withhold` keeps the module name out of the C symbol and Rust's messages out of JavaScript. The installed check searches the stripped library and module for specific fixture names. That cannot establish what the combined JavaScript, fallback builds and diagnostics disclose. The names of functions and fields that cross stay visible, and so do source paths unless the build removes them.
 
 ## Checks
 

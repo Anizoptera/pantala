@@ -4,7 +4,7 @@ The [HLD](../HLD.md) asks for a full replacement of `ts-rs`, calls in both direc
 
 ## Rust to TypeScript
 
-The baseline is `ts-rs` at [`f4b8636`](https://github.com/Aleph-Alpha/ts-rs/tree/f4b8636): its trait and configuration, derive attributes, `*-impl` features, exports and test suite. The derive, attributes, variables and features keep their names, and the [README](../README.md#generate-typescript-from-rust) lists every difference. Its own unmodified tests [pass on this crate](measurements.md#against-the-originals).
+Compare the trait, configuration, derive attributes, `*-impl` features and exports with [`ts-rs` at `f4b8636`](https://github.com/Aleph-Alpha/ts-rs/tree/f4b8636). See the [intentional differences](../README.md#generate-typescript-from-rust) and the [original comparison](measurements.md#against-the-originals). [check-exports](../scripts/check-exports.ts) compiles this workspace's outputs. A change to this workspace's tests can pass that check while diverging from the upstream corpus.
 
 Two things go further:
 
@@ -17,7 +17,7 @@ Serde attributes always count here, whatever features another crate enables. Car
 
 ## Foreign calls
 
-`cLibrary` covers what the FFI of [Bun](https://bun.com/docs/runtime/ffi), [Node.js](https://nodejs.org/api/ffi.html) and [Deno](https://docs.deno.com/runtime/fundamentals/ffi/) can do, checked against [ffi-rs 1.3.7](https://github.com/zhangyuang/node-ffi-rs/tree/d93e174/tests) and [Koffi](https://koffi.dev/load). The [C client](../scripts/c-client.mts) runs each case on every host.
+Compare `cLibrary` with [Bun](https://bun.com/docs/runtime/ffi), [Node.js](https://nodejs.org/api/ffi.html), [Deno](https://docs.deno.com/runtime/fundamentals/ffi/), [ffi-rs](https://github.com/zhangyuang/node-ffi-rs/tree/d93e174/tests) and [Koffi](https://koffi.dev/load). The [C client](../scripts/c-client.mts) checks the jobs below with host-specific exceptions. Count direct calls, compiler wrappers and refusals separately. A wrapper requires the caller to ship another binary.
 
 | Job | Covered |
 |---|---|
@@ -39,7 +39,7 @@ The [module client](../scripts/wasm-client.mts) settles signatures, shared memor
 
 ## Blood
 
-Experimental. The [client](../scripts/blood-client.mts) covers checked calls, crash records and recovery natively, and the [module client](../scripts/blood-module-client.mts) the same through WebAssembly. Blood itself still [accepts some unsafe programs](https://github.com/anomalyco/blood).
+Experimental. The [installed check](../scripts/check-installed.ts) builds [a C fixture](../scripts/blood.c) for the [native client](../scripts/blood-client.mts) and copies a precompiled module for the [Wasm client](../scripts/blood-module-client.mts). These exercise crash records and recovery. To verify [Blood](https://github.com/anomalyco/blood) compiler compatibility, build both artifacts from the same Blood source and check its emitted header and the call after a crash.
 
 ## Other bridges
 
@@ -81,6 +81,8 @@ A reference shows what callers need. It never makes its interface a requirement.
 | Symbols, `this`, property descriptors, evaluating code (napi-rs, Neon) | Refused | They name things of one JavaScript engine. A value crosses, never the engine. | nothing to run |
 
 ## Before you call something covered
+
+Record the consumer revision, library revision, packed artifact identity, host, operation, selected route and observed result together. Reproduce the failure when an operation is withheld. A previous comparison survives as evidence for those inputs alone.
 
 - **Start from the caller, not from our tests.** List what its ordinary entry point needs, including generators that read the declarations. A case nobody wrote down stays invisible behind passing checks.
 - **Compare with its own binding.** Run the same real inputs through both and count the comparisons. A harness that skipped every row has also passed.

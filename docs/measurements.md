@@ -6,7 +6,7 @@ The studies behind older decisions, their programs and their raw tables are in t
 
 ## Which build to try first
 
-`offerBuilds` tries FFI, the addon and then WebAssembly. On Node the addon goes first. [compare-routes.mts](../scripts/compare-routes.mts) produced these times: µs per call, the fastest of 1,495 short samples on a busy machine. They rank the routes and say nothing about typical latency.
+Use the [documented order](../README.md#call-rust-from-javascript) for the callback contract. [compare-routes.mts](../scripts/compare-routes.mts) reports µs per call below, the fastest of 1,495 short samples on a busy machine. A minimum says little about typical latency or total cost through shutdown. Recheck conversion costs on the candidate because JSON arguments now require an owned snapshot.
 
 | Call | Bun: FFI, addon, Wasm | Node: FFI, addon, Wasm | Deno: FFI, Wasm |
 |---|---|---|---|
@@ -80,8 +80,10 @@ Budget the whole turn, never one step. A function that asked JavaScript 20,000 q
 
 ## Against the originals
 
+Treat these as historical comparisons. They identify neither the candidate archive nor each consumer revision. The installed check runs package clients. Run the [consumer comparison](compatibility.md#before-you-call-something-covered) before using these rows to judge a release.
+
 - **ts-rs.** Its tests at `f4b8636` ran unmodified on this crate under its name: 539 of 539 passed, and the 381 files they export were byte for byte the same.
-- **Consumers.** Each project of ours that calls native code had its real calls answered by the packed library, with its own binding as the control:
+- **Consumers.** The following comparisons used the caller's own binding as the control.
 
 | Caller | What ran | Result |
 |---|---|---|
