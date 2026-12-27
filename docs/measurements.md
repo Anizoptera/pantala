@@ -39,6 +39,8 @@ If only the last row has no column, the list is written twice. The function then
 
 **Lists of numbers cross as memory.** On Bun 100 `f64` there and back took 4.8 to 6.3 µs as JSON, 0.6 to 0.7 from a plain list and 0.4 to 0.5 from a typed array. 10,000 took 413 to 584, 13 to 33 and 8 to 12.
 
+For `runningTotal` on release FFI, compare a million ones before and after moving width selection out of the element loop and converting numeric views to floats in bulk. Synchronous submission in ms, sixth of ten sorted observations after two warmups, alternating order in one process. Plain array on Bun 1.63 → 1.37, Node 4.76 → 2.33, Deno 1.48 → 0.87. Float64Array to f32 on Bun 2.08 → 0.64, Node 4.28 → 1.08, Deno 2.23 → 0.56. Total time also fell in those six cases. Matching Float32Array bypasses conversion and moved both ways. These samples include allocation and JIT effects and give no tail guarantee.
+
 **Fractions need `float_roundtrip`.** With the default parser of serde_json 1.0.157, 10,491 of 100,000 random fractions below 1 reached Rust with another last digit. None of 100,000 amounts with two decimals did, so chosen samples showed nothing. An unoptimized build took 3.83 ms instead of 3.46 ms for 10,000 random fractions there and back.
 
 ## Turns of about 2 ms
@@ -76,6 +78,8 @@ Measure caller buffers separately from the input charge. On macOS with `cf887a0`
 | Four pending `staySilent` reads after `polled()`, Node FFI, addon and Wasm | 262,144 per route | 0 after iterator return and the producer's release receipt |
 | One `sumAnswers` callback waiting on a promise, same routes | 65,536 per route | 0 after abort with the callback promise still pending and the caller's rejection handled and dropped |
 | Four `keep: true` registrations in [the C fixture](../scripts/shapes.c), Bun, Node and Deno | 262,144 per host even after `unlisten()` | 0 after library close with the closed binding still held |
+
+With the resumable reader on Node Wasm, a 20,000-row debug reply raised `process.memoryUsage().arrayBuffers` from 137,915 to 1,655,979 bytes before abort. After rejection and forced collection it returned to 137,915. The same service delivered a fresh result. With a drained iterator still held, both 20,000-byte chunk references cleared. This checks cancellation and exhaustion separately from the idle iterator below.
 
 Keep the rejected promise and the callback promise separate when diagnosing cancellation. In Node 26.15.1 on Wasm, a weak reference to the call descriptor survived cancellation until the callback answered on `c805c7c`. On `cf887a0` it cleared before the answer while an active call's descriptor survived. Holding the rejected promise kept both cancelled descriptors reachable even after the answer, until reading the errors' stacks. Do not force stack formatting inside the library. It can run application code.
 

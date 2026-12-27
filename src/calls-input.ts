@@ -45,13 +45,21 @@ function arrayBytes(
   if (!Number.isSafeInteger(length) || length < 0) throw lost("invalid array length", name);
   reserve?.(priorBytes + length * Numbers.BYTES_PER_ELEMENT);
   const copy = new Numbers(length);
-  for (let index = 0; index < copy.length; index++) {
+  const floating = form === "f64" || form === "f32";
+  // Typed numeric storage has no getters or holes. The host can convert
+  // widths in bulk. BigInt elements and narrowing integers still need the
+  // same per-element refusal as plain lists. Never coerce a caller object.
+  if (floating && typed && kind !== "BigInt64Array" && kind !== "BigUint64Array") {
+    copy.set(list as ArrayLike<number>);
+    return new Uint8Array(copy.buffer);
+  }
+  for (let index = 0; index < length; index++) {
     // Read once, because reading can run the caller's code.
     const number = list[index];
     if (typeof number === "number") {
       copy[index] = number;
       // A typed array would turn 1.5 or 300 into another integer without a word.
-      if (form === "f64" || form === "f32" || copy[index] === number) continue;
+      if (floating || copy[index] === number) continue;
     }
     const found = typeof number === "number" ? number : typeof number;
     throw new TypeError(
