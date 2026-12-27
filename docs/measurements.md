@@ -89,7 +89,15 @@ With concurrent checks in a separate pass, gaps reached **97.10 ms** on FFI with
 
 Run the idle and immediate controls below before importing the same archive. On Bun their gaps peaked at 1.80 and 1.34 ms. Automatic delivery of 20,000 callbacks took 1.47 ms at its longest gap, 1.08 ms CPU there. On Node the controls reached 2.76 and 1.54 ms. Streaming 10,000 Wasm rows peaked at 2.54 ms, 2.20 ms CPU there. Counts, sum and row order matched. Neither earlier miss recurred in this pair.
 
-For a frame-sensitive job keep the whole service in one worker. Start a new process and use a fresh library copy per case. Sample parent CPU and elapsed time at 1 ms ticks, worker start, payload delivery and natural exit. Require exit zero and the [worker client's](../scripts/worker-client.mts) actual answers from the search service alone, filtered lines via an immediate callback on FFI and a sum via async callbacks on the addon.
+For a frame-sensitive job keep the whole service in one worker. Sample the parent at 1 ms ticks and message boundaries. With the on-demand archive above and existing stripped files, run the [joined worker client](../scripts/worker-client.mts) in a fresh process per route. Require readiness, two distinct answers, no retained document and exit zero. The first message confirms opening only. First delayed use still starts a reply worker.
+
+| Parent gap in ms (FFI / addon) | Through ready | First answer | Reused | Through exit |
+|---|---:|---:|---:|---:|
+| Bun | 1.88 / 2.07 | 1.15 / 1.14 | 0.09 / 0.18 | 1.00 / 1.16 |
+| Node | 1.50 / 1.76 | 0.90 / 1.70 | 0.21 / 0.71 | 1.09 / 1.43 |
+| Deno | 15.36 / 18.02 | 1.52 / 6.11 | 0.28 / 0.97 | 1.06 / 1.16 |
+
+For the single-job comparison below use a fresh library copy per process and the search service alone. Require filtered lines via an immediate callback on FFI and a sum via async callbacks on the addon, then exit zero.
 
 | Worker owner | Parent peak CPU, FFI / addon (ms) | Parent peak gap, FFI / addon (ms) |
 |---|---:|---:|

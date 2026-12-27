@@ -15,10 +15,21 @@ assert(file && (route === "FFI" || route === "Node-API"));
 if (isMainThread) {
   process.exitCode = 1;
   const owner = new Worker(new URL(import.meta.url), { argv: [route, file, "own"] });
+  // Send only after readiness or the preceding answer. Listening through
+  // exit also catches a worker that disappears without a final reply.
+  const jobs = ["ba\nxyz", "dc\nz"];
   const answers: unknown[] = [];
-  owner.on("message", (answer) => answers.push(answer));
+  owner.on("message", (answer) => {
+    answers.push(answer);
+    if (answers.length <= jobs.length + 1) owner.postMessage(jobs[answers.length - 1] ?? null, []);
+  });
   assert.deepEqual(await once(owner, "exit"), [0]);
-  assert.deepEqual(answers, [route === "FFI" ? ["ba"] : { ok: true, value: 5 }]);
+  assert.deepEqual(
+    answers,
+    route === "FFI"
+      ? ["ready", ["ba"], ["dc"]]
+      : ["ready", { ok: true, value: 5 }, { ok: true, value: 3 }],
+  );
 }
 const both = joinCalls({ places: fewPlaces, search: textSearch });
 const opened = await openService(
@@ -29,14 +40,27 @@ assert.equal(opened.route, route);
 const { places, search } = opened.value;
 
 if (job === "own") {
-  const document = search.openDocument("ba\ncd");
-  assert(document.ok);
-  const answer =
-    route === "FFI"
-      ? document.value.keepLines((line) => search.reverse(line) === "ab")
-      : await search.sumAnswers([2, 3], (n) => n);
+  const parent = parentPort!;
+  parent.postMessage("ready", []);
+  for (;;) {
+    const [text] = await once(parent, "message");
+    if (text === null) break;
+    assert(typeof text === "string");
+    const document = search.openDocument(text);
+    assert(document.ok);
+    const answer =
+      route === "FFI"
+        ? document.value.keepLines((line) => ["ab", "cd"].includes(search.reverse(line)))
+        : await search.sumAnswers(
+            text.split("\n").map((line) => line.length),
+            (n) => n,
+          );
+    document.value.close();
+    assert.equal(search.openDocuments(), 0);
+    parent.postMessage(answer, []);
+  }
   opened.value.close();
-  parentPort!.postMessage(answer, []);
+  // The final once listener is gone. Deno's parent port has no close method.
 } else if (!isMainThread) {
   // Rust works for this thread, owes it an answer and holds an object of it.
   void places.block();
