@@ -12,6 +12,7 @@ Read the [HLD](HLD.md) first. It alone says what this library is for. Every othe
 | Remove something | Judge it by the HLD, NEVER by its number of users. Name the removal and its loss to the maintainer. |
 | Design or change how calls, builds or ownership work | Read [how it works](docs/boundary.md). Change the shared part, never one host's copy of a rule. |
 | Claim that something is covered | Read [what is covered](docs/compatibility.md#before-you-call-something-covered) and run that case on each host you name. |
+| Write what another project offers, or that a source was read | Open the passage that shows it, for each project you name. A search hit proves only that the word occurs. |
 | Add a kind of value, route, owner, operation or way to end | Extend the law that owns it first ([value](scripts/every-value.mts), [lifetime](scripts/every-ending.mts), [choice](scripts/every-choice.mts)) and plant the defect it must catch. An example proves only the case somebody thought of. |
 | Add or keep a test | It must fail for a caller's loss no other test shows. Delete one that restates the code. |
 | Measure or quote a figure | Quote only [the figures](docs/measurements.md). A new one replaces the old one there, with its conditions. |
