@@ -82,12 +82,10 @@ function denoWait(hooks: PortHooks, exports: unknown, release?: () => void): Por
   let waiting = false;
   // The wait itself keeps Deno running. Cancelling ends it.
   async function wait() {
-    // The final delivery can close the port before its drain returns.
-    // Outstanding stop receipts alone cannot authorize another wait.
-    if (!call || waiting || !hooks.expectsSignal()) return;
-    waiting = true;
     let signalled: boolean;
     try {
+      // The final delivery can close the port before this job runs.
+      if (!call || !hooks.expectsSignal()) return;
       request ??= new Uint8Array([1]);
       // Wait never consumes a payload. Only the status bits matter here.
       reply ??= new Uint8Array(1);
@@ -111,7 +109,13 @@ function denoWait(hooks: PortHooks, exports: unknown, release?: () => void): Por
     },
     busy() {},
     idle() {},
-    await: () => void wait(),
+    await() {
+      if (!call || waiting || !hooks.expectsSignal()) return;
+      // Answer reactions already queued by the drain can wake Rust.
+      // Let them run first. All submissions in this turn share one wait.
+      waiting = true;
+      queueMicrotask(wait);
+    },
     close() {
       call = 0;
       if (!waiting) release?.();
