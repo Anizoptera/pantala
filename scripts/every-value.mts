@@ -56,6 +56,8 @@ function everyKind() {
   return kinds;
 }
 
+const NOT_DATA = Symbol("only a refusal is right");
+
 /** What the caller meant, as the plain data Rust can hold. A value that names its own JSON means that. */
 function data(value: unknown): unknown {
   // JSON.stringify drops the sign, and JavaScript calls the two equal. An integer in Rust could not
@@ -77,7 +79,6 @@ function data(value: unknown): unknown {
   return Object.fromEntries(fields.map(([key, item]) => [key, data(item)]));
 }
 const LATER = "answer of a later callback";
-const NOT_DATA = Symbol("only a refusal is right");
 
 const places: [string, (value: unknown) => unknown][] = [
   ["alone", (value) => value],

@@ -1,4 +1,16 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "categories": { "correctness": "error", "suspicious": "error" }
+  "categories": { "correctness": "error", "suspicious": "error" },
+  "overrides": [
+    {
+      // These run from top to bottom. A name defined further down fails only on the path that needs it.
+      "files": ["scripts/**"],
+      "rules": {
+        "no-use-before-define": [
+          "error",
+          { "functions": false, "typedefs": false, "ignoreTypeReferences": true }
+        ]
+      }
+    }
+  ]
 }

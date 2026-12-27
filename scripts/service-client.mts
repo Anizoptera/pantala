@@ -603,6 +603,8 @@ for (const binding of [
   service.close();
 }
 
+const turn = () => new Promise((resolve) => setTimeout(resolve, 1));
+
 // Many answers can arrive at once. The first turn of the host must come before the last of them.
 const unlimited = { ...textSearch, limit: undefined };
 for (const binding of [
@@ -947,8 +949,6 @@ if (addonFile) {
   assert.equal(await stopping, "work finished");
   opened.value.close();
 }
-
-const turn = () => new Promise((resolve) => setTimeout(resolve, 1));
 
 // Cancelling rejects at once, but work that cannot stop keeps its place until it ends. Otherwise a
 // limit of two would let a third run beside them.

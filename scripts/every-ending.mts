@@ -95,6 +95,8 @@ async function live(service: LifeCycles & { close(): void }, watch: LifeCycles, 
     setTimeout(() => stop.abort(), draw(2));
     await Promise.all(all);
   };
+  // A closed module cannot be asked what it counted.
+  const closesAt = watch === service || draw(3) ? -1 : draw(30);
   const read = async () => {
     let left = draw(80);
     try {
@@ -108,8 +110,6 @@ async function live(service: LifeCycles & { close(): void }, watch: LifeCycles, 
     }
   };
   const all: Promise<void>[] = [];
-  // A closed module cannot be asked what it counted.
-  const closesAt = watch === service || draw(3) ? -1 : draw(30);
   for (let step = 0; step < 30; step++) {
     if (step === closesAt) {
       // Whatever was let in before gets its answer, even if it has to wait for a place first.
