@@ -36,6 +36,8 @@ export function nextTurn(work: () => void) {
 
 /** What Rust makes JavaScript do. */
 export type PortHooks = {
+  /** Losing the only event waiter strands every outstanding reply. */
+  interrupt(cause: unknown): void;
   /** Take every waiting event. This can go on in later turns. */
   drain(): void;
   /** Whether Rust owes an answer that somebody waits for and will signal. */
@@ -137,9 +139,14 @@ function denoPort(
   async function wait() {
     if (waiting || !hooks.expectsSignal()) return;
     waiting = true;
-    const signalled = (await enter(call, new Uint8Array([1]), 1, reply, ROOM)) % 4 === 0;
-    waiting = false;
-    if (signalled) hooks.drain();
+    try {
+      const signalled = (await enter(call, new Uint8Array([1]), 1, reply, ROOM)) % 4 === 0;
+      waiting = false;
+      if (signalled) hooks.drain();
+      else if (call) hooks.interrupt(new Error("Native event waiter stopped."));
+    } catch (error) {
+      if (call) hooks.interrupt(error);
+    }
   }
   return {
     signal: 0n,
@@ -157,6 +164,7 @@ function denoPort(
     idle() {},
     await: () => void wait(),
     close() {
+      call = 0;
       afterwards(() => invoke?.close());
     },
   };
@@ -171,6 +179,9 @@ const { file, symbols, serve, symbol, call, room } = workerData;
 // So a wait below another worker returns now and then. The process itself has an exit event.
 const wait = new Uint8Array([1, workerData.nested ? 1 : 0]);
 const reply = new Uint8Array(room);
+// Some hosts print uncaught loader errors, including the private filename,
+// even with a parent error listener. Deliver the failure on this port.
+try {
 ${enter}
 // One byte says that nothing happened yet.
 function ready() {
@@ -184,6 +195,9 @@ if (workerData.onDemand) {
     else parentPort.close();
   });
 } else while (ready()) parentPort.postMessage(0);
+} catch (error) {
+  parentPort.postMessage(String(error));
+}
 `;
 const ffiWaiter = waiter(`
 const { functions } = process.getBuiltinModule("node:ffi").dlopen(file, symbols);
@@ -267,7 +281,23 @@ function workerPort(
         eval: true,
         workerData: { ...library, call, room: ROOM, onDemand: !!canClose, nested: !isMainThread },
       });
-      worker.on("message", canClose ? deliver : hooks.drain);
+      // The waiter loads its own copy after the service has opened.
+      // It can fail then, or exit without a JS error. Normal close
+      // disarms both signals before the worker reports its exit.
+      const lost = (cause: unknown) => {
+        if (!worker || !stop) return;
+        worker = undefined;
+        hooks.interrupt(cause);
+      };
+      const receive = canClose ? deliver : hooks.drain;
+      worker.on("message", (signal: number | string) => {
+        if (typeof signal === "string") lost(new Error(signal));
+        else receive();
+      });
+      worker.on("error", lost);
+      worker.once("exit", (code) => {
+        if (stop && worker) lost(new Error("Event waiter exited (" + code + ")."));
+      });
       worker.unref();
       // Node waits for its workers before it exits, and this one waits for Rust.
       const close = ((port << 12) | CLOSE_PORT) >>> 0;
@@ -287,6 +317,7 @@ function workerPort(
     close() {
       if (canClose) worker?.postMessage(false, noTransfers);
       if (stop) atExit.delete(stop);
+      stop = undefined;
       if (!atExit.size) process.off("exit", closeAll);
     },
   };

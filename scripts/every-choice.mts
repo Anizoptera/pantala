@@ -11,7 +11,14 @@
 import { strict as assert } from "node:assert";
 import { copyFileSync, readFileSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { joinCalls, offerBuilds, openService, statelessService } from "native-boundary/binding";
+import { createRequire } from "node:module";
+import {
+  addonCalls,
+  joinCalls,
+  offerBuilds,
+  openService,
+  statelessService,
+} from "native-boundary/binding";
 import type { ServiceBuilds } from "native-boundary/binding";
 // @ts-ignore The import exists only there.
 import { wordTools } from "./wordTools.ts";
@@ -203,6 +210,24 @@ export async function checkEveryChoice(
   }
   if (addon) copyFileSync(wasm, noAddon);
   try {
+    // The main thread still has the addon after its file was replaced.
+    // Only the fresh waiter sees the broken file. Never replay its work.
+    if (addon && !withheld.length) {
+      const held = createRequire(addon)(addon);
+      const binding = addonCalls(noAddon, "callTextSearch", { ...wordTools, limit: 1 }, () => held);
+      const opened = await openService(binding);
+      if (!opened.ok) throw opened.error;
+      const words = opened.value;
+      try {
+        await Promise.all([
+          assert.rejects(words.longestWord("sent"), { effect: "uncertain" }),
+          assert.rejects(words.longestWord("queued"), { effect: "none" }),
+        ]);
+        assert.throws(() => words.countWords("after exit"), { effect: "none" });
+      } finally {
+        words.close();
+      }
+    }
     await checkEveryCombination(files, withheld);
   } finally {
     if (addon) rmSync(noAddon);

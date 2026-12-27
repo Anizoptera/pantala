@@ -321,6 +321,9 @@ export function openService<T extends object>(
     // Conversion can run getters, and a wait can take any time. Either can cancel the call or close
     // its object. An abort event already delivered there will never reach a new waiter.
     function stillWanted(signal?: Withdrawal) {
+      // A call admitted before waiter loss can resume from the queue
+      // afterwards. Ordinary close, in contrast, lets it finish.
+      if (state.stopped) throw callFailure("The service stopped. Open a new service.", "none");
       if (signal?.aborted) throw cancelled(form, false, signal.reason);
       return identify?.();
     }
@@ -557,19 +560,27 @@ export function openService<T extends object>(
         receive(event);
       }
     } catch (cause) {
-      // A broken port or unreadable header loses the recipient. No caller
-      // still waiting here can assume its answer will arrive or retry safely.
-      for (const call of pending.values()) {
-        call.reject(callFailure(call.form.name + " was interrupted.", "uncertain", { cause }));
-        call.finish();
-      }
-      for (const [id, release] of leaving) {
-        leaving.delete(id);
-        release();
-      }
+      interrupt(cause);
+      return;
     }
     delivery = "idle";
     host?.await?.();
+  }
+
+  function interrupt(cause: unknown) {
+    // Neither a lost waiter nor an unreadable event can identify which
+    // calls ran. Stop admission before returning a place to the queue.
+    state.stopped = true;
+    reading = undefined;
+    release();
+    for (const call of pending.values()) {
+      call.reject(callFailure(call.form.name + " was interrupted.", "uncertain", { cause }));
+      call.finish();
+    }
+    for (const [id, give] of leaving) {
+      leaving.delete(id);
+      give();
+    }
   }
 
   function receive(event: Uint8Array) {
@@ -663,7 +674,7 @@ export function openService<T extends object>(
   const methods = table.parts ? Object.freeze(Object.fromEntries(joined)) : exports!;
   serviceState.set(methods, state);
   if (table.port) {
-    host = makePort({ drain, expectsSignal, invoke });
+    host = makePort({ drain, expectsSignal, invoke, interrupt });
     try {
       port = JSON.parse(decoder.decode(request(OPEN_PORT, address(host.signal))));
       host.listen(port);
@@ -671,12 +682,12 @@ export function openService<T extends object>(
       return rollBack(error, shut);
     }
   }
-  return {
-    exports: methods,
-    /** Refuse new calls now. Release everything once the accepted ones have answered. */
-    release() {
-      closing = true;
-      if (!accepted) shut();
-    },
-  };
+  // The caller and the event source can both end this service. The
+  // last admission owns shutdown if either requests it while busy.
+  function release() {
+    if (closing) return;
+    closing = true;
+    if (!accepted) shut();
+  }
+  return { exports: methods, release };
 }
