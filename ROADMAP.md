@@ -9,7 +9,6 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same trace, including CPU at the gap. A passing repeat cannot explain a stall. Keep actual answers, cancellation and natural exit in every comparison.
 
 - [ ] Measure cancellation through the producer's cleanup answer on each packed route. Require the returned document, its release and a usable service afterwards. Edits: scripts/compare-routes.mts.
-- [ ] Reuse the reply room at each callback depth for short arguments. Require nested calls, large arguments, failure recovery and identical results across FFI and Wasm. Count allocations and crossings before and after. Edits: src/calls-lanes.ts, README.md, docs/boundary.md.
 
 ### Opening and ownership
 

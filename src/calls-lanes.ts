@@ -12,7 +12,7 @@ export interface Lane {
   enter(call: number, length: number, request?: Uint8Array): number;
   /** The reply. Valid until the next call. */
   reply(length: number): Uint8Array;
-  /** Bytes Rust kept for us, until the next call on this thread. */
+  /** Decode callback arguments before reentry. Only oversized replies own their bytes. */
   collect(length: number): Uint8Array;
 }
 
@@ -27,14 +27,21 @@ export function entryOf(exports: unknown, symbol: string) {
   return entry as Entry;
 }
 
+// COLLECT returns the actual byte count. A short write into reused storage
+// would otherwise turn part of an older reply into new callback arguments.
+function requireComplete(actual: number, expected: number) {
+  if (actual !== expected) throw new RangeError("Incomplete native reply. Check the loaded build.");
+}
+
 export function nativeLane(entry: Entry): Lane {
   const request = new Uint8Array(ROOM);
   const room = new Uint8Array(ROOM);
   function collect(length: number) {
-    // An empty array can have no address, so always lend a real one.
-    const whole = new Uint8Array(length || 1);
-    entry(COLLECT, request, 0, whole, length);
-    return whole.subarray(0, length);
+    // Callback arguments are consumed before reentry. Their depth already
+    // owns a room, with a real address even for an empty argument tuple.
+    const whole = length <= ROOM ? room : new Uint8Array(length);
+    requireComplete(entry(COLLECT, request, 0, whole, length), length);
+    return whole === room ? room.subarray(0, length) : whole;
   }
   return {
     request: () => request,
@@ -65,11 +72,18 @@ export function wasmLanes(entry: Entry, memory: { readonly buffer: ArrayBuffer }
     const run = (call: number, start: number, length: number) =>
       invoke(call | 0, start | 0, length, reply | 0, ROOM);
     function collect(length: number) {
-      const start = reserve(2 * depth + 1, length || 1);
-      invoke(COLLECT, request | 0, 0, start | 0, length);
-      const whole = view(start, length).slice();
-      reply = reserve(2 * depth + 1, ROOM);
-      return whole;
+      // Short callback arguments fit the existing lane. Read its view
+      // after entry because Rust can grow memory and detach earlier views.
+      const start = length <= ROOM ? reply : reserve(2 * depth + 1, length);
+      const actual = invoke(COLLECT, request | 0, 0, start | 0, length);
+      try {
+        requireComplete(actual, length);
+        const bytes = view(start, length);
+        return length <= ROOM ? bytes : bytes.slice();
+      } finally {
+        // Even a rejected collection displaced the original room.
+        if (length > ROOM) reply = reserve(2 * depth + 1, ROOM);
+      }
     }
     return {
       request: () => view(request, ROOM),
