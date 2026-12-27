@@ -21,6 +21,8 @@ All hosts share the crossing, the port protocol, the queue and the errors. A hos
 
 ## Choosing a build
 
+Before asking about a trade-off, run the operation on the permitted builds. A successful open can hide a refused callback. Where one build preserves the operation and another loses it, the [HLD](../HLD.md#who-decides) already decides. Respect explicit caller order.
+
 A build is ruled out **before** it loads, or it ends the search. Loading runs initializers, so once a library was entered nobody can prove that a second attempt is harmless.
 
 - Advance on a missing file, permission or interface only when the host can establish that before loading. A host may grant loading without file inspection. Opening an addon also leaves immediate callbacks unavailable. Check the actual operation when judging a route.
@@ -65,6 +67,6 @@ Use these checks for the cases their drivers generate:
 
 - [Each value](../scripts/every-value.mts) arrives as itself or is refused. The kinds of value come from the host's own list of classes.
 - [Lifetimes](../scripts/every-ending.mts) exercise sequences of calls and endings. Add a direct race test when a sequence needs to stop inside a call.
-- [Build choices](../scripts/every-choice.mts) check availability and order for a stateless word service. Check callback contracts separately because the word service needs no immediate callback.
+- [Build choices](../scripts/every-choice.mts) check availability and order for a stateless word service and require a callback answer without FFI. The [service client](../scripts/service-client.mts) checks a joined service under a file grant.
 
 Add a kind of value, a route, an owner or a way to end to the law first and plant the defect it must catch. The other [clients](../scripts) hold what a law cannot derive: permissions, workers, browsers and foreign libraries. They run against the packed archive in an outside folder, because an import inside the repository hides packaging errors.

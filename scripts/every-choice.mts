@@ -15,6 +15,8 @@ import { offerBuilds, openService, statelessService } from "native-boundary/bind
 import type { ServiceBuilds } from "native-boundary/binding";
 // @ts-ignore The import exists only there.
 import { wordTools } from "./wordTools.ts";
+// @ts-ignore Generated beside the installed client.
+import { shapes } from "./shapes.ts";
 
 const deno = "Deno" in globalThis;
 const node = !deno && !("Bun" in globalThis);
@@ -162,8 +164,27 @@ export async function checkEveryChoice(
   withheld: readonly string[] = [],
 ) {
   const noAddon = `${native}.${process.pid}.node`;
-  if (addon) copyFileSync(wasm, noAddon);
   const files = { native, addon, wasm, noAddon };
+  // Loading an addon succeeds even when the job will fail. Exercise delivery with FFI
+  // withheld by the host and with FFI omitted by the application.
+  if (addon || withheld.includes("FFI")) {
+    const callbacks = offerBuilds(shapes, {
+      native: withheld.includes("FFI") ? native : undefined,
+      addon: addon ? { file: addon, serve: "callTextSearch" } : undefined,
+      wasm: () => readFileSync(wasm),
+    });
+    const opened = await openService(callbacks);
+    if (!opened.ok) throw opened.error;
+    try {
+      assert.deepEqual(
+        opened.value.askJson(() => 42),
+        { ok: true, value: 42 },
+      );
+    } finally {
+      opened.value.close();
+    }
+  }
+  if (addon) copyFileSync(wasm, noAddon);
   try {
     await checkEveryCombination(files, withheld);
   } finally {

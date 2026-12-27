@@ -1002,13 +1002,22 @@ async function routeOf(binding: Parameters<typeof openService>[0]) {
   const addonBuild = addonFile ? { file: addonFile, serve: "callTextSearch" } : undefined;
   let reads = 0;
   const readModule = () => (reads++, readFileSync(moduleFile));
-  // An addon starts a call sooner on Node, but only FFI can run a callback at once.
+  // A file grant alone cannot create a native callback on Deno.
   const all = { native: file, addon: addonBuild, wasm: readModule };
   assert.equal(await routeOf(offerBuilds(wordTools, all)), node && addonBuild ? "Node-API" : "FFI");
-  assert.equal(await routeOf(offerBuilds(shapes, all)), "FFI");
-  const joined = joinCalls({ shapes, wordTools });
-  assert.equal(await routeOf(offerBuilds(joined, all)), "FFI");
   assert.equal(reads, 0, "a module nobody needs is never read");
+  assert.equal(await routeOf(offerBuilds(shapes, all)), scoped ? "Wasm" : "FFI");
+  const joined = joinCalls({ shapes, wordTools });
+  const opened = await openService(offerBuilds(joined, all));
+  if (!opened.ok) throw opened.error;
+  assert.deepEqual(
+    opened.value.shapes.askJson(() => 42),
+    { ok: true, value: 42 },
+  );
+  assert.equal(opened.value.wordTools.countWords("a b"), 2);
+  opened.value.close();
+  assert.equal(reads, scoped ? 2 : 0);
+  reads = 0;
   const portable = offerBuilds(wordTools, {
     native: file + ".missing",
     addon: undefined,

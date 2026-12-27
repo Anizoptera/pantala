@@ -29,7 +29,9 @@ function fileAccess(file: string, system = false) {
   const deno = (
     globalThis as {
       Deno?: {
-        permissions: { querySync(spec: { name: "ffi" | "read"; path: string }): { state: string } };
+        permissions: {
+          querySync(spec: { name: "ffi" | "read"; path?: string }): { state: string };
+        };
       };
     }
   ).Deno;
@@ -42,6 +44,7 @@ function fileAccess(file: string, system = false) {
     canInspect,
     ...(deno && {
       authorize: () => deno.permissions.querySync({ name: "ffi", path: file }).state === "granted",
+      canCallback: () => deno.permissions.querySync({ name: "ffi" }).state === "granted",
     }),
     // A missing file before entry is distinguishable from a failed symbol
     // lookup. Both can produce the same exception after dlopen.

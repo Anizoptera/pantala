@@ -272,18 +272,22 @@ export function offerBuilds<T extends object>(
 ): Binding<T> {
   const { native, wasm } = builds;
   const offers: Binding<T>[] = [];
-  if (native !== undefined) offers.push(nativeCalls(native, table));
+  // An opened service owns all its objects. Pick a build that can answer the whole table
+  // before loading, when switching instances is still possible.
+  const immediate = table.calls.some(({ later, takes }) => !later && takes.includes("function"));
+  if (native !== undefined) offers.push(nativeCallsBinding(native, table, immediate && !!wasm));
+  if (immediate && wasm) offers.push(wasmCalls(wasm, table));
   if (builds.addon) {
     const { file, serve, exportsInUse } = builds.addon;
     // The addon led FFI on small Node calls, but cannot run a function before the call returns.
     // Permission and actual availability are checked on open.
     const node = typeof Bun === "undefined" && !("Deno" in globalThis);
-    const first =
-      node && !table.calls.some(({ later, takes }) => !later && takes.includes("function"));
-    offers.splice(first ? 0 : offers.length, 0, addonCalls(file, serve, table, exportsInUse));
+    const addon = addonCalls(file, serve, table, exportsInUse);
+    if (node && !immediate) offers.unshift(addon);
+    else offers.push(addon);
   }
-  // This build polls on the JS thread. It can still serve callbacks an addon refuses.
-  if (wasm) offers.push(wasmCalls(wasm, table));
+  // Wasm polls on the JS thread. Keep it last when the other builds can do the same job.
+  if (!immediate && wasm) offers.push(wasmCalls(wasm, table));
   if (!offers.length) throw new TypeError("Name at least one build: `native`, `addon` or `wasm`.");
   return alternatives(offers);
 }

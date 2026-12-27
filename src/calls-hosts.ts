@@ -37,6 +37,7 @@ function serviceAccess(
 export function nativeCallsBinding<T extends object>(
   file: string,
   table: CallTable<T>,
+  requireCallback = false,
 ): Binding<T> {
   const signature =
     typeof Bun !== "undefined"
@@ -91,7 +92,17 @@ export function nativeCallsBinding<T extends object>(
       host.authorize,
     );
   }
-  return hostBinding<T>("FFI", acquire, loaded, serviceAccess(host, table.port));
+  const access = serviceAccess(host, table.port);
+  // Ask at open, since the grant can change after the caller offers the builds. A file
+  // grant still serves the other methods when the caller supplied no complete alternative.
+  if (requireCallback && host.canCallback) {
+    const { canCallback } = host;
+    return hostBinding<T>("FFI", acquire, loaded, {
+      ...access,
+      check: (files) => (canCallback() ? access.check(files) : "direct callback permission denied"),
+    });
+  }
+  return hostBinding<T>("FFI", acquire, loaded, access);
 }
 
 /** The library is loaded as an addon, and its function `serve` forwards each call. */
