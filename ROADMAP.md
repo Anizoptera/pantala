@@ -4,16 +4,9 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 **Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name and a deployment still need a ruling.
 
-## Evidence needed for readiness
-
-Use the [coverage rules](docs/compatibility.md#before-you-call-something-covered) before claiming the [HLD](HLD.md) is met. Keep package checks separate from the release rehearsal below.
-
-- [ ] On a [timer miss](docs/measurements.md#turns-of-about-2-ms) with low thread CPU, distinguish time waiting inside a call from time outside it. Check automatic FFI streams and callbacks and Deno Wasm with two ports. Edits: route comparison.
-- [ ] Reconcile the packed clients with the generator, foreign calls, Blood and [consumer trials](docs/measurements.md#consumer-trials). Identify which conclusions still rely on older artifacts. Edits: compatibility and measurements.
-
 ## First release
 
-Held until the maintainer names it. In this order:
+Held until the maintainer names it. Apply the [coverage rules](docs/compatibility.md#before-you-call-something-covered) to the exact candidate. Package checks alone cannot establish consumer compatibility or [frame times](docs/measurements.md#turns-of-about-2-ms).
 
 - [ ] Settle the package names. `@anizoptera/native-boundary` is chosen for now, and a nicer name may replace it before the release. Edits: package metadata and imports. Compile an outside client under the final names.
 - [ ] Verify the exact candidate from an isolated registry in each permitted consumer. Exercise ordinary entry points and regenerate contracts with their own generators. The [isolated trials](docs/measurements.md#consumer-trials) do not prove adoption. Build everything it affects and rerun [`check:linux`](AGENTS.md#rules) on that revision.

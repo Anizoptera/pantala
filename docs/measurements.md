@@ -61,6 +61,8 @@ Use the same 1 ms timer and thread clock without loading the library, first idle
 
 On Deno the two-port comparison below with this JS package gave a worst gap of 2.64 ms across ten pairs with the resumable writer, 2.64 ms CPU in that interval. The older writer missed 4 ms once at 4.31 ms with 0.94 ms CPU. The earlier Deno miss did not reproduce. Neither run establishes a tail bound.
 
+For attribution, bracket the synchronous entry in both `nativeLane` and `wasmLanes` with `performance.now()` in a separate package copy. Sum elapsed entry time between ticks and keep the sum from the largest gap. In one instrumented pass Bun automatic FFI spent 0.34 of 24.29 ms inside entry during streaming and 0.006 of 21.86 ms during callbacks. Node and Deno automatic FFI spent under 0.05 ms inside entry during their largest stream and callback gaps. On Deno Wasm two ports spent 2.31 of 2.46 ms there. The clocks add work. These sums locate the delay relative to synchronous entry, without identifying why the thread stopped running.
+
 **Wasm production.** Compare the stripped release example from `4ba00ff` with the resumable column writer (Wasm SHA-256 `49a9c7a7b1e0b8f11e342d121e3e85adb6a58062924f1e6a79fe9d323b459c40`). Both used packed JS SHA-256 `8a5938813996d87357ef1e458c42783203778471ff82910c09b3a1777b8cdce1`. Two ports, 10,000 rows each, one warmup then ten alternating pairs, values compared with JSON outside timing. Times in ms, sixth sorted observation except for the last column.
 
 | Host | Largest timer gap | First answer | Both answers | Worst thread CPU between ticks across all trials |
@@ -162,7 +164,11 @@ Keep the rejected promise and the callback promise separate when diagnosing canc
 
 ## Consumer trials
 
-Use these as compatibility checks for the named operations. The 2026-12-27 trials used the JS package from `08d34c3`, SHA-256 `18fd2ca7d518ea925feb0ebcc2004b3fd4c109277cea74214aebd073e016759d`. Consumer revisions and private patches belong in the private consumer index. These are isolated copies. They establish neither deployment nor a release rehearsal.
+Use these as compatibility checks for the named operations. Consumer revisions, binary identities and private patches belong in the private consumer index. These are isolated copies. They establish neither deployment nor a release rehearsal.
+
+**Service with [the packed runtime from `22dc745`](#turns-of-about-2-ms).** On Bun the vendored runtime and the archive opened the same joined groups. The fingerprint of `abc` matched through both FFI and the development addon after immediate mutation. The normal caller rejected an update after finalization. Highlighting `const n = 1;` as TypeScript gave the same five spans and names. Withholding the binary prevented opening. This uses the consumer's existing binary, so it cannot establish that the producer sends the new cancellation receipt.
+
+**Earlier trials.** The following table used the JS package from `08d34c3`, SHA-256 `18fd2ca7d518ea925feb0ebcc2004b3fd4c109277cea74214aebd073e016759d` on 2026-12-27.
 
 | Caller | Evidence and limits |
 |---|---|

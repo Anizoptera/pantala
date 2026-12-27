@@ -41,7 +41,7 @@ The [module client](../scripts/wasm-client.mts) settles signatures, shared memor
 
 Experimental. The [installed check](../scripts/check-installed.ts) builds [a C fixture](../scripts/blood.c) for the [native client](../scripts/blood-client.mts) and copies a precompiled module for the [Wasm client](../scripts/blood-module-client.mts). These exercise crash records and recovery. To verify [Blood](https://github.com/anomalyco/blood) compiler compatibility, build both artifacts from the same Blood source and check its emitted header and the call after a crash.
 
-With [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25) on macOS arm64, the header for [crash.blood](../scripts/crash.blood) matched the client declarations, including the mutable byte pointer, `size_t` length and `uint64_t` crash index. Both the native library and the `wasm32-unknown-unknown` build passed the clients on Bun, Node and Deno with the [packed runtime](measurements.md#consumer-trials). Keep the capped Wasm fixture. An uncapped build can grow memory and hide missed reuse.
+With [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25) on macOS arm64, the header for [crash.blood](../scripts/crash.blood) matched the client declarations, including the mutable byte pointer, `size_t` length and `uint64_t` crash index. Both the native library and the `wasm32-unknown-unknown` build passed the clients on Bun, Node and Deno with the [packed runtime from `08d34c3`](measurements.md#consumer-trials). Keep the capped Wasm fixture. An uncapped build can grow memory and hide missed reuse.
 
 ## Other bridges
 
