@@ -220,6 +220,7 @@ function* splitColumn(cells: string | Cells, lengths: Uint32Array): Steps<Cells>
     } else {
       // Numeric columns borrow the reply. Copy straight into the caller's
       // lists and yield even when a single list spans the entire column.
+      // oxlint-disable-next-line unicorn/no-new-array -- Reserve the checked length once. Array.from fills every slot before we can yield.
       const list = new Array<unknown>(length);
       for (let i = 0; i < length; i++) {
         list[i] = cells[at++];
