@@ -8,10 +8,7 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 Use the [coverage rules](docs/compatibility.md#before-you-call-something-covered) before claiming the [HLD](HLD.md) is met. Keep package checks separate from the release rehearsal below.
 
-- [ ] Check that route selection preserves the declared operations and disclosure policy through actual dispatch, including partial grants. Edits: binding and choice client.
-- [ ] Check ownership through callback failure and shutdown. A stopped reader must release its work without losing other replies. Edits: service and lifetime client.
-- [ ] Distinguish the [Deno two-port timer miss](docs/measurements.md#turns-of-about-2-ms) from a blocked JS thread under the same workload. Keep row order and early cancellation. Edits: measurements.
-- [ ] Attribute automatic FFI stream and callback gaps above 32 ms. Use a host control with the same timer, measure thread work, and keep each failing route visible. Edits: measurements.
+- [ ] On a [timer miss](docs/measurements.md#turns-of-about-2-ms) with low thread CPU, distinguish time waiting inside a call from time outside it. Check automatic FFI streams and callbacks and Deno Wasm with two ports. Edits: route comparison.
 - [ ] Reconcile the packed clients with the generator, foreign calls, Blood and [consumer trials](docs/measurements.md#consumer-trials). Identify which conclusions still rely on older artifacts. Edits: compatibility and measurements.
 
 ## First release

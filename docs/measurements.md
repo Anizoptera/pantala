@@ -49,6 +49,18 @@ For `runningTotal` on release FFI, compare a million ones before and after movin
 
 ## Turns of about 2 ms
 
+**Separate availability from thread work.** Run the route comparison with packed JS from `22dc745` (SHA-256 `6139a252a87a5650ece9de46cdae6be0a0c97a5019e98d0a5fce6a9a10bc6f5f`), stripped native SHA-256 `99a120821fd553e7ed732174acb11aa6183fffe4bba85eaa143ddd2216d0c84a` and the resumable Wasm build below. One process per route. All answers matched, including every prefix after immediate mutation. Plain million-element submissions took 1.58–3.76 ms. The longest interval of thread CPU was 3.94 ms on Bun Wasm with two ports. No timer gap exceeded 32 ms in this pass.
+
+| Host | Automatic FFI stream gap | Automatic FFI callback gap | CPU during that callback gap | Idle control gap | Immediate loop control gap |
+|---|---:|---:|---:|---:|---:|
+| Bun | 1.26 | 17.58 | 0.02 | 11.95 | 51.67 |
+| Node | 1.14 | 2.37 | 0.08 | 7.37 | 8.94 |
+| Deno | 1.32 | 6.00 | 0.07 | 4.07 | 4.87 |
+
+Use the same 1 ms timer and thread clock without loading the library, first idle for 1.5 s, then continuously rescheduling one `setImmediate` for 1.5 s. Bun charged 0.23 ms during the 51.67 ms gap. A host alone can miss the error threshold. This does not distinguish an OS pause from a blocking wait in a particular call. Explicit FFI callbacks on Deno reached 21.05 ms (0.18 ms CPU), and Bun addon rows reached 10.00 ms (1.29 ms CPU).
+
+On Deno the two-port comparison below with this JS package gave a worst gap of 2.64 ms across ten pairs with the resumable writer, 2.64 ms CPU in that interval. The older writer missed 4 ms once at 4.31 ms with 0.94 ms CPU. The earlier Deno miss did not reproduce. Neither run establishes a tail bound.
+
 **Wasm production.** Compare the stripped release example from `4ba00ff` with the resumable column writer (Wasm SHA-256 `49a9c7a7b1e0b8f11e342d121e3e85adb6a58062924f1e6a79fe9d323b459c40`). Both used packed JS SHA-256 `8a5938813996d87357ef1e458c42783203778471ff82910c09b3a1777b8cdce1`. Two ports, 10,000 rows each, one warmup then ten alternating pairs, values compared with JSON outside timing. Times in ms, sixth sorted observation except for the last column.
 
 | Host | Largest timer gap | First answer | Both answers | Worst thread CPU between ticks across all trials |
