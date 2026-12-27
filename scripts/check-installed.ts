@@ -86,6 +86,7 @@ try {
     copyFile("scripts/worker-permission.mts", permissions),
     copyFile("scripts/bridge-shapes-client.mts", join(dir, "bridge-shapes-client.mts")),
     copyFile("scripts/every-value.mts", join(dir, "every-value.mts")),
+    copyFile("scripts/every-ending.mts", join(dir, "every-ending.mts")),
     copyFile("scripts/c-client.mts", cClient),
     copyFile("scripts/wasm-client.mts", wasmClient),
     copyFile("scripts/worker-client.mts", workerClient),

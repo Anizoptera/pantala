@@ -832,7 +832,12 @@ function openService<T extends object>(
   // Rust writes `()`, the tuple of a function without arguments, as null.
   function run(slot: number, json: Uint8Array) {
     const args = readValue(json, handles) as unknown[] | null;
-    return functions.get(slot)?.(...(args ?? []));
+    const lent = functions.get(slot);
+    if (lent) return lent(...(args ?? []));
+    // Its call was cancelled while the question was on its way. The objects in it are ours by now,
+    // and nobody else will ever see them to close them.
+    discardUnread([args], 0);
+    throw new Error("The call that lent this function has ended.");
   }
 
   // Rust waits for this answer on another thread, so the function can take its time.

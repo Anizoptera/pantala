@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 #[path = "service/bridge_shapes.rs"]
 pub mod bridge_shapes;
 
+#[path = "service/life_cycles.rs"]
+pub mod life_cycles;
+
 #[cfg(not(target_family = "wasm"))]
 #[path = "service/c_tools.rs"]
 pub mod c_tools;
@@ -431,6 +434,7 @@ pub fn call_text_search(
         eager_source::serve_call,
         few_places::serve_call,
         bridge_shapes::shapes::serve_call,
+        life_cycles::life_cycles::serve_call,
     ]
     .into_iter()
     .find_map(serve)

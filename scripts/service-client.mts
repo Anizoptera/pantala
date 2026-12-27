@@ -35,6 +35,9 @@ import { documentTools } from "./documentTools.ts";
 // @ts-ignore The import exists only there.
 import type { DocumentTools } from "./documentTools.ts";
 import { checkBridgeShapes } from "./bridge-shapes-client.mts";
+import { checkEveryEnding } from "./every-ending.mts";
+// @ts-ignore The import exists only there.
+import { lifeCycles } from "./lifeCycles.ts";
 
 // A host can end quietly while something is still awaited. Only the last line clears this.
 process.exitCode = 1;
@@ -1141,6 +1144,9 @@ if ("Bun" in globalThis) {
 }
 
 await checkBridgeShapes(file, readFileSync(moduleFile), addonFile, Boolean(scoped));
+await checkEveryEnding(nativeCalls(file, lifeCycles));
+if (addonFile) await checkEveryEnding(addonCalls(addonFile, "callTextSearch", lifeCycles));
+await checkEveryEnding(wasmCalls(readFileSync(moduleFile), lifeCycles), 10);
 
 // One stale module refuses the whole library.
 {
