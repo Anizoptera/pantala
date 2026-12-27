@@ -92,7 +92,7 @@ With [the comparison](../scripts/compare-routes.mts) at `e25c716`, existing FFI 
 | Node | 0.65 / 0.63 | 1.32 / 1.50 | 0.98 / 1.27 | 0.12 / 0.40 | 0.84 / 0.99 |
 | Deno | 14.28 / 13.73 | 2.57 / 2.54 | 1.54 / 2.60 | 0.33 / 0.31 | 0.67 / 0.62 |
 
-Deno charged 2.94 / 2.77 ms CPU during construction. An echo worker importing no service took 13.77 ms to construct. A module Web Worker echo constructor took 6.13 ms and lacks the same exit receipt. Include construction even when the application starts the worker before interaction.
+Deno charged 2.94 / 2.77 ms CPU during construction. An echo worker importing no service took 13.77 ms to construct. A module Web Worker echo constructor took 6.13 ms and lacks the same exit receipt. With `node:worker_threads`, changing from eval to a module URL or passing a shared or empty environment still took over 9 ms per construction in a separate echo trial with checked replies and natural exits. Include construction even when the application starts the worker before interaction.
 
 **Callback copies.** On macOS, compare the packed Node Wasm client at `6a7724f` and `0e2709f` (new archive SHA-256 `1123ae6d307f9916cf0d63a6d749ef99672ba31e6a0870f31d8e095f17f9103d`). Count `Uint8Array.set` calls with identical source and destination addresses during `sumAnswers`. For 20,000 answers the count fell from 20,000 to zero. Both sums and callback counts matched.
 
