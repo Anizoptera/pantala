@@ -45,6 +45,10 @@ If only the last row has no column, the list is written twice. The function then
 
 Budget the whole turn, never one step. A function that asked JavaScript 20,000 questions in a loop gave a 1 ms timer no turn on any host.
 
+Do not promise a 4 ms frame on the [packed runtime below](#consumer-trials). With the release service example, one `listRowsLater(10000)` on FFI left gaps of 8.58 ms on Bun, 12.05 on Node and 11.17 on Deno. Two concurrent calls on separate openings left 6.69, 11.98 and 8.61 ms. Pulling the same rows through `streamRows` left 2.65, 20.76 and 2.55 ms. Check each row against `listRowsJson` outside the timed interval. Compare one row at a time so a deliberately wrong order cannot require formatting a diff of the entire result.
+
+These are maximum gaps between start, 1 ms timer ticks and settlement in one pass without a concurrent lab build. Node used a 512 MB old-space limit. The timer caught an intentional 8 ms stall. It includes scheduling and GC and cannot attribute CPU time. In a separate pass during a build, Deno FFI had a 126.05 ms gap answering 20,000 callbacks. Do not rank routes or infer percentiles from these observations. Even before a promise returned, `runningTotal` on a plain list of a million ones took 4.11 ms on Bun FFI and 5.19 on Node FFI in the first conditions. Delivery budgets cannot recover that time.
+
 ## What the hosts do
 
 **Loading**
@@ -77,6 +81,21 @@ Budget the whole turn, never one step. A function that asked JavaScript 20,000 q
 
 - `process.exit()` and an uncaught error skip Node-API cleanup hooks. Signals skip everything (Bun 1.4.5, Node 26).
 - An unreferenced pending answer does not keep a process alive, so a pending promise has to.
+
+## Consumer trials
+
+Use these as compatibility checks for the named operations. The 2026-12-27 trials used the JS package from `08d34c3`, SHA-256 `18fd2ca7d518ea925feb0ebcc2004b3fd4c109277cea74214aebd073e016759d`. Consumer revisions and private patches belong in the private consumer index. These are isolated copies. They establish neither deployment nor a release rehearsal.
+
+| Caller | Evidence and limits |
+|---|---|
+| Service | Bun FFI and development addon opened joined services with the existing binary. Mutating the input after the first update preserved the digest of `abc`. Finalization rejected a late update. The syntax highlighter returned the same spans and the process exited after shutdown. Withholding the binary refused opening. This checks JS compatibility with an older producer. |
+| UUID bridge | Debug native trial. The caller's parity suite reported 29,891 observations on Bun FFI, 29,879 on Node's addon and 29,867 on Deno's addon. Bun and Node exercised the other native route, missing builds and a lost batch reply followed by the next generator ID. Deno fallback and the caller's separate Wasm implementation are outside this result. |
+| Terminal patch | Bun typecheck and 138 tests across input, logic, program and reply using the lab's own TS and Rust drivers. Includes equal-length changes, refused writeback and a random walk. |
+| Recovering parser | FFI on all three servers. Per host, eight inputs × nine parser and stream operations matched the host adapter. A background parse matched and immediate abort reported cancellation. This cannot tell how far a running parser advanced. |
+| Inspector and number codec | Bun FFI. An invalid request matched the Inspector's error text. Three replies freed, including one interrupted decode, with a successful read afterwards. Five codec inputs matched each way, including an exact-size retry. No live dataset. |
+| System calls | Bun FFI on macOS. Repeated disposal of the original watcher and two concurrent subscriptions through the binding. Both received cancellation and released their sources. No induced memory pressure. A retained C callback costs one registration per call until close, unlike the caller's shared pair. |
+
+**Disclosure.** Search the minified Bun client and both stripped service builds together. In the withheld example, `halfLater` survived in JS and the same opaque export identifier appeared in JS, native and Wasm. Both stripped builds contained the control `word_tools` and neither contained `secret_tools`. Both unstripped release builds contained it. The [client](../scripts/service-client.mts) checks the generic JS failure and the distinct domain reply. This does not hide panic output, call sites or the correspondence between a public method and its binary.
 
 ## Against the originals
 
