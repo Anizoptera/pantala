@@ -69,7 +69,8 @@ if (job === "own") {
   Reflect.set(globalThis, "held", document);
   while (!places.inside()) await new Promise((resolve) => setTimeout(resolve, 1));
   parentPort!.postMessage("ready", []);
-  setInterval(() => {}, 1000);
+  // The parent terminates this worker while it still owns the document.
+  await once(parentPort!, "message");
 } else {
   assert.equal(search.openDocuments(), 0, "the first worker left a document behind");
   const mine = search.openDocument("one");

@@ -51,7 +51,8 @@ if (capacity < 2)
 const [file, moduleFile, addonFile] = process.argv.slice(2);
 assert(file && moduleFile);
 const native = nativeCalls(file, textSearch);
-const wasm = wasmCalls(readFileSync(moduleFile), textSearch);
+const moduleBytes = readFileSync(moduleFile);
+const wasm = wasmCalls(moduleBytes, textSearch);
 
 const asJson = (value: unknown): unknown => {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
@@ -718,7 +719,7 @@ for (const binding of [
   ...(addonFile
     ? [addonCalls(addonFile, "callTextSearch", { ...textSearch, inputLimit: 100_000 })]
     : []),
-  wasmCalls(readFileSync(moduleFile), { ...textSearch, inputLimit: 100_000 }),
+  wasmCalls(moduleBytes, { ...textSearch, inputLimit: 100_000 }),
 ]) {
   const opened = await openService(binding);
   assert(opened.ok);
@@ -772,7 +773,7 @@ const turn = () => new Promise((resolve) => setTimeout(resolve, 1));
 const unlimited = { ...textSearch, limit: undefined };
 for (const binding of [
   nativeCalls(file, unlimited),
-  wasmCalls(readFileSync(moduleFile), unlimited),
+  wasmCalls(moduleBytes, unlimited),
 ]) {
   const opened = await openService(binding);
   assert(opened.ok);
@@ -924,7 +925,7 @@ async function checkJoined(service: { search: TextSearch; documents: DocumentToo
 for (const binding of [
   ...(addonFile ? [addonCalls(addonFile, "callTextSearch", both)] : []),
   nativeCalls(file, both),
-  wasmCalls(readFileSync(moduleFile), both),
+  wasmCalls(moduleBytes, both),
 ]) {
   const opened = await openService(binding);
   if (!opened.ok) throw new AggregateError(opened.error.causes, opened.error.message);
@@ -1160,7 +1161,7 @@ const staleAddon =
 for (const binding of [
   ...(staleAddon ? [staleAddon] : []),
   staleNative,
-  wasmCalls(readFileSync(moduleFile), { ...textSearch, symbol: "nb_text_search_old" }),
+  wasmCalls(moduleBytes, { ...textSearch, symbol: "nb_text_search_old" }),
 ]) {
   const stale = await openService(binding);
   assert(!stale.ok);
@@ -1172,7 +1173,7 @@ for (const binding of [
   const renamed = { ...textSearch, types: textSearch.types + 1 };
   for (const binding of [
     nativeCalls(file, renamed),
-    wasmCalls(readFileSync(moduleFile), renamed),
+    wasmCalls(moduleBytes, renamed),
     ...(addonFile ? [addonCalls(addonFile, "callTextSearch", renamed)] : []),
   ]) {
     const stale = await openService(binding);
@@ -1182,10 +1183,10 @@ for (const binding of [
   assert(!joined.ok && /renamed/.test(String(joined.error.causes[0])));
 }
 
-await checkBridgeShapes(file, readFileSync(moduleFile), addonFile, Boolean(scoped));
+await checkBridgeShapes(file, moduleBytes, addonFile, Boolean(scoped));
 await checkEveryEnding(nativeCalls(file, lifeCycles));
 if (addonFile) await checkEveryEnding(addonCalls(addonFile, "callTextSearch", lifeCycles));
-await checkEveryEnding(wasmCalls(readFileSync(moduleFile), lifeCycles), 10);
+await checkEveryEnding(wasmCalls(moduleBytes, lifeCycles), 10);
 
 // One stale module refuses the whole library.
 {
@@ -1198,7 +1199,7 @@ await checkEveryEnding(wasmCalls(readFileSync(moduleFile), lifeCycles), 10);
 // service alive, while a Wasm trap ends the instance and loses the reply.
 for (const build of [
   nativeCalls(file, secretTools),
-  wasmCalls(readFileSync(moduleFile), secretTools),
+  wasmCalls(moduleBytes, secretTools),
   ...(addonFile ? [addonCalls(addonFile, "callTextSearch", secretTools)] : []),
 ]) {
   assert(!/secret/i.test(secretTools.symbol));
@@ -1234,7 +1235,7 @@ async function routeOf(binding: Parameters<typeof openService>[0]) {
   const node = !("Bun" in globalThis) && !("Deno" in globalThis);
   const addonBuild = addonFile ? { file: addonFile, serve: "callTextSearch" } : undefined;
   let reads = 0;
-  const readModule = () => (reads++, readFileSync(moduleFile));
+  const readModule = () => (reads++, moduleBytes);
   // A file grant alone cannot create a native callback on Deno.
   const all = { native: file, addon: addonBuild, wasm: readModule };
   assert.equal(await routeOf(offerBuilds(wordTools, all)), node && addonBuild ? "Node-API" : "FFI");
@@ -1282,7 +1283,7 @@ if (!scoped) await checkEveryChoice(file, moduleFile, addonFile);
 // Each call finds a route that can run it.
 {
   const words = nativeCalls(file, wordTools);
-  const module = wasmCalls(readFileSync(moduleFile), wordTools);
+  const module = wasmCalls(moduleBytes, wordTools);
   const tools = statelessService(wordTools, prefer(words, module));
   assert.equal(tools.build(), "unix");
   assert.equal(await tools.longestWord("a bbb cc"), "bbb");
@@ -1300,7 +1301,7 @@ if (!scoped) await checkEveryChoice(file, moduleFile, addonFile);
   assert.throws(() => spent.value.countWords("stop"), { effect: "uncertain" });
   const asking = statelessService(
     { ...shapes, stateless: true },
-    wasmCalls(readFileSync(moduleFile), shapes),
+    wasmCalls(moduleBytes, shapes),
   );
   let asked = 0;
   const ask = () => {
