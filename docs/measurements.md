@@ -66,6 +66,17 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+**Deno addon listeners.** Run the packed [comparison](../scripts/compare-routes.mts) at `3cb8306` on macOS with the same warm release addon in fresh Deno processes. Compare default loading with supplying the same exports via `createRequire` to exercise the worker path. Alternate the order across three pairs without a concurrent build. Archive SHA-256 `dbde000f41cc8b5a54d685303f8ea921433f8ca6ed691885496ab1444afc853a`.
+
+| Median ms | Worker | Native wait |
+|---|---:|---:|
+| First delayed submission | 12.48 | 0.98 |
+| Two submissions including first use of a sibling | 11.85 | 0.60 |
+| Two complete row results | 15.77 | 5.31 |
+| 20,000 sequential callback replies | 331.15 | 348.93 |
+
+All six runs checked answers, cancellation and natural exit. A native wait saves worker construction but the callback chain took longer. Under concurrent checks the native two-port gap reached 4.08 ms and a worker stream gap reached 42.07 ms. These are elapsed gaps. Neither the isolated trials nor first submission times bound cold file loading.
+
 **Collection and delivery.** Run the [comparison](../scripts/compare-routes.mts) at `c5c1996` on macOS with packed JS SHA-256 `def2edb44f46a5ea8fe5aed330566328f82b90dcc14cf4cdc1c041d8e9e73beb`, stripped release examples and Node old space 512 MB. Use fresh processes in automatic, FFI, addon, Wasm order on Bun, Node and Deno. All twelve routes matched the ordered callback arguments, rows, cancellation and every prefix after immediate mutation, then exited. This workload varies the numbers. Do not compare it directly with repeated ones.
 
 | Frame error | Gap (ms) | Caller CPU in gap (ms) |

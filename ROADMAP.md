@@ -14,7 +14,7 @@ Count [cold startup](docs/measurements.md#turns-of-about-2-ms) on the caller. Ke
 
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms. Separate first use of a file, a new binding and a new owner. Each host's FFI loader and both Bun addon loaders crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry.
 - [ ] Keep worker startup below 4 ms on the parent. Deno exceeded 32 ms before ready. Even an echo worker exceeded 4 ms in construction. Measure construction separately from ready, first use of a sibling and exit.
-- [ ] Keep Deno addon listener creation below 4 ms on first delayed use of each port. Compare a nonblocking wait on the same live Rust port with the worker. Require the first reply, two concurrent results, cancellation and natural exit. Reject a replacement before waiting. Preserve direct calls without listener startup and worker delivery for forwarding-only addons. Edits: src/calls-port.ts, src/calls-deno.ts, src/calls-hosts.ts, scripts/every-choice.mts.
+- [ ] Keep Deno addon listener creation below 4 ms for supplied exports and forwarding-only addons. [Native waits](docs/measurements.md#turns-of-about-2-ms) fit on warm generated addons. The worker path still stalls. Require first reply, concurrent answers, cancellation and natural exit without losing file replacement checks.
 - [ ] Keep parent delivery below 4 ms through first and reused jobs on Node FFI and Deno addon. Require both replies and natural exit.
 
 ### Synchronous input capture
@@ -23,6 +23,8 @@ Count [cold startup](docs/measurements.md#turns-of-about-2-ms) on the caller. Ke
 - [ ] Separate Node automatic FFI input capture from delivery on a million plain numbers if the 4 ms CPU miss recurs. Keep immediate mutation and every prefix check. Compare matching typed input on the same job.
 
 ### Shared delivery budget
+
+- [ ] Recover Deno addon callback throughput without bringing back worker startup. Compare ordered replies and total time against the supplied-exports control. Trace the two-port gap under load separately from first submission.
 
 - [ ] Keep Node FFI callbacks below 4 ms. The [trace](docs/measurements.md#turns-of-about-2-ms) caught scheduling delay but missed the larger error. On recurrence correlate the waiter, delivery and scheduling in that run. Require first progress, count and sum.
 - [ ] Keep two-port delivery below 4 ms. Separate Bun Wasm poll CPU from decoding and Node and Deno automatic FFI scheduling. Check both complete results.
