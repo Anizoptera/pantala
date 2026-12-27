@@ -31,7 +31,6 @@ function cpuMs() {
 }
 const host = "Deno" in globalThis ? "deno" : "Bun" in globalThis ? "bun" : "node";
 const open = async () => {
-  const start = now();
   const build =
     route === "auto"
       ? offerBuilds(textSearch, {
@@ -49,7 +48,6 @@ const open = async () => {
   // With full grants, Document.keepLines requires synchronous callbacks.
   // The addon is a control for the subset below, never a full replacement.
   assert.equal(result.route, route === "auto" ? "FFI" : route);
-  console.log(host, route, "open ms", now() - start);
   return result.value;
 };
 
@@ -141,14 +139,16 @@ function direct(s: TextSearch) {
     sample("rows " + n, () => s.listRows(n, null), JSON.parse(s.listRowsJson(n, null)));
 }
 
-const service = await open();
+// A file check can yield before synchronous loading and setup. Total
+// opening time alone cannot tell whether the host could serve another job.
+const service = await measure("open", open);
 try {
   assert.deepEqual(
     await measure("first call", () => service.runningTotal([1, 2])),
     Float32Array.of(1, 3),
   );
   direct(service);
-  const sibling = await open();
+  const sibling = await measure("second open", open);
   try {
     const n = 10000;
     const expected = JSON.parse(service.listRowsJson(n, null));
@@ -202,13 +202,11 @@ try {
       for (let i = 0; i < totals.length; i++) assert.equal(totals[i], i + 1);
     }
   } finally {
-    sibling.close();
+    await measure("second close request", () => Promise.resolve(sibling.close()));
   }
 } finally {
   // A close request can precede worker exit. Let the host prove natural shutdown.
-  const start = now();
-  service.close();
-  console.log(host, route, "close request ms", now() - start);
+  await measure("close request", () => Promise.resolve(service.close()));
 }
 if (blocks.length)
   console.error(
