@@ -34,6 +34,9 @@ import { closedByUsing, requireAccess, serviceState } from "./ownership";
 import type { ServiceState } from "./ownership";
 import type { Withdrawal } from "./withdrawal";
 
+// Successful acknowledgements and empty polls carry no lane memory.
+const emptyReply = new Uint8Array(0);
+
 /** One module of an opened service. */
 type Part = {
   name: string;
@@ -59,7 +62,7 @@ type CallbackLoan = {
     | {
         run: (...args: unknown[]) => unknown;
         service: Pick<Lane, "request">;
-        send: (bytes: Uint8Array) => void;
+        send: (reply: Request) => void;
       }
     | undefined;
 };
@@ -67,17 +70,17 @@ type CallbackLoan = {
 // Keep reactions outside openService so a pending promise cannot retain the port
 // or the native event buffer. A late value or rejection can itself run user code.
 async function answerLater(id: number, loan: CallbackLoan, result: unknown) {
-  let bytes: Uint8Array;
+  let reply: Request;
   try {
     const value = await result;
     if (!loan.active) return;
-    bytes = callbackAnswer(id, loan.active.service, value);
+    reply = callbackAnswer(id, loan.active.service, value);
   } catch (error) {
     if (!loan.active) return;
-    bytes = callbackFailure(id, error);
+    reply = callbackFailure(id, error);
   }
   // Conversion can cancel its own call.
-  loan.active?.send(bytes);
+  loan.active?.send(reply);
 }
 
 function success(form: CallForm, value: unknown) {
@@ -112,9 +115,9 @@ export function openService<T extends object>(
    * this count decides when the port and the library may go and when the process may end.
    */
   let accepted = 0;
+  const stopped = () => state.phase === "stopped";
   function requireRunning() {
-    if (state.phase === "stopped")
-      throw callFailure("The service stopped. Open a new service.", "none");
+    if (stopped()) throw callFailure("The service stopped. Open a new service.", "none");
   }
   function requireOpen() {
     requireRunning();
@@ -174,8 +177,13 @@ export function openService<T extends object>(
   }
 
   function request(call: number, bytes: Uint8Array) {
+    return exchange(call, bytes.length, bytes);
+  }
+
+  function exchange(call: number, length: number, bytes?: Uint8Array) {
     const current = lane();
-    const packed = current.enter(portCall(port, call), bytes.length, bytes);
+    const packed = current.enter(portCall(port, call), length, bytes);
+    if (packed === 0) return emptyReply;
     const outcome = packed % 4;
     const reply = current.reply((packed - outcome) / 4);
     if (outcome)
@@ -299,7 +307,7 @@ export function openService<T extends object>(
         active: {
           run: argument as (...args: unknown[]) => unknown,
           service,
-          send: sendAnswer,
+          send: sendDelayedAnswer,
         },
       });
       args[index] = lastFunction;
@@ -376,7 +384,7 @@ export function openService<T extends object>(
         depth--;
         // A trap ends every enclosing call, even if JS catches it and
         // returns a value. Release its cause with the outermost frame.
-        if (!depth || state.phase !== "stopped") thrown = outer;
+        if (!depth || !stopped()) thrown = outer;
       }
     };
     if (!form.later) {
@@ -584,7 +592,7 @@ export function openService<T extends object>(
   }
 
   function interrupt(cause: unknown) {
-    if (state.phase === "stopped") return;
+    if (stopped()) return;
     // A direct trap can strand unrelated promises with no further wakeup.
     // Stop before handing back capacity. The last admission still owns shutdown.
     const idle = state.phase === "open" && !accepted;
@@ -649,25 +657,26 @@ export function openService<T extends object>(
     } catch (error) {
       // Rust may still be awaiting a question that arrived after its slot expired.
       // Refuse it explicitly. An already withdrawn question ignores the reply.
-      sendAnswer(callbackFailure(id, error));
+      sendDelayedAnswer(callbackFailure(id, error));
     }
   }
 
   // Only delayed answers can wake a future. A direct answer goes
   // straight back to the Rust frame that called us.
-  function sendAnswer(bytes: Uint8Array) {
-    replyToCallback(bytes);
-    host?.poke?.();
+  function sendDelayedAnswer(reply: Request) {
+    if (replyToCallback(reply)) host?.poke?.();
   }
 
-  function replyToCallback(bytes: Uint8Array) {
-    if (!port || state.phase === "stopped") return;
+  function replyToCallback({ length, bytes }: Request) {
+    if (!port || stopped()) return false;
     try {
-      request(ANSWER, bytes);
+      exchange(ANSWER, length, bytes);
+      return true;
     } catch (cause) {
       // Delivery may already have taken effect. Never send a second
       // answer or throw through the native callback frame.
       interrupt(cause);
+      return false;
     }
   }
 
@@ -675,18 +684,19 @@ export function openService<T extends object>(
   function invoke(slot: number, length: number) {
     // Rust can keep iterating after a failed callback. A nested trap
     // has already invalidated its memory and every later callback.
-    if (state.phase === "stopped") return;
-    let reply: Uint8Array;
+    if (stopped()) return;
+    let reply: Request;
     try {
       const value = run(functions.get(slot), lane().collect(length));
       if (isPromise(value)) {
         value.catch(() => {});
         throw new TypeError("Rust cannot wait for a promise here. Return the value itself.");
       }
-      requireRunning();
+      if (stopped()) return;
       reply = callbackAnswer(0, service, value);
     } catch (cause) {
       thrown ??= { cause };
+      if (stopped()) return;
       reply = callbackFailure(0, cause);
     }
     replyToCallback(reply);

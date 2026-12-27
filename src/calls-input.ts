@@ -344,11 +344,20 @@ export function encode(
 // Rust uses zero for a direct callback and a question ID for an async one.
 // Reserve the ID and status up front to avoid copying the payload to prepend them.
 const CALLBACK_HEADER = 5;
-function callbackReply(id: number, status: "answer" | "failure", reply: Uint8Array) {
+function callbackReply(
+  id: number,
+  status: "answer" | "failure",
+  reply: Uint8Array,
+  written?: number,
+): Request {
   // Wasm lends a view at an offset inside the instance's memory.
   new DataView(reply.buffer, reply.byteOffset).setUint32(0, id, true);
   reply[4] = status === "answer" ? 1 : 0;
-  return reply;
+  // The shared lane already holds the bytes. Passing its view as an
+  // owned request would make Wasm copy the reply onto itself.
+  return written === undefined
+    ? { length: reply.length, bytes: reply }
+    : { length: CALLBACK_HEADER + written };
 }
 
 /** Throws where the value cannot cross, so the caller of an immediate call learns it as well as Rust. */
@@ -356,7 +365,7 @@ export function callbackAnswer(
   id: number,
   service: { request(): Uint8Array },
   value: unknown,
-): Uint8Array {
+): Request {
   const beside: Beside = { parts: [], length: 0 };
   const text = print(service, value, beside) ?? "null";
   // Printing can reenter Rust and grow Wasm memory. Borrow only after
@@ -366,7 +375,7 @@ export function callbackAnswer(
     return callbackReply(id, "answer", framed(text, packed, CALLBACK_HEADER));
   const room = service.request();
   const { written } = encoder.encodeInto(text, room.subarray(CALLBACK_HEADER));
-  return callbackReply(id, "answer", room.subarray(0, CALLBACK_HEADER + written));
+  return callbackReply(id, "answer", room, written);
 }
 
 export function callbackFailure(id: number, error: unknown) {
