@@ -31,7 +31,7 @@ Before asking about a trade-off, run the operation on the permitted builds. A su
 
 A build is ruled out **before** it loads, or it ends the search. Loading runs initializers, so once a library was entered nobody can prove that a second attempt is harmless.
 
-An object or an immediate callback needs a port for identity. Only delayed answers need an event listener. Derive that requirement from the captured calls, including generated stream reads, before checking worker permission or allocating a listener. A joined service needs delivery if any member does.
+An object or an immediate callback needs a port for identity. Check worker permission for the whole table before loading if any member needs a reply worker, including a joined module or generated stream read. Only the first valid delayed submission needs to start it. The port owns that worker through shutdown. If access disappears before startup, refuse before Rust can run. Losing a worker after submission leaves effects uncertain.
 
 An addon supplied by the caller can still need its file on the thread waiting for events. Losing that thread ends the port. Fail submitted calls as uncertain, refuse queued calls before entry and release the port once. Reopening for another call cannot recover an earlier reply.
 
@@ -75,7 +75,7 @@ A loader's own error can name private paths. It stays in `error.causes`, and the
 - **Cancelling** rejects at once and drops the Rust future at its next `.await`. A function that must clean up takes a `Cancellation` and still delivers its answer.
 - **Cancellation compatibility.** The first flag requests a receipt for running work. A second flag allows `discarding` for an unpolled task. Either old peer preserves the earlier `false` reply without a receipt for that task. Upgrade both ends before relying on accounting through executor delay.
 - **Streams** reserve the service when JavaScript asks for an item. Only one poll runs at a time. Waiting until the poll to reserve would let shutdown drop queued reads. A reader can drain a delivered batch after shutdown without touching Rust. Each outstanding request retains a promise, so await one before asking for the next to bound the queue.
-- **Waking.** Bun and Deno let any thread call into JavaScript. Node does not, so a worker waits for Rust there and passes a message on.
+- **Waking.** Bun FFI registers a signal when the port opens. Deno FFI waits through a nonblocking call so a file grant suffices. Node FFI and addons use a worker that waits in Rust and sends only a wakeup.
 - **Wasm polling.** An empty reply lets JS sleep. A poll that leaves runnable work but no event must instead ask JS to poll again. Only mode 2 accepts that one-byte continuation. Older hosts use mode 0 and need Rust to drain the queue. Older producers treat mode 2 as mode 0. Closing still drops queued cancellations before the last driver disappears.
 
 Apply the shared turn budget to stream reads that can settle without another poll. Returning an iterator must cancel the poll immediately. The promises already queued behind it can otherwise occupy the whole thread even after Rust has stopped.
