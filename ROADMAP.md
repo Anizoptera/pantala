@@ -23,7 +23,7 @@ The [cold-file comparison](docs/measurements.md#turns-of-about-2-ms) separates d
 
 ### Shared delivery budget
 
-- [ ] Keep Node FFI callbacks below 4 ms. Separate worker signalling, host scheduling and delivery on the [observed error](docs/measurements.md#turns-of-about-2-ms). Require first progress, count and sum.
+- [ ] Keep Node FFI callbacks below 4 ms. The [trace](docs/measurements.md#turns-of-about-2-ms) caught scheduling delay but missed the larger error. On recurrence correlate the waiter, delivery and scheduling in that run. Require first progress, count and sum.
 - [ ] Keep two-port delivery below 4 ms. Separate Bun Wasm poll CPU from decoding and Node and Deno automatic FFI scheduling. Check both complete results.
 - [ ] Keep Node Wasm row delivery below 4 ms. Compare each row with the direct result and separate decoding CPU from scheduling.
 - [ ] Keep Bun FFI row delivery below 4 ms including the automatic route. Compare every row with the direct result.
