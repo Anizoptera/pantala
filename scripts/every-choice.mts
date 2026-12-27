@@ -177,7 +177,9 @@ export async function checkEveryChoice(
     if (!file) continue;
     // Both fresh copies own port one. A waiter following the changed
     // path would wait forever on the idle copy, even during shutdown.
-    const link = file + "." + process.pid + ".node";
+    // Loaders can retain a mapping by path after unlink. Never reuse
+    // the path for the broken addon in the route comparison.
+    const link = file + "." + process.pid + ".replacement.node";
     const first = link + ".first.node";
     const second = link + ".second.node";
     const bind = (path: string) =>
