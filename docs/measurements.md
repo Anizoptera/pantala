@@ -66,6 +66,16 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+**Collection and delivery.** Run the [comparison](../scripts/compare-routes.mts) at `c5c1996` on macOS with packed JS SHA-256 `def2edb44f46a5ea8fe5aed330566328f82b90dcc14cf4cdc1c041d8e9e73beb`, stripped release examples and Node old space 512 MB. Use fresh processes in automatic, FFI, addon, Wasm order on Bun, Node and Deno. All twelve routes matched the ordered callback arguments, rows, cancellation and every prefix after immediate mutation, then exited. This workload varies the numbers. Do not compare it directly with repeated ones.
+
+| Frame error | Gap (ms) | Caller CPU in gap (ms) |
+|---|---:|---:|
+| Bun automatic FFI open | 166.80 | 7.36 |
+| Bun addon open | 58.70 | 6.42 |
+| Deno addon first delayed call | 34.70 | 3.16 |
+
+Deno spent 34.16 ms before returning the first promise and 28.46 ms submitting two calls including the sibling's first. Node addon submission CPU for a million plain numbers reached 5.41 ms versus 0.11 for typed input. Bun Wasm reached 4.88 ms CPU in one interval delivering two ports. Removing the intermediate event copy left linear memory growth unchanged for the million-number job.
+
 **Owned input.** Compare stripped release Wasm examples from `62aa6ea` and the single-snapshot generator on Node. Read linear memory growth on a fresh instance per call. For `longestWord` on “z ” followed by a million copies of 界, growth fell from 15,073,280 to 12,058,624 bytes. For `runningTotal` on a million f32 values cycling from 1 to 7, growth stayed at 12,189,696 bytes. The result still needs storage. Overwrite the input immediately and check every prefix. A single 0xff byte sent to either method still produced the same delayed refusal byte for byte.
 
 **Readiness waits.** At `a2d291e`, each worker or nonblocking Deno wait uses one byte of reply storage instead of 16 KB. Run the [comparison](../scripts/compare-routes.mts) on macOS with a rebuilt release library, fresh addon copy, Node old space 512 MB and packed JS SHA-256 `06e6cc20a5a11b57591a4c02c3a349d7648e4139de18b901ec3fcccd8cf64a8e`. All six explicit native routes returned the expected answers and exited. Bun FFI and addon opens took peak intervals of **171.06 and 78.94 ms**. Bun addon and Node FFI callback gaps reached **43.10 and 48.24 ms** with 0.59 and 0.21 ms caller CPU. Deno addon first call and two ports reached 17.39 and 20.60 ms. Smaller wait buffers do not establish faster startup.
