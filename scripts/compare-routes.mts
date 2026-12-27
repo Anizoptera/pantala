@@ -53,6 +53,7 @@ const open = async () => {
 // Include both edges. A timer alone misses a stall that ends with the promise.
 async function measure<T>(job: string, start: (first: () => void) => Promise<T>) {
   let gap = 0,
+    last: number,
     cpuAtGap = 0,
     maxCpu = 0,
     cpu = cpuMs(),
@@ -70,7 +71,7 @@ async function measure<T>(job: string, start: (first: () => void) => Promise<T>)
   };
   const timer = setInterval(tick, 1);
   const began = now();
-  let last = began;
+  last = began;
   try {
     const pending = start(() => {
       first ??= now();
@@ -99,20 +100,20 @@ async function measure<T>(job: string, start: (first: () => void) => Promise<T>)
   }
 }
 
+function sample<T>(name: string, call: () => T, expected: T) {
+  assert.deepEqual(call(), expected);
+  // Fastest-only results hide GC and scheduling.
+  let count = 1;
+  const batch = () => {
+    const start = now();
+    for (let i = 0; i < count; i++) call();
+    return now() - start;
+  };
+  while (batch() < 0.2) count *= 2;
+  const ns = Array.from({ length: 21 }, () => (batch() * 1e6) / count).toSorted((a, b) => a - b);
+  console.log(host, route, name, "ns median/max", ns[10], ns.at(-1));
+}
 function direct(s: TextSearch) {
-  function sample<T>(name: string, call: () => T, expected: T) {
-    assert.deepEqual(call(), expected);
-    // Fastest-only results hide GC and scheduling.
-    let count = 1;
-    const batch = () => {
-      const start = now();
-      for (let i = 0; i < count; i++) call();
-      return now() - start;
-    };
-    while (batch() < 0.2) count *= 2;
-    const ns = Array.from({ length: 21 }, () => (batch() * 1e6) / count).sort((a, b) => a - b);
-    console.log(host, route, name, "ns median/max", ns[10], ns.at(-1));
-  }
   sample("number", () => s.powerOfTwo(5), 32);
   for (const n of [10, 1000, 100000]) {
     const text = "a".repeat(n - 1) + "b";
@@ -171,9 +172,9 @@ try {
     let answers = 0;
     assert.deepEqual(
       await measure("callbacks", (first) =>
-        service.sumAnswers(ones, (n) => {
+        service.sumAnswers(ones, (number) => {
           if (!answers++) first();
-          return n;
+          return number;
         }),
       ),
       { ok: true, value: ones.length },

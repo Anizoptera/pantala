@@ -79,6 +79,10 @@ async function answerLater(id: number, loan: CallbackLoan, result: unknown) {
   loan.active?.send(bytes);
 }
 
+function success(form: CallForm, value: unknown) {
+  return form.fails ? { ok: true, value } : value;
+}
+
 function submissionId(outcome: number, bytes: Uint8Array) {
   if (outcome >= REFUSED) throw new ProducerFailure(decoder.decode(bytes));
   return Number(decoder.decode(bytes));
@@ -194,10 +198,6 @@ export function openService<T extends object>(
     if (outcome >= REFUSED) throw new ProducerFailure(decoder.decode(bytes));
     if (outcome === ERROR) return { ok: false, error: readValue(bytes, wrapAny) };
     return success(form, read(form, bytes, part));
-  }
-
-  function success(form: CallForm, value: unknown) {
-    return form.fails ? { ok: true, value } : value;
   }
 
   function read(form: CallForm, bytes: Uint8Array, part: Part): unknown {
