@@ -24,6 +24,7 @@ export function joinedTable(tables: Readonly<Record<string, RawTable>>) {
   const parts = [];
   const owners = new Map<string, string>();
   for (const [name, table] of entries) {
+    if (name === "close") throw new TypeError("Rename this group. The service owns close.");
     if (table.parts) throw new TypeError("Join the tables inside " + name + " here instead.");
     for (const { on = "" } of table.calls.filter((form) => isClass(form.on))) {
       const owner = owners.get(on) ?? name;

@@ -8,11 +8,10 @@ import {
   reuse,
 } from "./acquire";
 import { moduleBinding } from "./wasm";
-import { moduleStopped } from "./calls-failures";
 import { explained } from "./explained";
 import { addonCallsBinding, nativeCallsBinding, wasmCallsBinding } from "./calls-hosts";
 import { joinedTable } from "./calls-tables";
-import { exposeFresh } from "./ownership";
+import { exposeFresh, serviceState } from "./ownership";
 import { isPromise } from "./brands";
 
 declare const serviceType: unique symbol;
@@ -376,23 +375,15 @@ export function statelessService<T extends object>(
         if (opened.error.kind === "refused") continue;
         break;
       }
-      route.loaded = true;
-      const restart = (error: unknown) => {
-        if (!moduleStopped(error)) throw error;
-        // An overlapping call may have replaced it already.
-        if (route.read === read) {
-          route.read = cachedBinding(binding);
-          route.loaded = false;
-        }
-        return run(name, args);
-      };
-      try {
-        const method = Reflect.get(opened.value, name) as (...args: unknown[]) => unknown;
-        const answer = method(...args);
-        return isPromise(answer) ? answer.catch(restart) : answer;
-      } catch (error) {
-        return restart(error);
+      // Only this instance can justify a restart. A getter can throw another one's refusal.
+      if (serviceState.get(opened.value)?.stopped) {
+        route.read = cachedBinding(binding);
+        route.loaded = false;
+        return run(name, args, again);
       }
+      route.loaded = true;
+      const method = Reflect.get(opened.value, name) as (...args: unknown[]) => unknown;
+      return method(...args);
     }
     if (again) throw unanswered(name, errors, "none");
     // A reader keeps its refusal. Nothing ran, so whatever was missing may be there by now.

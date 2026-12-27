@@ -3,6 +3,10 @@ import { withEffect } from "./explained";
 import { pendingWork, rollBack } from "./release";
 import type { Closable } from "./binding";
 
+// Generated services count every admission themselves, including calls through objects.
+// The cached view must see a trap in the same instance before it reads another argument.
+export const serviceState = new WeakMap<object, { stopped: boolean }>();
+
 export type Owner<T> = {
   methods: T;
   release: (() => void) | undefined;
@@ -42,13 +46,18 @@ export function exposeCached<T extends object>(owner: Owner<T>): T {
       }
     });
   });
-  return view.done();
+  const cached = view.done();
+  const state = serviceState.get(owner.methods);
+  if (state) serviceState.set(cached, state);
+  return cached;
 }
 
 // The service and every admitted call count as a use. The last one to end releases the library, so
 // closing inside a callback cannot unmap its own stack.
 export function exposeFresh<T extends object>(owner: Owner<T>): T & Closable {
   let uses = 1;
+  // Delaying a generated service's close here leaves its detached objects open during drain.
+  const countsAdmissions = serviceState.has(owner.methods);
   // A method that was taken off a closed service must not keep the instance alive.
   let live: { owner: Owner<T>; calls: Function[] } | undefined = { owner, calls: [] };
 
@@ -82,6 +91,7 @@ export function exposeFresh<T extends object>(owner: Owner<T>): T & Closable {
       // Asking for the grant can close the service.
       if (!live) throw withEffect(new Error("Binding closed. Open a new service."), "none");
       try {
+        if (countsAdmissions) return Reflect.apply(live.calls[slot]!, live.owner.methods, args);
         return invoke(live.owner, live.calls[slot]!, args);
       } catch (failure) {
         // Only what refused the call knows that nothing ran, and it said so.
@@ -129,8 +139,9 @@ function eachMethod(
   // producer to replace one after validation. Never assimilate a then getter.
   let count = 0;
   for (const key of Reflect.ownKeys(methods)) {
-    if (key === "then") continue;
     const fn: unknown = Object.getOwnPropertyDescriptor(methods, key)?.value;
+    // A group called then is an ordinary object. Only a callable then can assimilate the view.
+    if (key === "then" && (!fn || typeof fn !== "object")) continue;
     if (key !== "close" && typeof fn === "function") bind({ key, group }, fn);
     else if (key !== "close" && group === undefined && typeof fn === "object" && fn)
       eachMethod(fn, bind, key);

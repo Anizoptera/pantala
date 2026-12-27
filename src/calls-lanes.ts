@@ -1,6 +1,6 @@
 import { ROOM } from "./calls-input";
 import { explained } from "./explained";
-import { callFailure, stopped } from "./calls-failures";
+import { callFailure } from "./calls-failures";
 import { COLLECT, RESERVE } from "./calls-wire";
 import type { Entry } from "./calls-wire";
 
@@ -39,33 +39,28 @@ export function nativeLane(entry: Entry): Lane {
 }
 
 export function wasmLanes(entry: Entry, memory: { readonly buffer: ArrayBuffer }) {
-  const reserve = (which: number, size: number) => entry(RESERVE, 0, size, 0, which);
   // A call can grow the memory, which detaches every earlier view.
   const view = (start: number, length: number) => new Uint8Array(memory.buffer, start, length);
-  let trapped = false;
-  return (depth: number): Lane => {
-    let request = reserve(2 * depth, ROOM);
-    let reply = reserve(2 * depth + 1, ROOM);
-    function run(call: number, start: number, length: number) {
-      if (trapped) {
-        const error = callFailure(
-          "The module stopped during an earlier call. Open a new service.",
-          "none",
-        );
-        stopped.add(error);
-        throw error;
-      }
+  return (depth: number, state: { stopped: boolean }): Lane => {
+    // Reserve and collect also enter Rust. A trap in any lane retires the whole instance.
+    const invoke: Entry = (...args) => {
+      if (state.stopped)
+        throw callFailure("The module stopped during an earlier call. Open a new service.", "none");
       try {
-        return entry(call | 0, start | 0, length, reply | 0, ROOM);
+        return entry(...args);
       } catch (trap) {
-        // Rust stopped in the middle of its work, so nothing in this instance can be trusted.
-        trapped = true;
+        state.stopped = true;
         throw trap;
       }
-    }
+    };
+    const reserve = (which: number, size: number) => invoke(RESERVE, 0, size, 0, which);
+    let request = reserve(2 * depth, ROOM);
+    let reply = reserve(2 * depth + 1, ROOM);
+    const run = (call: number, start: number, length: number) =>
+      invoke(call | 0, start | 0, length, reply | 0, ROOM);
     function collect(length: number) {
       const start = reserve(2 * depth + 1, length || 1);
-      entry(COLLECT, request | 0, 0, start | 0, length);
+      invoke(COLLECT, request | 0, 0, start | 0, length);
       const whole = view(start, length).slice();
       reply = reserve(2 * depth + 1, ROOM);
       return whole;

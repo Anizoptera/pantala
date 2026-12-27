@@ -523,6 +523,17 @@ for (const [binding, route] of [
   assert.equal(opened.route, route);
   check(opened.value, route);
   await checkLater(opened.value, route);
+  const draining = await openService(binding);
+  assert(draining.ok);
+  const owned = draining.value.openDocument("a");
+  assert(owned.ok);
+  const { append, nextLine } = owned.value;
+  assert.equal(append(new Uint8Array(1)), 2);
+  const admitted = draining.value.runningTotal([1, 2]);
+  draining.value.close();
+  assert.throws(() => append(new Uint8Array(1)), { effect: "none" });
+  assert.equal((await settled(nextLine())).effect, "none");
+  same(await admitted, [1, 3]);
   // A panic stays inside Rust natively. WebAssembly cannot recover, so its instance is finished.
   assert.throws(() => opened.value.powerOfTwo(64), { effect: "uncertain" });
   if (route !== "Wasm") assert.equal(opened.value.reverse("ab"), "ba");
@@ -725,6 +736,13 @@ for (const binding of [
   opened.value.close();
 }
 assert.throws(() => joinCalls({ a: textSearch, b: textSearch }), /both export Document/);
+assert.throws(() => joinCalls({ close: textSearch }), /close/);
+{
+  const joined = await openService(nativeCalls(file, joinCalls({ then: wordTools })));
+  assert(joined.ok);
+  assert.equal(joined.value.then.countWords("one two"), 2);
+  joined.value.close();
+}
 
 // Exports the program already holds are used as they are.
 if (addonFile) {
@@ -1050,6 +1068,15 @@ if (!scoped) await checkEveryChoice(file, moduleFile, addonFile);
   };
   assert.throws(() => asking.askJson(ask), { effect: "uncertain" });
   assert.equal(asked, 1);
+  // A getter can throw the very same refusal as a dead instance. Reading it again is a replay.
+  let reads = 0;
+  const input = {
+    get value() {
+      return ++reads === 1 ? spent.value.countWords("a") : 42;
+    },
+  };
+  assert.throws(() => asking.sameJson(input), { effect: "none" });
+  assert.equal(reads, 1);
   // A wrong argument is wrong everywhere, so it goes to one route only.
   // @ts-expect-error a number is no text
   assert.throws(() => tools.countWords(1), TypeError);

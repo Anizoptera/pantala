@@ -99,6 +99,8 @@ Each call takes the first build that can run it. The next one loads only when it
 
 ### Objects, promises and callbacks
 
+Closing the service immediately refuses new calls through its objects, including detached methods. Calls already admitted still finish. For joined services, reserve `close` for the service itself. A module named `then` works because its group is an object.
+
 ```rust
 use native_boundary::calls::{self, Callback};
 

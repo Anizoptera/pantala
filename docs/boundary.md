@@ -27,7 +27,7 @@ A build is ruled out **before** it loads, or it ends the search. Loading runs in
 - Whatever fails afterwards stops with `effect: "uncertain"`: a missing symbol, another fingerprint, a trap or a throw.
 - Check the grant again before dispatch, including on objects and stream readers. An object can outlive the grant, and conversion or a queue can separate the first check from entry. Keep cleanup independent of admission. A cached service can answer again when the grant returns.
 
-A stateless service makes the same choice for each call. It moves on when a permission is lost or a WebAssembly instance stopped, and never repeats a call that ran.
+A stateless service checks the selected instance before reading arguments. A trap retires all its lanes, including reserve and collect. Replace that instance on the next call. Never restart on the strength of a thrown error. A getter can throw another instance's refusal after doing work.
 
 ## What an error promises
 
@@ -38,7 +38,7 @@ A loader's own error can name private paths. It stays in `error.causes`, and the
 ## Who owns what
 
 - **The library** stays loaded once its own threads run. A host unloads libraries when a worker ends, and a thread that wakes up afterwards would continue in code that is gone.
-- **A service** ends in this order: refuse new calls, answer accepted ones, drop the objects.
+- **A service** refuses new calls, answers accepted ones and drops the objects. The generated service counts admissions through both the service and its objects. Let it start closing immediately. Waiting for promises on the outer view first would leave detached methods usable during shutdown.
 - **An object** belongs to the service that made it. JavaScript holds a counted reference. Rust frees it on `close()`, after garbage collection, or when the service or its thread ends, whichever comes first. An answer that never arrives frees the objects inside it.
 - **Memory** lent to a call is borrowed until the call returns. Whatever Rust keeps is copied first, and so is whatever JavaScript receives. A caller may reuse or transfer its buffer as soon as the call was made.
 - **A callback** lives as long as the call that received it.
@@ -61,10 +61,10 @@ Print the checked fields and list elements from an owned snapshot. Printing the 
 
 ## Checks
 
-Three laws judge every call on every host:
+Use these checks for the cases their drivers generate:
 
 - [Each value](../scripts/every-value.mts) arrives as itself or is refused. The kinds of value come from the host's own list of classes.
-- [Each lifetime](../scripts/every-ending.mts) ends clean in every order.
-- [Each choice](../scripts/every-choice.mts) takes the first build that works.
+- [Lifetimes](../scripts/every-ending.mts) exercise sequences of calls and endings. Add a direct race test when a sequence needs to stop inside a call.
+- [Build choices](../scripts/every-choice.mts) check availability and order for a stateless word service. Check callback contracts separately because the word service needs no immediate callback.
 
 Add a kind of value, a route, an owner or a way to end to the law first and plant the defect it must catch. The other [clients](../scripts) hold what a law cannot derive: permissions, workers, browsers and foreign libraries. They run against the packed archive in an outside folder, because an import inside the repository hides packaging errors.

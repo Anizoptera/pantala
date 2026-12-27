@@ -30,7 +30,7 @@ import {
 } from "./calls-wire";
 import { withEffect } from "./explained";
 import { rollBack } from "./release";
-import { closedByUsing, requireAccess } from "./ownership";
+import { closedByUsing, requireAccess, serviceState } from "./ownership";
 import type { Withdrawal } from "./withdrawal";
 
 /** One module of an opened service. */
@@ -59,7 +59,7 @@ function submissionId(outcome: number, bytes: Uint8Array) {
 /** One opened service. The lanes and the port are the only things that differ between hosts. */
 export function openService<T extends object>(
   table: CallTable<T>,
-  makeLane: (depth: number) => Lane,
+  makeLane: (depth: number, state: { stopped: boolean }) => Lane,
   makePort: (hooks: PortHooks) => PortHost,
   releaseLibrary?: () => void,
   authorize?: () => boolean,
@@ -67,7 +67,8 @@ export function openService<T extends object>(
   // A call made inside a callback must not touch the buffers of the call around it.
   const lanes: Lane[] = [];
   let depth = 0;
-  const lane = () => (lanes[depth] ??= makeLane(depth));
+  const state = { stopped: false };
+  const lane = () => (lanes[depth] ??= makeLane(depth, state));
   let port = 0;
   let host: PortHost | undefined;
   let closing = false;
@@ -558,6 +559,7 @@ export function openService<T extends object>(
   // Finish all fallible projection before Rust retains a callback. Listener
   // startup can still fail after OPEN_PORT, so unwind in normal close order.
   const methods = table.parts ? Object.freeze(Object.fromEntries(joined)) : exports!;
+  serviceState.set(methods, state);
   if (table.port) {
     host = makePort({ drain, expectsSignal, invoke });
     try {
