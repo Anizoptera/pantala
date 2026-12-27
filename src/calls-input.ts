@@ -28,13 +28,10 @@ function arrayBytes(
   const Numbers = ARRAYS[form];
   const kind = arrayKind(value);
   const typed = kind !== undefined && ArrayBuffer.isView(value);
-  if (typed) {
-    // Refuses a buffer the caller gave away. Its length alone would pass for an empty list.
+  if (typed && kind === Numbers.name) {
     const bytes = byteSpan(value);
-    if (kind === Numbers.name) {
-      reserve?.(priorBytes + bytes.length);
-      return lifetime === "snapshot" ? bytes.slice() : bytes;
-    }
+    reserve?.(priorBytes + bytes.length);
+    return lifetime === "snapshot" ? bytes.slice() : bytes;
   }
   // Text or a list in place of bytes is nearly always a mistake.
   if (form === "u8" || !(typed || Array.isArray(value)))

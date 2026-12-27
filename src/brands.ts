@@ -27,10 +27,19 @@ const viewBuffer = slot("buffer", DataView.prototype);
 const viewOffset = slot("byteOffset", DataView.prototype);
 const viewExtent = slot("byteLength", DataView.prototype);
 
+// Shrinking a buffer can leave a view out of bounds. Its size then reads
+// as zero, but the intrinsic rejects it and accepts a genuinely empty view.
+const at = Uint8Array.prototype.at;
+function liveSize(value: ArrayBufferView, measure: () => number) {
+  const size = measure.call(value);
+  if (!size) at.call(value, 0);
+  return size;
+}
+
 // DataView checks the backing allocation. The caller lent only this view.
 export function structView(bytes: ArrayBufferView, at: number, size: number): DataView {
   const typed = arrayKind(bytes) !== undefined;
-  const length: number = (typed ? extent : viewExtent).call(bytes);
+  const length: number = typed ? liveSize(bytes, extent) : viewExtent.call(bytes);
   if (!Number.isSafeInteger(at) || at < 0 || at > length - size)
     throw new RangeError(
       `Fit the entire ${size}-byte struct inside the ${length}-byte view at a nonnegative integer offset.`,
@@ -43,11 +52,11 @@ export function structView(bytes: ArrayBufferView, at: number, size: number): Da
 }
 
 export const arrayKind = (value: unknown): string | undefined => kind.call(value);
-export const elementCount = (value: ArrayBufferView): number => count.call(value);
+export const elementCount = (value: ArrayBufferView) => liveSize(value, count);
 
 /** Alias just the live span so native writes still reach the original storage. */
 export const byteSpan = (value: ArrayBufferView) =>
-  new Uint8Array(buffer.call(value), offset.call(value), extent.call(value));
+  new Uint8Array(buffer.call(value), offset.call(value), liveSize(value, extent));
 
 export const isUint8Array = (value: unknown): value is Uint8Array =>
   arrayKind(value) === "Uint8Array";
