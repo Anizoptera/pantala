@@ -6,8 +6,6 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Check direction-specific names against Serde and the TypeScript compiler. Edits: type generator and export tests for any mismatch.
-- [ ] Trace the [consumer checks](docs/compatibility.md#before-you-call-something-covered) to the current callers. Separate direct use, isolated trials and missing evidence. Edits: compatibility notes.
 - [ ] Keep [cold direct opens above 4 ms](docs/measurements.md#turns-of-about-2-ms) visible on Bun and Deno. The Service read-only job also missed a parent frame through worker exit. On recurrence, correlate the parent scheduling trace with worker start, delivery and exit. Other payloads need their own receipt and shutdown measurements before any frame claim.
 - [ ] On recurrence of a Node addon or Deno automatic callback gap above 32 ms, correlate the host scheduling trace with delivery and the reply after await. [Timing both](docs/measurements.md#turns-of-about-2-ms) did not reproduce the miss. Keep the original errors visible.
 

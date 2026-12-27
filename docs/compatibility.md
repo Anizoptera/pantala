@@ -90,6 +90,13 @@ Record the consumer revision, library revision, packed artifact identity, host, 
 
 Use the [consumer trials](measurements.md#consumer-trials) to choose the comparison that could disprove a substitution.
 
+Check which code the caller actually loads before substituting the archive.
+
+- Service imports a vendored binding and pins Rust separately. Verify both and regenerate the joined tables.
+- The UUID bridge uses an older binding with local FFI and addon adapters. Its Wasm worker uses wasm-bindgen. Exercise that path separately.
+- The terminal lab uses generated Bun symbols directly. The recovering parser has its own FFI adapter and cancellation handles. A comparison in an isolated copy proves neither switched.
+- The Inspector and number codec use Bun FFI directly. Their workspace generates contracts with ts-rs. System calls uses a process-wide callback pair and releases each source on its cancellation receipt.
+
 | Caller | What a passing package check can miss |
 |---|---|
 | Service | A matching table can open an older binary that never sends a cancellation receipt. Check capacity after cancellation before the first poll. |
