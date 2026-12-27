@@ -1029,6 +1029,33 @@ if (addonFile) {
   const opened = await openService(addonCalls(addonFile, "callTextSearch", textSearch, () => held));
   assert(opened.ok);
   assert.equal(opened.value.reverse("ab"), "ba");
+  // Lose the reply after Rust receives the stop. Dispatching the queue
+  // would spend a place whose owner the reader can no longer identify.
+  for (const loss of ["empty", "throw"]) {
+    let loseReply = false;
+    const binding = addonCalls(addonFile, "callTextSearch", { ...textSearch, limit: 1 }, () => ({
+      callTextSearch(...args: unknown[]) {
+        const reply = held.callTextSearch(...args);
+        if (!loseReply) return reply;
+        loseReply = false;
+        if (loss === "throw") throw new Error("Lost reply");
+        return 0;
+      },
+    }));
+    const other = await openService(binding);
+    assert(other.ok);
+    const stop = new AbortController();
+    const pending = other.value.runningTotal([1], stop.signal);
+    const queued = other.value.runningTotal([2]);
+    loseReply = true;
+    stop.abort();
+    await Promise.all([
+      assert.rejects(pending, { name: "AbortError", effect: "uncertain" }),
+      assert.rejects(queued, { effect: "none" }),
+    ]);
+    other.value.close();
+    assert.equal(opened.value.reverse("cd"), "dc");
+  }
   opened.value.close();
 }
 

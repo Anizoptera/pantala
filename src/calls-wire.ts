@@ -26,6 +26,23 @@ export const STOPPED = 3;
 /** What Deno calls the entry it may wait in. */
 export const WAIT = "wait";
 
+// Effect and storage lifetime are independent. Even an unpolled
+// future can hold input until its executor reports the drop.
+export function cancellationReply(reply: string) {
+  switch (reply) {
+    case "false":
+      return { started: false, awaitingDrop: false };
+    case "discarding":
+      return { started: false, awaitingDrop: true };
+    case "true":
+      return { started: true, awaitingDrop: false };
+    case "later":
+      return { started: true, awaitingDrop: true };
+    default:
+      throw new Error("Invalid cancellation reply. Check the loaded build.");
+  }
+}
+
 export type Entry = (
   call: number,
   request: Uint8Array | number,

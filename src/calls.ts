@@ -25,6 +25,7 @@ import {
   RELEASE_OBJECT,
   STOPPED,
   address,
+  cancellationReply,
   encodedId,
   portCall,
 } from "./calls-wire";
@@ -479,35 +480,22 @@ export function openService<T extends object>(
       return new Promise((resolve, reject) => {
         const abort = () => {
           if (pending.get(id) !== recipient) return;
-          let didStart: boolean;
-          let runsOn: boolean;
+          let stop;
           try {
-            // Read before reentry.
-            const reply = decoder.decode(request(CANCEL, encodedId(id, holds !== undefined)));
-            // An unpolled future can own input without having run any user code.
-            didStart = reply !== "false" && reply !== "discarding";
-            runsOn = reply === "later" || reply === "discarding";
+            const reply = request(CANCEL, encodedId(id, holds !== undefined));
+            stop = cancellationReply(decoder.decode(reply));
           } catch (cause) {
-            // An unconfirmed stop must not interrupt other users of this signal.
-            recipient.finish();
-            reject(
-              Object.assign(
-                callFailure(
-                  form.name + " could not confirm cancellation. Do not retry.",
-                  "uncertain",
-                  { cause },
-                ),
-                { name: "AbortError" },
-              ),
-            );
+            // Neither returning the place nor waiting for a receipt is safe.
+            // Stop admission before releasing any reservation.
+            interrupt(cause, recipient);
             return;
           } finally {
             // Even a lost acknowledgement can leave a destructor queued on Wasm.
             host?.poke?.();
           }
-          if (didStart && form.endsItself) return;
-          recipient.finish(runsOn);
-          reject(cancelled(form, didStart, signal?.reason));
+          if (stop.started && form.endsItself) return;
+          recipient.finish(stop.awaitingDrop);
+          reject(cancelled(form, stop.started, signal?.reason));
         };
         const recipient: Pending = {
           form,
@@ -598,7 +586,7 @@ export function openService<T extends object>(
     host?.await?.();
   }
 
-  function interrupt(cause: unknown) {
+  function interrupt(cause: unknown, unconfirmed?: Pending) {
     if (stopped()) return;
     // A direct trap can strand unrelated promises with no further wakeup.
     // Stop before handing back capacity. The last admission still owns shutdown.
@@ -608,7 +596,13 @@ export function openService<T extends object>(
     reading = undefined;
     if (idle && port) shut();
     for (const call of pending.values()) {
-      call.reject(callFailure(call.form.name + " was interrupted.", "uncertain", { cause }));
+      const message =
+        call === unconfirmed
+          ? " could not confirm cancellation. Do not retry."
+          : " was interrupted.";
+      const error = callFailure(call.form.name + message, "uncertain", { cause });
+      if (call === unconfirmed) error.name = "AbortError";
+      call.reject(error);
       call.finish();
     }
     for (const [id, give] of leaving) {
@@ -623,7 +617,7 @@ export function openService<T extends object>(
     if (event[0] === ASKED) return ask(id, header.getUint32(8, true), event.subarray(12));
     const call = pending.get(id);
     if (event[0] === STOPPED || !call) {
-      // Nobody waits for this place if the cancellation itself failed.
+      // Only a cancellation that promised a receipt reserved this place.
       const releaseWork = leaving.get(id);
       leaving.delete(id);
       return releaseWork?.();

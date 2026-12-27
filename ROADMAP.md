@@ -6,8 +6,6 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Preserve admission limits when a cancellation reply is lost or invalid. Corrupt a real addon reply with one occupied place. Require uncertain cancellation, no queued entry and a working independent port. Edits: scripts/service-client.mts, src/calls.ts, src/calls-wire.ts, README.md.
-
 Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same trace, including CPU at the gap. A passing repeat cannot explain a stall. Keep actual answers, cancellation and natural exit in every comparison.
 
 ### Synchronous startup on the caller
