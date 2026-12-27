@@ -37,6 +37,10 @@ Exit 2 means all answers matched but a timer gap exceeded 32 ms. Exit 1 means th
 
 If only the last row has no column, the list is written twice. The function then stays with JSON for its next 64 large answers.
 
+**Nested lists.** Compare the bundled column readers at `8da53b9` and `64fcf62` on lists of one and one million numbers in a single reply. Alternate order for seven pairs, checking every element including negative zero. Median of each run's longest decoder step in ms fell from 3.75 to 0.40 on Bun, 0.65 to 0.42 on Node and 0.67 to 0.43 on Deno. Allocating one list remains synchronous.
+
+Check the whole call separately with packed FFI clients in fresh processes, old / new / new / old. Compare 3,000 groups per call with producer JSON. Both new medians of eleven calls were lower than both old medians on each host. Tiny lists did not consistently improve.
+
 **Records as arguments stay JSON.** Columns took 0.6 to 1.9 times the speed of JSON on Node and 0.6 to 2.4 on Bun, because writing them cost as much as the engine's own `JSON.stringify`. Try again only with a faster way to read objects than property access.
 
 **Lists of numbers cross as memory.** On Bun 100 `f64` there and back took 4.8 to 6.3 µs as JSON, 0.6 to 0.7 from a plain list and 0.4 to 0.5 from a typed array. 10,000 took 413 to 584, 13 to 33 and 8 to 12.
