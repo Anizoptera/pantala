@@ -16,7 +16,7 @@ function serverImport(code: string) {
     )?.path;
 }
 
-// Browsers and Cloudflare Workers have none of Node's modules, and a Worker compiles no bytes. The
+// A page can lack Node APIs and a Worker can expose stubs that throw. The
 // installed package is loaded there as it is. A bundler would replace an import of `node:fs` with an
 // empty object and hide that the package cannot load.
 export async function checkServerless(dir: string, installed: string, serviceWasm: string) {

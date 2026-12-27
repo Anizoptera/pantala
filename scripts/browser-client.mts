@@ -1,4 +1,4 @@
-// Runs in a browser page and in a Cloudflare Worker, neither of which has Node's modules.
+// Run mixed offers both without Node APIs and with a Worker's throwing permission stubs.
 import { checkBloodModule } from "./blood-module-client.mts";
 import { checkBridgeShapes } from "./bridge-shapes-client.mts";
 import { checkEveryEnding } from "./every-ending.mts";
