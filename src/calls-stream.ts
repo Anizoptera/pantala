@@ -8,7 +8,11 @@ export type Source = {
   close(): void;
 };
 
-export function stream(source: Source): AsyncIterableIterator<unknown, undefined> {
+export function stream(
+  source: Source,
+  holdRead: () => (() => void) | undefined,
+  requireOpen: () => void,
+): AsyncIterableIterator<unknown, undefined> {
   const stop = new AbortController();
   let ready: unknown[] = [];
   let at = 0;
@@ -19,16 +23,20 @@ export function stream(source: Source): AsyncIterableIterator<unknown, undefined
     open = false;
     source.close();
   }
-  async function take(): Promise<IteratorResult<unknown, undefined>> {
+  async function take(release?: () => void): Promise<IteratorResult<unknown, undefined>> {
     try {
-      return await read();
+      return await read(release !== undefined);
     } finally {
       reading--;
+      release?.();
     }
   }
-  async function read(): Promise<IteratorResult<unknown, undefined>> {
+  async function read(admitted: boolean): Promise<IteratorResult<unknown, undefined>> {
     if (open && at === ready.length) {
       try {
+        // After shutdown only previously requested reads may poll. Anyone can drain a batch
+        // already delivered to JS, including one that arrived while this pull was queued.
+        if (!admitted) requireOpen();
         const answer = await source.next(stop.signal);
         if (!answer.ok) close();
         // An array of numbers is one value, whatever its length.
@@ -52,10 +60,11 @@ export function stream(source: Source): AsyncIterableIterator<unknown, undefined
     return { done: false, value };
   }
   return {
-    // Readers can ask again before they were answered. Rust would run both reads at once. The first
-    // goes out now, so closing the service right after it does not refuse it.
+    // Reserve in request order. Waiting for the previous poll first loses reads on service close.
     next: () => {
-      const taken = reading++ ? last.then(take, take) : take();
+      const release = open ? holdRead() : undefined;
+      const pull = () => take(release);
+      const taken = reading++ ? last.then(pull, pull) : pull();
       last = taken;
       return taken;
     },

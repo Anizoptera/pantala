@@ -530,7 +530,20 @@ for (const [binding, route] of [
   const { append, nextLine } = owned.value;
   assert.equal(append(new Uint8Array(1)), 2);
   const admitted = draining.value.runningTotal([1, 2]);
+  // Byte chunks never share a batch. Each queued read needs a separate poll after close.
+  const chunks = draining.value.readChunks(4);
+  const beforeClose = Promise.all([chunks.next(), chunks.next(), chunks.next()]);
   draining.value.close();
+  const late = settled(chunks.next());
+  assert.deepEqual(
+    (await beforeClose).map(({ done, value }) => [done, value?.length, value?.[0]]),
+    [
+      [false, 20_000, 0],
+      [false, 20_000, 1],
+      [false, 0, undefined],
+    ],
+  );
+  assert.equal((await late).effect, "none");
   assert.throws(() => append(new Uint8Array(1)), { effect: "none" });
   assert.equal((await settled(nextLine())).effect, "none");
   same(await admitted, [1, 3]);

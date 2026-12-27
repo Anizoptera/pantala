@@ -80,6 +80,15 @@ export function openService<T extends object>(
    * this count decides when the port and the library may go and when the process may end.
    */
   let accepted = 0;
+  function requireOpen() {
+    if (closing) throw callFailure("The service is closed.", "none");
+  }
+  // A queued pull owns the port even before we know whether it needs a native poll.
+  function holdRead() {
+    if (closing) return undefined;
+    accepted++;
+    return ended;
+  }
   let awake = false;
   function stayAwake() {
     awake = true;
@@ -175,6 +184,8 @@ export function openService<T extends object>(
       case "stream":
         return stream(
           wrap(form.object, JSON.parse(decoder.decode(bytes)) as number, part.classes) as Source,
+          holdRead,
+          requireOpen,
         );
       default: {
         const Numbers = ARRAYS[form.returns];
@@ -256,9 +267,11 @@ export function openService<T extends object>(
   }
 
   function method(form: CallForm, number: number, part: Part, identify?: () => number) {
+    // Only the private stream source has already passed admission in the iterator's next().
+    const poll = form.on !== undefined && !isClass(form.on);
     /** Every call that gets past this has to reach `ended`. */
     function letIn(signal?: Withdrawal) {
-      if (closing) throw callFailure("The service is closed.", "none");
+      if (!poll) requireOpen();
       // Objects and stream readers can outlive the grant and bypass the service facade.
       if (identify) requireAccess(authorize);
       stillWanted(signal);
