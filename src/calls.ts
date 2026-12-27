@@ -590,9 +590,9 @@ export function openService<T extends object>(
     const call = pending.get(id);
     if (event[0] === STOPPED || !call) {
       // Nobody waits for this place if the cancellation itself failed.
-      const release = leaving.get(id);
+      const releaseWork = leaving.get(id);
       leaving.delete(id);
-      return release?.();
+      return releaseWork?.();
     }
     const outcome = event[1]!;
     const bytes = event.subarray(8);
