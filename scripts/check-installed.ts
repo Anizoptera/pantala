@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { suffix } from "bun:ffi";
 import { name, version } from "../package.json";
 import { checkServerless } from "./check-serverless";
-import { together } from "./together";
+import { together, withoutSurvivors } from "./together";
 import type { ConsumerReads } from "./consumer-reads";
 import { requireMatchingReads } from "./consumer-reads";
 
@@ -135,7 +135,7 @@ try {
     ),
   ]);
   await $`tar -xzf ${archive} -C ${installed} --strip-components 1`;
-  await together([
+  const clients = together([
     ...(args.length ? [checkConsumer(dir)] : []),
     $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${client} ${serviceClient} ${cClient} ${bloodClient} ${permissions} ${workerClient}`,
     $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-addons ${permissions} ${service} ${serviceAddon}`,
@@ -172,6 +172,7 @@ try {
     $`node ${client} ${library} ${wasm}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${wasm} --allow-ffi=${library} ${client} ${library} ${wasm}`,
   ]);
+  await withoutSurvivors(dir, clients);
 } finally {
   await rm(dir, { recursive: true, force: true });
 }
