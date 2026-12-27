@@ -60,7 +60,8 @@ A loader's own error can name private paths. It stays in `error.causes`, and the
 - **Queued events.** Keep the payload and its handle grants in one queue entry. Answers, callback questions and stop receipts have different withdrawal rules. Only the reader writes the wire header, after releasing the queue lock. Otherwise every producer copies its payload while all peers wait and cancellation can discard that whole copy.
 - **Memory** lent to a call is borrowed until the call returns. Whatever Rust keeps is copied first, and so is whatever JavaScript receives. A caller may reuse or transfer its buffer as soon as the call was made.
 - **A generated callback** lives as long as the call that received it. Clear the function and port together when the call ends. A promise kept by the caller can stay pending forever. Its late answer or failure must not run a printer after cancellation.
-- **A C registration** with `keep: true` lives until the library closes. Each registration retains a wrapper even for the same function. Withdrawal in C does not notify the binding. Bound the number of registrations per opening and wait for C to stop using them before closing.
+- **A C registration** with `keep: true` lives until the library closes. C can distinguish registrations by address even for the same function. Register once and multiplex subscriptions by context where C allows it. Withdrawal in C does not notify the binding. Bound registrations per opening and wait for C to stop using them before closing.
+- **A synchronous callback failure** belongs to the innermost active C call on this JS thread. Save the first cause until C returns and restore the enclosing call on every exit. A queued delivery has no waiting caller and must report separately.
 
 ## Work that takes time
 

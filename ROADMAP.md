@@ -6,7 +6,7 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Check native callback ownership through registration, withdrawal and close. Compare repeated subscriptions with the System calls consumer. Edits: C binding and client if ownership differs.
+- [ ] Return a retained callback failure to the invoking call, including nested calls and calls by address. Check recovery and distinct registrations through withdrawal and close. Edits: src/c.ts, scripts/c-client.mts, scripts/shapes.c, README.md.
 - [ ] Check cancellation at the head, middle and tail of a full port. Preserve survivor order, stop receipts and prompt handle release. Edits: Rust port and lifetime tests.
 - [ ] Check direction-specific names against Serde and the TypeScript compiler. Edits: type generator and export tests for any mismatch.
 - [ ] Trace the [consumer checks](docs/compatibility.md#before-you-call-something-covered) to the current callers. Separate direct use, isolated trials and missing evidence. Edits: compatibility notes.
