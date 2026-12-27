@@ -737,10 +737,10 @@ for (const binding of [
 }
 assert.throws(() => joinCalls({ a: textSearch, b: textSearch }), /both export Document/);
 assert.throws(() => joinCalls({ close: textSearch }), /close/);
-{
-  const joined = await openService(nativeCalls(file, joinCalls({ then: wordTools })));
+for (const group of ["then", "__proto__", "constructor"] as const) {
+  const joined = await openService(nativeCalls(file, joinCalls({ [group]: wordTools })));
   assert(joined.ok);
-  assert.equal(joined.value.then.countWords("one two"), 2);
+  assert.equal(joined.value[group]!.countWords("one two"), 2);
   joined.value.close();
 }
 
