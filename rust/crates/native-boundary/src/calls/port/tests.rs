@@ -117,14 +117,41 @@ fn only_delivered_arguments_survive_withdrawal() {
         let key = args.given.keep(&port, Arc::new(slot));
         (port.ask(slot, args), key)
     };
-    let (first, abandoned) = send(1);
-    let (second, delivered) = send(2);
-    drop(first);
-    assert!(port.object::<u32>(abandoned).is_err());
-    let event = next(&port).unwrap();
-    assert_eq!(event[8..12], 2_u32.to_le_bytes());
-    drop(second);
-    assert!(port.object::<u32>(delivered).is_ok_and(|value| *value == 2));
+    let mut pending = (0..1024).map(|slot| Some(send(slot))).collect::<Vec<_>>();
+    // Keep an unread receipt between two bursts. Even a repeated cancel must leave it intact.
+    let receipt = {
+        let mut state = unpoisoned(&port.state);
+        let call = state.next_id();
+        state.announce(Event::Stopped(call), &port.ready);
+        call
+    };
+    let (last, key) = send(1024);
+    for i in [0, 512, 1023]
+        .into_iter()
+        .chain((1..1023).filter(|i| i % 3 != 0 && *i != 512))
+    {
+        let (question, abandoned) = pending[i].take().unwrap();
+        drop(question);
+        assert!(port.object::<u32>(abandoned).is_err());
+    }
+    port.cancel(receipt, Receipts::All);
+    for (slot, (question, delivered)) in pending
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, q)| q.map(|q| (i as u32, q)))
+    {
+        assert_eq!(next(&port).unwrap()[8..12], slot.to_le_bytes());
+        drop(question);
+        assert!(
+            port.object::<u32>(delivered)
+                .is_ok_and(|value| *value == slot)
+        );
+        port.release(delivered);
+    }
+    assert_eq!(next(&port).unwrap()[0], STOPPED);
+    assert_eq!(next(&port).unwrap()[8..12], 1024_u32.to_le_bytes());
+    drop(last);
+    port.release(key);
     assert!(next(&port).is_none());
     close(id);
 }
