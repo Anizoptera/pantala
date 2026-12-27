@@ -20,6 +20,9 @@ assert(
     (route === "auto" || route === "FFI" || route === "Wasm" || route === "Node-API"),
 );
 const now = () => performance.now();
+// Keep the full comparison even if an early job misses the frame. Reserve
+// exit 1 for a missing answer or incomplete run so the two cannot be confused.
+const blocks: string[] = [];
 // A late timer can include descheduling. Compare it with the CPU charged
 // to this thread in that very interval, including the cost of the probe.
 function cpuMs() {
@@ -80,6 +83,7 @@ async function measure<T>(job: string, start: (first: () => void) => Promise<T>)
     const answer = await pending;
     tick();
     const level = gap > 32 ? "error" : gap > 8 ? "warning" : gap >= 4 ? "over" : "ok";
+    if (level === "error") blocks.push(job);
     console.log(
       JSON.stringify({
         host,
@@ -183,9 +187,12 @@ try {
     const floats = new Float32Array(1000000).fill(1);
     const list = Array.from(floats);
     for (const input of [list, floats]) {
-      const totals = await measure(input === list ? "plain" : "typed", () =>
-        service.runningTotal(input),
-      );
+      const totals = await measure(input === list ? "plain" : "typed", () => {
+        const answer = service.runningTotal(input);
+        // Moving capture past submission can buy a better time with the wrong answer.
+        input[0] = 0;
+        return answer;
+      });
       assert.equal(totals.length, input.length);
       for (let i = 0; i < totals.length; i++) assert.equal(totals[i], i + 1);
     }
@@ -198,4 +205,6 @@ try {
   service.close();
   console.log(host, route, "close request ms", now() - start);
 }
-process.exitCode = 0;
+if (blocks.length)
+  console.error(host, route, "timer gaps above 32 ms in", blocks.join(", "), "— inspect cpuAtGap and maxCpu before attributing the delay.");
+process.exitCode = blocks.length ? 2 : 0;

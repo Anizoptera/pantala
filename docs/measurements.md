@@ -10,6 +10,8 @@ Use the [documented order](../README.md#call-rust-from-javascript) for the callb
 
 Run [compare-routes.mts](../scripts/compare-routes.mts) once per route in separate processes with the same release builds and packed runtime. Check the actual route, direct answers, every row against the producer's JSON, callback count and running totals. Compare direct batch medians separately from opening, first async call, competing ports, stream progress, callback bursts and synchronous submission. The last timestamp measures the close request. Require natural process exit too.
 
+Exit 2 means all answers matched but a timer gap exceeded 32 ms. Exit 1 means the comparison failed or ended early. Even on exit 0 inspect every `over` and `warning` against the 4 ms goal. Compare `cpuAtGap` with `maxCpu` before attributing a late timer to work on the JS thread.
+
 | Call | Bun: FFI, addon, Wasm | Node: FFI, addon, Wasm | Deno: FFI, Wasm |
 |---|---|---|---|
 | a number | 0.38, 0.63, 0.67 | 1.17, 0.83, 0.96 | 1.46, 0.83 |

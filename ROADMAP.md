@@ -12,7 +12,7 @@ Use the [coverage rules](docs/compatibility.md#before-you-call-something-covered
 - [ ] Check ownership through callback failure and shutdown. A stopped reader must release its work without losing other replies. Edits: service and lifetime client.
 - [ ] Keep [two concurrent Wasm replies](docs/measurements.md#turns-of-about-2-ms) below the frame limit through production and delivery. Keep row order, early cancellation and the original workload. Edits: producer, delivery and route comparison.
 - [ ] Keep million-element submission below the frame limit without observing later mutations. Edits: input conversion and route comparison.
-- [ ] Make a [route comparison](scripts/compare-routes.mts) that reports a blocking error fail after collecting all jobs. Keep the CPU and wall observations distinct.
+- [ ] Attribute automatic FFI stream and callback gaps above 32 ms. Use a host control with the same timer, measure thread work, and keep each failing route visible. Edits: measurements.
 - [ ] Reconcile the packed clients with the generator, foreign calls, Blood and [consumer trials](docs/measurements.md#consumer-trials). Identify which conclusions still rely on older artifacts. Edits: compatibility and measurements.
 
 ## First release
