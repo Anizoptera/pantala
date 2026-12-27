@@ -10,8 +10,6 @@ Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same
 
 ### Reply ownership
 
-- [ ] Release handles if the caller skips collection or supplies too little space. A zero-capacity open left one document alive. Check the producer count after both failures and a successful handoff. Edits: rust/crates/native-boundary/src/calls.rs, rust/crates/native-boundary/src/calls/port.rs, scripts/every-ending.mts, README.md.
-
 - [ ] Avoid copying an oversized event into temporary storage before collection. Check the original bytes, handle release, cancellation and Wasm memory. Edits: rust/crates/native-boundary/src/calls.rs, rust/crates/native-boundary/src/calls/port.rs.
 
 ### Synchronous input capture

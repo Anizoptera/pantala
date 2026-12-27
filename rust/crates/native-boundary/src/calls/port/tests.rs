@@ -1,5 +1,39 @@
 use super::*;
 
+#[test]
+fn only_a_collected_handle_belongs_to_the_caller() {
+    use super::super::{CALL_BITS, COLLECT, Served, carried};
+
+    let service = Served {
+        dispatch: |port, _, _, reply| {
+            let key = reply.keep(port, 42_u32)?;
+            reply.bytes(&key.to_le_bytes());
+            Ok(Outcome::Value)
+        },
+        types: || 0.0,
+        withhold: false,
+    };
+    let id = open(&[0; 8]).map_err(|e| e.reason).unwrap();
+    let port = find(id).unwrap();
+    for capacity in [None, Some(3), Some(4)] {
+        let call = |op, out: &mut [u8]| carried(true, op, &[], out, &service);
+        assert_eq!(call(id << CALL_BITS, &mut []), 16.0);
+        let mut bytes = [0; 4];
+        if let Some(size) = capacity {
+            assert_eq!(call(COLLECT, &mut bytes[..size]), 4.0);
+        }
+        // A later poll discards any uncollected reply.
+        call((id << CALL_BITS) | super::super::NEXT_EVENT, &mut bytes);
+        if capacity == Some(4) {
+            let key = u32::from_le_bytes(bytes);
+            assert!(port.object::<u32>(key).is_ok_and(|value| *value == 42));
+            port.release(key);
+        }
+        assert!(unpoisoned(&port.state).objects.is_empty());
+    }
+    close(id);
+}
+
 // Hold the executor's turn until after JS has received the cancellation
 // verdict. The captured allocation survives that verdict but not the receipt.
 #[test]

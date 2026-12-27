@@ -585,7 +585,7 @@ impl Port {
     }
 
     /// Run a JavaScript function now, inside the call that received it.
-    pub(super) fn call_now(&self, slot: u32, mut arguments: Reply<'static>) -> Answer {
+    pub(super) fn call_now(&self, slot: u32, arguments: Reply<'static>) -> Answer {
         let invoke = unpoisoned(&self.state).invoke;
         let Some(invoke) = invoke.filter(|_| self.home == thread::current().id()) else {
             return Err(
@@ -593,8 +593,7 @@ impl Port {
             );
         };
         let length = arguments.spilled.len() as u32;
-        super::HELD.set(std::mem::take(&mut arguments.spilled));
-        arguments.given.arrived();
+        super::HELD.set(Some((arguments.spilled, arguments.given)));
         ANSWERED.set(None);
         invoke(slot, length);
         ANSWERED

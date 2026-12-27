@@ -516,8 +516,9 @@ pub fn unknown_call<T>(call: u32) -> Result<T, Failure> {
 }
 
 thread_local! {
-    /// The reply that did not fit, until this thread's next call.
-    static HELD: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    // Reporting a length transfers no objects. Their grants travel with
+    // the bytes until collection succeeds or the next call discards them.
+    static HELD: RefCell<Option<(Vec<u8>, Given)>> = const { RefCell::new(None) };
 }
 
 /// One exported module.
@@ -621,14 +622,24 @@ pub unsafe fn answer(
         spilled: Vec::new(),
         given: Given::default(),
     };
-    // Taking it also drops a reply nobody collected.
-    let held = HELD.take();
     if call == COLLECT {
-        reply.bytes(&held);
-        return held.len() as f64;
+        // A short destination cannot take ownership. Dropping an abandoned
+        // object can run producer code, including a panicking destructor.
+        return catch_unwind(AssertUnwindSafe(|| {
+            let Some((bytes, mut given)) = HELD.take() else {
+                return 0.0;
+            };
+            if let Some(room) = reply.buffer.get_mut(..bytes.len()) {
+                room.write_copy_of_slice(&bytes);
+                given.arrived();
+            }
+            bytes.len() as f64
+        }))
+        .unwrap_or(f64::NAN);
     }
     // A panic must not unwind into the host. State it left behind belongs to the producer.
     let result = catch_unwind(AssertUnwindSafe(|| {
+        drop(HELD.take());
         if call >= FIRST_REQUEST {
             return serve(call, id, request, &mut reply);
         }
@@ -644,9 +655,12 @@ pub unsafe fn answer(
         }
     });
     let outcome = conclude(result, &mut reply);
-    reply.given.arrived();
     let length = reply.length;
-    HELD.set(reply.spilled);
+    if length > reply.buffer.len() {
+        HELD.set(Some((reply.spilled, reply.given)));
+    } else {
+        reply.given.arrived();
+    }
     length as f64 * 4.0 + f64::from(outcome as u8)
 }
 
