@@ -8,7 +8,7 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 Use the [coverage rules](docs/compatibility.md#before-you-call-something-covered) before claiming the [HLD](HLD.md) is met. Keep package checks separate from the release rehearsal below.
 
-- [ ] Resolve the [frame overruns](docs/measurements.md#turns-of-about-2-ms). Account for conversion, individual replies and callbacks across ports. Preserve the snapshot before a caller can mutate its input. Count retained bytes separately from the input charge, including pending pulls, cancelled work and retained C registrations. Edits: `scripts/service-client.mts`, `src/calls*.ts`, `src/c.ts`, [measurements](docs/measurements.md).
+- [ ] Resolve the [frame overruns](docs/measurements.md#turns-of-about-2-ms). Account for conversion, individual replies and callbacks across ports. Preserve the snapshot before a caller can mutate its input. Compare [retained buffers](docs/measurements.md#what-the-hosts-do) separately from the input charge when changing delivery. Edits: `scripts/service-client.mts`, `src/calls*.ts`, [measurements](docs/measurements.md).
 - [ ] Before ranking routes, compare identical jobs through startup, conversion, delivery and release under controlled load. Include what JS, native and fallback artifacts and diagnostics reveal together. Edits: `scripts/every-choice.mts`, `scripts/check-installed.ts`, [measurements](docs/measurements.md).
 
 ## First release

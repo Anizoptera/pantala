@@ -67,6 +67,16 @@ These are maximum gaps between start, 1 ms timer ticks and settlement in one pas
 
 **Memory**
 
+Measure caller buffers separately from the input charge. On macOS with `cf887a0`, give each callback or promise continuation its own 64 KB array, keep only weak references to those arrays outside the closures and force collection between observations. Count the bytes in surviving arrays. This excludes wrappers, native allocations and allocator overhead.
+
+| What holds the buffer | Bytes still reachable | Release observed |
+|---|---:|---|
+| Four pending `staySilent` reads after `polled()`, Node FFI, addon and Wasm | 262,144 per route | 0 after iterator return and the producer's release receipt |
+| One `sumAnswers` callback waiting on a promise, same routes | 65,536 per route | 0 after abort with the callback promise still pending and the caller's rejection handled and dropped |
+| Four `keep: true` registrations in [the C fixture](../scripts/shapes.c), Bun, Node and Deno | 262,144 per host even after `unlisten()` | 0 after library close with the closed binding still held |
+
+Keep the rejected promise and the callback promise separate when diagnosing cancellation. In Node 26.15.1 on Wasm, a weak reference to the call descriptor survived cancellation until the callback answered on `c805c7c`. On `cf887a0` it cleared before the answer while an active call's descriptor survived. Holding the rejected promise kept both cancelled descriptors reachable even after the answer, until reading the errors' stacks. Do not force stack formatting inside the library. It can run application code.
+
 - To detect retention by an idle stream, keep the iterator open after one `readChunks` result and drop the caller's reference. In Node with `--expose-gc`, a weak reference to that chunk survived collection on FFI, addon and Wasm when the iterator kept its last settled promise. With the queue cleared when idle, it cleared on all three. An unrelated unheld object cleared and an explicitly held chunk survived in each run. This measures reachability under forced collection, not peak memory or normal collection latency.
 - `Worker.terminate()` during a flood of thread-safe callbacks ended the process with SIGSEGV on Bun 1.4.5. The port stops its native threads from calling before it lets go.
 - Growing unshared WebAssembly memory empties every existing view, `grow(0)` included. Growing shared memory leaves the old view at its old length.
