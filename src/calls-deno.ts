@@ -82,7 +82,9 @@ function denoWait(hooks: PortHooks, exports: unknown, release?: () => void): Por
   let waiting = false;
   // The wait itself keeps Deno running. Cancelling ends it.
   async function wait() {
-    if (waiting || !hooks.expectsSignal()) return;
+    // The final delivery can close the port before its drain returns.
+    // Outstanding stop receipts alone cannot authorize another wait.
+    if (!call || waiting || !hooks.expectsSignal()) return;
     waiting = true;
     let signalled: boolean;
     try {
