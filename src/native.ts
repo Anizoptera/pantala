@@ -210,7 +210,8 @@ export function library(file: string, symbols: NativeSymbols, system = false) {
         ? Reflect.get(globalThis, "Deno")
         : bun
           ? (bunFfi() as unknown as FfiHost)
-          : nodeModule().createRequire(import.meta.url)("node:ffi");
+          : nodeFfi();
+      if (!host) throw new Error("Node FFI became unavailable before loading.");
       const opened = host.dlopen(file, symbols);
       return "lib" in opened
         ? { exports: opened.functions, release: () => opened.lib.close(), node: opened.lib }
