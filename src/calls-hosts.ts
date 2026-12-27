@@ -70,7 +70,7 @@ export function nativeCallsBinding<T extends object>(
           hooks,
           {
             file,
-            symbols: descriptor,
+            signature,
             symbol: table.symbol,
             exports: symbols,
             entry,

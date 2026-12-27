@@ -82,7 +82,7 @@ export type PortHost = {
 type Library = {
   listen: boolean;
   file: string;
-  symbols: NativeSymbols;
+  signature: NativeSymbols[string];
   symbol: string;
   exports: unknown;
   entry: Entry;
@@ -199,7 +199,7 @@ function denoPort(
 // something is ready. It never sees the event, so there is one way to read them.
 const waiter = (enter: string) => `
 const { parentPort, workerData } = process.getBuiltinModule("node:worker_threads");
-const { file, symbols, serve, symbol, call, room } = workerData;
+const { file, serve, symbol, call, room } = workerData;
 // Node ends a worker only between two steps of its JavaScript, and first ends the workers it started.
 // So a wait below another worker returns now and then. The process itself has an exit event.
 const wait = new Uint8Array([1, workerData.nested ? 1 : 0]);
@@ -224,8 +224,10 @@ if (workerData.onDemand) {
   parentPort.postMessage(String(error));
 }
 `;
+// Joined modules share one port. Only the owner dispatches application
+// calls, so the waiter needs one symbol regardless of the join size.
 const ffiWaiter = waiter(`
-const { functions } = process.getBuiltinModule("node:ffi").dlopen(file, symbols);
+const { functions } = process.getBuiltinModule("node:ffi").dlopen(file, { [symbol]: workerData.signature });
 const enter = () => functions[symbol](call, wait, wait.length, reply, room);`);
 const addonWaiter = waiter(`
 const addon = { exports: {} };
@@ -243,7 +245,7 @@ const directPort: PortHost = { signal: 0n, busy() {}, idle() {}, close() {} };
 
 function nodePort(
   hooks: PortHooks,
-  { file, symbols, symbol, entry, node, listen }: Library,
+  { file, signature, symbol, entry, node, listen }: Library,
   afterwards: (work: () => void) => void,
 ): PortHost {
   if (!node) throw new Error("Node FFI did not return its library.");
@@ -253,7 +255,7 @@ function nodePort(
         hooks,
         entry,
         ffiWaiter,
-        { file, symbols, symbol },
+        { file, signature, symbol },
         process.permission && ffiAllowed,
       )
     : directPort;
