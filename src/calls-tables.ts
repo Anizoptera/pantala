@@ -26,19 +26,23 @@ function checkedLimits<T extends { limit?: number | undefined; inputLimit?: numb
   return part;
 }
 
-/** Construction and opening can be separated by an await. Use the same limits at both. */
+// The fingerprint identifies argument positions and the reply decoder as
+// well as the method name. Keep the same description from choice to dispatch.
 export function captureTable<T extends object>(table: CallTable<T>): CallTable<T> {
   const copy = checkedLimits({ ...table });
+  const calls = copy.calls.map(({ takes, ...form }) => ({ ...form, takes: [...takes] }));
   return copy.parts
-    ? { ...copy, parts: copy.parts.map((part) => checkedLimits({ ...part })) }
-    : copy;
+    ? { ...copy, calls, parts: copy.parts.map((part) => checkedLimits({ ...part })) }
+    : { ...copy, calls };
 }
 
 /** Streams have a class of their own, which no other module can name. */
 export const isClass = (on: string | undefined) => on !== undefined && !on.endsWith("()");
 
 export function joinedTable(tables: Readonly<Record<string, RawTable>>) {
-  const entries = Object.entries(tables);
+  const entries = Object.entries(tables).map(
+    ([name, table]) => [name, captureTable(table)] as const,
+  );
   const [first] = entries;
   if (!first) throw new TypeError("Join at least one table.");
   const calls: CallForm[] = [];
@@ -55,7 +59,7 @@ export function joinedTable(tables: Readonly<Record<string, RawTable>>) {
       owners.set(on, name);
     }
     const { symbol, types, limit, inputLimit } = table;
-    parts.push(checkedLimits({ name, symbol, types, limit, inputLimit, first: calls.length }));
+    parts.push({ name, symbol, types, limit, inputLimit, first: calls.length });
     calls.push(...table.calls);
   }
   if (calls.length >= TYPES)

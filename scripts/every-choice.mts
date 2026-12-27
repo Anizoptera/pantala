@@ -11,7 +11,7 @@
 import { strict as assert } from "node:assert";
 import { copyFileSync, readFileSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { offerBuilds, openService, statelessService } from "native-boundary/binding";
+import { joinCalls, offerBuilds, openService, statelessService } from "native-boundary/binding";
 import type { ServiceBuilds } from "native-boundary/binding";
 // @ts-ignore The import exists only there.
 import { wordTools } from "./wordTools.ts";
@@ -165,6 +165,23 @@ export async function checkEveryChoice(
 ) {
   const noAddon = `${native}.${process.pid}.node`;
   const files = { native, addon, wasm, noAddon };
+  // A checked fingerprint must keep its original meaning through selection,
+  // joining and dispatch. A changed reply type can silently turn 2 into "2".
+  const source = structuredClone(wordTools);
+  const count = source.calls.find(({ name }) => name === "countWords");
+  assert(count);
+  const joined = joinCalls({ words: source });
+  Reflect.set(count, "returns", "text");
+  const choice = offerBuilds(joined, { wasm: () => readFileSync(wasm) });
+  Reflect.set(joined.calls, "length", 0);
+  const selected = await openService(choice);
+  assert(selected.ok);
+  try {
+    Reflect.set(count.takes, "length", 0);
+    assert.equal(selected.value.words.countWords("one two"), 2);
+  } finally {
+    selected.value.close();
+  }
   // Loading an addon succeeds even when the job will fail. Exercise delivery with FFI
   // withheld by the host and with FFI omitted by the application.
   if (addon || withheld.includes("FFI")) {

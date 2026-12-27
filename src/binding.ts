@@ -272,15 +272,15 @@ export function offerBuilds<T extends object>(
   builds: ServiceBuilds,
 ): Binding<T> {
   const table = captureTable(declaration);
-  const { native, wasm } = builds;
+  const { native, wasm, addon: offeredAddon } = builds;
   const offers: Binding<T>[] = [];
   // An opened service owns all its objects. Pick a build that can answer the whole table
   // before loading, when switching instances is still possible.
   const immediate = table.calls.some(({ later, takes }) => !later && takes.includes("function"));
   if (native !== undefined) offers.push(nativeCallsBinding(native, table, immediate && !!wasm));
   if (immediate && wasm) offers.push(wasmCallsBinding(wasm, table));
-  if (builds.addon) {
-    const { file, serve, exportsInUse } = builds.addon;
+  if (offeredAddon) {
+    const { file, serve, exportsInUse } = offeredAddon;
     // The addon led FFI on small Node calls, but cannot run a function before the call returns.
     // Permission and actual availability are checked on open.
     const node = typeof Bun === "undefined" && !("Deno" in globalThis);
