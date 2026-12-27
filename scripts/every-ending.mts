@@ -153,6 +153,18 @@ async function checkEveryRound(binding: Binding<LifeCycles>, rounds: number) {
   const watch = watching.value;
   // Another instance of a module has its own memory, so the counts can only be asked for inside.
   const shared = watching.route !== "Wasm";
+  if (!shared) {
+    // Two futures start together. Wasm cannot deliver the short one or
+    // receive cancellation while Rust drains every self-wake in one poll.
+    const stop = new AbortController();
+    const longer = watch.advance(1, 64, stop.signal);
+    await watch.advance(2, 0);
+    assert.equal(watch.left()[0], 1, "Wasm drained the long task before delivering its sibling");
+    stop.abort();
+    await assert.rejects(longer, { name: "AbortError", effect: "uncertain" });
+    await watch.advance(3, 1);
+    assert.equal(watch.left()[0], 0);
+  }
   for (let seed = 1; seed <= rounds; seed++) {
     const opened = await openService(binding);
     assert(opened.ok);

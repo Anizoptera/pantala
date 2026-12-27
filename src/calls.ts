@@ -498,7 +498,9 @@ export function openService<T extends object>(
 
   // Runs when Rust says its queue is no longer empty. It says so once and is silent until the queue
   // was emptied, so whoever stops early has to come back.
-  const pollEvent = new Uint8Array([0]);
+  // Mode 2 accepts a one-byte continuation from Wasm. Older producers
+  // treat any non-wait request as an ordinary poll and return whole events.
+  const pollEvent = new Uint8Array([2]);
   let delivery: "idle" | "running" | "scheduled" = "idle";
   function drain() {
     // The last caller can cancel after a yield. Let admission collect its
@@ -525,6 +527,13 @@ export function openService<T extends object>(
         }
         const event = port ? request(NEXT_EVENT, pollEvent) : undefined;
         if (!event?.length) break;
+        if (event.length === 1 && event[0] === 0) {
+          // Give settled siblings a chance to cancel before the next poll,
+          // even on hosts whose clock stands still between I/O events.
+          delivery = "scheduled";
+          queueMicrotask(resume);
+          return;
+        }
         receive(event);
       }
     } catch (cause) {

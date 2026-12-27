@@ -84,6 +84,22 @@ pub mod life_cycles {
         Ok((0..3).map(|_| thing(number)).collect())
     }
 
+    // A cooperative producer needs no JS callback to wake itself. Its sibling
+    // must reach JS while this one is still inside, even on a single thread.
+    pub async fn advance(number: u32, turns: u32) {
+        let _inside = Inside::enter(number);
+        let mut left = turns;
+        std::future::poll_fn(|context| {
+            if left == 0 {
+                return std::task::Poll::Ready(());
+            }
+            left -= 1;
+            context.waker().wake_by_ref();
+            std::task::Poll::Pending
+        })
+        .await;
+    }
+
     /// Waits to be cancelled and then still answers.
     pub async fn work_until_stopped(number: u32, stop: Cancellation) -> Held<Thing> {
         let _inside = Inside::enter(number);

@@ -294,8 +294,6 @@ impl Port {
 
     /// Take the oldest event.
     pub(super) fn next(&self) -> Option<Vec<u8>> {
-        #[cfg(target_family = "wasm")]
-        pool::run_all();
         // Dequeue and withdrawal compete for the same handles. Once dequeued
         // only JS can release them, even if Rust stops waiting for the answer.
         let mut event = loop {

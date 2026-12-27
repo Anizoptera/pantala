@@ -270,18 +270,28 @@ fn serve() {
 
 // The Wasm port has no pool workers. Draining the port drives its futures.
 #[cfg(target_family = "wasm")]
-pub(super) fn run_all() {
-    loop {
-        let task = QUEUE
+pub(super) fn run_one() -> bool {
+    let task = QUEUE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .waiting
+        .pop_front();
+    // Poll outside the lock. A future can put itself straight back on the queue.
+    if let Some(task) = task {
+        task.run();
+        return !QUEUE
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .waiting
-            .pop_front();
-        match task {
-            Some(task) => task.run(),
-            None => return,
-        }
+            .is_empty();
     }
+    false
+}
+
+// Older clients and final shutdown have no way to request a continuation.
+#[cfg(target_family = "wasm")]
+pub(super) fn run_all() {
+    while run_one() {}
 }
 
 #[cfg(all(test, not(target_family = "wasm")))]

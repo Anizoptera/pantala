@@ -53,6 +53,7 @@ A loader's own error can name private paths. It stays in `error.causes`, and the
 - **Cancelling** rejects at once and drops the Rust future at its next `.await`. A function that must clean up takes a `Cancellation` and still delivers its answer.
 - **Streams** reserve the service when JavaScript asks for an item. Only one poll runs at a time. Waiting until the poll to reserve would let shutdown drop queued reads. A reader can drain a delivered batch after shutdown without touching Rust. Each outstanding request retains a promise, so await one before asking for the next to bound the queue.
 - **Waking.** Bun and Deno let any thread call into JavaScript. Node does not, so a worker waits for Rust there and passes a message on.
+- **Wasm polling.** An empty reply lets JS sleep. A poll that leaves runnable work but no event must instead ask JS to poll again. Only mode 2 accepts that one-byte continuation. Older hosts use mode 0 and need Rust to drain the queue. Older producers treat mode 2 as mode 0. Closing still drops queued cancellations before the last driver disappears.
 
 ## Refuse, never guess
 

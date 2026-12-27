@@ -404,8 +404,24 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
                 if !port.wait(request.get(1) == Some(&1))? {
                     reply.bytes(b"0");
                 }
-            } else if let Some(event) = port.next() {
-                reply.bytes(&event);
+            } else {
+                // Mode 2 accepts a continuation when a poll produced no event.
+                // Mode 0 clients would mistake it for an answer with a missing header.
+                #[cfg(target_family = "wasm")]
+                let more = if request.first() == Some(&2) {
+                    pool::run_one()
+                } else {
+                    pool::run_all();
+                    false
+                };
+                if let Some(event) = port.next() {
+                    reply.bytes(&event);
+                } else {
+                    #[cfg(target_family = "wasm")]
+                    if more {
+                        reply.bytes(&[0]);
+                    }
+                }
             }
         }
         CANCEL => {
