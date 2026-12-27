@@ -153,6 +153,7 @@ try {
     $`node ${workerClient} FFI ${service}`,
     $`node ${workerClient} Node-API ${serviceAddon}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi --allow-read ${workerClient} FFI ${service}`,
+    $`deno run ${isolated} --allow-read --allow-ffi ${workerClient} Node-API ${serviceAddon}`,
     $`bun ${cClient} ${shapes}`,
     $`node ${cClient} ${shapes}`,
     // C needs a pointer to call JavaScript, which Deno grants only for every library.
@@ -176,7 +177,8 @@ try {
     // Eval workers inherit the launcher's input mode. Keep the restricted client in ESM.
     $`cd ${dir} && node --disallow-code-generation-from-strings --input-type=module -e 'import "./service-client.mts"' ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${serviceWasm} --allow-ffi=${service} ${serviceClient} ${service} ${serviceWasm}`,
-    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read --allow-ffi ${serviceClient} ${service} ${serviceWasm}`,
+    // The choice law installs a broken addon beside this disposable library.
+    $`deno run ${isolated} --allow-read --allow-ffi --allow-write=${dir} ${serviceClient} ${builds}`,
   ]);
   await withoutSurvivors(dir, clients);
 } finally {

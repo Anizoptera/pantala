@@ -50,12 +50,6 @@ if (capacity < 2)
 
 const [file, moduleFile, addonFile] = process.argv.slice(2);
 assert(file && moduleFile);
-// The host determines the required routes. A dropped launcher argument
-// would otherwise skip every Node-API case and still report success.
-assert(
-  addonFile || "Deno" in globalThis,
-  "Bun and Node must exercise Node-API. Pass the service addon after the native and Wasm files.",
-);
 const native = nativeCalls(file, textSearch);
 const wasm = wasmCalls(readFileSync(moduleFile), textSearch);
 
@@ -231,6 +225,9 @@ type Permissions = {
 const deno: { permissions: Permissions } | undefined = Reflect.get(globalThis, "Deno");
 const scoped =
   deno !== undefined && deno.permissions.querySync({ name: "ffi" }).state !== "granted";
+// Only the file-only run lacks access to the second library. A dropped
+// launcher argument would silently skip every addon case on that host.
+assert(addonFile || scoped, "Pass the service addon after the native and Wasm files.");
 
 async function checkLater(service: TextSearch, route: string) {
   const opened = service.openDocument("a\nb\nc");

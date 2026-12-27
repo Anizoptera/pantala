@@ -6,13 +6,9 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Withhold native APIs or supply throwing stubs. Both mixed offers must reach Wasm in browsers, workers and Node without FFI. The worker exposes Node names but throws on permission checks. Edits: native permission checks and installed clients.
-- [ ] Withhold Node worker creation before a C `later` call. Refuse before loading and preserve the direct route. Edits: native checks and permission client.
-- [ ] Revoke a grant during C conversion. Require zero native entries and no retained callbacks. Edits: C dispatch, installed client.
-- [ ] Check the C failure channel before and after submission. Preserve synchronous refusal of a closed library as required by the existing caller. Edits: C client, README.
-- [ ] Compare Blood operations across native and Wasm, including aliases, runtime names and rejected declarations. Edits: Blood declarations, clients.
+- [ ] Run the Deno addon through the same selection, service and worker teardown checks as the other servers. Keep file-only grants separate. Edits: installed and service clients.
 - [ ] Challenge generator, service, C, Wasm and Blood coverage against the reference and consumer inventory. Separate solved operations from unsupported substitutions and stale artifact comparisons. Edits: compatibility.
-- [ ] Keep [timing errors](docs/measurements.md#turns-of-about-2-ms) visible independently of successful dispatch. Check for avoidable synchronous work before drawing conclusions from host delays.
+- [ ] Include opening and close requests in the [timing check](docs/measurements.md#turns-of-about-2-ms). Total startup time alone cannot identify a blocked turn. Edits: route comparison and measurements.
 
 ## First release
 
