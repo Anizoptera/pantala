@@ -17,6 +17,8 @@ One Rust attribute describes a service. Everything else is derived from it.
 
 All hosts share the crossing, the port protocol, the queue and the errors. A host adds only how it calls and how it is woken. A rule fixed once is therefore fixed on every route.
 
+When a fallback copies borrowed memory, check what the callee sees through overlapping views and what the caller gets back after success and failure. Equal bytes at entry alone miss lost writes. Exercise allocation and release failures separately from a trap in the requested function.
+
 **Blood memory.** Native calls borrow views. Wasm must preserve their overlap during the call and through copy-back. A call owns each connected range of borrowed bytes once. Each argument refers to its offset in that range. Separate disjoint ranges so a gap never lends unrelated caller data. The instance owns the allocator. A trap there makes further use unsafe even if the requested function never began.
 
 **One signature for every service** is why the hosts need no table per function and why WebAssembly runs the same code. The symbol carries a fingerprint of all signatures, and the library answers one of all types inside them. A build from other source is refused while opening. That check comes before any call, because a changed field deep inside a type leaves every signature the same.
