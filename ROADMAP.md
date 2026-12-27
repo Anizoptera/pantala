@@ -6,13 +6,13 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Keep Node FFI waiters on the port owner's loaded symbol across path replacement. Exercise two copies with overlapping port numbers and require independent shutdown. Edits: src/calls-port.ts, scripts/every-choice.mts, README.md.
+- [ ] Keep addon waiters with their owner when the same path loads another live copy. Check overlapping port numbers, independent answers and exit. Edits: scripts/every-choice.mts, src/calls-port.ts, rust/crates/native-boundary/src/calls.rs, README.md.
 
 Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same trace, including CPU at the gap. A passing repeat cannot explain a stall. Keep actual answers, cancellation and natural exit in every comparison.
 
 ### Synchronous startup on the caller
 
-The [cold-file comparison](docs/measurements.md#turns-of-about-2-ms) separates direct entry from parent responsiveness. The maintainer decides whether interactive callers must own startup before interaction. Preserve the direct API and report startup separately in either case.
+Count [cold startup](docs/measurements.md#turns-of-about-2-ms) on the caller. Keep direct calls direct and include scheduling gaps in elapsed time even when the trace explains them.
 
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms. Separate first use of a file, a new binding and a new owner. Each host's FFI loader and both Bun addon loaders crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry.
 - [ ] Keep worker startup below 4 ms on the parent. Deno exceeded 32 ms before ready. Even an echo worker exceeded 4 ms in construction. Measure construction separately from ready, first use of a sibling and exit.
