@@ -10,6 +10,9 @@ Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same
 
 ### Synchronous startup on the caller
 
+- [ ] Remove payload rooms from readiness waits. Check event delivery, nested shutdown, cancellation and natural exit on packed bindings. Edits: src/calls-port.ts.
+- [ ] Coalesce redundant wakeups before the waiter consumes a signal. Check cancellation and replies across all hosts. Edits: rust/crates/native-boundary/src/calls/port.rs.
+
 The [cold-file comparison](docs/measurements.md#turns-of-about-2-ms) separates direct entry from parent responsiveness. The maintainer decides whether interactive callers must own startup before interaction. Preserve the direct API and report startup separately in either case.
 
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms. Separate first use of a file, a new binding and a new owner. Each host's FFI loader and both Bun addon loaders crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry.
