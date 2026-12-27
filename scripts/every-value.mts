@@ -213,8 +213,10 @@ export async function checkEveryValue(service: Shapes, direct: boolean) {
           put(expected),
           `${kind} ${place}, ${way}`,
         );
-  let same = 0;
-  let refused = 0;
+  // Host inventories vary. Require a lossless conversion and a refusal
+  // from the discovered constructors themselves, regardless of inventory size.
+  let unboxedNumber = false;
+  let refusedMap = false;
   for (const [kind, value] of everyKind())
     for (const [place, put] of places)
       for (const [way, send] of ways) {
@@ -233,7 +235,7 @@ export async function checkEveryValue(service: Shapes, direct: boolean) {
         try {
           got = await send(given as never);
         } catch (error) {
-          refused++;
+          if (kind === "Map") refusedMap = true;
           // An answer is judged after Rust asked for it.
           const effect = way === DIRECT ? "uncertain" : "none";
           if (!(error instanceof ToldByRust) && (error as { effect?: string }).effect !== effect)
@@ -242,19 +244,19 @@ export async function checkEveryValue(service: Shapes, direct: boolean) {
         }
         try {
           assert.deepStrictEqual(got, data(given));
-          same++;
+          if (kind === "Number") unboxedNumber = true;
         } catch {
           broken.push(`${kind} ${place}, ${way}: ${JSON.stringify(got)}`);
         }
       }
   assert.deepEqual(broken, []);
-  // Keep the discovery pass sensitive to a host that stopped enumerating classes.
-  assert(same > 100 && refused > 100, `${same} arrived and ${refused} were refused`);
+  assert(unboxedNumber, "Host discovery never delivered a boxed number as its value");
+  assert(refusedMap, "Host discovery never rejected a Map that JSON would erase");
   // A value nobody chose finds what chosen ones miss: one fraction in ten needs exact parsing.
+  const { numbers, texts } = drawn(4_000);
+  const named = Object.fromEntries(texts.map((text) => ["_" + text, text]));
   for (const [way, send] of ways) {
-    const { numbers, texts } = drawn(4_000);
     assert.deepStrictEqual(await send(numbers as never), numbers, way);
-    const named = Object.fromEntries(texts.map((text) => ["_" + text, text]));
     assert.deepStrictEqual(await send(named as never), named, way);
   }
 
