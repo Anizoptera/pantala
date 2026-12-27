@@ -88,6 +88,17 @@ For readiness start with each [HLD](../HLD.md) capability and the consumer inven
 
 Record the consumer revision, library revision, packed artifact identity, host, operation, selected route and observed result together. Reproduce the failure when an operation is withheld. A previous comparison survives as evidence for those inputs alone.
 
+Use the [consumer trials](measurements.md#consumer-trials) to choose the comparison that could disprove a substitution.
+
+| Caller | What a passing package check can miss |
+|---|---|
+| Service | A matching table can open an older binary that never sends a cancellation receipt. Check capacity after cancellation before the first poll. |
+| UUID bridge | Compare ID progression after a lost batch reply. A matching next value on the happy path says nothing about replay. Test its separate Wasm path independently. |
+| Terminal patch | Regenerate the driver and run both lab runtimes. Equal-length edits can change content without moving the cursor. |
+| Recovering parser | Compare bytes after an interrupted parse and the next parse. Only the application knows which pure operations can be repeated. |
+| Inspector and number codec | Count frees on failed decode and check the permission to repeat after a size reply. Compile the generated contracts against the reader. |
+| System calls | Keep callback registrations alive until native cancellation is acknowledged. Closing a JS subscription alone cannot prove that native delivery ended. |
+
 - **Start from the caller, not from our tests.** List what its ordinary entry point needs, including generators that read the declarations. A case nobody wrote down stays invisible behind passing checks.
 - **Compare with its own binding.** Run the same real inputs through both and count the comparisons. A harness that skipped every row has also passed.
 - **Support, use and removal are three claims.** The library can do it. The caller's ordinary command goes through it, which shows when you take the operation away and the command fails. The old crate is gone from the resolved build and test dependencies.

@@ -6,9 +6,6 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Lose the event waiter after opening an addon. Require an uncertain submitted call, a refused queued call and a clean exit. Edits: port, service, choice law and README.
-- [ ] Run the Deno addon through the same selection, service and worker teardown checks as the other servers. Keep file-only grants separate. Edits: installed and service clients.
-- [ ] Challenge generator, service, C, Wasm and Blood coverage against the reference and consumer inventory. Separate solved operations from unsupported substitutions and stale artifact comparisons. Edits: compatibility.
 - [ ] Check the cost of first load separately from a second open under the [timing check](docs/measurements.md#turns-of-about-2-ms). Bun addon opening exceeded 4 ms of CPU. Edits: measurements.
 
 ## First release
