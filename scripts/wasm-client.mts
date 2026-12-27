@@ -62,11 +62,17 @@ const compileFailed = (cause: unknown) => assert(cause instanceof WebAssembly.Co
   const memory = makeMemory();
   const answer = answering(() => 5);
   const valid = wasmBinding(module, { next }, { env: { memory, answer } });
-  for (const env of [{ memory, answer: memory }, { memory: answer, answer }]) {
+  for (const env of [
+    { memory, answer: memory },
+    { memory: answer, answer },
+  ]) {
     const binding = prefer(wasmBinding(module, { next }, { env }), valid);
     for (const opened of [cachedBinding(binding)(), await openService(binding)]) {
       assert(opened.ok);
-      assert.deepEqual(opened.steps.map((step) => step.status), ["blocked", "ready"]);
+      assert.deepEqual(
+        opened.steps.map((step) => step.status),
+        ["blocked", "ready"],
+      );
       assert.equal(opened.value.next(), 10);
       if ("close" in opened.value && typeof opened.value.close === "function") opened.value.close();
     }

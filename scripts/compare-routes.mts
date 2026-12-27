@@ -206,5 +206,11 @@ try {
   console.log(host, route, "close request ms", now() - start);
 }
 if (blocks.length)
-  console.error(host, route, "timer gaps above 32 ms in", blocks.join(", "), "— inspect cpuAtGap and maxCpu before attributing the delay.");
+  console.error(
+    host,
+    route,
+    "timer gaps above 32 ms in",
+    blocks.join(", "),
+    "— inspect cpuAtGap and maxCpu before attributing the delay.",
+  );
 process.exitCode = blocks.length ? 2 : 0;
