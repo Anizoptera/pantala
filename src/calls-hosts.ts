@@ -3,6 +3,7 @@ import { hostBinding, unavailableBinding } from "./acquire";
 import { openService } from "./calls";
 import { entryOf, nativeLane, wasmLanes } from "./calls-lanes";
 import { addonPort, nativePort, wasmPort } from "./calls-port";
+import { addonWait, denoSignature } from "./calls-deno";
 import type { PortHooks } from "./calls-port";
 import { checkedEntry, partsOf } from "./calls-tables";
 import { WAIT } from "./calls-wire";
@@ -32,7 +33,7 @@ export function nativeCallsBinding<T extends object>(
     typeof Bun !== "undefined"
       ? { args: ["u32", "ptr", "u32", "ptr", "u32"], returns: "f64" }
       : "Deno" in globalThis
-        ? { parameters: ["u32", "buffer", "u32", "buffer", "u32"], result: "f64" }
+        ? denoSignature
         : { arguments: ["uint32", "buffer", "uint32", "buffer", "uint32"], return: "float64" };
   const names = partsOf(table).map(({ symbol }) => symbol);
   const listen = needsListener(table);
@@ -139,7 +140,13 @@ export function addonCallsBinding<T extends object>(
     return openService(
       table,
       () => nativeLane(entry),
-      (hooks) => addonPort(hooks, entry, listen ? { file, serve, symbol } : undefined),
+      (hooks) =>
+        addonPort(
+          hooks,
+          entry,
+          listen ? { file, serve, symbol } : undefined,
+          !exportsInUse && "Deno" in globalThis ? addonWait : undefined,
+        ),
       undefined,
       host.authorize,
     );

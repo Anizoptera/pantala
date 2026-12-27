@@ -3,6 +3,7 @@ import type { NativeSymbols } from "./native";
 import type { Worker } from "node:worker_threads";
 import { CLOSE_PORT, NEXT_EVENT, TYPES, portCall } from "./calls-wire";
 import { denoPort } from "./calls-deno";
+import type { addonWait } from "./calls-deno";
 import type { Entry } from "./calls-wire";
 import { bunFfi, ffiAllowed, workerAllowed } from "./native";
 
@@ -243,17 +244,27 @@ function nodePort(
 export function addonPort(
   hooks: PortHooks,
   entry: Entry,
-  library?: { file: string; serve: string; symbol: string },
+  library: { file: string; serve: string; symbol: string } | undefined,
+  wait?: typeof addonWait,
 ): PortHost {
+  let listener: PortHost | undefined;
   return {
-    ...(library
-      ? workerPort(hooks, entry, addonWaiter, (port: number) => {
-          // Only an addon needs a native query. FFI already has the entry address.
-          const identify = portCall(port, TYPES);
-          const identity = entry(identify, new Uint8Array(0), 0, new Uint8Array(1), 1);
-          return { ...library, identify, identity };
-        })
-      : directPort),
+    signal: 0n,
+    ensureListener(port) {
+      if (!library || listener) return;
+      const identify = portCall(port, TYPES);
+      const identity = entry(identify, new Uint8Array(0), 0, new Uint8Array(1), 1);
+      // Supplied exports may come from a different file than the waiter.
+      const native = wait?.(hooks, library.file, library.symbol, identify, identity);
+      const selected =
+        native ?? workerPort(hooks, entry, addonWaiter, () => ({ ...library, identify, identity }));
+      selected.ensureListener?.(port);
+      listener = selected;
+    },
+    busy: () => listener?.busy(),
+    idle: () => listener?.idle(),
+    await: () => listener?.await?.(),
+    close: () => listener?.close(),
     invoke() {
       throw new Error("An addon has no address for it. Use `request` in an async function.");
     },
