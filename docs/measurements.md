@@ -49,6 +49,10 @@ For `runningTotal` on release FFI, compare a million ones before and after movin
 
 ## Turns of about 2 ms
 
+**Compare the same routes at different loads.** With the package below and `compare-routes.mts` from `df4d5a6`, the package-free timer control peaked at 7.19 ms on Bun, 3.01 on Node and 5.07 on Deno immediately before the comparison. All 11 routes returned correct answers. Bun and Deno Wasm took 2.04 and 1.77 ms of CPU to submit a million numbers. Bun Wasm peaked at 3.84 ms of thread CPU for two ports. Three routes still exited 2. Node Wasm stream and callbacks, Node addon callbacks and Deno FFI stream exceeded 32 ms with at most 0.76 ms of CPU during those gaps.
+
+Run the same host's control in a separate process alongside each route to test whether an earlier control predicts its run. This adds a runnable thread. In one full pass all answers matched and thread CPU peaked at 3.55 ms. Bun automatic FFI and addon callbacks crossed 32 ms (55.38 and 44.93 ms with 0.63 and 0.44 ms of thread CPU). Their controls reached 106.18 and 22.05 ms. The set of late routes changed. Neither the check before a run nor a concurrent process can certify availability of the serving thread. Keep each error even when the same route passes another time.
+
 **Under host contention.** Run the [route comparison](../scripts/compare-routes.mts) on `927798a` (packed JS SHA-256 `4b871ab6e0ff2a1d5fc73f7b388a5aeedf773abbb1a7793a92b18c06287b1cf3`, stripped binaries below). One process at a time, one pass, one-minute load average 85.24 on 16 logical CPUs at launch. All answers matched. These routes returned exit 2 for gaps above 32 ms.
 
 | Host | Automatic | Explicit FFI | Addon | Wasm |
