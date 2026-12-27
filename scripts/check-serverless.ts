@@ -58,6 +58,9 @@ async function worker(own: string, modules: string[]) {
     `import { checkWithoutServer } from "client.js";
 import service from "service.wasm";
 import blood from "blood.wasm";
+// Local workerd can advance during a burst. Require timer progress even
+// when elapsed time is hidden until I/O. Leave the host's timers intact.
+Object.defineProperty(performance, "now", { value: () => 0 });
 export default { test: () => checkWithoutServer(service, blood) };`,
   );
   const files = ["worker.js", "client.js", "service.wasm", "blood.wasm", ...modules];

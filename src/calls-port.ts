@@ -6,8 +6,7 @@ import { CLOSE_PORT, NEXT_EVENT, WAIT } from "./calls-wire";
 import type { Entry } from "./calls-wire";
 import { bunFfi, ffiAllowed } from "./native";
 
-// A frame has 16 ms and most of them belong to the application. The clock stands still in a
-// Cloudflare Worker, which has no frames either.
+// Most of a frame belongs to the application.
 const TURN = 2;
 // Large column replies can resume cheaply on servers. Leave room for
 // the next indivisible Wasm poll. Timer-only hosts pay a delay per block.
@@ -15,8 +14,14 @@ const COLUMN_TURN = typeof setImmediate === "function" ? 0.5 : TURN;
 // All ports on this JS thread compete with the same input and timers. A callback
 // can wake another port before returning, so check at delivery, never at enqueue.
 let started: number | undefined;
+// A worker can hide elapsed time until I/O. Bound the number of delivery
+// steps even then. Smaller batches paid more timer overhead in the
+// callback trial (docs/measurements).
+const MAX_CHECKS = 2048;
+let remaining = MAX_CHECKS;
 function resetTurn() {
   started = undefined;
+  remaining = MAX_CHECKS;
 }
 
 export function turnSpent(readingColumns: boolean) {
@@ -25,7 +30,9 @@ export function turnSpent(readingColumns: boolean) {
     started = now;
     nextTurn(resetTurn);
   }
-  return now - started >= (readingColumns ? COLUMN_TURN : TURN);
+  if (remaining === 0 || now - started >= (readingColumns ? COLUMN_TURN : TURN)) return true;
+  remaining--;
+  return false;
 }
 
 /** Go on after everything else that is due. Pages have no `setImmediate`. */

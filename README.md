@@ -325,7 +325,7 @@ The derive cannot look inside `with`, `serialize_with`, `deserialize_with`, `int
 
 ## Open a service
 
-Opening can block while the host loads the library. For a responsive UI, open and use the service in the worker that owns its synchronous calls and callbacks. Pass large numeric inputs as typed arrays. A plain list must be read and checked before the caller can change it, even for an async call.
+Opening can block while the host loads the library. During async delivery, ports on the same thread share a turn budget. Even if the clock stands still they yield between batches so cancellation timers can run. A single synchronous callback or Wasm poll must still return first.
 
 `nativeCalls`, `wasmCalls`, `offerBuilds`, `cLibrary` and the others only describe a build. Two functions open it:
 

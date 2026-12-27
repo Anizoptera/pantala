@@ -309,15 +309,12 @@ async function checkLater(service: Shapes, route: string) {
   const withdrawn = { name: "AbortError", effect: "uncertain" };
   await assert.rejects(service.watch(9, listen, unsubscribe.signal), withdrawn);
 
-  // A page must keep drawing while Rust asks in a loop. The clock of a Cloudflare Worker stands still
-  // during work, so nothing can be told to stop there.
-  if (globalThis.navigator?.userAgent !== "Cloudflare-Workers") {
-    let asking = true;
-    const timer = new Promise<boolean>((resolve) => setTimeout(() => resolve(asking), 1));
-    assert.deepEqual(await service.watch(20_000, () => true), { ok: true, value: 20_000 });
-    asking = false;
-    assert(await timer, route + " asked 20,000 times before one timer ran");
-  }
+  // A cancellation timer needs a turn even when the host clock only advances at I/O.
+  let asking = true;
+  const timer = new Promise<boolean>((resolve) => setTimeout(() => resolve(asking), 1));
+  assert.deepEqual(await service.watch(20_000, () => true), { ok: true, value: 20_000 });
+  asking = false;
+  assert(await timer, route + " asked 20,000 times before one timer ran");
 
   // Rust pulls from a stream of the caller and stops early. The source never runs ahead.
   let made = 0;
