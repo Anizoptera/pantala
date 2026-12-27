@@ -6,8 +6,10 @@ import { cLibrary, copyMemory } from "native-boundary/c";
 import { wordTools } from "./wordTools.ts";
 
 process.exitCode = 1;
-const [file, addon] = process.argv.slice(2);
-assert(file && addon && process.permission);
+const [file, addon, shapes] = process.argv.slice(2);
+assert(file && addon && shapes && process.permission);
+const echo = { args: ["i8"], returns: "i8" } as const;
+const delayed = cachedBinding(cLibrary(shapes, { echo_i8: { ...echo, later: true } }));
 const read = cachedBinding(nativeCalls(file, wordTools));
 if (!process.permission.has("worker")) {
   let entries = 0;
@@ -17,11 +19,13 @@ if (!process.permission.has("worker")) {
       throw Error("entered without a worker");
     }),
   );
-  for (const result of [load(), read()]) {
+  for (const result of [load(), read(), delayed()]) {
     assert(!result.ok && result.error.effect === "none");
     assert.match(String(result.error.causes[0]), /worker/i);
   }
   assert.equal(entries, 0);
+  const direct = cachedBinding(cLibrary(shapes, { echo_i8: echo }))();
+  assert(direct.ok && direct.value.echo_i8(-5) === -5);
 } else {
   const opened = read();
   assert(opened.ok);
@@ -34,6 +38,11 @@ if (!process.permission.has("worker")) {
     cLibrary(file, { address: { symbol: wordTools.symbol, data: "address" } }),
   );
   assert(c().ok);
+  // C workers start on demand. Opening with a grant cannot reserve it.
+  const pending = delayed();
+  assert(pending.ok);
+  process.permission.drop("worker");
+  await assert.rejects(pending.value.echo_i8(5), { effect: "none" });
   process.permission.drop("ffi");
   assert(!read().ok);
   const lost = c();

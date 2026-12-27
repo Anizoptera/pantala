@@ -4,7 +4,7 @@ import type { Field, Scalar, Struct } from "./c";
 import { withEffect } from "./explained";
 import { sizeOf } from "./layout";
 import type { NativeSymbols } from "./native";
-import { nodeFfi } from "./native";
+import { nodeFfi, workerAllowed } from "./native";
 
 /**
  * What crosses, in names every host shares. A pointer is passed as `u64` and a bool as `u8`, which
@@ -466,6 +466,9 @@ export function awayFromLoop(
     return (worker = started);
   }
   return {
+    // Check before registration. A rejected call must never hold a
+    // callback until library close. An existing worker needs no grant.
+    canSubmit: () => !!worker || workerAllowed(),
     call(slot: number, args: RawValue[]) {
       return new Promise((resolve, reject) => {
         const passed = args.map((value) =>

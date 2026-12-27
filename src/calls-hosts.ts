@@ -1,5 +1,5 @@
 import type { Binding, CallTable, WasmSource } from "./binding";
-import { hostBinding } from "./acquire";
+import { hostBinding, unavailableBinding } from "./acquire";
 import { openService } from "./calls";
 import { entryOf, nativeLane, wasmLanes } from "./calls-lanes";
 import { addonPort, nativePort, wasmPort } from "./calls-port";
@@ -8,7 +8,7 @@ import { checkedEntry, partsOf } from "./calls-tables";
 import { WAIT } from "./calls-wire";
 import type { Entry } from "./calls-wire";
 import { explained } from "./explained";
-import { addon, library, prepareLibrary } from "./native";
+import { addon, hasNativeLoader, library, nativeAccess, prepareLibrary } from "./native";
 import type { NativeSymbols, OpenLibrary } from "./native";
 import { moduleBinding } from "./wasm";
 
@@ -17,28 +17,12 @@ const afterwards = (work: () => void) => void setImmediate(work);
 
 const loaded = (exports: unknown) => exports as never;
 
-// Node starts a waiter for a port even if the first caller is synchronous.
-// Check before dlopen. A missing grant after initialization is too late to
-// offer another build safely. Existing workers need no new creation grant.
-function serviceAccess(
-  host: { check(files?: string[]): string | undefined; authorize?: () => boolean },
-  port: boolean,
-) {
-  if (!port || typeof Bun !== "undefined" || "Deno" in globalThis || !process.permission)
-    return { ...host, later: true };
-  return {
-    ...host,
-    later: true,
-    check: (files?: string[]) =>
-      process.permission?.has("worker") ? host.check(files) : "worker permission denied",
-  };
-}
-
 export function nativeCallsBinding<T extends object>(
   file: string,
   table: CallTable<T>,
   requireCallback = false,
 ): Binding<T> {
+  if (!hasNativeLoader()) return unavailableBinding<T>("FFI", "FFI unavailable");
   const signature =
     typeof Bun !== "undefined"
       ? { args: ["u32", "ptr", "u32", "ptr", "u32"], returns: "f64" }
@@ -92,7 +76,8 @@ export function nativeCallsBinding<T extends object>(
       host.authorize,
     );
   }
-  const access = serviceAccess(host, table.port);
+  // Node starts a waiter for a port even when the first call is synchronous.
+  const access = nativeAccess(host, table.port);
   // Ask at open, since the grant can change after the caller offers the builds. A file
   // grant still serves the other methods when the caller supplied no complete alternative.
   if (requireCallback && host.canCallback) {
@@ -112,6 +97,7 @@ export function addonCallsBinding<T extends object>(
   table: CallTable<T>,
   exportsInUse?: () => object,
 ): Binding<T> {
+  if (!hasNativeLoader()) return unavailableBinding<T>("Node-API", "addon loader unavailable");
   const modules = partsOf(table);
   const host = addon(file, exportsInUse);
   const { symbol } = table;
@@ -136,7 +122,7 @@ export function addonCallsBinding<T extends object>(
       host.authorize,
     );
   }
-  return hostBinding<T>("Node-API", acquire, loaded, serviceAccess(host, table.port));
+  return hostBinding<T>("Node-API", acquire, loaded, nativeAccess(host, table.port));
 }
 
 export function wasmCallsBinding<T extends object>(

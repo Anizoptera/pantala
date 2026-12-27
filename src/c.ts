@@ -1,11 +1,12 @@
 import { byteSpan, isPromise, isUint8Array } from "./brands";
-import { hostBinding } from "./acquire";
+import { hostBinding, unavailableBinding } from "./acquire";
 import type { Binding } from "native-boundary/binding";
 import { awayFromLoop, cHost } from "./c-hosts";
 import type { RawFunction, RawSignature, RawType, RawValue } from "./c-hosts";
 import { withEffect } from "./explained";
 import { captureField, fromScalar, layout, load, scalar, sizeOf } from "./layout";
-import { library, prepareLibrary } from "./native";
+import { hasNativeLoader, library, nativeAccess, nodeFfi, prepareLibrary } from "./native";
+import { requireAccess } from "./ownership";
 import type { NativeSymbols, OpenLibrary } from "./native";
 
 /** A single C value. `pointer` is an address and `usize` is `size_t`. */
@@ -361,8 +362,10 @@ export function cLibrary<const D extends CDeclarations>(
   file: string,
   declarations: D,
 ): Binding<CLibrary<D>> {
-  const host = cHost();
   const deno = "Deno" in globalThis;
+  if (!hasNativeLoader() || (!deno && typeof Bun === "undefined" && !nodeFfi()))
+    return unavailableBinding<CLibrary<D>>("FFI", "FFI unavailable");
+  const host = cHost();
   const symbols: Record<string, NativeSymbols[string]> = Object.create(null);
   const away: { name: string; symbol: string; signature: RawSignature }[] = [];
   const plan = Object.entries(declarations as CDeclarations).map(([name, declared]) => {
@@ -432,7 +435,14 @@ export function cLibrary<const D extends CDeclarations>(
         if (typeof direct !== "function") throw new TypeError("Missing C function " + name);
         enter = direct;
       }
-      methods[name] = method(opened, name, wanted, enter, kept);
+      methods[name] = method(
+        opened,
+        name,
+        wanted,
+        enter,
+        kept,
+        slot === undefined ? undefined : worker?.canSubmit,
+      );
     }
     return {
       exports: methods,
@@ -450,8 +460,19 @@ export function cLibrary<const D extends CDeclarations>(
     { prepared, returns }: { readonly prepared: Prepared; readonly returns: CFunction["returns"] },
     enter: RawFunction,
     kept: { close(): void }[],
+    canSubmit?: () => boolean,
   ) {
+    // Reading a struct can run caller getters. Refuse before transferring
+    // any callbacks if one withdrew the file grant during conversion.
+    const recheck = prepared.types.some(isStruct) && opener.authorize;
     return (...args: unknown[]) => {
+      if (canSubmit && !canSubmit())
+        return Promise.reject(
+          withEffect(
+            new Error("Worker permission denied. Enable workers before calling C."),
+            "none",
+          ),
+        );
       let lent: typeof kept | undefined;
       let retained: typeof kept | undefined;
       let thrown: { cause: unknown } | undefined;
@@ -467,6 +488,7 @@ export function cLibrary<const D extends CDeclarations>(
           registrations.push(callback);
           return callback.address;
         });
+        if (recheck) requireAccess(recheck);
         // Conversion can fail after registration or reenter a successful call.
         // Transfer only this invocation's callbacks before C can retain them.
         if (retained) {
@@ -475,7 +497,11 @@ export function cLibrary<const D extends CDeclarations>(
         }
         const result = enter(...raw);
         if (thrown) throw callbackError(name, thrown);
-        if (isPromise(result)) return result.then((value) => answer(returns, value));
+        if (isPromise(result)) {
+          // The synchronous owner guard has returned. A failed delivery
+          // cannot certify non-entry unless the worker refused submission.
+          return laterAnswer(returns, result);
+        }
         return answer(returns, result);
       } finally {
         running = false;
@@ -484,10 +510,20 @@ export function cLibrary<const D extends CDeclarations>(
       }
     };
   }
-  return hostBinding<CLibrary<D>>("FFI", acquire, (methods) => methods as never, {
-    ...opener,
-    later: true,
-  });
+  return hostBinding<CLibrary<D>>(
+    "FFI",
+    acquire,
+    (methods) => methods as never,
+    nativeAccess(opener, away.length > 0),
+  );
+}
+
+async function laterAnswer(returns: CFunction["returns"], result: Promise<unknown>) {
+  try {
+    return answer(returns, await result);
+  } catch (error) {
+    throw withEffect(error, "uncertain");
+  }
 }
 
 function callbackError(name: string, thrown: { cause: unknown }) {

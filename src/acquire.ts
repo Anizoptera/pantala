@@ -50,6 +50,15 @@ export function hostBinding<T extends object>(
   return plan([{ ...options, label, acquire, project }]);
 }
 
+// Absence is an opening result. Throwing while building an offer would
+// discard every alternative before the selector could examine it.
+export function unavailableBinding<T extends object>(label: string, reason: string): Binding<T> {
+  function unavailable(): never {
+    throw explained(reason);
+  }
+  return hostBinding<T>(label, unavailable, unavailable, { check: () => reason });
+}
+
 /** The same routes, with `adapt` run on each opened instance. It then owns the release. */
 export function adapted<T extends object>(
   binding: Binding<T>,

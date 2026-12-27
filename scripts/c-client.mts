@@ -535,4 +535,17 @@ assert(!absent.ok);
 c.close();
 assert.throws(() => c.counter());
 
+if (host === "deno") {
+  const s = await open(cLibrary(file, { twice: { args: [Point], returns: Point } }));
+  const point = {
+    get x() {
+      Reflect.get(globalThis, "Deno").permissions.revokeSync({ name: "ffi" });
+      return 2;
+    },
+    y: 1,
+  };
+  assert.throws(() => s.twice(point), { effect: "none" });
+  s.close();
+}
+
 process.exitCode = 0;

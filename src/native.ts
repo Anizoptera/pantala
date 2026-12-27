@@ -6,6 +6,27 @@ import { rollBack } from "./release";
 const nodeModule = () => process.getBuiltinModule("node:module");
 const nodeFiles = () => process.getBuiltinModule("node:fs");
 
+export const hasNativeLoader = () => typeof globalThis.process?.getBuiltinModule === "function";
+
+// Node checks worker creation separately from loading. Test before entry
+// while another build is safe, and again for a worker started on demand.
+export function workerAllowed() {
+  return (
+    typeof Bun !== "undefined" ||
+    "Deno" in globalThis ||
+    (process.permission?.has("worker") ?? true)
+  );
+}
+
+export function nativeAccess(
+  host: { check(files?: string[]): string | undefined; authorize?: () => boolean },
+  needsWorker: boolean,
+) {
+  const check = (files?: string[]) =>
+    !needsWorker || workerAllowed() ? host.check(files) : "worker permission denied";
+  return { ...host, later: true, check };
+}
+
 interface FfiHost {
   dlopen(
     file: string,
