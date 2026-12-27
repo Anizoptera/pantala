@@ -448,7 +448,9 @@ export function openService<T extends object>(
           admit(prepared.length);
           // A small subview may keep a much larger caller buffer alive.
           args.length = 0;
-          stayAwake();
+          // A getter can queue us before the first listener exists. Only a
+          // pending stop receipt needs a wakeup here. Submitted calls own theirs.
+          if (leaving.size) stayAwake();
           await turn.ready;
         }
         id = call(args, submissionId, prepared, signal, admit);
