@@ -4,7 +4,7 @@ import { isNativeError, isPromise } from "./brands";
 import { ProducerFailure, asError, callFailure, cancelled, replyFailure } from "./calls-failures";
 import { ARRAYS, ROOM, callbackAnswer, callbackFailure, encode, printing } from "./calls-input";
 import type { Request } from "./calls-input";
-import type { Lane } from "./calls-lanes";
+import type { Lane, LaneOwner } from "./calls-lanes";
 import { nextTurn, turnSpent } from "./calls-port";
 import type { PortHooks, PortHost } from "./calls-port";
 import { inputBudget, moduleQueue } from "./calls-queue";
@@ -91,7 +91,7 @@ function submissionId(outcome: number, bytes: Uint8Array) {
 /** One opened service. The lanes and the port are the only things that differ between hosts. */
 export function openService<T extends object>(
   table: CallTable<T>,
-  makeLane: (depth: number, state: { stopped: boolean }) => Lane,
+  makeLane: (depth: number, owner: LaneOwner) => Lane,
   makePort: (hooks: PortHooks) => PortHost,
   releaseLibrary?: () => void,
   authorize?: () => boolean,
@@ -99,7 +99,12 @@ export function openService<T extends object>(
   // A call made inside a callback must not touch the buffers of the call around it.
   const lanes: Lane[] = [];
   let depth = 0;
-  const state = { stopped: false };
+  const state = {
+    stopped: false,
+    interrupt() {
+      state.stopped = true;
+    },
+  };
   const lane = () => (lanes[depth] ??= makeLane(depth, state));
   let port = 0;
   let host: PortHost | undefined;

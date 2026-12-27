@@ -15,6 +15,12 @@ export interface Lane {
   collect(length: number): Uint8Array;
 }
 
+// A lane can detect a trap. Only the service owns the calls it affects.
+export type LaneOwner = {
+  readonly stopped: boolean;
+  interrupt(cause: unknown): void;
+};
+
 export function entryOf(exports: unknown, symbol: string) {
   const entry: unknown = (exports as Record<string, unknown>)[symbol];
   if (typeof entry !== "function") throw explained("Missing " + symbol + ".");
@@ -41,15 +47,15 @@ export function nativeLane(entry: Entry): Lane {
 export function wasmLanes(entry: Entry, memory: { readonly buffer: ArrayBuffer }) {
   // A call can grow the memory, which detaches every earlier view.
   const view = (start: number, length: number) => new Uint8Array(memory.buffer, start, length);
-  return (depth: number, state: { stopped: boolean }): Lane => {
+  return (depth: number, owner: LaneOwner): Lane => {
     // Reserve and collect also enter Rust. A trap in any lane retires the whole instance.
     const invoke: Entry = (...args) => {
-      if (state.stopped)
+      if (owner.stopped)
         throw callFailure("The module stopped during an earlier call. Open a new service.", "none");
       try {
         return entry(...args);
       } catch (trap) {
-        state.stopped = true;
+        owner.interrupt(trap);
         throw trap;
       }
     };
