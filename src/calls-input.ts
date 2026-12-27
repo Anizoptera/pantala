@@ -1,5 +1,5 @@
 import type { ArrayForm, CallForm } from "./binding";
-import { arrayKind, byteSpan, elementCount, isUint8Array, tag } from "./brands";
+import { arrayKind, byteSpan, elementCount, tag } from "./brands";
 
 // Ordinary requests and replies fit without an allocation. Larger ones get their own buffer.
 export const ROOM = 16_384;
@@ -161,11 +161,11 @@ function cross(
   if (value === null) return value;
   if (depth === DEEPEST)
     throw new TypeError("This value contains itself or lies deeper than " + DEEPEST + " levels.");
-  const prototype = prototypeOf(value);
-  // The second test finds the plain objects of another page or realm.
-  const plain =
-    prototype === Object.prototype || prototype === null || prototypeOf(prototype) === null;
-  if (!plain && beside && isUint8Array(value)) {
+  // Storage survives a prototype change. Enumerating a view as a record
+  // would turn its elements into fields or silently erase a DataView.
+  const view = ArrayBuffer.isView(value);
+  const numbers = view ? arrayKind(value) : undefined;
+  if (beside && numbers === "Uint8Array") {
     // A later getter can change this span or return it again with different contents.
     const span = byteSpan(value);
     charge?.((beside.parts.length ? 0 : 8) + span.length);
@@ -175,7 +175,7 @@ function cross(
     beside.length += bytes.length;
     return place;
   }
-  if (!plain && arrayKind(value)) throw lost(arrayKind(value)!, key);
+  if (numbers) throw lost(numbers, key);
   // Objects of the service and dates say themselves what they are.
   const describe: unknown = Reflect.get(value, "toJSON");
   if (typeof describe === "function") {
@@ -196,6 +196,11 @@ function cross(
       list.push(cross(value[index], beside, String(index), depth + 1, charge));
     return wireList(list);
   }
+  if (view) throw lost("DataView", key);
+  const prototype = prototypeOf(value);
+  // The second test finds the plain objects of another page or realm.
+  const plain =
+    prototype === Object.prototype || prototype === null || prototypeOf(prototype) === null;
   if (!plain) {
     const kind = tag(value);
     if (/^(Number|String|Boolean)$/.test(kind))
