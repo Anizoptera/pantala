@@ -374,7 +374,9 @@ export function openService<T extends object>(
         throw withEffect(error, entered ? "uncertain" : "none");
       } finally {
         depth--;
-        thrown = outer;
+        // A trap ends every enclosing call, even if JS catches it and
+        // returns a value. Release its cause with the outermost frame.
+        if (!depth || state.phase !== "stopped") thrown = outer;
       }
     };
     if (!form.later) {
@@ -587,6 +589,7 @@ export function openService<T extends object>(
     // Stop before handing back capacity. The last admission still owns shutdown.
     const idle = state.phase === "open" && !accepted;
     state.phase = "stopped";
+    if (depth) thrown ??= { cause };
     reading = undefined;
     if (idle && port) shut();
     for (const call of pending.values()) {
@@ -646,38 +649,47 @@ export function openService<T extends object>(
     } catch (error) {
       // Rust may still be awaiting a question that arrived after its slot expired.
       // Refuse it explicitly. An already withdrawn question ignores the reply.
-      replyToCallback(callbackFailure(id, error));
+      sendAnswer(callbackFailure(id, error));
     }
   }
 
-  // A delayed answer has no caller on the stack to catch a transport
-  // failure. Reject the waiting calls instead of losing the rejection.
+  // Only delayed answers can wake a future. A direct answer goes
+  // straight back to the Rust frame that called us.
   function sendAnswer(bytes: Uint8Array) {
+    replyToCallback(bytes);
+    host?.poke?.();
+  }
+
+  function replyToCallback(bytes: Uint8Array) {
+    if (!port || state.phase === "stopped") return;
     try {
-      replyToCallback(bytes);
+      request(ANSWER, bytes);
     } catch (cause) {
+      // Delivery may already have taken effect. Never send a second
+      // answer or throw through the native callback frame.
       interrupt(cause);
     }
   }
 
-  function replyToCallback(bytes: Uint8Array) {
-    if (port) request(ANSWER, bytes);
-    host?.poke?.();
-  }
-
   // Rust calls this on our own stack. Nothing may be thrown through it.
   function invoke(slot: number, length: number) {
+    // Rust can keep iterating after a failed callback. A nested trap
+    // has already invalidated its memory and every later callback.
+    if (state.phase === "stopped") return;
+    let reply: Uint8Array;
     try {
       const value = run(functions.get(slot), lane().collect(length));
       if (isPromise(value)) {
         value.catch(() => {});
         throw new TypeError("Rust cannot wait for a promise here. Return the value itself.");
       }
-      replyToCallback(callbackAnswer(0, service, value));
+      requireRunning();
+      reply = callbackAnswer(0, service, value);
     } catch (cause) {
       thrown ??= { cause };
-      replyToCallback(callbackFailure(0, cause));
+      reply = callbackFailure(0, cause);
     }
+    replyToCallback(reply);
   }
 
   function shut() {
