@@ -24,7 +24,7 @@ Count [cold startup](docs/measurements.md#turns-of-about-2-ms) on the caller. Ke
 
 ### Shared delivery budget
 
-- [ ] Recover Deno addon callback throughput without bringing back worker startup. Let queued JS replies reach Rust before arming another wait. Compare ordered replies, cancellation and natural exit against supplied exports and Deno FFI. Edits: src/calls-deno.ts.
+- [ ] Keep Deno supplied-export callbacks below 4 ms. Correlate the [worker gap](docs/measurements.md#turns-of-about-2-ms) with scheduling and wakeups on recurrence. Preserve first progress and every ordered answer.
 - [ ] Trace the Deno addon two-port gap under load separately from first submission. Check both row results and natural exit.
 - [ ] Keep Node FFI callbacks below 4 ms. The [trace](docs/measurements.md#turns-of-about-2-ms) caught scheduling delay but missed the larger error. On recurrence correlate the waiter, delivery and scheduling in that run. Require first progress, count and sum.
 - [ ] Keep two-port delivery below 4 ms. Separate Bun Wasm poll CPU from decoding and Node and Deno automatic FFI scheduling. Check both complete results.
