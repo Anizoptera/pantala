@@ -62,6 +62,23 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+**Compare the caller and the owner separately.** Use the [route comparison](../scripts/compare-routes.mts) on macOS at `8a2735e`, archive SHA-256 `6152d44117f11d449a60fad020d90f0aa8c210df2eef94bd166dcea7fc4f3b07`, existing release files, Node old space 512 MB. Launch fresh processes sequentially, automatic / FFI / addon / Wasm on Bun, Node and Deno. All answers matched. These jobs exceeded 32 ms. Use `gapStartEpochMs` with `gap` to locate the interval in a simultaneous trace.
+
+| Route and operation | Gap / thread CPU there (ms) |
+|---|---:|
+| Bun automatic callbacks | 35.79 / 0.10 |
+| Bun FFI rows | 37.68 / 1.62 |
+| Bun Wasm callbacks | 171.62 / 0.93 |
+| Bun Wasm plain input | 48.71 / 3.72 |
+| Node automatic two ports | 39.57 / 1.17 |
+| Node automatic stream | 92.88 / 0.82 |
+
+System Trace repeats on Bun Wasm and Node automatic FFI stayed below 4 ms throughout. They cannot explain the earlier delays. Plain input also cost CPU before the promise returned. For one million numbers, submission CPU for a plain list / Float32Array was 5.58 / 0.50 ms on Bun Wasm, 3.76 / 0.34 on Node FFI and 2.01 / 0.15 on Node automatic FFI. Both inputs kept every prefix after immediate mutation. The largest elapsed interval can be a different interval from the largest CPU charge.
+
+With the same package, put opening and both jobs in the [worker client](../scripts/worker-client.mts). Sample the parent at 1 ms and at ready, each checked reply and natural exit. Peak gaps through ready for FFI / addon were 2.52 / 3.03 ms on Bun, 2.78 / 3.81 on Node and **33.86** / 17.64 on Deno. Deno charged 6.23 / 4.12 ms of parent CPU there. Its first addon job also took 12.32 ms between ticks with 0.085 ms of CPU. Moving the service protects the parent from direct entry but still costs worker startup and messages.
+
+With no package loaded, sample 1,000 one-millisecond ticks at idle and another 1,000 while rescheduling an immediate. Peak gaps in ms were 4.28 / 2.97 on Bun, 1.42 / 5.81 on Node and 9.88 / 1.25 on Deno. These separate processes show that the host can miss a frame alone. They cannot explain or discount the errors above.
+
 **Opening versus delivery.** Run the [comparison](../scripts/compare-routes.mts) on macOS at `d04278a`, packed archive SHA-256 `ef4a12c6776105a785be967e18ef3444a5a31a41ba28bc2877a2b9f0cc598003`. Use existing release FFI and Wasm files, a fresh addon copy, Node old space 512 MB and sequential fresh processes in automatic, FFI, addon, Wasm order on Bun, Node and Deno. All answers matched. The following jobs crossed 32 ms. A low CPU charge leaves time waiting and time runnable indistinguishable.
 
 | Job | Longest gap (ms) | Thread CPU in that gap (ms) |
