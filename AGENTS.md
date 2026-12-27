@@ -23,6 +23,7 @@ Read the [HLD](HLD.md) first. It alone says what this library is for. Every othe
 - **Ask before** a push, tag, release, package name or deployment, and before changing what a caller is promised.
 - **A build is ruled out before it loads, or it ends the search.** Never retry after a library was entered.
 - **Refuse, never guess.** A value that cannot cross as itself throws before Rust runs. `effect: "none"` is a promise that nothing ran.
+- When a fallback copies borrowed memory, check what the callee sees through overlapping views and what the caller gets back after success and failure. Equal bytes at entry alone miss lost writes. Exercise allocation and release failures separately from a trap in the requested function.
 - **No exception or panic crosses the boundary.** Keep `unsafe` inside the Rust `calls` module.
 - **Run `bun run check` alone and never pipe it.** Only its own exit status counts. Run `bun run check:installed` for anything that changes what is shipped.
 - **Run `bun run check:linux` after changing how values, structs or threads cross, and before any release.** A wrong register returns a wrong value without an error, and a Mac cannot show it.

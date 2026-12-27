@@ -6,6 +6,9 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
+- [ ] Preserve overlapping Blood byte arguments and writes after a trap. Edits: Blood adapter and Wasm client.
+- [ ] Distinguish Blood allocator, function and release traps. Refuse reuse of a trapped instance. Edits: Blood adapter and Wasm client.
+- [ ] Preserve the leading UTF-8 marker and reject invalid or unterminated Wasm text. Share C string validation. Edits: C and Blood adapters, Wasm client.
 - [ ] Keep [cold direct opens above 4 ms](docs/measurements.md#turns-of-about-2-ms) visible on Bun and Deno. Worker placement protects the parent only when it hands off the job before opening. Recheck the parent through receipt and shutdown with each consumer's actual payload before claiming frame safety.
 - [ ] On recurrence of a Node addon or Deno automatic callback gap above 32 ms, correlate the host scheduling trace with delivery and the reply after await. [Timing both](docs/measurements.md#turns-of-about-2-ms) did not reproduce the miss. Keep the original errors visible.
 
