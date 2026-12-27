@@ -6,15 +6,12 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Capture the worst interval on the host clock in the original job. Edits: scripts/compare-routes.mts. Pair it with CPU and real replies through shutdown.
-- [ ] Remove the extra asynchronous step for buffered stream items. Edits: src/calls-stream.ts. Preserve ordering, yield, close and handle release under backlog.
-- [ ] Reuse request memory for callback answers after conversion. Edits: src/calls-input.ts, src/calls.ts. Check cancellation during printing, nested calls, packed replies, count and sum.
-- [ ] Separate worker liveness from polling. Edits: src/calls.ts, src/calls-port.ts. Queueing alone must not wake Wasm. Exercise idle reuse, cancellation and natural exit.
+Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same trace, including CPU at the gap. A passing repeat cannot explain a stall. Keep actual answers, cancellation and natural exit in every comparison.
 
-- [ ] On recurrence of a [Bun addon callback stall](docs/measurements.md#turns-of-about-2-ms) under tracing, correlate scheduling and delivery. Keep first progress, count and sum.
-- [ ] On recurrence of a [Node FFI stream stall](docs/measurements.md#turns-of-about-2-ms) under tracing, correlate scheduling and delivery. Check every row in order through exit.
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms including repeated opens. Each host's FFI loader alone crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry. Count the loader even when inspection meets the target.
 - [ ] Keep worker startup and delivery below 4 ms on the parent. Deno exceeded 8 ms before the first message and Node FFI missed 4 ms during work. Include Deno addon first submission and first use of a sibling. Require the actual reply and natural exit for each transport.
+- [ ] Keep [Bun addon callbacks](docs/measurements.md#turns-of-about-2-ms) below 4 ms per turn. Require first progress, count and sum.
+- [ ] Keep [Node FFI streaming](docs/measurements.md#turns-of-about-2-ms) below 4 ms per turn. Check every row in order.
 - [ ] Separate Node automatic FFI input capture from delivery on a million plain numbers if the 4 ms CPU miss recurs. Keep immediate mutation and every prefix check. Compare matching typed input on the same job.
 - [ ] On recurrence of Deno callback intervals above 20 ms CPU, trace the host and callback replies together. The paired trace caught scheduling delay but no CPU spike. Preserve count, sum and first progress.
 - [ ] Keep Bun automatic callback delivery and Node Wasm streams below 4 ms elapsed. The paired controls and repeat jobs passed. On recurrence trace scheduling and delivery together, retaining the count, sum and row order checks.
