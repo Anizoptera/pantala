@@ -25,6 +25,8 @@ Before asking about a trade-off, run the operation on the permitted builds. A su
 
 A build is ruled out **before** it loads, or it ends the search. Loading runs initializers, so once a library was entered nobody can prove that a second attempt is harmless.
 
+An addon supplied by the caller can still need its file on the thread waiting for events. Losing that thread ends the port. Fail submitted calls as uncertain, refuse queued calls before entry and release the port once. Reopening for another call cannot recover an earlier reply.
+
 An offer may include a host API absent from this process. Keep that route in the attempt list with its reason. Requiring its loader just to describe the offer would prevent the selector from reaching Wasm.
 
 - Advance on a missing file, permission or interface only when the host can establish that before loading. A host may grant loading without file inspection. Opening an addon also leaves immediate callbacks unavailable. Check the actual operation when judging a route.
