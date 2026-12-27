@@ -3,6 +3,7 @@ import type { Owner } from "./ownership";
 import { exposeCached } from "./ownership";
 import { isPromise, pendingWork, releaseOnce } from "./release";
 import { checkFiles } from "./native";
+import { explained, explanation } from "./explained";
 import { stopRetry } from "./retry";
 import type { Discovery, DiscoveryState } from "./withdrawal";
 import { waitForCheck, Withdrawal } from "./withdrawal";
@@ -116,7 +117,8 @@ export function failure(
   steps: readonly Attempt[],
   causes: unknown[],
   next = kind === "failed"
-    ? "Read error.causes for the reason. Do not retry before checking effects and ownership."
+    ? (explanation(causes) ?? "Read error.causes for the reason.") +
+      " Do not retry before checking effects and ownership."
     : kind === "cancelled"
       ? "Opening cancelled. Check effects before retrying."
       : "Check prerequisites and compatibility.",
@@ -208,7 +210,7 @@ export function deniedHandoff<T extends object, R>(
     }
     // Startup already ran on initial publication. A denial on reuse
     // blocks a new borrower without executing the producer again.
-    if (phase === "open") return deny("failed", steps, [new Error(deniedReason)]);
+    if (phase === "open") return deny("failed", steps, [explained("Permission denied.")]);
     return deny("refused", [{ route: route.label, status: "blocked", reason: deniedReason }], []);
   }
 }
@@ -366,7 +368,7 @@ function acquisition<T extends object, V extends object, Group extends Opening =
           later: route.later,
         });
         if (route.authorize && !route.authorize())
-          throw new Error("Permission revoked during open.");
+          throw explained("Permission revoked during open.");
         if (!signal?.aborted) {
           steps.push({ route: route.label, status: "ready" });
           return Object.freeze({
@@ -397,7 +399,7 @@ function acquisition<T extends object, V extends object, Group extends Opening =
     if (status !== "refused") return unavailable(status, cleanup);
   }
   function busy(route: Route<T>) {
-    return checkFailed(route, new Error("Registration still in progress."));
+    return checkFailed(route, explained("Registration still in progress."));
   }
   return { attempt, busy, checkFailed, unavailable };
 }

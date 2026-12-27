@@ -189,7 +189,7 @@ test("revocation before shared delivery releases an unclaimed service exactly on
   for (const result of await Promise.all([borrow(), borrow()])) {
     if (result.ok) throw Error("delivered after revocation");
     expect(result.error).toMatchObject({ kind: "failed", effect: "uncertain" });
-    expect(result.error.causes).toEqual([Error("missing"), Error("permission denied")]);
+    expect(result.error.causes).toEqual([Error("missing"), Error("Permission denied.")]);
     expect(result.steps).toEqual([
       { route: "preferred", status: "blocked", reason: "missing" },
       { route: "reader", status: "ready" },

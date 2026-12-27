@@ -12,14 +12,10 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 Start with the service's generated contracts. [Dependency removal and protocol tests](docs/measurements.md#installed-binding-clients) cover the release graph, database test graph, request schemas and session replay. Keep the upstream generator excluded. Reopen that decision only for a demonstrated service need.
 
-- [ ] Build the combined library from the verified service revision in isolation. Edits: release inputs. The interrupted release build cleared patch checks but produced no verified artifact. Require a fresh binary before bundling.
-- [ ] Verify the ordinary CLI with that library. Edits: isolated package links and bundle. Require a native integrity result on a disposable database. Reject resolution through live workspace packages.
-- [ ] Omit the combined asset at bundle time. Edits: isolated CLI build. Require failure at native resolution even with a working development addon.
 - [ ] Reconcile remaining projects against ordinary launchers and downstream readers. Edits: caller requirements. Keep held uses and missing entry points visible.
-- [ ] Say the first cause in the message of a failed opening. Edits: `failure` in the opening history. The message says “Read error.causes”, that property is not enumerable, and a consumer that shows only `message` hid “This build and its generated TypeScript come from different source” in its screen, its test output and its wrapped error. Require the cause in `message` alone.
 - [ ] Fix the service test feedback loop. Edits: test invocation and build reuse. Compare identical inputs through cleanup under the local budgets. Cold compilation exceeded five minutes. A warm rerun cannot clear it.
 
-[Installed service evidence](docs/measurements.md#installed-binding-clients) covers metadata, catalog, fingerprint lifetime and palette reads on Bun FFI and development addon recovery. Keep declaration, join-order and bundled import checks separate from runtime coverage.
+[Installed service evidence](docs/measurements.md#installed-binding-clients) covers the ordinary command with its combined library, a missing asset, metadata, catalog, fingerprint lifetime and palette reads on Bun FFI and development addon recovery. Keep declaration, join-order and bundled import checks separate from runtime coverage.
 
 [Interrupted handoff](docs/measurements.md#session-handoff) returns unclaimed keys without repeating failed registration. Concurrent session closes preserve sibling access.
 

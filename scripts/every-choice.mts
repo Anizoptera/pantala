@@ -3,12 +3,14 @@
 //   2. A library that is not there is passed over. One that is there and does not load ends the
 //      search: some of its code may have run. So does a module whose bytes cannot be had: the
 //      function that brings them belongs to the caller, who has to hear what it threw.
-//   3. Where nothing answers, the error names a reason for every build that was tried.
+//   3. Where nothing answers, the error names a reason for every build that was tried. Its message
+//      alone names every route and says what this library knows, never a path.
 //   4. A stateless service answers whenever any build could. What was loaded keeps answering, a
 //      module that stopped starts again, and a build that was missing is found once it is needed.
 // The order and these rules are written down here again, so the selector cannot excuse itself.
 import { strict as assert } from "node:assert";
 import { copyFileSync, readFileSync, rmSync } from "node:fs";
+import { dirname } from "node:path";
 import { offerBuilds, openService, statelessService } from "native-boundary/binding";
 import type { ServiceBuilds } from "native-boundary/binding";
 // @ts-ignore The import exists only there.
@@ -42,6 +44,12 @@ function offered(files: Files, state: Record<Build, State>): ServiceBuilds {
     addon: addon === undefined ? undefined : { file: addon, serve: "callTextSearch" },
     wasm: wasm === undefined ? undefined : () => readFileSync(wasm),
   };
+}
+
+/** A caller may show nothing but the message, and to anybody. */
+function checkMessage({ message }: Error, tried: readonly { route: string }[], files: Files) {
+  for (const { route } of tried) assert(message.includes(route), message);
+  assert(!message.includes(dirname(files.native)), message);
 }
 
 async function checkEveryCombination(files: Files, withheld: readonly string[]) {
@@ -79,6 +87,8 @@ async function checkEveryCombination(files: Files, withheld: readonly string[]) 
         assert.equal(opened.error.kind, last ? "failed" : "refused", said);
         assert.equal(opened.error.effect, last && last !== "wasm" ? "uncertain" : "none", said);
         assert.equal(opened.error.causes.length, tried.length, said);
+        checkMessage(opened.error, tried, files);
+        if (last === "native") assert.match(opened.error.message, /Rebuild it/, said);
       }
 }
 
@@ -121,8 +131,10 @@ function checkEveryChange(files: Files, seed: number) {
         missed = true;
         assert.throws(
           () => words.countWords("a"),
-          (error: AggregateError & { effect?: string }) =>
-            error.effect === "none" && error.errors.length === 2,
+          (error: AggregateError & { effect?: string }) => {
+            checkMessage(error, [{ route: "FFI" }, { route: "Wasm" }], files);
+            return error.effect === "none" && error.errors.length === 2;
+          },
           said,
         );
         continue;

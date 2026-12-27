@@ -1,4 +1,5 @@
 import { ROOM } from "./calls-input";
+import { explained } from "./explained";
 import { callFailure, stopped } from "./calls-failures";
 import { COLLECT, RESERVE } from "./calls-wire";
 import type { Entry } from "./calls-wire";
@@ -27,7 +28,7 @@ function collectInto(
 
 export function entryOf(exports: unknown, symbol: string) {
   const entry: unknown = (exports as Record<string, unknown>)[symbol];
-  if (typeof entry !== "function") throw new Error("Missing " + symbol);
+  if (typeof entry !== "function") throw explained("Missing " + symbol + ".");
   return entry as Entry;
 }
 

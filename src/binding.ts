@@ -12,6 +12,7 @@ import {
 import { addon, library } from "./native";
 import { moduleBinding } from "./wasm";
 import { moduleStopped } from "./calls-failures";
+import { explained } from "./explained";
 import { stopRetry } from "./retry";
 import { addonCallsBinding, nativeCallsBinding, wasmCallsBinding } from "./calls-hosts";
 import { joinedTable } from "./calls-tables";
@@ -363,7 +364,7 @@ export function cachedBinding<T extends object>(
   let settled: BindingResult<T> | undefined;
   let opening = false;
   return () => {
-    if (opening) return failure("failed", [], [new Error("Reentrant binding open.")]);
+    if (opening) return failure("failed", [], [explained("Reentrant binding open.")]);
     opening = true;
     try {
       if (settled) {
@@ -393,7 +394,11 @@ export function cachedBinding<T extends object>(
 
 const unanswered = (name: string, errors: Error[], effect: OpenFailure["effect"]) =>
   Object.assign(
-    new AggregateError(errors, name + " did not run: no binding is available. Read `errors`."),
+    // Each is an opening of this library, so its message names no path.
+    new AggregateError(
+      errors,
+      `${name} did not run. ${errors.map(({ message }) => message).join(" ")}`,
+    ),
     { effect },
   );
 

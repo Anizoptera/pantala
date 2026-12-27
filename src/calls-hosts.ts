@@ -7,6 +7,7 @@ import type { PortHooks } from "./calls-port";
 import { checkedEntry, declaredModules } from "./calls-tables";
 import { WAIT } from "./calls-wire";
 import type { Entry } from "./calls-wire";
+import { explained } from "./explained";
 import { addon, library, prepareLibrary } from "./native";
 import type { OpenLibrary } from "./native";
 import { moduleBinding } from "./wasm";
@@ -58,8 +59,9 @@ export function nativeCallsBinding<T extends object>(
     try {
       opened = host.acquire();
     } catch (cause) {
-      throw new Error(
-        "Cannot load " + file + ". If it exists, it was built from other source. Rebuild it.",
+      throw explained(
+        "Cannot load the library. If it exists, it was built from other source. Rebuild it.",
+        file,
         { cause },
       );
     }
@@ -104,7 +106,7 @@ export function addonCallsBinding<T extends object>(
   function acquire() {
     const { exports } = host.acquire();
     const forward = (exports as Record<string, unknown>)[serve];
-    if (typeof forward !== "function") throw new Error("Missing " + serve + " in " + file);
+    if (typeof forward !== "function") throw explained("Missing " + serve + " in the addon.", file);
     const entries = modules.map((part): Entry => {
       return (call, request, length, reply, capacity) => {
         // Only a WebAssembly caller passes numbers.
@@ -143,7 +145,7 @@ export function wasmCallsBinding<T extends object>(
     { native_boundary: { invoke } },
     (exports, instance) => {
       const { memory } = instance;
-      if (!memory) throw new Error("The module does not export its memory.");
+      if (!memory) throw explained("The module does not export its memory.");
       const entries = modules.map(({ symbol }) => entryOf(exports, symbol));
       const raw = checkedEntry(table, entries, 0);
       let own: PortHooks["invoke"] | undefined;

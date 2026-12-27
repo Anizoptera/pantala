@@ -1,6 +1,7 @@
 import type { CallForm, CallTable } from "./binding";
 import { TYPES } from "./calls-wire";
 import type { Entry } from "./calls-wire";
+import { explained } from "./explained";
 
 /** A table without its interface, which only the compiler reads. */
 type RawTable = Pick<
@@ -69,7 +70,7 @@ export function checkedEntry(
   for (const [index, { name, types }] of parts.entries())
     // An addon answers NaN when the symbol differs too.
     if (entries[index]!(TYPES, nothing, 0, nothing, 0) !== types)
-      throw new Error(
+      throw explained(
         `Type mismatch for ${name || "this service"}. The library and TypeScript came from different source. Check which library loaded. Rebuild it and run cargo test to regenerate the tables.`,
       );
   const [only] = entries;

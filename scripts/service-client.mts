@@ -1138,7 +1138,7 @@ if ("Bun" in globalThis) {
     ...(addonFile ? [addonCalls(addonFile, "callTextSearch", renamed)] : []),
   ]) {
     const stale = await openService(binding);
-    assert(!stale.ok && /different source/.test(String(stale.error.causes[0])));
+    assert(!stale.ok && /different source/.test(stale.error.message));
   }
   const joined = await openService(nativeCalls(file, joinCalls({ documentTools, renamed })));
   assert(!joined.ok && /renamed/.test(String(joined.error.causes[0])));
@@ -1153,7 +1153,7 @@ await checkEveryEnding(wasmCalls(readFileSync(moduleFile), lifeCycles), 10);
 {
   const old = { ...documentTools, symbol: "nb_old" };
   const stale = await openService(nativeCalls(file, joinCalls({ textSearch, old })));
-  assert(!stale.ok && /\brebuild\b/i.test(String(stale.error.causes[0])));
+  assert(!stale.ok && /\brebuild\b/i.test(stale.error.message));
 }
 
 // Withholding changes the JS error. The native panic hook can still write to stderr.
@@ -1241,7 +1241,10 @@ if (!scoped) await checkEveryChoice(file, moduleFile, addonFile);
   // @ts-expect-error a number is no text
   assert.throws(() => tools.countWords(1), TypeError);
   const nowhere = statelessService(wordTools, nativeCalls(file + ".missing", wordTools));
-  assert.throws(() => nowhere.countWords(""), { effect: "none", message: /no binding/ });
+  assert.throws(() => nowhere.countWords(""), {
+    effect: "none",
+    message: /FFI blocked \((file unavailable|permission denied)\)/,
+  });
   // @ts-expect-error Rust did not promise that this module is stateless
   assert.throws(() => statelessService(textSearch, native), TypeError);
   if (deno && scoped) {
