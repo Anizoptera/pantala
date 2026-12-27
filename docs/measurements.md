@@ -62,6 +62,20 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+**On-demand reply workers.** Run the same macOS route comparison below at `01c4ad4` (packed JS SHA-256 `bb16bff9aa5a4a56bb9d17993345e1812d168faaaa53d188856c4a6e93e2f8dd`). All twelve route runs returned matching answers. Charge first use to the route. Below are the longest gaps in ms for services that can start a reply worker.
+
+| Route | Open | First delayed call | Second open |
+|---|---:|---:|---:|
+| Bun addon | 4.50 | 2.56 | 0.34 |
+| Node automatic FFI | 1.84 | 1.75 | 0.56 |
+| Node FFI | 1.75 | 1.72 | 0.58 |
+| Node addon | 1.77 | 1.71 | 0.44 |
+| Deno addon | 7.00 | 16.49 | 0.76 |
+
+Deno addon first use of the second port reached 11.78 ms. Deno automatic and addon callbacks reached 23.14 and 20.95 ms elapsed with 21.13 and 20.85 ms CPU. In a separate Deno process per route, alternate immediate / timer / timer / immediate resets during 20,000 answers. Count resets, answers and sum, sampling elapsed and thread CPU every millisecond. Timer resets reduced wakeups but took 5.72–7.42 s on the addon against 3.32–3.44 s with immediates. The longest addon gap reached **44.66 ms** with 0.24 ms CPU. Changing the reset did not establish the cause of the high CPU intervals.
+
+With concurrent checks in a separate pass, gaps reached **97.10 ms** on FFI with timers and **60.63 ms** on the addon with immediates. CPU in those intervals was 0.19 and 0.25 ms respectively. Do not rank schedulers from this pass.
+
 **Direct opening and worker ownership.** Run [the comparison](../scripts/compare-routes.mts) on macOS with `5bdfddd`, stripped release examples and packed JS SHA-256 `c10a9c29000ca6241daa5086255f691cc6adefeb75bc1ea85fa9242cacadac47`. Launch sequentially in fresh processes, Node old space 512 MB. All twelve routes returned the expected answers. Outside opening, peak interval CPU was 3.75 ms. Bun automatic callbacks and Node Wasm streams missed 4 ms elapsed at 7.41 and 4.61 ms.
 
 | Route | Opening that missed | Peak interval CPU (ms) | Longest gap (ms) |
