@@ -3,15 +3,16 @@
 // Set the memory section maximum to 48 pages after compilation. Keep the
 // minimum and code unchanged. Without this cap the reuse check loses teeth.
 import { strict as assert } from "node:assert";
-import { openService } from "native-boundary/binding";
+import { openService, prefer } from "native-boundary/binding";
 import type { WasmSource } from "native-boundary/binding";
-import { bloodModule } from "native-boundary/blood";
+import { bloodLibrary, bloodModule } from "native-boundary/blood";
 import type { BloodCrash } from "native-boundary/blood";
 
 /** The same for both builds, the native one included. */
 export const declarations = {
   crash_divide: { args: ["i32", "i32"], returns: "i32" },
   crash_half: { args: ["f64"], returns: "f64" },
+  half: { symbol: "crash_half", args: ["f64"], returns: "f64" },
   crash_fill: { args: ["bytes+usize", "u8", "u64"], returns: "void" },
   crash_heap: { args: ["u64"], returns: "u64" },
 } as const;
@@ -25,10 +26,11 @@ export function crashed(run: () => unknown): BloodCrash {
   throw new Error("The crash came back as an answer.");
 }
 
-export async function checkBloodModule(source: WasmSource) {
+export async function checkBloodModule(source: WasmSource, native?: string) {
   const mutable = { args: [...declarations.crash_half.args], returns: "f64" as "f64" | "void" };
   const forms = { ...declarations, crash_half: mutable };
-  const binding = bloodModule(source, forms);
+  const wasm = bloodModule(source, forms);
+  const binding = native ? prefer(bloodLibrary(native, forms), wasm) : wasm;
   // Neither opening nor calling may reinterpret a signature already supplied.
   mutable.returns = "void";
   mutable.args.length = 0;
@@ -36,12 +38,14 @@ export async function checkBloodModule(source: WasmSource) {
   async function open() {
     const opened = await openService(binding);
     if (!opened.ok) throw new AggregateError(opened.error.causes, opened.error.message);
+    assert.equal(opened.route, "Wasm");
     return opened.value;
   }
   const first = await open();
   const second = await open();
   assert.equal(first.crash_divide(-7, 2), -3);
   assert.equal(first.crash_half(5), 2.5);
+  assert.equal(first.half(5), 2.5);
   assert.equal(first.crash_heap(100n), 100n);
   const bytes = new Uint8Array(8).subarray(2, 6);
   Object.defineProperty(bytes, "length", { value: 1 });

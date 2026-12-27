@@ -17,6 +17,7 @@ import { moduleBinding } from "./wasm";
 
 /** A function a Blood library marks with `@export`. */
 export type BloodFunction = {
+  readonly symbol?: string;
   readonly args: readonly Exclude<CArgument, CCallback>[];
   /** A `cstring` is copied. The library still owns the original. */
   readonly returns: CFunction["returns"];
@@ -43,8 +44,20 @@ const runtime = {
 // A getter can change the ABI even between two reads during construction.
 // Check the same private argument list that dispatch will use.
 function captureFunctions(declarations: BloodDeclarations) {
+  const signatures = new Map<string, BloodFunction>();
   return Object.entries(declarations).map(([name, form]) => {
     const args = [...form.args];
+    const { symbol = name, returns } = form;
+    // The adapter and the user's methods share one library. Shadowing
+    // either end could turn a user call into a runtime operation.
+    for (const key of [name, symbol]) {
+      if (typeof key !== "string" || !key || key.includes("\0"))
+        throw new TypeError("Pass a nonempty Blood name without a zero character.");
+      if (Object.hasOwn(runtime, key) || Object.hasOwn(moduleRuntime, key))
+        throw new TypeError(key + " belongs to the Blood runtime.");
+    }
+    if (name === "close" || name === "then")
+      throw new TypeError("Use another method name and set symbol to " + name + ".");
     // Blood keeps the record of a crash on the thread that ran the call. A `later` call runs on
     // another thread, and a callback can enter the library again and erase the record.
     if (form.later || args.some((type) => typeof type === "object" && "callback" in type))
@@ -53,12 +66,19 @@ function captureFunctions(declarations: BloodDeclarations) {
           name +
           " there.",
       );
-    // Native callers can supply a C symbol alias alongside the Blood signature.
-    const { symbol }: CFunction = form;
-    return [
-      name,
-      { args, returns: form.returns, ...(symbol === undefined ? {} : { symbol }) },
-    ] as const;
+    // Wasm checks one signature per export. An alias must never replace
+    // another method's validation, even when both accept JS numbers.
+    const previous = signatures.get(symbol);
+    if (
+      previous &&
+      (returns !== previous.returns ||
+        args.length !== previous.args.length ||
+        args.some((type, i) => type !== previous.args[i]))
+    )
+      throw new TypeError("Use one Blood signature for " + symbol + ".");
+    const captured = { args, returns, symbol };
+    signatures.set(symbol, captured);
+    return [name, captured] as const;
   });
 }
 
@@ -71,7 +91,6 @@ export function bloodLibrary<const D extends BloodDeclarations>(
   declarations: D,
 ): Binding<CLibrary<D>> {
   const functions = captureFunctions(declarations);
-  // Ours last, so a declaration of the same name cannot replace the crash check.
   const library = cLibrary(file, { ...Object.fromEntries(functions), ...runtime });
   return adapted(library, (exports, release) => {
     const calls = exports as CLibrary<typeof runtime> &
@@ -165,16 +184,15 @@ export function bloodModule<const D extends BloodDeclarations>(
   source: WasmSource | (() => WasmSource),
   declarations: D,
 ): Binding<CLibrary<D>> {
-  const required: Record<string, WasmSignature> = {};
+  const required: Record<string, WasmSignature> = Object.create(null);
   const functions = captureFunctions(declarations);
-  for (const [name, { args, returns }] of functions)
-    required[name] = {
+  for (const [name, { symbol, args, returns }] of functions)
+    required[symbol] ??= {
       parameters: args.flatMap((type) =>
         type === "bytes+usize" || type === "bytes+u32" ? ["i32", "i32"] : [carrier(type, name)],
       ),
       result: returns === "void" ? "void" : carrier(returns, name),
     };
-  // Ours last, for the same reason as above.
   return moduleBinding(source, { ...required, ...moduleRuntime }, {}, (exports, { memory }) => {
     if (!memory) throw new Error("The module does not export its memory.");
     const calls = exports as Record<string, (...raw: unknown[]) => number | bigint | undefined>;
@@ -191,7 +209,7 @@ export function bloodModule<const D extends BloodDeclarations>(
       return at;
     }
 
-    function method(name: string, { args, returns }: BloodFunction) {
+    function method(name: string, { args, returns, symbol = name }: BloodFunction) {
       return (...given: unknown[]) => {
         let entered = false;
         const lent: { at: number; bytes: Uint8Array; back: boolean }[] = [];
@@ -219,7 +237,7 @@ export function bloodModule<const D extends BloodDeclarations>(
           let answer: number | bigint | undefined;
           entered = true;
           try {
-            answer = calls[name]!(...raw);
+            answer = calls[symbol]!(...raw);
           } catch (cause) {
             crashed = true;
             // The record starts with the number that `blood_last_trap_code` gives natively.

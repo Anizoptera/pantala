@@ -240,7 +240,8 @@ opened.value.crash_divide(1, 0); // throws, effect: "uncertain", code: 2
 
 Copy the declarations from the header Blood writes. They follow the same rules as [a C library](#call-a-c-library), and a slice `[u8]` is `bytes+usize`. After a crash, whatever the function already changed stays changed, and the next call works.
 
-- **Both builds capture the declaration when you create the binding.** Create a new binding to change a signature. A later edit must never change how a checked call reads its answer.
+- **Both builds capture the declaration when you create the binding.** Set `symbol` to call an export under a different method name. Give every alias of that export the same signature. Keep the runtime's thread, allocator and crash functions out of the declarations. Create a new binding to change a signature.
+- **Mixed offers.** A missing native loader blocks that route before entry. Supply both builds with `prefer(bloodLibrary(file, declarations), bloodModule(bytes, declarations))` to keep Wasm available. Loading a broken library ends the search.
 - **No `later` and no callbacks.** The note stays on the thread that ran the call, and a nested call can erase it. For long work open the library in a `Worker`.
 - **Keep the default runtime names.** A library built with `--rt-prefix` does not open.
 - **Startup failure.** If thread setup throws, the binding releases the library. Inspect `error.causes` for setup and cleanup failures before retrying.

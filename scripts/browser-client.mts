@@ -4,7 +4,7 @@ import { checkBridgeShapes } from "./bridge-shapes-client.mts";
 import { checkEveryEnding } from "./every-ending.mts";
 // @ts-ignore The import exists only there.
 import { lifeCycles } from "./lifeCycles.ts";
-import { wasmCalls } from "native-boundary/binding";
+import { offerBuilds } from "native-boundary/binding";
 import type { WasmSource } from "native-boundary/binding";
 
 // A response still on its way is no module, and neither are bytes that lost their view.
@@ -19,7 +19,15 @@ export const either = (module: WebAssembly.Module, bytes: Uint8Array): WasmSourc
 
 export async function checkWithoutServer(service: WasmSource, blood: WasmSource) {
   await checkBridgeShapes(undefined, service);
-  await checkEveryEnding(wasmCalls(service, lifeCycles), 10);
-  await checkBloodModule(blood);
+  // The same bundle can run on a server. Absent loaders must leave Wasm reachable.
+  await checkEveryEnding(
+    offerBuilds(lifeCycles, {
+      native: "/service.so",
+      addon: { file: "/service.node", serve: "serve" },
+      wasm: service,
+    }),
+    10,
+  );
+  await checkBloodModule(blood, "/crash.so");
   return "passed";
 }

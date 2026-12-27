@@ -29,6 +29,7 @@ assert.match(byZero.message, /crash_divide.*division_by_zero/s);
 // The next call on this thread is unaffected, through either opening.
 assert.equal(second.crash_divide(7, 2), 3);
 assert.equal(first.crash_half(5), 2.5);
+assert.equal(first.half(5), 2.5);
 // A function without an answer can crash too, after changing the caller's bytes.
 const bytes = new Uint8Array(4);
 assert.equal(crashed(() => first.crash_fill(bytes, 7, 2)).effect, "uncertain");
@@ -70,6 +71,15 @@ assert.throws(
 
 // The other build of the same library. It takes the same declarations and stands in for the first.
 const build = readFileSync(moduleFile);
+const conflict = { ...declarations, crash_half: { args: ["i32"], returns: "f64" } } as const;
+assert.throws(() => bloodLibrary(file, conflict), /signature/);
+assert.throws(() => bloodModule(build, conflict), /signature/);
+for (const reserved of ["blood_thread_leave", "blood_free", "__blood_last_trap_ptr"]) {
+  for (const forms of [{ [reserved]: half }, { half: { ...half, symbol: reserved } }]) {
+    assert.throws(() => bloodLibrary(file, forms), /runtime/);
+    assert.throws(() => bloodModule(build, forms), /runtime/);
+  }
+}
 // Node types leave WebAssembly out.
 const { Module, validate } = Reflect.get(globalThis, "WebAssembly");
 if (validate(build)) await checkBothBuilds(file, build);
