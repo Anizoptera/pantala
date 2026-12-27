@@ -77,6 +77,24 @@ async function live(service: LifeCycles & { close(): void }, watch: LifeCycles, 
     setTimeout(() => stop.abort(), draw(3));
     await answer.then((thing) => thing.close(), nothing);
   };
+  // An object can be asked on its own, and closing the service must wait for that call too.
+  const first = await service.work(++lastNumber, 0, () => 1);
+  assert(first.ok);
+  const [kept, ...others] = first.value;
+  const name = kept!.number();
+  closes(others);
+  const askObject = async () => assert.equal(await kept!.numberLater(), name);
+  // Cancelled work that computes on keeps every place, so whoever comes next has to wait.
+  const crowd = async () => {
+    const stop = new AbortController();
+    const all = Array.from({ length: LIMIT }, () =>
+      service
+        .work((lastNumber += 3 - (lastNumber % 3)), 0, () => 1, stop.signal)
+        .then((made) => closes(made.ok ? made.value : [made.error]), nothing),
+    );
+    setTimeout(() => stop.abort(), draw(2));
+    await Promise.all(all);
+  };
   const read = async () => {
     let left = draw(80);
     try {
@@ -93,15 +111,21 @@ async function live(service: LifeCycles & { close(): void }, watch: LifeCycles, 
   // A closed module cannot be asked what it counted.
   const closesAt = watch === service || draw(3) ? -1 : draw(30);
   for (let step = 0; step < 30; step++) {
-    if (step === closesAt) service.close();
+    if (step === closesAt) {
+      // Whatever was let in before gets its answer, even if it has to wait for a place first.
+      if (draw(2)) all.push(crowd());
+      if (draw(2)) all.push(askObject());
+      service.close();
+    }
     const refused = closesAt >= 0 && step >= closesAt;
-    const kind = draw(8);
+    const kind = draw(10);
     // A closed service refuses at once what would otherwise return a promise or an iterator.
-    const started = (kind < 6 ? work : kind === 6 ? stopLate : read)();
+    const started = (kind < 6 ? work : [stopLate, read, askObject, crowd][kind - 6]!)();
     all.push(refused ? started.catch(nothing) : started);
     if (!draw(6)) await pause(draw(2));
   }
   await Promise.all(all);
+  kept!.close();
 }
 
 /** Resolves once `done`, or tells what is still there. */

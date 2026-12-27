@@ -391,8 +391,24 @@ function openService<T extends object>(
   const pending = new Map<number, Pending>();
   /** How to free the place of each cancelled call whose work has not ended. */
   const leaving = new Map<number, () => void>();
-  /** Calls that have no place yet. */
-  let waiting = 0;
+  /**
+   * Calls that were let in and have not ended, made on the service or on one of its objects. Only
+   * this count decides when the port and the library may go and when the process may end.
+   */
+  let accepted = 0;
+  let awake = false;
+  function stayAwake() {
+    awake = true;
+    host?.busy();
+  }
+  function ended() {
+    if (--accepted) return;
+    if (closing) shut();
+    else if (awake) {
+      awake = false;
+      host?.idle();
+    }
+  }
   function submissionId(outcome: number, bytes: Uint8Array): number {
     if (outcome >= REFUSED) throw new ProducerFailure(decoder.decode(bytes));
     // Rust writes a positive u32 in decimal. Rounding or truncating a damaged
@@ -579,11 +595,16 @@ function openService<T extends object>(
   }
 
   function method(form: CallForm, number: number, part: Part, identify?: () => number) {
-    // Conversion can run getters. An abort event already delivered there will never
-    // reach a new waiter, and a closed service may already have released its port.
-    function checkAdmission(signal?: Withdrawal) {
-      if (signal?.aborted) throw cancelled(form, false, signal.reason);
+    /** Every call that gets past this has to reach `ended`. */
+    function letIn(signal?: Withdrawal) {
       if (closing) throw callFailure("The service is closed.", "none");
+      stillWanted(signal);
+      accepted++;
+    }
+    // Conversion can run getters, and a wait can take any time. Either can cancel the call or close
+    // its object. An abort event already delivered there will never reach a new waiter.
+    function stillWanted(signal?: Withdrawal) {
+      if (signal?.aborted) throw cancelled(form, false, signal.reason);
       return identify?.();
     }
     const call = <Result>(
@@ -593,7 +614,7 @@ function openService<T extends object>(
       signal?: Withdrawal,
       admit?: (bytes: number) => void,
     ) => {
-      const object = checkAdmission(signal);
+      const object = stillWanted(signal);
       const outer = thrown;
       thrown = undefined;
       const current = lane();
@@ -602,7 +623,7 @@ function openService<T extends object>(
         const { length, bytes } =
           prepared ?? encode(service, form, args, object, () => current.request());
         if (!prepared) {
-          checkAdmission(signal);
+          stillWanted(signal);
           admit?.(length);
         }
         const packed = current.enter(((port << CALL_BITS) | number) >>> 0, length, bytes);
@@ -628,11 +649,14 @@ function openService<T extends object>(
       const directReply = (outcome: number, bytes: Uint8Array) =>
         settle(form, outcome, bytes, part);
       return (...args: unknown[]) => {
-        const slots = lend(form, args);
+        letIn();
+        let slots: number[] | undefined;
         try {
+          slots = lend(form, args);
           return call(args, directReply);
         } finally {
           reclaim(slots);
+          ended();
         }
       };
     }
@@ -650,9 +674,9 @@ function openService<T extends object>(
           cause,
         });
       }
-      checkAdmission(signal);
-      const slots = lend(form, args);
-      const turn = reserve?.(signal);
+      letIn(signal);
+      let slots: number[] | undefined;
+      let turn: ReturnType<NonNullable<typeof reserve>> | undefined;
       let holds: number | undefined;
       // The size is known only once the arguments are converted. Nothing entered Rust before that.
       const admit = (bytes: number) => {
@@ -666,32 +690,30 @@ function openService<T extends object>(
           );
         holds = bytes;
       };
-      const forgetInput = () => {
-        if (holds !== undefined) part.input.give(holds);
-        holds = undefined;
-      };
-      const free = () => {
+      /** Its functions and arguments end with the promise. Its place ends with the work. */
+      const end = (stillRuns?: number) => {
         reclaim(slots);
-        forgetInput();
-        turn?.release();
+        if (holds !== undefined) part.input.give(holds);
+        if (turn && stillRuns !== undefined) leaving.set(stillRuns, () => turn?.release());
+        else turn?.release();
+        ended();
       };
       let id: number;
       try {
+        slots = lend(form, args);
+        turn = reserve?.(signal);
         let prepared: Request | undefined;
         if (turn?.ready) {
           prepared = encode(service, form, args, identify?.());
           admit(prepared.length);
           // A small subview may keep a much larger caller buffer alive.
           args.length = 0;
-          waiting++;
-          host?.busy();
+          stayAwake();
           await turn.ready;
-          waiting--;
         }
         id = call(args, submissionId, prepared, signal, admit);
       } catch (error) {
-        free();
-        settleDown();
+        end();
         throw error;
       }
       return new Promise((resolve, reject) => {
@@ -738,31 +760,16 @@ function openService<T extends object>(
             // still registered for this receipt can return the place.
             if (pending.get(id) !== recipient) return;
             pending.delete(id);
-            // Its functions end with the promise. Its place ends with the work.
-            reclaim(slots);
-            forgetInput();
-            if (turn && runsOn) leaving.set(id, () => turn.release());
-            else turn?.release();
             signal?.forget(abort);
-            settleDown();
+            end(runsOn ? id : undefined);
           },
         };
         pending.set(id, recipient);
         signal?.watch(abort);
-        host?.busy();
+        stayAwake();
         if (signal?.aborted) abort();
       });
     };
-  }
-
-  /** Let the process end, or the service, once nothing is owed any more. */
-  function settleDown() {
-    // A waiting call can depend on a place that cancelled work still holds. Without one, that work
-    // is no reason to stay.
-    if (pending.size || waiting) return;
-    // A damaged port reports here once per call and once for itself.
-    if (closing) return port ? shut() : undefined;
-    host?.idle();
   }
 
   // Runs when Rust says its queue is no longer empty. It says so once, so whoever stops early has
@@ -796,7 +803,6 @@ function openService<T extends object>(
         leaving.delete(id);
         release();
       }
-      settleDown();
     }
   }
 
@@ -810,8 +816,7 @@ function openService<T extends object>(
     const release = leaving.get(id);
     if (release && event[0] === STOPPED) {
       leaving.delete(id);
-      release();
-      return settleDown();
+      return release();
     }
     if (!call) {
       // Rust ignores stale IDs. Trusting DONE here could strand a question.
@@ -900,7 +905,7 @@ function openService<T extends object>(
     /** Refuse new calls now. Release everything once the accepted ones have answered. */
     release() {
       closing = true;
-      if (!pending.size) shut();
+      if (!accepted) shut();
     },
   };
 }
