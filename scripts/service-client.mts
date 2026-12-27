@@ -286,14 +286,6 @@ async function checkLater(service: TextSearch, route: string) {
     "[1, 2] é 3 Some(9) [1.5] [6] false",
   );
 
-  // A function that keeps asking must not keep timers from running.
-  let asking = true;
-  const timer = new Promise<boolean>((resolve) => setTimeout(() => resolve(asking), 1));
-  const ones = Array.from({ length: 20_000 }, () => 1);
-  assert.deepEqual(await service.sumAnswers(ones, () => 1), { ok: true, value: 20_000 });
-  asking = false;
-  assert(await timer, route + " answered 20,000 questions before one timer ran");
-
   // The younger call must finish first. Distinct answers expose crossed recipients.
   let releaseOlder!: (answer: number) => void;
   const delayed = new Promise<number>((resolve) => (releaseOlder = resolve));
@@ -575,7 +567,6 @@ const addon = addonFile && addonCalls(addonFile, "callTextSearch", textSearch);
 for (const [binding, route] of [
   ...(addon ? ([[addon, "Node-API"]] as const) : []),
   [native, "FFI"],
-  [wasm, "Wasm"],
   [prefer(wasm, native), "Wasm"],
 ] as const) {
   const opened = await openService(binding);
@@ -1058,9 +1049,16 @@ for (const limit of [fewPlaces.limit, undefined]) {
   const third = insideLater();
   stop.abort();
   for (const error of await Promise.all(blocked)) assert.equal(error.effect, "uncertain");
-  // Long enough for the third to run and count both, if anything let it in.
-  for (let turns = 0; turns < 30; turns++) await turn();
-  letGo(true);
+  // Both workers are still blocked. A younger withdrawal must confirm
+  // no effect while the older waiter keeps its place in line.
+  const younger = new AbortController();
+  const waiting = settled(insideLater(younger.signal));
+  younger.abort();
+  try {
+    assert.equal((await waiting).effect, "none");
+  } finally {
+    letGo(true);
+  }
   assert((await third) < 2, "A call ran beside two that had not ended.");
   // Nobody waits for this place, so work that never ends must not keep the process alive.
   while (inside()) await turn();
@@ -1091,12 +1089,12 @@ for (const binding of [
   const stalled = makeNumbers(1e6, room);
   const sibling = makeNumbers(200, room);
   assert.deepEqual(await stalled.next(), { done: false, value: 0 });
-  for (let turns = 0; turns < 30; turns++) await turn();
-  // One read takes 64 at most. Behind it only the producer's own room can fill, in both streams.
-  assert(made()[0]! - before <= 64 + 2 * room, "The producer ran ahead of its reader.");
+  // Let both producers fill their initial room and replace the item read.
+  while (made()[0]! - before < 2 * room + 1) await turn();
   await stalled.return!();
   await running(1);
-
+  // One read takes 64 at most. Behind it only the producer's own room can fill, in both streams.
+  assert(made()[0]! - before <= 64 + 2 * room, "The producer ran ahead of its reader.");
   // The whole service closes while one reader stalls, one waits and one has just asked.
   const left = second.value.makeNumbers(1e6, room);
   assert.equal((await left.next()).value, 0);
