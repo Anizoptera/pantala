@@ -8,7 +8,7 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 - [ ] Check that a failed adapter setup releases the acquired library exactly once and keeps both errors. Edits: acquisition, binding tests.
 - [ ] Revoke a grant during C conversion. Require zero native entries and no retained callbacks. Edits: C dispatch, installed client.
-- [ ] Verify that each C call declared asynchronous returns a promise even when conversion or admission fails. Edits: C dispatch, installed client.
+- [ ] Check the C failure channel before and after submission. Preserve synchronous refusal of a closed library as required by the existing caller. Edits: C client, README.
 - [ ] Compare Blood operations across native and Wasm, including aliases, runtime names and rejected declarations. Edits: Blood declarations, clients.
 - [ ] Challenge generator, service, C, Wasm and Blood coverage against the reference and consumer inventory. Separate solved operations from unsupported substitutions and stale artifact comparisons. Edits: compatibility.
 - [ ] Keep [timing errors](docs/measurements.md#turns-of-about-2-ms) visible independently of successful dispatch. Check for avoidable synchronous work before drawing conclusions from host delays.

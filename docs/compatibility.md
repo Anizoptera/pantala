@@ -84,6 +84,8 @@ A reference shows what callers need. It never makes its interface a requirement.
 
 ## Before you call something covered
 
+For readiness start with each [HLD](../HLD.md) capability and the consumer inventory. Pair each promised operation with its failure path, actual dispatch and final release. A package pass cannot stand in for a consumer, or a generated service for a foreign call.
+
 Record the consumer revision, library revision, packed artifact identity, host, operation, selected route and observed result together. Reproduce the failure when an operation is withheld. A previous comparison survives as evidence for those inputs alone.
 
 - **Start from the caller, not from our tests.** List what its ordinary entry point needs, including generators that read the declarations. A case nobody wrote down stays invisible behind passing checks.
