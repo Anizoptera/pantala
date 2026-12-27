@@ -62,6 +62,10 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+**Whole-route check.** Use the uninstrumented `3e56d30` archive (SHA-256 `2f0511805ebeb77fa583a864e3a240fc8cb84cda51046e001d154aed003710ca`), stripped macOS examples on existing paths and [the comparison](../scripts/compare-routes.mts) sequentially in fresh processes with Node old space at 512 MB. All twelve routes matched. No 32 ms error occurred. Gaps over 8 ms were Bun automatic opening (8.78), Deno automatic opening (9.75), Deno FFI callbacks (8.61) and Deno addon first delivery and two ports (18.88 and 13.52).
+
+On Node automatic FFI the million-number job reached 5.65 ms elapsed and 4.43 ms CPU in one interval. Submission used 2.60 ms CPU. With a matching typed array the peak interval used 0.31 ms CPU. Both kept the original values after immediate mutation. Prefer typed input when the caller already has it. Converting a plain list before timing would hide work.
+
 **Separate inspection from entry.** With the stripped macOS example and a new process per case, open a missing path first through `nativeCalls` on Deno. Switching from `node:fs` to native stat reduced CPU from 4.80 to 1.01 ms for a fresh open and 3.47 to 0.53 ms for a cached one. Both packed clients refused a missing path and a directory, reported a failed check for a child of a regular file and reversed text on a real library. Inspection cannot bound entry. On separate fresh copies, time just the host FFI load of the search symbol, then verify its type fingerprint.
 
 | Host | First load, elapsed / CPU (ms) | Same path loaded again, elapsed / CPU (ms) |
