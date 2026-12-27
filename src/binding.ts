@@ -382,7 +382,7 @@ export function statelessService<T extends object>(
     let stale: number[] | undefined;
     for (let i = 0; i < routes.length; i++) {
       const previous = settled[i];
-      const stopped = previous?.ok && serviceState.get(previous.value)?.stopped;
+      const stopped = previous?.ok && serviceState.get(previous.value)?.phase === "stopped";
       const cached = previous && !stopped ? reuse(routes[i]!, previous) : undefined;
       const opened = cached ?? open(i);
       if (opened.ok) return opened.value;

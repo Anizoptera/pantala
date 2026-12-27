@@ -31,6 +31,7 @@ import {
 import { withEffect } from "./explained";
 import { rollBack } from "./release";
 import { closedByUsing, requireAccess, serviceState } from "./ownership";
+import type { ServiceState } from "./ownership";
 import type { Withdrawal } from "./withdrawal";
 
 /** One module of an opened service. */
@@ -99,16 +100,10 @@ export function openService<T extends object>(
   // A call made inside a callback must not touch the buffers of the call around it.
   const lanes: Lane[] = [];
   let depth = 0;
-  const state = {
-    stopped: false,
-    interrupt() {
-      state.stopped = true;
-    },
-  };
+  const state: ServiceState & LaneOwner = { phase: "open", interrupt };
   const lane = () => (lanes[depth] ??= makeLane(depth, state));
   let port = 0;
   let host: PortHost | undefined;
-  let closing = false;
   const pending = new Map<number, Pending>();
   /** Return both the input budget and any worker place only after Rust drops the work. */
   const leaving = new Map<number, () => void>();
@@ -117,12 +112,17 @@ export function openService<T extends object>(
    * this count decides when the port and the library may go and when the process may end.
    */
   let accepted = 0;
+  function requireRunning() {
+    if (state.phase === "stopped")
+      throw callFailure("The service stopped. Open a new service.", "none");
+  }
   function requireOpen() {
-    if (closing) throw callFailure("The service is closed.", "none");
+    requireRunning();
+    if (state.phase === "closing") throw callFailure("The service is closed.", "none");
   }
   // A queued pull owns the port even before we know whether it needs a native poll.
   function holdRead() {
-    if (closing) return undefined;
+    if (state.phase !== "open") return undefined;
     accepted++;
     return ended;
   }
@@ -134,7 +134,7 @@ export function openService<T extends object>(
   }
   function ended() {
     if (--accepted) return;
-    if (closing) shut();
+    if (state.phase !== "open") shut();
     else if (awake) {
       awake = false;
       host?.idle();
@@ -296,7 +296,7 @@ export function openService<T extends object>(
         active: {
           run: argument as (...args: unknown[]) => unknown,
           service,
-          send: replyToCallback,
+          send: sendAnswer,
         },
       });
       args[index] = lastFunction;
@@ -328,7 +328,7 @@ export function openService<T extends object>(
     function stillWanted(signal?: Withdrawal) {
       // A call admitted before waiter loss can resume from the queue
       // afterwards. Ordinary close, in contrast, lets it finish.
-      if (state.stopped) throw callFailure("The service stopped. Open a new service.", "none");
+      requireRunning();
       if (signal?.aborted) throw cancelled(form, false, signal.reason);
       return identify?.();
     }
@@ -576,11 +576,13 @@ export function openService<T extends object>(
   }
 
   function interrupt(cause: unknown) {
-    // Neither a lost waiter nor an unreadable event can identify which
-    // calls ran. Stop admission before returning a place to the queue.
-    state.stopped = true;
+    if (state.phase === "stopped") return;
+    // A direct trap can strand unrelated promises with no further wakeup.
+    // Stop before handing back capacity. The last admission still owns shutdown.
+    const idle = state.phase === "open" && !accepted;
+    state.phase = "stopped";
     reading = undefined;
-    release();
+    if (idle && port) shut();
     for (const call of pending.values()) {
       call.reject(callFailure(call.form.name + " was interrupted.", "uncertain", { cause }));
       call.finish();
@@ -642,6 +644,16 @@ export function openService<T extends object>(
     }
   }
 
+  // A delayed answer has no caller on the stack to catch a transport
+  // failure. Reject the waiting calls instead of losing the rejection.
+  function sendAnswer(bytes: Uint8Array) {
+    try {
+      replyToCallback(bytes);
+    } catch (cause) {
+      interrupt(cause);
+    }
+  }
+
   function replyToCallback(bytes: Uint8Array) {
     if (port) request(ANSWER, bytes);
     host?.poke?.();
@@ -691,8 +703,8 @@ export function openService<T extends object>(
   // The caller and the event source can both end this service. The
   // last admission owns shutdown if either requests it while busy.
   function release() {
-    if (closing) return;
-    closing = true;
+    if (state.phase !== "open") return;
+    state.phase = "closing";
     if (!accepted) shut();
   }
   return { exports: methods, release };

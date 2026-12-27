@@ -5,7 +5,8 @@ import type { Closable } from "./binding";
 
 // Generated services count every admission themselves, including calls through objects.
 // The cached view must see a trap in the same instance before it reads another argument.
-export const serviceState = new WeakMap<object, { stopped: boolean }>();
+export type ServiceState = { phase: "open" | "closing" | "stopped" };
+export const serviceState = new WeakMap<object, Readonly<ServiceState>>();
 
 export type Owner<T> = {
   methods: T;

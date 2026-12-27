@@ -3,6 +3,7 @@ import { explained } from "./explained";
 import { callFailure } from "./calls-failures";
 import { COLLECT, RESERVE } from "./calls-wire";
 import type { Entry } from "./calls-wire";
+import type { ServiceState } from "./ownership";
 
 /** Moves bytes into and out of the memory Rust can reach. */
 export interface Lane {
@@ -16,8 +17,7 @@ export interface Lane {
 }
 
 // A lane can detect a trap. Only the service owns the calls it affects.
-export type LaneOwner = {
-  readonly stopped: boolean;
+export type LaneOwner = Readonly<ServiceState> & {
   interrupt(cause: unknown): void;
 };
 
@@ -50,7 +50,7 @@ export function wasmLanes(entry: Entry, memory: { readonly buffer: ArrayBuffer }
   return (depth: number, owner: LaneOwner): Lane => {
     // Reserve and collect also enter Rust. A trap in any lane retires the whole instance.
     const invoke: Entry = (...args) => {
-      if (owner.stopped)
+      if (owner.phase === "stopped")
         throw callFailure("The module stopped during an earlier call. Open a new service.", "none");
       try {
         return entry(...args);
