@@ -12,8 +12,6 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 Start with the service's generated contracts. [Dependency removal and protocol tests](docs/measurements.md#installed-binding-clients) cover the release graph, database test graph, request schemas and session replay. Keep the upstream generator excluded. Reopen that decision only for a demonstrated service need.
 
-- [ ] Trace service export roots from the writers to application imports. Edits: caller requirements. An omitted root must remain visible even if its adapter disappears.
-- [ ] Regenerate those exports together in isolation. Edits: affected declarations and generators. Compare clean output against the committed contracts with inherited generation disabled.
 - [ ] Compile the downstream readers against that output. Edits: service readers. Withhold a required field and locate the failing reader.
 - [ ] Build the combined library from the verified service revision in isolation. Edits: release inputs. The interrupted release build cleared patch checks but produced no verified artifact. Require a fresh binary before bundling.
 - [ ] Verify the ordinary CLI with that library. Edits: isolated package links and bundle. Require a native integrity result on a disposable database. Reject resolution through live workspace packages.
@@ -33,11 +31,12 @@ Start with the service's generated contracts. [Dependency removal and protocol t
 
 The [installed C client](scripts/c-client.mts) exercises competing variadic aliases on one worker and compares offsets with C after declaration changes. It checks view bounds, sparse writes, inherited field names, single argument reads and immediate and retained callbacks after revoking the caller’s declarations.
 
+Two laws judge every call on every host: [each value](scripts/every-value.mts) arrives as itself or is refused, and [each lifetime](scripts/every-ending.mts) ends clean in any order.
+
 Use [source requirements](docs/compatibility.md#proof-of-coverage) for the operation under review. Extend the existing outside clients. Do not build a parallel registry of implementation names.
 
 The [development service inventory](docs/measurements.md#installed-binding-clients) matches Rust modules, tables and binary exports, including the separately opened highlighter.
 
-- [ ] Reconcile pinned references with their public interfaces and upstream examples. Edits: [bridge comparisons](docs/compatibility.md#other-bridges). For each capability identify the preserved outcome, counterexample or evidence for exclusion. Removing a local example cannot remove the obligation.
 - [ ] Reconcile host capabilities independently of available bindings. Edits: host expectations. Vary permissions and target builds. Separate unavailable prerequisites from unsupported operations.
 - [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
 - [ ] Enforce [exposure limits](docs/boundary.md#release-exposure) before choosing routes. Edits: generation and artifact checks. Inspect JS, native paths, stderr, errors and unused fallback code separately.
@@ -47,14 +46,9 @@ The [development service inventory](docs/measurements.md#installed-binding-clien
 
 The [Blood client](scripts/blood-client.mts) checks single-read native declarations and recovery after signature refusal. The [Wasm client](scripts/blood-module-client.mts) changes declarations before opening. Emulated Linux x64 Bun verifies the compile veto on both threads without executing the Wasm build.
 
-## Rust declarations and migration
+## Rust declarations
 
-- [ ] Check published [ts-rs](docs/compatibility.md#rust-to-typescript) trait and derive users. Edits: derive and integration clients. Compile manual implementations, overrides and aliases. Compare diagnostics.
-- [ ] Check optional type mappings in isolation. Edits: Cargo features, types and clients. Separate published cases from later additions and build without default features.
-- [ ] Verify [directional wire types](docs/compatibility.md#shared-types-in-installed-calls). Edits: generator and installed codecs. Change a nested field once. Cross old and new writers, readers and callbacks against actual serialized values.
-- [ ] Prevent mixed exports on interruption. Edits: export publisher. Stop between writes and require a complete old or new set without stale files.
-- [ ] Preserve [downstream generation](docs/measurements.md#declaration-consumers). Edits: exporter and dependent generators. Resolve qualified imports and verify finite values through the final decoder.
-- [ ] Automate breaking migrations. Edits: migration tooling, manifests, imports and generated outputs. Preview changes, interrupt and resume, rerun without edits and compile existing clients. Keep the compiler out of runtime bundles.
+[The original suite, its exported files and Serde itself](docs/measurements.md#installed-binding-clients) judge the generator. Six families of service contracts regenerate without `ts-rs`.
 
 ## Calls under load
 
@@ -63,31 +57,15 @@ A producer thread behind a [bounded channel](README.md#call-rust-from-javascript
 
 ## Foreign calls
 
-Compare [host interfaces](docs/compatibility.md#foreign-calls) in Bun, Node.js, Deno order. Use the actual callee and both Linux architectures. A refusal documents a limit. It does not settle whether a different implementation can preserve the call. Where a host refuses a C call, a [Rust function around it](README.md#call-a-c-library) is the route.
-
-- [ ] Resolve code and exported data independently. Edits: C bindings and clients. Check library and process lookup with missing symbols and denied access.
-- [ ] Verify runtime C compilation. Edits: host adapter and client. Disable compilation while keeping ordinary library calls available.
-- [ ] Verify [foreign-thread callbacks](docs/boundary.md#native-calls-to-js), including Node restrictions. Edits: C hosts and callback client. Separate notification from returning an answer. Close during registration, delivery and return.
-- [ ] Verify caller memory against Koffi, napi-rs and wasm-bindgen cases. Edits: span bindings and installed clients. Require explicit copy or live semantics through detachment, growth, cancellation and release.
+Compare [host interfaces](docs/compatibility.md#foreign-calls) in Bun, Node.js, Deno order. Use the actual callee and both Linux architectures. A refusal documents a limit. It does not settle whether a different implementation can preserve the call. Where a host refuses a C call, a [Rust function around it](README.md#call-a-c-library) is the route. The [C client](scripts/c-client.mts) settles functions, data, runtime compilation, callbacks and lent memory.
 
 ## WebAssembly
 
-- [ ] Bind [signature evidence](docs/compatibility.md#wasm-bindings) to compiled artifacts. Edits: Wasm loader and generator. Change a return width under identical names. Reject before startup where signatures are promised.
-- [ ] Verify imports and exports independently on each server. Edits: Wasm clients. Share code across instances, grow memory, withdraw one caller and trap during startup. Preserve the sibling without replay.
-- [ ] Compare wasm-bindgen callbacks and suspension on browser and edge hosts. Edits: browser client and Worker tests. Verify the return reaches Wasm before dependent work.
+The [module client](scripts/wasm-client.mts) settles signatures, imports, instances, memory growth and traps on each server. The [bridge client](scripts/browser-client.mts) runs in browsers and in workerd.
 
 ## Reference decisions
 
-Use the [observable differences](docs/compatibility.md#other-bridges) to decide whether a caller needs a new path. Compare eliminating the cost with improving the reference mechanism. Measure the same outcome, including failure and cleanup. Edits: the corresponding installed comparison and its contract. Keep private callers under their aliases. These comparisons grant no migration rights.
-
-- [ ] napi-rs generator input. Compare a steered iterator with the method client through completion and early return. Check producer release and the last accepted input.
-- [ ] napi-rs function values. Compare callbacks inside records and returned functions with separate arguments and methods. Check capture, invocation after return and withdrawal.
-- [ ] napi-rs and wasm-bindgen properties. Compare construction failure, getter reads and setter effects with factory and method calls.
-- [ ] napi-rs, UniFFI and Neon errors. Distinguish domain values, thrown class identity and transport failure. Check what both Rust and JS receive on callback failure.
-- [ ] Neon host values. Check receivers, descriptors, thrown identity and environment lifetime where a plain value loses behavior.
-- [ ] wasm-bindgen and Neon host calls. Compare an explicit callback with host access under the same permissions. Check the returned answer and refusal of unauthorized calls.
-- [ ] UniFFI traits. Compare shared mutable state across methods, retained receivers and exactly one destructor.
-- [ ] Specta declarations. Compile equivalent Rust projections through both generators and compare installed TypeScript use.
+[Each difference](docs/compatibility.md#other-bridges) to napi-rs, wasm-bindgen, UniFFI, Neon, Specta and Koffi names its reason and the local case. Reopen one only for a caller. Use the [observable differences](docs/compatibility.md#other-bridges) to decide whether a caller needs a new path. Compare eliminating the cost with improving the reference mechanism. Measure the same outcome, including failure and cleanup. Edits: the corresponding installed comparison and its contract. Keep private callers under their aliases. These comparisons grant no migration rights.
 
 ## Comparisons without migration rights
 
@@ -128,4 +106,5 @@ Keep [Blood experimental](README.md#call-a-blood-library-experimental). These pr
 - [ ] Verify the exact candidate from an isolated registry in each consumer. Edits: release inputs. Resolve actual artifacts, build all affected outputs and rerun [Linux checks](AGENTS.md#rules) on the release revision.
 - [ ] Publish only on explicit instruction. Edits: authorized release metadata. Match published artifacts to the verified candidate. A release grants no push or merge permission.
 - [ ] After release, replace the UUID trial's local dependency and regenerate. Edits: manifest, lockfile and installed package. Rerun all routes before an authorized merge. Hold main pushes until release.
+- [ ] Automate breaking migrations. Edits: migration tooling, manifests, imports and generated outputs. Preview changes, interrupt and resume, rerun without edits and compile existing clients. Keep the compiler out of runtime bundles.
 - [ ] After release, replace the terminal patch's local path and bundled JS. Edits: manifest, lockfile and generated binding. Require both lab runtimes to pass on the released packages.
