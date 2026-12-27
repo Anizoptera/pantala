@@ -8,9 +8,15 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same trace, including CPU at the gap. A passing repeat cannot explain a stall. Keep actual answers, cancellation and natural exit in every comparison.
 
+### Opening and ownership
+
+- [ ] Reopen a generated FFI binding without loading the same resident code again. Compare repeated opens against a fresh binding, require independent callbacks and close, and retain grant checks. Edits: src/calls-hosts.ts, scripts/compare-routes.mts.
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms including repeated opens. Each host's FFI loader alone crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry. Count the loader even when inspection meets the target.
 - [ ] Keep worker startup below 4 ms on the parent. Deno FFI exceeded 32 ms before ready and the addon exceeded 8 ms. Include first use of a sibling.
 - [ ] Keep parent delivery below 4 ms through first and reused jobs on Node FFI and Deno addon. Require both replies and natural exit.
+
+### Input and delivery
+
 - [ ] Keep capture below 4 ms for a million plain numbers on Bun Wasm and Node Wasm, FFI and addon. Preserve one read per getter, immediate mutation and every prefix. Compare typed submission CPU. Edits: src/calls-input.ts.
 - [ ] Keep two-port delivery below 4 ms. Separate Bun Wasm poll CPU from decoding and Node automatic FFI scheduling. Check both complete results.
 - [ ] Keep Bun FFI row delivery below 4 ms including the automatic route. Compare every row with the direct result.
