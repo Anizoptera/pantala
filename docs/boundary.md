@@ -35,6 +35,8 @@ An offer may include a host API absent from this process. Keep that route in the
 
 A stateless service checks the selected instance before reading arguments. A trap retires all its lanes, including reserve and collect. Replace that instance on the next call. Never restart on the strength of a thrown error. A getter can throw another instance's refusal after doing work.
 
+Each stateless route owns its last opening result. A previous refusal can save a disk lookup while another route answers. Before failing, refresh only refusals carried over from an earlier call. A fresh failure gives no reason to repeat the same lookup or run a caller's loader twice. A failed initializer remains terminal.
+
 ## What an error promises
 
 Every failure says `effect: "none"` or `"uncertain"`. `"none"` is promised only where this library knows that the function was not entered: a refused argument, a full queue, a closed service, a cancellation before the start. Everything else is uncertain, also when the answer was merely lost. Whoever sees `"uncertain"` decides whether repeating is safe. The library never repeats by itself.
