@@ -66,6 +66,8 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+**First use versus reuse.** Run the [comparison](../scripts/compare-routes.mts) on macOS with archive SHA-256 `08e3f02b78a39a36ec3f41a672d707bc94799f9316b6e4d390cb3604eeae0351`, existing release FFI and Wasm files, one addon copy and Node old space 512 MB. Use fresh processes in automatic, FFI, addon, Wasm order on Bun, Node and Deno. All twelve routes returned the expected answers. Bun addon opening crossed the error threshold at **59.57 ms** with 4.88 ms of thread CPU. On Node addon the million-number plain list cost 8.75 ms of submission CPU versus 0.11 ms for the matching typed array. Both preserved every prefix after immediate mutation. These are individual observations, not bounds.
+
 **Reopening one binding.** Compare packed `9628ab5` and `d6704f5` with the same release library. In a fresh process per host and package, overlap two FFI services on one binding, check distinct callback sums and close one. Run batches of 100 opens, text reversals and closes in reused / fresh / fresh / reused binding order. Caller thread CPU in ms for the two reuse batches:
 
 | Host | Before | Resident symbols |

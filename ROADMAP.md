@@ -19,7 +19,8 @@ The [cold-file comparison](docs/measurements.md#turns-of-about-2-ms) separates d
 ### Input and delivery
 
 - [ ] Keep capture below 4 ms for a million plain numbers on Bun Wasm and Node Wasm, FFI and addon. Preserve one read per getter, immediate mutation and every prefix. Compare typed submission CPU. Edits: src/calls-input.ts.
-- [ ] Keep two-port delivery below 4 ms. Separate Bun Wasm poll CPU from decoding and Node automatic FFI scheduling. Check both complete results.
+- [ ] Keep two-port delivery below 4 ms. Separate Bun Wasm poll CPU from decoding and Node and Deno automatic FFI scheduling. Check both complete results.
+- [ ] Keep Node Wasm row delivery below 4 ms. Compare each row with the direct result and separate decoding CPU from scheduling.
 - [ ] Keep Bun FFI row delivery below 4 ms including the automatic route. Compare every row with the direct result.
 - [ ] Keep [Bun addon callbacks](docs/measurements.md#turns-of-about-2-ms) below 4 ms per turn. Require first progress, count and sum.
 - [ ] Keep [Node FFI streaming](docs/measurements.md#turns-of-about-2-ms) below 4 ms per turn. Check every row in order.
