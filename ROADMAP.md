@@ -7,7 +7,8 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 ## Frame checks
 
 - [ ] Compare the [loaded routes](docs/measurements.md#turns-of-about-2-ms) on a host where the package-free timer control stays below 32 ms. Preserve the error threshold for streams, callbacks, opening replies, rows, competing ports and typed input.
-- [ ] Separate submission, Wasm poll and delivery CPU on the million-number Bun and Deno jobs and two Bun ports. Require less than 4 ms per turn and unchanged answers.
+- [ ] Check the million-number snapshot on Bun and Deno Wasm under the same quiet conditions. Keep submission below 4 ms with the same results after mutation.
+- [ ] Check two Bun Wasm ports under the same quiet conditions. Keep poll and delivery below 4 ms with ordered results and early cancellation.
 
 ## First release
 

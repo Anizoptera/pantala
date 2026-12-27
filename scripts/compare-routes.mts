@@ -76,10 +76,14 @@ async function measure<T>(job: string, start: (first: () => void) => Promise<T>)
   const began = now();
   last = began;
   try {
+    // The first timer interval can include both capture and delivery.
+    // Charge synchronous work before the caller gets its promise separately.
+    const entering = cpuMs();
     const pending = start(() => {
       first ??= now();
     });
     const submit = now() - began;
+    const submitCpu = cpuMs() - entering;
     const answer = await pending;
     tick();
     const level = gap > 32 ? "error" : gap > 8 ? "warning" : gap >= 4 ? "over" : "ok";
@@ -90,6 +94,7 @@ async function measure<T>(job: string, start: (first: () => void) => Promise<T>)
         route,
         job,
         submit,
+        submitCpu,
         first: (first ?? last) - began,
         total: last - began,
         gap,

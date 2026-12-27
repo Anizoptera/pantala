@@ -10,7 +10,7 @@ Use the [documented order](../README.md#call-rust-from-javascript) for the callb
 
 Run [compare-routes.mts](../scripts/compare-routes.mts) once per route in separate processes with the same release builds and packed runtime. Check the actual route, direct answers, every row against the producer's JSON, callback count and running totals. Compare direct batch medians separately from opening, first async call, competing ports, stream progress, callback bursts and synchronous submission. The last timestamp measures the close request. Require natural process exit too.
 
-Exit 2 means all answers matched but a timer gap exceeded 32 ms. Exit 1 means the comparison failed or ended early. Even on exit 0 inspect every `over` and `warning` against the 4 ms goal. Compare `cpuAtGap` with `maxCpu` before attributing a late timer to work on the JS thread.
+Exit 2 means all answers matched but a timer gap exceeded 32 ms. Exit 1 means the comparison failed or ended early. Even on exit 0 inspect every `over` and `warning` against the 4 ms goal. Compare `cpuAtGap` with `maxCpu` before attributing a late timer to work on the JS thread. Use `submitCpu` for work before the promise returns. A timer interval can include submission and delivery together.
 
 | Call | Bun: FFI, addon, Wasm | Node: FFI, addon, Wasm | Deno: FFI, Wasm |
 |---|---|---|---|
@@ -60,6 +60,8 @@ For `runningTotal` on release FFI, compare a million ones before and after movin
 The largest gap was 140.66 ms on Bun FFI callbacks with 0.84 ms of thread CPU. Repeat the immediate loop control below without loading the package. All three hosts exceeded 32 ms there too (Bun 86.00, Node 37.94, Deno 41.51 ms). A route change cannot by itself guarantee that the host will run a timer.
 
 Also inspect CPU on exit 0. On Wasm, the million-number job reached 8.93 ms on Bun and 5.94 ms on Deno, and two ports reached 4.28 ms on Bun. The job includes delivery. These intervals cannot identify submission as the cause. A separate checked copy without the package took 2.34 ms on Bun and 1.95 ms on Deno. Keep the two measurements separate.
+
+In a separate instrumented pass, bracket each Wasm event request including collection. Deno's worst million-number interval took 5.88 ms CPU, 5.55 ms in submission and none in event requests. Bun spent 2.87 of 2.91 ms in submission. For two ports on Bun, requests accounted for 5.90 of 6.22 ms, submission 0.22 ms. A smaller column decode slice cannot reclaim that time. The example builds rows synchronously inside a future. Timing the request cannot separate construction, serialization and collection.
 
 **Cancellation can stall delivery without a single extra native poll.** Queue 32,768 reads on a silent stream, wait for the first poll, then return the iterator. Count `setImmediate` turns and sample thread CPU from return through settlement, excluding submission. On `d104273` Bun, Node and Deno each settled the entire queue in zero host turns on FFI and Wasm, consuming 6.88–25.36 ms. With the shared delivery budget all six yielded (4–17 turns in one pass). Peak intervals were 2.85–8.85 ms, with a 10.31 ms first interval on Node Wasm in a second pass. Total CPU can increase. Check order and yielding in the installed client. A cooperative check cannot interrupt a single promise reaction or a runtime pause.
 
