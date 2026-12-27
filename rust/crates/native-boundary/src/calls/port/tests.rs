@@ -64,8 +64,8 @@ fn a_waiting_question_keeps_the_original_argument_storage() {
     let allocation = args.spilled.as_ptr();
     let question = port.ask(12, args);
     // Holding two copies until enqueue would charge the cost even on withdrawal.
-    let queued = match &unpoisoned(&port.state).events[0] {
-        Event::Question { bytes, .. } => bytes.as_ptr(),
+    let queued = match &unpoisoned(&port.state).events.slots[0] {
+        Some(Event::Question { bytes, .. }) => bytes.as_ptr(),
         _ => panic!("missing callback"),
     };
     drop(question);
@@ -125,14 +125,17 @@ fn only_delivered_arguments_survive_withdrawal() {
         state.announce(Event::Stopped(call), &port.ready);
         call
     };
-    let (last, key) = send(1024);
-    for i in [0, 512, 1023]
-        .into_iter()
-        .chain((1..1023).filter(|i| i % 3 != 0 && *i != 512))
-    {
+    let mut withdraw = |i: usize| {
         let (question, abandoned) = pending[i].take().unwrap();
         drop(question);
         assert!(port.object::<u32>(abandoned).is_err());
+    };
+    withdraw(0);
+    withdraw(512);
+    let (last, key) = send(1024);
+    withdraw(1023);
+    for i in (1..1023).filter(|i| i % 3 != 0 && *i != 512) {
+        withdraw(i);
     }
     port.cancel(receipt, Receipts::All);
     for (slot, (question, delivered)) in pending
@@ -148,7 +151,9 @@ fn only_delivered_arguments_survive_withdrawal() {
         );
         port.release(delivered);
     }
-    assert_eq!(next(&port).unwrap()[0], STOPPED);
+    let stopped = next(&port).unwrap();
+    assert_eq!(stopped[0], STOPPED);
+    assert_eq!(stopped[4..], receipt.to_le_bytes());
     assert_eq!(next(&port).unwrap()[8..12], 1024_u32.to_le_bytes());
     drop(last);
     port.release(key);

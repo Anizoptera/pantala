@@ -48,7 +48,7 @@ struct State {
     invoke: Option<Invoke>,
     /// Counts up and is never reused while the port lives, so a stale number finds nothing.
     last_id: u32,
-    events: VecDeque<Event>,
+    events: Events,
     /// Set when the queue stops being empty or a call was cancelled, until the waiting thread
     /// noticed.
     rung: bool,
@@ -77,18 +77,23 @@ enum Event {
 }
 
 impl Event {
+    fn id(&self) -> u32 {
+        match self {
+            Self::Answer { id, .. } | Self::Question { id, .. } | Self::Stopped(id) => *id,
+        }
+    }
+
     // Both kinds of recipient draw from State::next_id. Never withdraw a
     // stop receipt or an answer that reports the effects of cooperative cleanup.
-    fn withdrawable(&self) -> Option<u32> {
-        match self {
-            Self::Answer {
-                id,
-                required: false,
-                ..
-            }
-            | Self::Question { id, .. } => Some(*id),
-            Self::Answer { required: true, .. } | Self::Stopped(_) => None,
-        }
+    fn removable(&self, id: u32) -> bool {
+        self.id() == id
+            && matches!(
+                self,
+                Self::Answer {
+                    required: false,
+                    ..
+                } | Self::Question { .. }
+            )
     }
 
     fn write(self, target: &mut Reply<'_>) {
@@ -289,16 +294,95 @@ pub(super) fn close(id: u32) {
     pool::run_all();
 }
 
-impl State {
-    fn withdraw(&mut self, id: u32) -> Option<Event> {
-        // Keep FIFO for surviving calls. Only withdrawal searches the queue.
-        let at = self
-            .events
-            .iter()
-            .position(|event| event.withdrawable() == Some(id))?;
-        self.events.remove(at)
+#[derive(Default)]
+struct Events {
+    slots: VecDeque<Option<Event>>,
+    // Positions count from the start of this burst so draining never renumbers survivors.
+    indexed: Option<Box<Positions>>,
+}
+
+#[derive(Default)]
+struct Positions {
+    head: usize,
+    by_id: HashMap<u32, usize>,
+}
+
+impl Events {
+    fn push(&mut self, event: Event) {
+        if let Some(index) = &mut self.indexed {
+            index
+                .by_id
+                .insert(event.id(), index.head + self.slots.len());
+        }
+        self.slots.push_back(Some(event));
     }
 
+    fn pop(&mut self) -> Option<Event> {
+        while let Some(slot) = self.slots.pop_front() {
+            if let Some(index) = &mut self.indexed {
+                index.head += 1;
+                let Some(event) = slot else { continue };
+                index.by_id.remove(&event.id());
+                self.compact();
+                return Some(event);
+            }
+            return slot;
+        }
+        None
+    }
+
+    fn compact(&mut self) {
+        let Some(index) = &self.indexed else { return };
+        // Charge moves to holes. Rebuild only if another interior withdrawal needs it.
+        if index.by_id.len() <= self.slots.len() / 2 {
+            self.slots.retain(Option::is_some);
+            self.indexed = None;
+        }
+    }
+
+    fn withdraw(&mut self, id: u32) -> Option<Event> {
+        let matches = |slot: &Option<Event>| slot.as_ref().is_some_and(|e| e.removable(id));
+        if self.indexed.is_none() {
+            // A surviving call can sit at either end for the entire burst.
+            // Bound the search and moves even when the backlog grows.
+            const EDGE: usize = 8;
+            let len = self.slots.len();
+            for offset in 0..len.div_ceil(2).min(EDGE) {
+                for at in [offset, len - 1 - offset] {
+                    if matches(&self.slots[at]) {
+                        return self.slots.remove(at).flatten();
+                    }
+                }
+            }
+            if len <= 2 * EDGE {
+                return None;
+            }
+        }
+        let index = self.indexed.get_or_insert_with(|| {
+            Box::new(Positions {
+                head: 0,
+                by_id: self
+                    .slots
+                    .iter()
+                    .flatten()
+                    .enumerate()
+                    .map(|(i, e)| (e.id(), i))
+                    .collect(),
+            })
+        });
+        let at = *index.by_id.get(&id)? - index.head;
+        let slot = &mut self.slots[at];
+        if !matches(slot) {
+            return None;
+        }
+        index.by_id.remove(&id);
+        let removed = slot.take();
+        self.compact();
+        removed
+    }
+}
+
+impl State {
     fn next_id(&mut self) -> u32 {
         self.last_id = self
             .last_id
@@ -308,9 +392,9 @@ impl State {
     }
 
     fn announce(&mut self, event: Event, ready: &Condvar) {
-        self.events.push_back(event);
+        self.events.push(event);
         // JavaScript drains until the queue is empty, so only the first event needs a signal.
-        if self.events.len() == 1 {
+        if self.events.slots.len() == 1 {
             if let Some(signal) = self.signal {
                 signal();
             }
@@ -335,7 +419,7 @@ impl Port {
         // only the outgoing reply may transfer or release them.
         let event = loop {
             let mut state = unpoisoned(&self.state);
-            let Some(event) = state.events.pop_front() else {
+            let Some(event) = state.events.pop() else {
                 return false;
             };
             if let Event::Question { id, .. } = event {
@@ -433,7 +517,7 @@ impl Port {
         }
         // Nobody will read an answer that is already on its way.
         let unread = match action {
-            None => state.withdraw(id),
+            None => state.events.withdraw(id),
             Some(RequestCleanup(_)) => None,
             Some(_) => {
                 state.tasks.remove(&id);
@@ -571,7 +655,7 @@ impl Drop for Asking {
             return;
         };
         let unread = if matches!(question.delivery, Delivery::Queued) {
-            state.withdraw(self.id)
+            state.events.withdraw(self.id)
         } else {
             None
         };

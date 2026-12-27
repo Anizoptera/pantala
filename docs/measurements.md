@@ -47,6 +47,19 @@ For `runningTotal` on release FFI, compare a million ones before and after movin
 
 **Fractions need `float_roundtrip`.** With the default parser of serde_json 1.0.157, 10,491 of 100,000 random fractions below 1 reached Rust with another last digit. None of 100,000 amounts with two decimals did, so chosen samples showed nothing. An unoptimized build took 3.83 ms instead of 3.46 ms for 10,000 random fractions there and back.
 
+### Cancellation under load
+
+On macOS, compare the queue at `6983a0a` with indexed withdrawal. Use the Rust test profile at optimization level 2, feature `calls`. Time creation of 8,192 empty callback questions through draining the port and dropping all futures. For cancellation, drop slot `i × stride mod 8192` for i from 1 through 8,192. Medians of seven batches in ms, without JS or competing threads.
+
+| Batch | Linear scan | Indexed on demand |
+|---|---:|---:|
+| Deliver all in order | 0.977 | 0.909 |
+| Cancel from slot 1, stride 1 | 0.594 | 0.569 |
+| Cancel in reverse | 21.968 | 0.554 |
+| Cancel scattered, stride 773 | 21.138 | 1.198 |
+
+Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to eight slots at each end keeps that case and queues of 16 or fewer off the index. A deep removal pays for a temporary position per live event and occasional compaction. These batch times do not bound a single lock hold or a JS frame.
+
 ## Turns of about 2 ms
 
 **Shared turn across ports.** Run [the comparison](../scripts/compare-routes.mts) with packed JS SHA-256 `00bf1a9a65e4e3975bbc08fe73443e40c758f204e156a991373f826200d0b623`, stripped native and resumable Wasm examples below. One fresh process per route, Node old space 512 MB. All twelve routes matched. Peak submission CPU was 2.07 ms for a million plain numbers and 0.20 for typed input. Two 10,000-row replies peaked at 2.71 ms of CPU per interval. In the Service trial both carriers matched the vendored groups, digest and highlighting and refused calls after close.
