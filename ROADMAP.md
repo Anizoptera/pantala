@@ -6,7 +6,7 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Verify cold native opening in a worker before the parent loads anything. Check immediate FFI callbacks, async addon callbacks, release and parent reuse. Keep [direct opening costs](docs/measurements.md#turns-of-about-2-ms) visible. Edits: installed worker client, README.
+- [ ] Keep [cold direct opens above 4 ms](docs/measurements.md#turns-of-about-2-ms) visible on Bun and Deno. Worker placement protects the parent only when it hands off the job before opening. Recheck the parent through receipt and shutdown with each consumer's actual payload before claiming frame safety.
 - [ ] On recurrence of a Node addon or Deno automatic callback gap above 32 ms, correlate the host scheduling trace with delivery and the reply after await. [Timing both](docs/measurements.md#turns-of-about-2-ms) did not reproduce the miss. Keep the original errors visible.
 
 ## First release
