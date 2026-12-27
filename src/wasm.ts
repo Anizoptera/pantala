@@ -192,28 +192,29 @@ export function moduleBinding(
         return invoke(() => call(...args));
       };
     }
-    current = { exports: methods, memory: instance.exports.memory as WasmInstance["memory"] };
-    return current;
+    // Keep projection on this acquisition. The binding outlives every
+    // opening and must never retain an instance's memory or release hook.
+    // The selector reads exports only after checking for abort during start.
+    const opening: WasmInstance & { readonly exports: object } = {
+      memory: instance.exports.memory as WasmInstance["memory"],
+      get exports() {
+        return project(methods, opening);
+      },
+    };
+    return opening;
   }
-  // Acquisition and projection run back to back for one instance.
-  let current: (WasmInstance & { exports: unknown }) | undefined;
-  return hostBinding(
-    "Wasm",
-    instantiate,
-    (methods) => project(methods, current ?? { memory: undefined }),
-    {
-      later,
-      check() {
-        const unread = unverified();
-        return unread ? verify(new WebAssembly.Module(unread)) : refusal;
-      },
-      checkAsync() {
-        if (checking) return checking;
-        const unread = unverified();
-        return (checking = unread
-          ? WebAssembly.compile(unread).then(verify)
-          : Promise.resolve(refusal));
-      },
+  return hostBinding("Wasm", instantiate, (methods) => methods as object, {
+    later,
+    check() {
+      const unread = unverified();
+      return unread ? verify(new WebAssembly.Module(unread)) : refusal;
     },
-  );
+    checkAsync() {
+      if (checking) return checking;
+      const unread = unverified();
+      return (checking = unread
+        ? WebAssembly.compile(unread).then(verify)
+        : Promise.resolve(refusal));
+    },
+  });
 }

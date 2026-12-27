@@ -9,7 +9,6 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 Use the [coverage rules](docs/compatibility.md#before-you-call-something-covered) before claiming the [HLD](HLD.md) is met. Keep package checks separate from the release rehearsal below.
 
 - [ ] Check that route selection preserves the declared operations and disclosure policy through actual dispatch, including partial grants. Edits: binding and choice client.
-- [ ] Release a closed Wasm instance while keeping its binding available for subsequent opens. Edits: Wasm adapter and client.
 - [ ] Check ownership from admission through cancellation, callback failure and shutdown. A stopped reader must release its work without losing other replies. Edits: service and lifetime client.
 - [ ] Keep [two concurrent Wasm replies](docs/measurements.md#turns-of-about-2-ms) below the frame limit through production and delivery. Keep row order, early cancellation and the original workload. Edits: producer, delivery and route comparison.
 - [ ] Keep million-element submission below the frame limit without observing later mutations. Edits: input conversion and route comparison.

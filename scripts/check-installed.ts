@@ -146,7 +146,7 @@ try {
     $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-worker --allow-addons ${permissions} ${service} ${serviceAddon}`,
     $`tsc --ignoreConfig --strict --noEmit --target es2022 --module nodenext --lib es2023,dom,dom.iterable --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${join(dir, "browser-client.mts")} ${wasmClient}`,
     $`bun ${wasmClient}`,
-    $`node ${wasmClient}`,
+    $`node --expose-gc ${wasmClient}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual ${wasmClient}`,
     $`bun ${workerClient} FFI ${service}`,
     $`bun ${workerClient} Node-API ${serviceAddon}`,

@@ -153,6 +153,31 @@ for (const phase of ["discovery", "startup"]) {
   b.value.close();
 }
 
+// Compiled code may be cached, but a reusable binding must not pin the
+// last instance's methods after close. Keep a live sibling as a control.
+if (process.execArgv.includes("--expose-gc")) {
+  const refs: WeakRef<object>[] = [];
+  const env = { memory: makeMemory(), answer: answering(() => 5) };
+  const plan = wasmBinding(bytes, { next }, { env }, (methods) => {
+    refs.push(new WeakRef(methods));
+    return { next: () => methods.next() };
+  });
+  const live = await openService(plan);
+  const closed = await openService(plan);
+  assert(live.ok && closed.ok);
+  closed.value.close();
+  await new Promise<void>((resume) => setImmediate(resume));
+  globalThis.gc!();
+  assert.equal(refs.length, 2);
+  assert(refs[0]!.deref());
+  assert.equal(refs[1]!.deref(), undefined);
+  assert.equal(live.value.next(), 10);
+  live.value.close();
+  const fresh = await openService(plan);
+  assert(fresh.ok);
+  fresh.value.close();
+}
+
 // A callback's failure survives the trap that follows it.
 {
   const cause = Error("callback");
