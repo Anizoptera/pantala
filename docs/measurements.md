@@ -45,6 +45,18 @@ For `runningTotal` on release FFI, compare a million ones before and after movin
 
 ## Turns of about 2 ms
 
+On the packed runtime from `77a5683` (archive SHA-256 `f6bdea9009752fc6d2d11b31c5da1a11abbe070813e600c986d05705c24af8e2`) with stripped release examples from `27e011e`, automatic selection chose FFI on all three hosts with full grants. The service includes an immediate callback. The addon supports only the measured subset. One process per route, one async observation per job, sequential launches, no concurrent lab build. Times in ms.
+
+| Automatic route | Open | First async result after submission began | 10,000 rows, largest gap | Two ports, largest gap | Stream, largest gap | 20,000 callbacks, largest gap |
+|---|---:|---:|---:|---:|---:|---:|
+| Bun | 5.06 | 0.64 | 3.30 | 3.78 | 1.57 | 2.44 |
+| Node | 5.49 | 6.20 | 3.49 | 2.33 | 1.72 | 57.35 |
+| Deno | 13.97 | 1.41 | 2.87 | 2.13 | 1.17 | 27.39 |
+
+Separate wall time from thread CPU. A second pass sampled `process.threadCpuUsage()` at each tick. Node FFI spent 0.10 ms of thread CPU during its longest callback gap of 16.38 ms. Bun Wasm spent 9.61 ms during a 12.58 ms two-port gap. A late timer alone cannot distinguish the two. A timer-only continuation instead of `setImmediate` still left a 23.07 ms Bun Wasm gap with 16.55 ms of thread CPU. Host load varied between passes. Neither pass establishes a percentile or a frame guarantee.
+
+Keep route choice tied to the whole service. In the first pass Bun Wasm answered the callback loop in 23.41 ms versus 639.59 on explicit FFI, but streamed rows in 66.32 versus 12.46. A callback-heavy operation and a stream can share state. Redirecting one to another instance loses that state.
+
 2,000 answers of 200 rows blocked one turn of the host for 61 ms on Bun, 120 ms on Node and 99 ms on Deno before delivery had a budget. With it, 10,000 one-row answers blocked for 2.6, 8.5 and 5.7 ms instead of 12, 38 and 26. The price is total time: the best runs of the larger burst took 149 instead of 105 ms on Bun and 200 instead of 178 on Node.
 
 Budget the whole turn, never one step. A function that asked JavaScript 20,000 questions in a loop gave a 1 ms timer no turn on any host.

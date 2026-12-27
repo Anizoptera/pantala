@@ -1,26 +1,51 @@
 // Run beside the generated table and packed package. Pass native, Wasm and addon
-// paths, then FFI, Wasm or Node-API. Use a fresh process for each route.
+// paths, then auto, FFI, Wasm or Node-API. Use a fresh process for each route.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { nativeCalls, wasmCalls, addonCalls, openService } from "native-boundary/binding";
+import {
+  nativeCalls,
+  wasmCalls,
+  addonCalls,
+  offerBuilds,
+  openService,
+} from "native-boundary/binding";
 import { textSearch, type TextSearch } from "./textSearch.ts";
 
 process.exitCode = 1;
 const [, , native, wasm, addon, route] = process.argv;
-assert(native && wasm && (route === "FFI" || route === "Wasm" || (route === "Node-API" && addon)));
+assert(
+  native &&
+    wasm &&
+    addon &&
+    (route === "auto" || route === "FFI" || route === "Wasm" || route === "Node-API"),
+);
 const now = () => performance.now();
+// A late timer can include descheduling. Compare it with the CPU charged
+// to this thread in that very interval, including the cost of the probe.
+function cpuMs() {
+  const { user, system } = process.threadCpuUsage();
+  return (user + system) / 1000;
+}
 const host = "Deno" in globalThis ? "deno" : "Bun" in globalThis ? "bun" : "node";
 const open = async () => {
   const start = now();
   const build =
-    route === "FFI"
-      ? nativeCalls(native, textSearch)
-      : route === "Wasm"
-        ? wasmCalls(readFileSync(wasm), textSearch)
-        : addonCalls(addon!, "callTextSearch", textSearch);
+    route === "auto"
+      ? offerBuilds(textSearch, {
+          native,
+          addon: { file: addon, serve: "callTextSearch" },
+          wasm: () => readFileSync(wasm),
+        })
+      : route === "FFI"
+        ? nativeCalls(native, textSearch)
+        : route === "Wasm"
+          ? wasmCalls(readFileSync(wasm), textSearch)
+          : addonCalls(addon, "callTextSearch", textSearch);
   const result = await openService(build);
   if (!result.ok) throw result.error;
-  assert.equal(result.route, route);
+  // With full grants, Document.keepLines requires synchronous callbacks.
+  // The addon is a control for the subset below, never a full replacement.
+  assert.equal(result.route, route === "auto" ? "FFI" : route);
   console.log(host, route, "open ms", now() - start);
   return result.value;
 };
@@ -28,10 +53,19 @@ const open = async () => {
 // Include both edges. A timer alone misses a stall that ends with the promise.
 async function measure<T>(job: string, start: (first: () => void) => Promise<T>) {
   let gap = 0,
+    cpuAtGap = 0,
+    maxCpu = 0,
+    cpu = cpuMs(),
     first: number | undefined;
   const tick = () => {
     const end = now();
-    gap = Math.max(gap, end - last);
+    const used = cpuMs();
+    maxCpu = Math.max(maxCpu, used - cpu);
+    if (end - last > gap) {
+      gap = end - last;
+      cpuAtGap = used - cpu;
+    }
+    cpu = used;
     last = end;
   };
   const timer = setInterval(tick, 1);
@@ -54,6 +88,8 @@ async function measure<T>(job: string, start: (first: () => void) => Promise<T>)
         first: (first ?? last) - began,
         total: last - began,
         gap,
+        cpuAtGap,
+        maxCpu,
         level,
       }),
     );
