@@ -4,7 +4,7 @@ import type { Worker } from "node:worker_threads";
 import { ROOM } from "./calls-input";
 import { CLOSE_PORT, NEXT_EVENT, WAIT } from "./calls-wire";
 import type { Entry } from "./calls-wire";
-import { ffiAllowed } from "./native";
+import { bunFfi, ffiAllowed } from "./native";
 
 // A frame has 16 ms and most of them belong to the application. The clock stands still in a
 // Cloudflare Worker, which has no frames either.
@@ -86,12 +86,13 @@ export function nativePort(
 }
 
 function bunPort(hooks: PortHooks, afterwards: (work: () => void) => void): PortHost {
-  const { createRequire } = process.getBuiltinModule("node:module");
-  const { JSCallback } = createRequire(import.meta.url)("bun:ffi") as typeof import("bun:ffi");
+  const { JSCallback } = bunFfi();
   const signal = new JSCallback(hooks.drain, { args: [], returns: "void", threadsafe: true });
   let invoke: InstanceType<typeof JSCallback> | undefined;
   // A thread-safe callback does not keep Bun running. An idle channel does, without a timer.
-  const { port1, port2 } = new (process.getBuiltinModule("node:worker_threads").MessageChannel)();
+  // Bun's channel already supports ref and unref. Loading worker_threads
+  // just to get that constructor delays the first port on the calling thread.
+  const { port1, port2 } = new MessageChannel();
   port1.unref();
   return {
     signal: BigInt(signal.ptr ?? 0),

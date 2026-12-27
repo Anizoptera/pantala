@@ -146,6 +146,13 @@ export function nodeFfi() {
   return process.getBuiltinModule?.("node:ffi");
 }
 
+// Bun exposes FFI directly. Building a module resolver for every port and
+// library adds synchronous work before the caller can receive its first answer.
+export function bunFfi() {
+  return (process.getBuiltinModule("bun:ffi") ??
+    nodeModule().createRequire(import.meta.url)("bun:ffi")) as typeof import("bun:ffi");
+}
+
 /** What one host wants to hear about a function before it opens the library. */
 export type NativeSymbols = Readonly<
   Record<
@@ -184,7 +191,9 @@ export function library(file: string, symbols: NativeSymbols, system = false) {
     acquire(): OpenLibrary {
       const host: FfiHost = deno
         ? Reflect.get(globalThis, "Deno")
-        : nodeModule().createRequire(import.meta.url)(bun ? "bun:ffi" : "node:ffi");
+        : bun
+          ? (bunFfi() as unknown as FfiHost)
+          : nodeModule().createRequire(import.meta.url)("node:ffi");
       const opened = host.dlopen(file, symbols);
       return "lib" in opened
         ? { exports: opened.functions, release: () => opened.lib.close(), node: opened.lib }

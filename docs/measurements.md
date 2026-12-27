@@ -49,6 +49,10 @@ For `runningTotal` on release FFI, compare a million ones before and after movin
 
 ## Turns of about 2 ms
 
+**Bun FFI startup.** Compare `ad82dbe` with packed JS SHA-256 `5dac59c111347f9e268ce190319a44229d6a044822bab0b57fa8e4db611094ac` using the public route comparison and the stripped native library below. Alternate order across four pairs of fresh processes. First opening took 5.17–5.48 → 4.33–4.61 ms elapsed. Peak interval CPU was 3.99–4.34 → 3.19–4.66 ms. All answers matched. This sample supports less startup work but still includes missed frames.
+
+Isolate the channel after opening the library and creating the callback in four fresh Bun processes per variant. Loading `node:worker_threads` and making the channel took 1.31–1.38 ms of thread CPU. The global channel took 0.012–0.014 ms. The FFI module lookup itself took 0.28–0.30 ms through a resolver and 0.18–0.19 ms directly.
+
 **Include opening.** Run [the comparison](../scripts/compare-routes.mts) on `a992097` (archive SHA-256 `e155ce007f53fd0ae4b9a9af997052c1ea53cc9573d7880e40aea1d13293790c`, stripped native and resumable Wasm binaries below). One fresh process per route, Node old space 512 MB. All twelve routes matched the answers. Five exited 2. Each cell gives peak first / second opening thread CPU per interval in ms. Parentheses name jobs with a wall gap over 32 ms.
 
 | Host | Automatic | FFI | Wasm | Addon |

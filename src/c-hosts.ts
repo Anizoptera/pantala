@@ -4,7 +4,7 @@ import type { Field, Scalar, Struct } from "./c";
 import { withEffect } from "./explained";
 import { sizeOf } from "./layout";
 import type { NativeSymbols } from "./native";
-import { nodeFfi, workerAllowed } from "./native";
+import { bunFfi, nodeFfi, workerAllowed } from "./native";
 
 /**
  * What crosses, in names every host shares. A pointer is passed as `u64` and a bool as `u8`, which
@@ -64,8 +64,7 @@ const bunSignature = ({ args, returns }: { args: RawSignature["args"]; returns: 
 });
 
 function bunHost(): Host {
-  const { createRequire } = process.getBuiltinModule("node:module");
-  const ffi = createRequire(import.meta.url)("bun:ffi") as typeof import("bun:ffi");
+  const ffi = bunFfi();
   return {
     signature: ({ args, returns }) =>
       isStruct(returns) || args.some(isStruct)

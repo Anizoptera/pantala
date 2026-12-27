@@ -325,6 +325,8 @@ The derive cannot look inside `with`, `serialize_with`, `deserialize_with`, `int
 
 ## Open a service
 
+Opening can block while the host loads the library. For a responsive UI, open and use the service in the worker that owns its synchronous calls and callbacks. Pass large numeric inputs as typed arrays. A plain list must be read and checked before the caller can change it, even for an async call.
+
 `nativeCalls`, `wasmCalls`, `offerBuilds`, `cLibrary` and the others only describe a build. Two functions open it:
 
 - **`cachedBinding(binding)`** returns a reader that opens at the first call and keeps the library for good. Call the reader each time to recheck access. A restored grant can restart a search refused before loading. Once an initializer fails, the reader keeps that failure even if another build becomes available. A second argument hears which builds were passed over.
