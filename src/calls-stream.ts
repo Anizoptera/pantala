@@ -76,7 +76,9 @@ export function stream(
       const pull = () => take(release);
       reading++;
       const taken = last ? last.then(pull, pull) : pull();
-      last = taken;
+      // A closed reader can finish inside pull(). Only outstanding
+      // reads need a successor to wait for them.
+      if (reading) last = taken;
       return taken;
     },
     async return() {
