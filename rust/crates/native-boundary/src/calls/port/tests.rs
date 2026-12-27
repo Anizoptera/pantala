@@ -64,13 +64,14 @@ fn a_waiting_question_keeps_the_original_argument_storage() {
     let allocation = args.spilled.as_ptr();
     let question = port.ask(12, args);
     // Holding two copies until enqueue would charge the cost even on withdrawal.
-    let queued = match &unpoisoned(&port.state).events.slots[0] {
+    let queued = unpoisoned(&port.state).events.pop();
+    let stored = match &queued {
         Some(Event::Question { bytes, .. }) => bytes.as_ptr(),
         _ => panic!("missing callback"),
     };
     drop(question);
     close(id);
-    assert_eq!(queued, allocation);
+    assert_eq!(stored, allocation);
 }
 
 #[test]
@@ -125,24 +126,32 @@ fn only_delivered_arguments_survive_withdrawal() {
         state.announce(Event::Stopped(call), &port.ready);
         call
     };
-    let mut withdraw = |i: usize| {
-        let (question, abandoned) = pending[i].take().unwrap();
+    let withdraw = |(question, abandoned)| {
         drop(question);
         assert!(port.object::<u32>(abandoned).is_err());
     };
-    withdraw(0);
-    withdraw(512);
+    withdraw(pending[0].take().unwrap());
+    withdraw(pending[512].take().unwrap());
+    // Withdraw after advancing the head and appending more work.
+    let (first, delivered) = pending[1].take().unwrap();
+    assert_eq!(next(&port).unwrap()[8..12], 1_u32.to_le_bytes());
+    drop(first);
+    port.release(delivered);
     let (last, key) = send(1024);
-    withdraw(1023);
-    for i in (1..1023).filter(|i| i % 3 != 0 && *i != 512) {
-        withdraw(i);
+    withdraw(pending[1023].take().unwrap());
+    for (slot, question) in pending.iter_mut().enumerate() {
+        if slot % 3 != 0
+            && let Some(unread) = question.take()
+        {
+            withdraw(unread);
+        }
     }
     port.cancel(receipt, Receipts::All);
-    for (slot, (question, delivered)) in pending
-        .into_iter()
-        .enumerate()
-        .filter_map(|(i, q)| q.map(|q| (i as u32, q)))
-    {
+    for (slot, survivor) in pending.into_iter().enumerate() {
+        let Some((question, delivered)) = survivor else {
+            continue;
+        };
+        let slot = slot as u32;
         assert_eq!(next(&port).unwrap()[8..12], slot.to_le_bytes());
         drop(question);
         assert!(

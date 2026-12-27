@@ -301,34 +301,38 @@ struct Events {
     indexed: Option<Box<Positions>>,
 }
 
-#[derive(Default)]
 struct Positions {
     head: usize,
     by_id: HashMap<u32, usize>,
 }
 
 impl Events {
-    fn push(&mut self, event: Event) {
+    // Return whether to wake the reader. Compaction removes the last hole
+    // with the last live event, so an empty queue always has zero slots.
+    fn enqueue(&mut self, event: Event) -> bool {
         if let Some(index) = &mut self.indexed {
             index
                 .by_id
                 .insert(event.id(), index.head + self.slots.len());
         }
         self.slots.push_back(Some(event));
+        self.slots.len() == 1
     }
 
     fn pop(&mut self) -> Option<Event> {
-        while let Some(slot) = self.slots.pop_front() {
-            if let Some(index) = &mut self.indexed {
-                index.head += 1;
-                let Some(event) = slot else { continue };
-                index.by_id.remove(&event.id());
-                self.compact();
-                return Some(event);
+        let Some(index) = &mut self.indexed else {
+            return self.slots.pop_front().flatten();
+        };
+        let event = loop {
+            let slot = self.slots.pop_front()?;
+            index.head += 1;
+            if let Some(event) = slot {
+                break event;
             }
-            return slot;
-        }
-        None
+        };
+        index.by_id.remove(&event.id());
+        self.compact();
+        Some(event)
     }
 
     fn compact(&mut self) {
@@ -392,9 +396,8 @@ impl State {
     }
 
     fn announce(&mut self, event: Event, ready: &Condvar) {
-        self.events.push(event);
         // JavaScript drains until the queue is empty, so only the first event needs a signal.
-        if self.events.slots.len() == 1 {
+        if self.events.enqueue(event) {
             if let Some(signal) = self.signal {
                 signal();
             }
