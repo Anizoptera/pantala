@@ -6,6 +6,9 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
+- [ ] Observe queued withdrawal while both places are occupied and bound production at reader exit. Edits: scripts/service-client.mts. Reject early admission and excess sends without fixed waits.
+- [ ] Require a timer between actual callback deliveries and stop on that signal. Edits: scripts/bridge-shapes-client.mts, scripts/service-client.mts. Keep the frozen-clock Worker case.
+- [ ] Exercise each installed transport once, reuse the Wasm bytes and keep worker abandonment event-driven. Edits: scripts/service-client.mts, scripts/worker-client.mts. Verify explicit preference, lazy selection and natural exit.
 - [ ] Centralize port and operation encoding for dispatch, joined calls and waiters. Edits: src/calls-wire.ts, src/calls.ts, src/calls-port.ts, src/calls-tables.ts. Exercise joined services against unchanged Rust.
 - [ ] Give each host sole ownership of listener startup and shutdown. Edits: src/calls.ts, src/calls-port.ts. Keep direct calls worker-free and verify refusal before submission, loss during work, reuse and natural exit.
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms including repeated opens. Each host's FFI loader alone crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry. Count the loader even when inspection meets the target.
