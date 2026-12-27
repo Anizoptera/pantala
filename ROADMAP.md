@@ -6,6 +6,8 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
+- [ ] Keep Node FFI waiters on the port owner's loaded symbol across path replacement. Exercise two copies with overlapping port numbers and require independent shutdown. Edits: src/calls-port.ts, scripts/every-choice.mts, README.md.
+
 Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same trace, including CPU at the gap. A passing repeat cannot explain a stall. Keep actual answers, cancellation and natural exit in every comparison.
 
 ### Synchronous startup on the caller
