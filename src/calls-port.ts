@@ -1,7 +1,6 @@
 import type { DynamicLibrary } from "node:ffi";
 import type { NativeSymbols } from "./native";
 import type { Worker } from "node:worker_threads";
-import { ROOM } from "./calls-input";
 import { CLOSE_PORT, NEXT_EVENT, WAIT, portCall } from "./calls-wire";
 import type { Entry } from "./calls-wire";
 import { bunFfi, ffiAllowed, workerAllowed } from "./native";
@@ -177,8 +176,9 @@ function denoPort(
     waiting = true;
     try {
       request ??= new Uint8Array([1]);
-      reply ??= new Uint8Array(ROOM);
-      const signalled = (await enter(call, request, 1, reply, ROOM)) % 4 === 0;
+      // Wait never consumes a payload. Only the status bits matter here.
+      reply ??= new Uint8Array(1);
+      const signalled = (await enter(call, request, 1, reply, reply.length)) % 4 === 0;
       waiting = false;
       if (signalled) hooks.drain();
       else if (call) hooks.interrupt(new Error("Native event waiter stopped."));
@@ -211,11 +211,12 @@ function denoPort(
 // The waiter reports readiness only. The owning thread reads the event.
 const waiter = (enter: string) => `
 const { parentPort, workerData } = process.getBuiltinModule("node:worker_threads");
-const { file, serve, symbol, call, room } = workerData;
+const { file, serve, symbol, call } = workerData;
 // Node ends a worker only between two steps of its JavaScript, and first ends the workers it started.
 // So a wait below another worker returns now and then. The process itself has an exit event.
 const wait = new Uint8Array([1, workerData.nested ? 1 : 0]);
-const reply = new Uint8Array(room);
+// Only the nested worker's one-byte continuation needs storage.
+const reply = new Uint8Array(1);
 // Some hosts print uncaught loader errors, including the private filename,
 // even with a parent error listener. Deliver the failure on this port.
 try {
@@ -240,12 +241,12 @@ if (workerData.onDemand) {
 // calls, so the waiter needs one symbol regardless of the join size.
 const ffiWaiter = waiter(`
 const { functions } = process.getBuiltinModule("node:ffi").dlopen(file, { [symbol]: workerData.signature });
-const enter = () => functions[symbol](call, wait, wait.length, reply, room);`);
+const enter = () => functions[symbol](call, wait, wait.length, reply, reply.length);`);
 // Rust pins the code on port creation. Bind the same address so a waiter
 // cannot load a replacement file with a different set of live ports.
 const bunWaiter = waiter(`
 const fn = new (require("bun:ffi").CFunction)({ ...workerData.signature, ptr: workerData.ptr });
-const enter = () => fn(call, wait, wait.length, reply, room);`);
+const enter = () => fn(call, wait, wait.length, reply, reply.length);`);
 const addonWaiter = waiter(`
 const addon = { exports: {} };
 process.dlopen(addon, file);
@@ -341,7 +342,7 @@ function workerPort(
       const { isMainThread, Worker } = process.getBuiltinModule("node:worker_threads");
       worker = new Worker(source, {
         eval: true,
-        workerData: { ...library, call, room: ROOM, onDemand: !!canClose, nested: !isMainThread },
+        workerData: { ...library, call, onDemand: !!canClose, nested: !isMainThread },
       });
       // Binding can fail after open, and the waiter can exit without a JS
       // error. Normal close disarms both signals before the exit event.
@@ -363,7 +364,7 @@ function workerPort(
       const close = portCall(port, CLOSE_PORT);
       if (!atExit.size) process.once("exit", closeAll);
       atExit.set(worker, () => {
-        if (!canClose || canClose()) entry(close, new Uint8Array(1), 0, new Uint8Array(ROOM), ROOM);
+        if (!canClose || canClose()) entry(close, new Uint8Array(1), 0, new Uint8Array(1), 1);
       });
     },
     busy: () => worker?.ref(),

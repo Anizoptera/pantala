@@ -401,6 +401,14 @@ impl State {
             if let Some(signal) = self.signal {
                 signal();
             }
+            self.wake_waiter(ready);
+        }
+    }
+
+    fn wake_waiter(&mut self, ready: &Condvar) {
+        // The sole waiter clears this bit under the same lock. Until then
+        // one wake covers both queued events and cancellation.
+        if !self.rung {
             self.rung = true;
             ready.notify_one();
         }
@@ -528,8 +536,7 @@ impl Port {
             }
         };
         // This may have been the last answer the waiting thread was there for.
-        state.rung = true;
-        self.ready.notify_one();
+        state.wake_waiter(&self.ready);
         drop(state);
         drop(unread);
         if let Some(action) = action {
