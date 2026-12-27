@@ -360,45 +360,60 @@ export function statelessService<T extends object>(
     throw new TypeError(
       "Pass a table from `#[calls::export(stateless)]` and at least one binding.",
     );
-  // A reader settles on one route. Give each its own, or a composed binding could never move on.
-  const routes = bindings
-    .flatMap(eachRoute)
-    .map((binding) => ({ binding, read: cachedBinding(binding), loaded: false }));
-  // Opening can call back into this service. Only the outermost call may start over.
+  // An initializer failure is permanent. A failed supplier can try
+  // again on the next public call. Never erase a live instance because
+  // a later permission check threw.
+  const routes = eachRoute(alternatives<T>(bindings));
+  const settled: (BindingResult<T> | undefined)[] = [];
+  function open(i: number) {
+    const result = acquireCached(routes[i]!);
+    settled[i] =
+      !result.ok && result.error.kind === "failed" && result.error.effect === "none"
+        ? undefined
+        : result;
+    return result;
+  }
+  // Discovery may run caller code. Nobody else can refresh this search
+  // until its result is known. Calls themselves may nest freely.
   let opening = false;
-  function run(name: string, args: unknown[], again = opening): unknown {
-    const errors: Error[] = [];
-    for (const route of routes) {
-      const { read, binding } = route;
-      const outer = opening;
-      opening = true;
-      const opened = read();
-      opening = outer;
-      if (!opened.ok) {
-        errors.push(opened.error);
-        // Keep why the others were passed over.
-        if (opened.error.effect !== "none") throw unanswered(name, errors, opened.error.effect);
-        if (opened.error.kind === "refused") continue;
-        break;
-      }
-      // Only this instance can justify a restart. A getter can throw another one's refusal.
-      if (serviceState.get(opened.value)?.stopped) {
-        route.read = cachedBinding(binding);
-        route.loaded = false;
-        return run(name, args, again);
-      }
-      route.loaded = true;
-      const method = Reflect.get(opened.value, name) as (...args: unknown[]) => unknown;
-      return method(...args);
+  function choose(name: string): T {
+    let errors: OpenFailure[] | undefined;
+    let stale: number[] | undefined;
+    for (let i = 0; i < routes.length; i++) {
+      const previous = settled[i];
+      const stopped = previous?.ok && serviceState.get(previous.value)?.stopped;
+      const cached = previous && !stopped ? reuse(routes[i]!, previous) : undefined;
+      const opened = cached ?? open(i);
+      if (opened.ok) return opened.value;
+      (errors ??= []).push(opened.error);
+      if (opened.error.effect !== "none") throw unanswered(name, errors, opened.error.effect);
+      if (opened.error.kind !== "refused") break;
+      if (opened === previous) (stale ??= []).push(i);
     }
-    if (again) throw unanswered(name, errors, "none");
-    // A reader keeps its refusal. Nothing ran, so whatever was missing may be there by now.
-    // A loaded library stays: its reader asks for the permission it lost on every call.
-    for (const route of routes) if (!route.loaded) route.read = cachedBinding(route.binding);
-    return run(name, args, true);
+    if (errors && stale)
+      for (const i of stale) {
+        const fresh = open(i);
+        if (fresh.ok) return fresh.value;
+        errors[i] = fresh.error;
+        if (fresh.error.kind !== "refused") throw unanswered(name, errors, fresh.error.effect);
+      }
+    throw unanswered(name, errors ?? [], "none");
   }
   const service: Record<string, unknown> = Object.create(null);
-  for (const { name } of table.calls) service[name] = (...args: unknown[]) => run(name, args);
+  for (const { name } of table.calls)
+    service[name] = (...args: unknown[]) => {
+      if (opening) throw unanswered(name, [explained("Reentrant binding open.")], "none");
+      let owner: T;
+      opening = true;
+      try {
+        owner = choose(name);
+      } finally {
+        opening = false;
+      }
+      // Never let an argument getter's failure restart selection.
+      const method = Reflect.get(owner, name) as (...args: unknown[]) => unknown;
+      return method(...args);
+    };
   return Object.freeze(service) as T;
 }
 

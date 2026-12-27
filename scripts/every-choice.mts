@@ -172,6 +172,26 @@ export async function checkEveryChoice(
 ) {
   const noAddon = `${native}.${process.pid}.node`;
   const files = { native, addon, wasm, noAddon };
+  // A supplier can consume a one-shot resource. Only a later public call
+  // may ask again after a failed read, even if the same offer occurs twice.
+  let reads = 0;
+  let nestedRefused = false;
+  const supplied = offerBuilds(wordTools, {
+    wasm: () => {
+      if (++reads === 1) {
+        assert.throws(() => words.countWords("nested"), { effect: "none" });
+        nestedRefused = true;
+        throw Error("module not ready");
+      }
+      return readFileSync(wasm);
+    },
+  });
+  const words = statelessService(wordTools, supplied, supplied);
+  assert.throws(() => words.countWords("one"), { effect: "none" });
+  assert.equal(reads, 1);
+  assert(nestedRefused, "A nested call must not start another search.");
+  assert.equal(words.countWords("one two"), 2);
+  assert.equal(reads, 2);
   // A checked fingerprint must keep its original meaning through selection,
   // joining and dispatch. A changed reply type can silently turn 2 into "2".
   const source = structuredClone(wordTools);

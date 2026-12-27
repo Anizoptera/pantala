@@ -98,6 +98,8 @@ words.countWords("a b"); // 2
 
 Each call takes the first build that can run it. The next one loads only when it is needed. If a permission is revoked, or a panic stopped the WebAssembly instance, the next call still gets its answer. A build that was missing is passed over while another one answers, which spares every call a look at the disk, and is looked for again before a call fails. A call that already ran is never repeated. When none is available, the call throws with the reason of every build in `errors`. Its `effect` is `"none"` unless a library failed while it loaded.
 
+If a Wasm supplier throws, the same call never invokes that offer again. The next call can try it again. A failed initializer stays failed because it may already have changed state.
+
 ### Objects, promises and callbacks
 
 Closing the service immediately refuses new calls through its objects, including detached methods. Calls already admitted still finish. For joined services, reserve `close` for the service itself. A module named `then` works because its group is an object.
