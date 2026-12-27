@@ -1,7 +1,7 @@
 import type { WasmImports, WasmSignature, WasmSource } from "./binding";
-import { isUint8Array } from "./brands";
+import { isPromise, isUint8Array } from "./brands";
 import { hostBinding } from "./acquire";
-import { isPromise, pendingWork } from "./release";
+import { pendingWork } from "./release";
 import { scalarTypes, verifySignatures } from "./wasm-signatures";
 
 type ImportField = WasmImports[string][string];

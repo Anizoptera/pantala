@@ -1,7 +1,3 @@
-import { isPromise } from "./brands";
-
-export { isPromise };
-
 // A promise where the contract says the work is done may still use the library's memory. Give it the
 // right to unload, before throwing. A failed release then has no caller left and surfaces as an
 // unhandled rejection.

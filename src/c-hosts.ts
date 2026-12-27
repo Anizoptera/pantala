@@ -16,7 +16,7 @@ export type RawSignature = {
   readonly returns: RawType | Struct<object>;
 };
 export type RawFunction = (...args: RawValue[]) => unknown;
-export type RawCallback = {
+type RawCallback = {
   readonly args: readonly RawType[];
   readonly returns: RawType;
   readonly anyThread: boolean;

@@ -13,7 +13,7 @@ import { explained } from "./explained";
 import { addonCallsBinding, nativeCallsBinding, wasmCallsBinding } from "./calls-hosts";
 import { joinedTable } from "./calls-tables";
 import { exposeFresh } from "./ownership";
-import { isPromise } from "./release";
+import { isPromise } from "./brands";
 
 declare const serviceType: unique symbol;
 declare const callTypes: unique symbol;

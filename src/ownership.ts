@@ -1,4 +1,5 @@
-import { isPromise, pendingWork, rollBack } from "./release";
+import { isPromise } from "./brands";
+import { pendingWork, rollBack } from "./release";
 import type { Closable } from "./binding";
 
 export type Owner<T> = {

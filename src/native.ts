@@ -21,7 +21,7 @@ interface FfiHost {
       };
 }
 
-export function fileAccess(file: string, system = false) {
+function fileAccess(file: string, system = false) {
   const { isAbsolute } = process.getBuiltinModule("node:path");
   if (typeof file !== "string" || !file || (!system && !isAbsolute(file)) || file.includes("\0")) {
     throw new TypeError("Pass an absolute native library filename.");

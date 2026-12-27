@@ -1,7 +1,8 @@
 import type { Attempt, Binding, BindingResult, OpenFailure } from "./binding";
 import type { Owner } from "./ownership";
 import { exposeCached } from "./ownership";
-import { isPromise, pendingWork } from "./release";
+import { isPromise } from "./brands";
+import { pendingWork } from "./release";
 import { checkFiles } from "./native";
 import { explained, explanation } from "./explained";
 import { waitForCheck, Withdrawal } from "./withdrawal";
