@@ -55,6 +55,10 @@ pub fn write(value: &(impl Serialize + ?Sized)) -> Result<Vec<u8>, NoColumns> {
         column: &mut whole,
         depth: 0,
     })?;
+    encode(&whole)
+}
+
+fn encode(whole: &Column) -> Result<Vec<u8>, NoColumns> {
     let mut out = Vec::new();
     words(&mut out, [COLUMNS, 0])?;
     whole.write(&mut out)?;

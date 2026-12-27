@@ -267,7 +267,20 @@ impl Reply<'_> {
         value: &(impl Serialize + ?Sized),
         habit: &Habit,
     ) -> Result<(), Failure> {
-        let no = match habit.tries_columns().then(|| columns::write(value)) {
+        let columns = habit.tries_columns().then(|| columns::write(value));
+        self.finish_value(port, value, habit, columns)
+    }
+
+    // A failed attempt must fall back exactly once, including when only
+    // the last item cannot cross as a column.
+    fn finish_value(
+        &mut self,
+        port: Option<&Arc<Port>>,
+        value: &(impl Serialize + ?Sized),
+        habit: &Habit,
+        columns: Option<Result<Vec<u8>, columns::NoColumns>>,
+    ) -> Result<(), Failure> {
+        let no = match columns {
             Some(Ok(columns)) => {
                 habit.sent_columns(columns.len());
                 if self.length == 0 && columns.len() > self.buffer.len() {
