@@ -1,0 +1,151 @@
+// The laws of choosing a build, whatever is there:
+//   1. The first usable build in this host's order answers.
+//   2. A library that is not there is passed over. One that is there and does not load ends the
+//      search: some of its code may have run. So does a module whose bytes cannot be had: the
+//      function that brings them belongs to the caller, who has to hear what it threw.
+//   3. Where nothing answers, the error names a reason for every build that was tried.
+//   4. A stateless service answers whenever any build could. What was loaded keeps answering, a
+//      module that stopped starts again, and a build that was missing is found once it is needed.
+// The order and these rules are written down here again, so the selector cannot excuse itself.
+import { strict as assert } from "node:assert";
+import { copyFileSync, readFileSync, rmSync } from "node:fs";
+import { offerBuilds, openService, statelessService } from "native-boundary/binding";
+import type { ServiceBuilds } from "native-boundary/binding";
+// @ts-ignore The import exists only there.
+import { wordTools } from "./wordTools.ts";
+
+const deno = "Deno" in globalThis;
+const node = !deno && !("Bun" in globalThis);
+
+const states = ["left out", "missing", "broken", "good"] as const;
+type State = (typeof states)[number];
+type Build = "native" | "addon" | "wasm";
+type Files = { native: string; addon: string | undefined; wasm: string; noAddon: string };
+
+const routes = { native: "FFI", addon: "Node-API", wasm: "Wasm" } as const;
+/** An addon starts a call sooner on Node. Nothing in this table needs a callback at once. */
+const order: Build[] = node ? ["addon", "native", "wasm"] : ["native", "addon", "wasm"];
+
+function offered(files: Files, state: Record<Build, State>): ServiceBuilds {
+  const path = (build: Build) => {
+    const good = files[build];
+    if (good === undefined || state[build] === "left out") return undefined;
+    if (state[build] === "good") return good;
+    // A module is no library, and a library is no module.
+    if (state[build] === "broken")
+      return { native: files.wasm, addon: files.noAddon, wasm: files.native }[build];
+    return good.replace(/(?=\.\w+$)/, ".missing");
+  };
+  const [addon, wasm] = [path("addon"), path("wasm")];
+  return {
+    native: path("native"),
+    addon: addon === undefined ? undefined : { file: addon, serve: "callTextSearch" },
+    wasm: wasm === undefined ? undefined : () => readFileSync(wasm),
+  };
+}
+
+async function checkEveryCombination(files: Files) {
+  for (const native of states)
+    for (const addon of files.addon ? states : (["left out"] as const))
+      for (const wasm of states) {
+        const state = { native, addon, wasm };
+        const said = JSON.stringify(state);
+        const there = order.filter((build) => state[build] !== "left out");
+        if (!there.length) {
+          assert.throws(() => offerBuilds(wordTools, offered(files, state)), TypeError);
+          continue;
+        }
+        const ends = there.findIndex((build) => build === "wasm" || state[build] !== "missing");
+        const last = there[ends];
+        const opened = await openService(offerBuilds(wordTools, offered(files, state)));
+        const tried = opened.steps;
+        assert.deepEqual(
+          tried.map(({ route }) => route),
+          there.slice(0, ends < 0 ? undefined : ends + 1).map((build) => routes[build]),
+          said,
+        );
+        if (last && state[last] === "good") {
+          assert(opened.ok, said);
+          assert.equal(opened.route, routes[last], said);
+          assert.equal(opened.value.countWords("a b"), 2);
+          opened.value.close();
+          continue;
+        }
+        assert(!opened.ok, said);
+        assert.equal(opened.error.kind, last ? "failed" : "refused", said);
+        assert.equal(opened.error.effect, last && last !== "wasm" ? "uncertain" : "none", said);
+        assert.equal(opened.error.causes.length, tried.length, said);
+      }
+}
+
+/** The same draws on every host. */
+function dice(seed: number) {
+  let state = seed;
+  return (sides: number) => (state = (state * 48_271) % 0x7fff_ffff) % sides;
+}
+
+/** Builds come and go between the calls of one service. */
+function checkEveryChange(files: Files, seed: number) {
+  const draw = dice(seed);
+  const here = { native: false, wasm: false };
+  let loaded = false;
+  const copy = `${files.native}.${process.pid}.${seed}`;
+  // Deno may read here, not write.
+  const moves = deno ? (["wasm"] as const) : (["native", "wasm"] as const);
+  const words = statelessService(
+    wordTools,
+    offerBuilds(wordTools, {
+      native: copy,
+      wasm: () => readFileSync(here.wasm ? files.wasm : files.wasm + ".missing"),
+    }),
+  );
+  let module = false;
+  let missed = false;
+  try {
+    for (let step = 0; step < 30; step++) {
+      const build = moves[draw(moves.length)]!;
+      if (draw(3) === 0) {
+        here[build] = !here[build];
+        if (build === "native") {
+          if (here.native) copyFileSync(files.native, copy);
+          else rmSync(copy);
+        }
+      }
+      const said: string = `seed ${seed}, step ${step}: ${JSON.stringify({ ...here, loaded, module })}`;
+      // What was loaded keeps answering without its file.
+      if (!loaded && !here.native && !module && !here.wasm) {
+        missed = true;
+        assert.throws(
+          () => words.countWords("a"),
+          (error: AggregateError & { effect?: string }) =>
+            error.effect === "none" && error.errors.length === 2,
+          said,
+        );
+        continue;
+      }
+      const native = words.build() === "unix";
+      assert(native ? loaded || here.native : !loaded && (module || here.wasm), said);
+      // Only a library that was missing before may be passed over now.
+      assert(native || missed || !here.native, said);
+      loaded ||= native;
+      module ||= !native;
+      missed ||= !native && !here.native;
+      // This stops the module. The next call starts a new one, and needs no bytes for it.
+      if (draw(4) === 0) assert.throws(() => words.countWords("stop"), said);
+    }
+  } finally {
+    if (here.native) rmSync(copy);
+  }
+}
+
+export async function checkEveryChoice(native: string, wasm: string, addon?: string) {
+  const noAddon = `${native}.${process.pid}.node`;
+  if (addon) copyFileSync(wasm, noAddon);
+  const files = { native, addon, wasm, noAddon };
+  try {
+    await checkEveryCombination(files);
+  } finally {
+    if (addon) rmSync(noAddon);
+  }
+  for (let seed = 1; seed <= 20; seed++) checkEveryChange(files, seed);
+}

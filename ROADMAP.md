@@ -12,7 +12,6 @@ Work top down. Start with the first uncovered operation in an authorized caller.
 
 Start with the service's generated contracts. [Dependency removal and protocol tests](docs/measurements.md#installed-binding-clients) cover the release graph, database test graph, request schemas and session replay. Keep the upstream generator excluded. Reopen that decision only for a demonstrated service need.
 
-- [ ] Compile the downstream readers against that output. Edits: service readers. Withhold a required field and locate the failing reader.
 - [ ] Build the combined library from the verified service revision in isolation. Edits: release inputs. The interrupted release build cleared patch checks but produced no verified artifact. Require a fresh binary before bundling.
 - [ ] Verify the ordinary CLI with that library. Edits: isolated package links and bundle. Require a native integrity result on a disposable database. Reject resolution through live workspace packages.
 - [ ] Omit the combined asset at bundle time. Edits: isolated CLI build. Require failure at native resolution even with a working development addon.
@@ -32,18 +31,16 @@ Start with the service's generated contracts. [Dependency removal and protocol t
 
 The [installed C client](scripts/c-client.mts) exercises competing variadic aliases on one worker and compares offsets with C after declaration changes. It checks view bounds, sparse writes, inherited field names, single argument reads and immediate and retained callbacks after revoking the caller’s declarations.
 
-Two laws judge every call on every host: [each value](scripts/every-value.mts) arrives as itself or is refused, and [each lifetime](scripts/every-ending.mts) ends clean in any order.
+Three laws judge every call on every host: [each value](scripts/every-value.mts) arrives as itself or is refused, [each lifetime](scripts/every-ending.mts) ends clean in any order and [each choice](scripts/every-choice.mts) takes the first build that works.
 
 Use [source requirements](docs/compatibility.md#proof-of-coverage) for the operation under review. Extend the existing outside clients. Do not build a parallel registry of implementation names.
 
 The [development service inventory](docs/measurements.md#installed-binding-clients) matches Rust modules, tables and binary exports, including the separately opened highlighter.
 
 - [ ] Reconcile host capabilities independently of available bindings. Edits: host expectations. Vary permissions and target builds. Separate unavailable prerequisites from unsupported operations.
-- [ ] Match each [host and build](docs/boundary.md#runtime-coverage) to actual entries and releases. Edits: installed, browser and Linux drivers. Distinguish refusals, different contracts, duplicates and missing directions. Never substitute forced for automatic results.
-- [ ] Enforce [exposure limits](docs/boundary.md#release-exposure) before choosing routes. Edits: generation and artifact checks. Inspect JS, native paths, stderr, errors and unused fallback code separately.
-- [ ] Verify automatic choices on live inputs. Edits: selector and installed clients. Change permission, size and available capacity without reopening. Compare forced routes, fidelity and owner continuity.
+- [ ] Choose a route by size or free capacity. Edits: selector and installed clients. No caller needs it yet and no measurement shows a crossover between builds of one function. Find either before adding a choice.
 
-[Installed checks](docs/measurements.md#installed-binding-clients) cover selected declarations, calls, refusals, cleanup and Linux target execution. The [service client](scripts/service-client.mts) rejects a missing addon on Bun and Node. Compare only observed routes. Build once per input set and run isolated clients in parallel.
+[Installed checks](docs/measurements.md#installed-binding-clients) cover selected declarations, calls, refusals, cleanup and Linux target execution. The [check](scripts/check-installed.ts) reads the stripped library and module and fails on a name that `withhold` should have kept back. The [service client](scripts/service-client.mts) rejects a missing addon on Bun and Node. Compare only observed routes. Build once per input set and run isolated clients in parallel.
 
 The [Blood client](scripts/blood-client.mts) checks single-read native declarations and recovery after signature refusal. The [Wasm client](scripts/blood-module-client.mts) changes declarations before opening. Emulated Linux x64 Bun verifies the compile veto on both threads without executing the Wasm build.
 

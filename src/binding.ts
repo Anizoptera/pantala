@@ -12,6 +12,7 @@ import {
 import { addon, library } from "./native";
 import { moduleBinding } from "./wasm";
 import { moduleStopped } from "./calls-failures";
+import { stopRetry } from "./retry";
 import { addonCallsBinding, nativeCallsBinding, wasmCallsBinding } from "./calls-hosts";
 import { joinedTable } from "./calls-tables";
 import { bunValues, nodeValues } from "./host-values";
@@ -390,9 +391,16 @@ export function cachedBinding<T extends object>(
   };
 }
 
+const unanswered = (name: string, errors: Error[], effect: OpenFailure["effect"]) =>
+  Object.assign(
+    new AggregateError(errors, name + " did not run: no binding is available. Read `errors`."),
+    { effect },
+  );
+
 /**
- * Call a stateless service without opening it. Each call takes the first binding that can run it
- * at that moment, so a revoked permission or a stopped module costs no call.
+ * Call a stateless service without opening it. Each call takes the first binding that can run it,
+ * so a revoked permission or a stopped module costs no call. A binding that was missing is passed
+ * over while another one answers, and looked for again before a call fails.
  */
 export function statelessService<T extends object>(
   table: StatelessTable<T>,
@@ -405,36 +413,48 @@ export function statelessService<T extends object>(
   // A reader settles on one route. Give each its own, or a composed binding could never move on.
   const routes = bindings
     .flatMap(eachRoute)
-    .map((binding) => ({ binding, read: cachedBinding(binding) }));
-  function run(name: string, args: unknown[]): unknown {
-    const refusals: Error[] = [];
+    .map((binding) => ({ binding, read: cachedBinding(binding), loaded: false }));
+  // Opening can call back into this service. Only the outermost call may start over.
+  let opening = false;
+  function run(name: string, args: unknown[], again = opening): unknown {
+    const errors: Error[] = [];
     for (const route of routes) {
       const { read, binding } = route;
+      const outer = opening;
+      opening = true;
       const opened = read();
+      opening = outer;
       if (!opened.ok) {
-        // Anything but a clean refusal may have had effects, so stop there.
-        if (opened.error.kind !== "refused") throw opened.error;
-        refusals.push(opened.error);
-        continue;
+        errors.push(opened.error);
+        // Keep why the others were passed over.
+        if (opened.error.effect !== "none")
+          throw stopRetry(unanswered(name, errors, opened.error.effect));
+        if (opened.error.kind === "refused") continue;
+        break;
       }
-      const again = (error: unknown) => {
+      route.loaded = true;
+      const restart = (error: unknown) => {
         if (!moduleStopped(error)) throw error;
         // An overlapping call may have replaced it already.
-        if (route.read === read) route.read = cachedBinding(binding);
+        if (route.read === read) {
+          route.read = cachedBinding(binding);
+          route.loaded = false;
+        }
         return run(name, args);
       };
       try {
         const method = Reflect.get(opened.value, name) as (...args: unknown[]) => unknown;
         const answer = method(...args);
-        return isPromise(answer) ? answer.catch(again) : answer;
+        return isPromise(answer) ? answer.catch(restart) : answer;
       } catch (error) {
-        return again(error);
+        return restart(error);
       }
     }
-    throw Object.assign(
-      new AggregateError(refusals, name + " did not run: no binding is available. Read `errors`."),
-      { effect: "none" },
-    );
+    if (again) throw unanswered(name, errors, "none");
+    // A reader keeps its refusal. Nothing ran, so whatever was missing may be there by now.
+    // A loaded library stays: its reader asks for the permission it lost on every call.
+    for (const route of routes) if (!route.loaded) route.read = cachedBinding(route.binding);
+    return run(name, args, true);
   }
   const service: Record<string, unknown> = Object.create(null);
   for (const { name } of table.calls) service[name] = (...args: unknown[]) => run(name, args);

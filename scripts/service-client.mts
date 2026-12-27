@@ -35,6 +35,7 @@ import { documentTools } from "./documentTools.ts";
 // @ts-ignore The import exists only there.
 import type { DocumentTools } from "./documentTools.ts";
 import { checkBridgeShapes } from "./bridge-shapes-client.mts";
+import { checkEveryChoice } from "./every-choice.mts";
 import { checkEveryEnding } from "./every-ending.mts";
 // @ts-ignore The import exists only there.
 import { lifeCycles } from "./lifeCycles.ts";
@@ -1217,6 +1218,9 @@ async function routeOf(binding: Parameters<typeof openService>[0]) {
   );
   assert(!unread.ok && /\.missing/.test(String(unread.error.causes[0])));
 }
+
+// Deno can be told to read and open these files only. It must not ask for others.
+if (!scoped) await checkEveryChoice(file, moduleFile, addonFile);
 
 // Each call finds a route that can run it.
 {

@@ -38,6 +38,14 @@ async function checkConsumer(dir: string) {
   );
 }
 
+// A release strips its symbols, and then only the module that withholds nothing may name itself.
+async function requireWithheld(file: string) {
+  const shipped = Buffer.from(await Bun.file(file).arrayBuffer());
+  assert(shipped.includes("word_tools"), file + " names no module, so this check sees nothing.");
+  for (const withheld of ["secret_tools", "secretTools", "half_later", "halfLater"])
+    assert(!shipped.includes(withheld), file + " reveals the withheld name " + withheld);
+}
+
 const args = process.argv.slice(2);
 if (args.length > 1 || (args.length && args[0] !== "--consumer"))
   throw new Error("Use bun run check:installed [--consumer].");
@@ -87,6 +95,7 @@ try {
     copyFile("scripts/bridge-shapes-client.mts", join(dir, "bridge-shapes-client.mts")),
     copyFile("scripts/every-value.mts", join(dir, "every-value.mts")),
     copyFile("scripts/every-ending.mts", join(dir, "every-ending.mts")),
+    copyFile("scripts/every-choice.mts", join(dir, "every-choice.mts")),
     copyFile("scripts/c-client.mts", cClient),
     copyFile("scripts/wasm-client.mts", wasmClient),
     copyFile("scripts/worker-client.mts", workerClient),
@@ -113,9 +122,10 @@ try {
         TS_RS_IMPORT_EXTENSION: "js",
       });
       const build = async (target: string[]) => {
-        const lines = await $`cd rust && cargo build ${example} ${target} --message-format=json`
-          .quiet()
-          .text();
+        const lines =
+          await $`cd rust && cargo rustc ${example} ${target} --message-format=json -- -C strip=symbols`
+            .quiet()
+            .text();
         const file = lines
           .split("\n")
           .filter(Boolean)
@@ -128,6 +138,7 @@ try {
       await copyFile(native, service);
       await copyFile(native, serviceAddon);
       await copyFile(await build(["--target", "wasm32-unknown-unknown"]), serviceWasm);
+      await together([service, serviceWasm].map(requireWithheld));
     })(),
     Bun.write(
       join(dir, "package.json"),
