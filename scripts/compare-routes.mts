@@ -30,25 +30,25 @@ function cpuMs() {
   return (user + system) / 1000;
 }
 const host = "Deno" in globalThis ? "deno" : "Bun" in globalThis ? "bun" : "node";
-const open = async () => {
-  const build =
-    route === "auto"
-      ? offerBuilds(textSearch, {
-          native,
-          addon: { file: addon, serve: "callTextSearch" },
-          wasm: () => readFileSync(wasm),
-        })
-      : route === "FFI"
-        ? nativeCalls(native, textSearch)
-        : route === "Wasm"
-          ? wasmCalls(readFileSync(wasm), textSearch)
-          : addonCalls(addon, "callTextSearch", textSearch);
+const offer = () =>
+  route === "auto"
+    ? offerBuilds(textSearch, {
+        native,
+        addon: { file: addon, serve: "callTextSearch" },
+        wasm: () => readFileSync(wasm),
+      })
+    : route === "FFI"
+      ? nativeCalls(native, textSearch)
+      : route === "Wasm"
+        ? wasmCalls(readFileSync(wasm), textSearch)
+        : addonCalls(addon, "callTextSearch", textSearch);
+const open = async (build = offer()) => {
   const result = await openService(build);
   if (!result.ok) throw result.error;
   // With full grants, Document.keepLines requires synchronous callbacks.
   // The addon is a control for the subset below, never a full replacement.
   assert.equal(result.route, route === "auto" ? "FFI" : route);
-  return result.value;
+  return { build, service: result.value };
 };
 
 // Include both edges. A timer alone misses a stall that ends with the promise.
@@ -145,14 +145,14 @@ function direct(s: TextSearch) {
 
 // A file check can yield before synchronous loading and setup. Total
 // opening time alone cannot tell whether the host could serve another job.
-const service = await measure("open", open);
+const { build, service } = await measure("open", () => open());
 try {
   assert.deepEqual(
     await measure("first call", () => service.runningTotal([1, 2])),
     Float32Array.of(1, 3),
   );
   direct(service);
-  const sibling = await measure("second open", open);
+  const { service: sibling } = await measure("second open", () => open());
   try {
     const n = 10000;
     const expected = JSON.parse(service.listRowsJson(n, null));
@@ -208,6 +208,14 @@ try {
   } finally {
     await measure("second close request", () => Promise.resolve(sibling.close()));
   }
+  // Reusing a binding can skip loader work. It must still give the caller a separate owner.
+  const { service: reopened } = await measure("same binding", () => open(build));
+  try {
+    assert.equal(reopened.reverse("ab"), "ba");
+  } finally {
+    reopened.close();
+  }
+  assert.equal(service.reverse("cd"), "dc");
 } finally {
   // A close request can precede worker exit. Let the host prove natural shutdown.
   await measure("close request", () => Promise.resolve(service.close()));
