@@ -72,6 +72,10 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 These are synchronous calls without the package. The second keeps the first mapping live. It does not measure a replacement file or a separate process.
 
+**Separate scheduling from callback work.** Attach macOS System Trace to Deno before importing the automatic route comparison. Start on the recorder notification. In a copy of the `3e56d30` package, time each delivery loop and each callback reply from resumption through send. Accumulate both between the same 1 ms ticks. Match the tick to thread states using the process time origin and recording start, allowing for rounding of the latter.
+
+All 20,000 answers and the sum matched. The longest gap was 7.12 ms with 0.17 ms thread CPU, 0.062 ms in delivery and 0.019 ms answering. Around that gap the main thread spent 2.31 ms blocked and then 4.63 ms runnable before it ran. Scheduling alone exceeded the frame target. Peak interval CPU was 0.88 ms, so this trace cannot explain the earlier high CPU intervals. Keep both clocks. A shorter JS slice cannot schedule a runnable thread.
+
 **On-demand reply workers.** Run the same macOS route comparison below at `01c4ad4` (packed JS SHA-256 `bb16bff9aa5a4a56bb9d17993345e1812d168faaaa53d188856c4a6e93e2f8dd`). All twelve route runs returned matching answers. Charge first use to the route. Below are the longest gaps in ms for services that can start a reply worker.
 
 | Route | Open | First delayed call | Second open |
