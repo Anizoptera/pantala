@@ -325,7 +325,7 @@ The derive cannot look inside `with`, `serialize_with`, `deserialize_with`, `int
 
 ## Open a service
 
-Opening can block while the host loads the library. During async delivery, ports on the same thread share a turn budget. Even if the clock stands still they yield between batches so cancellation timers can run. A single synchronous callback or Wasm poll must still return first.
+Opening can block while the host loads the library. During async delivery, ports on the same thread share a turn budget. Where the host supports immediate resumption, decoding a large column reply shortens that turn for all ports. Even if the clock stands still they yield between batches so cancellation timers can run. A single synchronous callback or Wasm poll must still return first.
 
 `nativeCalls`, `wasmCalls`, `offerBuilds`, `cLibrary` and the others only describe a build. Two functions open it:
 

@@ -14,6 +14,7 @@ const COLUMN_TURN = typeof setImmediate === "function" ? 0.5 : TURN;
 // All ports on this JS thread compete with the same input and timers. A callback
 // can wake another port before returning, so check at delivery, never at enqueue.
 let started: number | undefined;
+let slice = TURN;
 // A worker can hide elapsed time until I/O. Bound the number of delivery
 // steps even then. Smaller batches paid more timer overhead in the
 // callback trial (docs/measurements).
@@ -21,6 +22,7 @@ const MAX_CHECKS = 2048;
 let remaining = MAX_CHECKS;
 function resetTurn() {
   started = undefined;
+  slice = TURN;
   remaining = MAX_CHECKS;
 }
 
@@ -30,7 +32,10 @@ export function turnSpent(readingColumns: boolean) {
     started = now;
     nextTurn(resetTurn);
   }
-  if (remaining === 0 || now - started >= (readingColumns ? COLUMN_TURN : TURN)) return true;
+  // Once a reply is ready, a sibling must not reclaim the longer slice
+  // for another indivisible poll before that reply can resume.
+  if (readingColumns) slice = COLUMN_TURN;
+  if (remaining === 0 || now - started >= slice) return true;
   remaining--;
   return false;
 }

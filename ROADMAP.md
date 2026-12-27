@@ -6,9 +6,8 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Check cold opening below 4 ms on the [public routes](docs/measurements.md#turns-of-about-2-ms) with immediate callbacks intact.
-- [ ] Check million-number submission below 4 ms including capture before caller mutation.
-- [ ] Check two-port delivery below 4 ms with complete rows. Keep wall gaps above 32 ms visible on every workload.
+- [ ] Resolve [cold opening](docs/measurements.md#turns-of-about-2-ms) above 4 ms on Bun and Deno. The Service loader alone crosses that limit. Keep synchronous methods, immediate callbacks and process-exit cleanup intact.
+- [ ] Account for callback gaps above 32 ms on Node addon and Deno automatic. Compare against host scheduling with the same inputs. Keep errors visible even at low thread CPU.
 
 ## First release
 
