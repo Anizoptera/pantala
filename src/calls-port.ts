@@ -94,35 +94,48 @@ export function nativePort(
   library: Library,
   afterwards: (work: () => void) => void,
 ): PortHost {
-  if (typeof Bun !== "undefined") return bunPort(hooks, library.listen, afterwards);
+  if (typeof Bun !== "undefined") return bunPort(hooks, library, afterwards);
   if ("Deno" in globalThis) return denoPort(hooks, library, afterwards);
   return nodePort(hooks, library, afterwards);
 }
 
 function bunPort(
   hooks: PortHooks,
-  listen: boolean,
+  { listen, entry, exports, symbol, signature }: Library,
   afterwards: (work: () => void) => void,
 ): PortHost {
   const { JSCallback } = bunFfi();
-  const signal = listen
-    ? new JSCallback(hooks.drain, { args: [], returns: "void", threadsafe: true })
-    : undefined;
+  // Termination can destroy a worker before Rust's thread destructor
+  // closes the port. Never give Rust a wakeup address in that worker.
+  const waiter =
+    listen && !Bun.isMainThread
+      ? workerPort(hooks, entry, bunWaiter, {
+          signature,
+          ptr: (exports as Record<string, { ptr: number }>)[symbol]!.ptr,
+        })
+      : undefined;
+  const signal =
+    listen && !waiter
+      ? new JSCallback(hooks.drain, { args: [], returns: "void", threadsafe: true })
+      : undefined;
   let invoke: InstanceType<typeof JSCallback> | undefined;
   // A thread-safe callback does not keep Bun running. An idle channel does, without a timer.
   // Bun's channel already supports ref and unref. Loading worker_threads
   // just to get that constructor delays the first port on the calling thread.
-  const channel = listen ? new MessageChannel() : undefined;
+  const channel = signal ? new MessageChannel() : undefined;
   channel?.port1.unref();
   return {
-    signal: BigInt(signal?.ptr ?? 0),
+    ...(waiter ?? {
+      signal: BigInt(signal?.ptr ?? 0),
+      busy: () => channel?.port1.ref(),
+      idle: () => channel?.port1.unref(),
+    }),
     invoke() {
       invoke = new JSCallback(hooks.invoke, { args: ["u32", "u32"], returns: "void" });
       return BigInt(invoke.ptr ?? 0);
     },
-    busy: () => channel?.port1.ref(),
-    idle: () => channel?.port1.unref(),
     close() {
+      waiter?.close();
       channel?.port1.close();
       channel?.port2.close();
       if (!signal && !invoke) return;
@@ -195,8 +208,7 @@ function denoPort(
   };
 }
 
-// Node cannot be called from another thread. A worker waits inside Rust instead and passes on that
-// something is ready. It never sees the event, so there is one way to read them.
+// The waiter reports readiness only. The owning thread reads the event.
 const waiter = (enter: string) => `
 const { parentPort, workerData } = process.getBuiltinModule("node:worker_threads");
 const { file, serve, symbol, call, room } = workerData;
@@ -229,6 +241,11 @@ if (workerData.onDemand) {
 const ffiWaiter = waiter(`
 const { functions } = process.getBuiltinModule("node:ffi").dlopen(file, { [symbol]: workerData.signature });
 const enter = () => functions[symbol](call, wait, wait.length, reply, room);`);
+// Rust pins the code on port creation. Bind the same address so a waiter
+// cannot load a replacement file with a different set of live ports.
+const bunWaiter = waiter(`
+const fn = new (require("bun:ffi").CFunction)({ ...workerData.signature, ptr: workerData.ptr });
+const enter = () => fn(call, wait, wait.length, reply, room);`);
 const addonWaiter = waiter(`
 const addon = { exports: {} };
 process.dlopen(addon, file);

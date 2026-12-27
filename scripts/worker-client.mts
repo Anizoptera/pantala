@@ -48,6 +48,8 @@ if (job === "own") {
     assert(typeof text === "string");
     const document = search.openDocument(text);
     assert(document.ok);
+    // Termination alone would pass even if the worker could never receive a reply.
+    if (route === "FFI") assert.deepEqual(await search.runningTotal([1, 2]), Float32Array.of(1, 3));
     const answer =
       route === "FFI"
         ? document.value.keepLines((line) => ["ab", "cd"].includes(search.reverse(line)))
