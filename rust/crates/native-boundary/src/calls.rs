@@ -505,6 +505,12 @@ pub fn text(request: &[u8]) -> Result<&str, Failure> {
 }
 
 #[doc(hidden)]
+pub fn owned_text(request: Vec<u8>) -> Result<String, Failure> {
+    // Validate on the executor and retain the original UTF-8 diagnostic.
+    String::from_utf8(request).map_err(|error| refused(error.utf8_error()))
+}
+
+#[doc(hidden)]
 pub fn unknown_call<T>(call: u32) -> Result<T, Failure> {
     Err(refused(format!("there is no function {call}")))
 }

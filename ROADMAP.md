@@ -10,7 +10,7 @@ Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same
 
 ### Synchronous input capture
 
-- [ ] Give an async producer its sole numeric vector or string without keeping a second byte copy. Compare Wasm memory, time to submit, every prefix, malformed input and cancellation. Edits: rust/crates/native-boundary-derive/src/export.rs, rust/crates/native-boundary/src/calls.rs.
+- [ ] Avoid copying an oversized event into temporary storage before collection. Check the original bytes, handle release, cancellation and Wasm memory. Edits: rust/crates/native-boundary/src/calls.rs, rust/crates/native-boundary/src/calls/port.rs.
 - [ ] Keep capture below 4 ms for a million plain numbers on Bun Wasm and Node Wasm, FFI and addon. Preserve one read per getter, immediate mutation and every prefix. Compare typed submission CPU. Edits: src/calls-input.ts.
 - [ ] Separate Node automatic FFI input capture from delivery on a million plain numbers if the 4 ms CPU miss recurs. Keep immediate mutation and every prefix check. Compare matching typed input on the same job.
 

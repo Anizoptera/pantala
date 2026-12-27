@@ -444,22 +444,7 @@ fn one_call(
         }
     }
 
-    let decode = decode(krate, &arguments);
-    let mut passed: Vec<_> = arguments
-        .iter()
-        .map(|argument| {
-            let name = &argument.bound;
-            match (argument.borrowed, &argument.wire, arguments.len()) {
-                // This already borrows from the request.
-                (true, Wire::Text, 1) => quote!(#name),
-                (true, ..) => quote!(&#name),
-                (false, Wire::Object, _) => quote!(#name.as_deref()),
-                (false, Wire::Array(_), _) => quote!(#name.into_owned()),
-                (false, Wire::Text, 1) => quote!(#name.to_owned()),
-                (false, ..) => quote!(#name),
-            }
-        })
-        .collect();
+    let (capture, decode, mut passed) = inputs(krate, &arguments, sig.asyncness.is_some());
     let mut told = quote!(::core::option::Option::None);
     if let Some(position) = cancellation {
         passed.insert(position, quote!(cancellation));
@@ -522,12 +507,12 @@ fn one_call(
         quote!(#number => {
             let owner = #krate::calls::port(port)?;
             let port = owner.clone();
-            let request = request.to_vec();
+            let request = #capture;
             #create
             let id = owner.start(#spawn, #told, async move {
                 let mut answer = #krate::calls::Reply::detached();
                 let result = async {
-                    let (port, request, reply) = (::core::option::Option::Some(&port), &*request, &mut answer);
+                    let (port, reply) = (::core::option::Option::Some(&port), &mut answer);
                     #decode
                     ::core::result::Result::Ok(#run)
                 }
@@ -622,6 +607,56 @@ fn one_call(
         form: #form,
     });
     Ok((arm, method))
+}
+
+fn inputs(
+    krate: &TokenStream,
+    arguments: &[Argument],
+    later: bool,
+) -> (TokenStream, TokenStream, Vec<TokenStream>) {
+    // A delayed call must own the input before returning to JS. For a
+    // single owned buffer the snapshot can be the producer's argument.
+    // Keep decode errors in the future so cancellation and refusal still
+    // follow the same path as other delayed calls.
+    let bytes = quote!(request.to_vec());
+    if later
+        && let [only] = arguments
+        && !only.borrowed
+    {
+        match &only.wire {
+            Wire::Array(element) => {
+                let capture =
+                    quote!(#krate::calls::numbers::<#element>(request).map(|v| v.into_owned()));
+                return (capture, quote!(), vec![quote!(request?)]);
+            }
+            Wire::Text => {
+                return (
+                    bytes,
+                    quote!(),
+                    vec![quote!(#krate::calls::owned_text(request)?)],
+                );
+            }
+            _ => {}
+        }
+    }
+    let passed = arguments
+        .iter()
+        .map(|argument| {
+            let name = &argument.bound;
+            match (argument.borrowed, &argument.wire, arguments.len()) {
+                // This already borrows from the request.
+                (true, Wire::Text, 1) => quote!(#name),
+                (true, ..) => quote!(&#name),
+                (false, Wire::Object, _) => quote!(#name.as_deref()),
+                (false, Wire::Array(_), _) => quote!(#name.into_owned()),
+                (false, Wire::Text, 1) => quote!(#name.to_owned()),
+                (false, ..) => quote!(#name),
+            }
+        })
+        .collect();
+    let decode = decode(krate, arguments);
+    let borrow = later.then(|| quote!(let request = &*request;));
+    (bytes, quote!(#borrow #decode), passed)
 }
 
 /// The statements that bind every argument.
