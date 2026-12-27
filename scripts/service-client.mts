@@ -640,15 +640,16 @@ for (const [binding, route] of [
   assert(kept.ok);
   // No reply can wake the first instance. The trap alone must settle
   // both the submitted call and the one still waiting in JavaScript.
-  const entered = Promise.withResolvers<void>();
+  let started!: () => void;
+  const entered = new Promise<void>((resolve) => (started = resolve));
   const blocked = settled(
     first.value.sumAnswers([1], () => {
-      entered.resolve();
+      started();
       return new Promise<number>(() => {});
     }),
   );
   const queued = settled(first.value.runningTotal([1]));
-  await entered.promise;
+  await entered;
   const answer = second.value.sumAnswers([1, 2], async (n) => n);
   assert.throws(() => first.value.powerOfTwo(64), { effect: "uncertain" });
   assert.throws(() => first.value.reverse("ab"), { effect: "none" });
