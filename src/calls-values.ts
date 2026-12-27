@@ -1,4 +1,5 @@
 // Turns the columns of calls/columns.rs into the values JSON would have given.
+import { rollBack } from "./release";
 
 /** The first byte of columns. No JSON starts with it. */
 const COLUMNS = 1;
@@ -51,17 +52,42 @@ type Wrap = (type: string, id: number) => unknown;
 
 /** JSON in which arrays that start with a secret number stand for objects, big integers, NaN, infinities and the bytes beside it. */
 function readBeside(bytes: Uint8Array, wrap: Wrap): unknown {
+  // The lane may contain a previous answer beyond this message. Both
+  // DataView and slice would otherwise accept a truncated frame.
+  if (bytes.length < HEADER) invalidReply();
   const header = new DataView(bytes.buffer, bytes.byteOffset, HEADER);
   const end = HEADER + header.getUint32(4, true);
   const secret = header.getFloat64(8, true);
-  return JSON.parse(decoder.decode(bytes.subarray(HEADER, end)), (_, value) => {
+  if (end > bytes.length || !Number.isSafeInteger(secret) || secret < 0) invalidReply();
+  let handles: unknown[] | undefined;
+  try {
+    return JSON.parse(decoder.decode(bytes.subarray(HEADER, end)), revive);
+  } catch (failure) {
+    // Rust handed ownership over with the reply. A failed parse has no reader.
+    if (handles) return rollBack(failure, () => discardUnread(handles!, 0));
+    throw failure;
+  }
+  function revive(_: string, value: unknown) {
     if (!Array.isArray(value) || value[0] !== secret) return value;
     const [, first, second] = value as [number, number | string, number | string];
     // The digits of a big integer, or a number JSON has no word for.
-    if (typeof first === "string") return /\d/.test(first) ? BigInt(first) : Number(first);
-    if (typeof second === "string") return wrap(second, first);
+    if (typeof first === "string") {
+      if (value.length !== 2) invalidReply();
+      if (first === "NaN" || first === "Infinity" || first === "-Infinity") return Number(first);
+      if (!/^-?(0|[1-9][0-9]*)$/.test(first)) invalidReply();
+      return BigInt(first);
+    }
+    if (value.length !== 3 || !Number.isSafeInteger(first) || first < 0) invalidReply();
+    if (typeof second === "string") {
+      if (!first || first > 0xffff_ffff || !second) invalidReply();
+      const handle = wrap(second, first);
+      (handles ??= []).push(handle);
+      return handle;
+    }
+    if (!Number.isSafeInteger(second) || second < 0 || first > bytes.length - end - second)
+      invalidReply();
     return bytes.slice(end + first, end + first + second);
-  });
+  }
 }
 
 type Cells = ArrayLike<unknown>;

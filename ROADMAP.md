@@ -6,7 +6,6 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Check packed replies against the producer's wire format. Reject truncated payloads and invalid references before publishing handles or bytes. Edits: shared decoder and reply tests.
 - [ ] Check native callback ownership through registration, withdrawal and close. Compare repeated subscriptions with the System calls consumer. Edits: C binding and client if ownership differs.
 - [ ] Check cancellation at the head, middle and tail of a full port. Preserve survivor order, stop receipts and prompt handle release. Edits: Rust port and lifetime tests.
 - [ ] Compare generated declarations with independent upstream fixtures, including feature coverage and direction-specific names. Edits: type generator and compatibility notes for any mismatch.
