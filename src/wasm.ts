@@ -57,6 +57,8 @@ function capture(imports: WasmImports) {
 /** What a projection can use of the instance it was called for. */
 export type WasmInstance = {
   readonly memory: { readonly buffer: ArrayBuffer } | undefined;
+  /** A caller-defined method can have effects outside any single export. */
+  callerMethods?: boolean;
   /** Runs when the service closes. Set it while projecting. */
   release?: () => void;
 };

@@ -7,7 +7,7 @@ import { checkFiles, prepareLibrary } from "./native";
 import { explained, explanation } from "./explained";
 import { waitForCheck, Withdrawal } from "./withdrawal";
 
-type Acquisition = { exports: unknown; release?: () => void };
+type Acquisition = { exports: unknown; release?: () => void; callerMethods?: boolean };
 
 /**
  * One build. Whatever can rule it out is known before `acquire`. Loading a library can already run
@@ -62,7 +62,7 @@ export function unavailableBinding<T extends object>(label: string, reason: stri
 /** The same routes, with `adapt` run on each opened instance. It then owns the release. */
 export function adapted<T extends object>(
   binding: Binding<T>,
-  adapt: (exports: unknown, release: () => void) => Required<Acquisition>,
+  adapt: (exports: unknown, release: () => void) => Acquisition & { release: () => void },
 ) {
   return plan(
     routesOf(binding).map((route) => ({
@@ -272,6 +272,7 @@ function acquisition<T extends object, V extends object>(
         }
         const value = expose({
           methods,
+          callerMethods: acquired.callerMethods,
           release: acquired.release,
           authorize: route.authorize,
           later: route.later,

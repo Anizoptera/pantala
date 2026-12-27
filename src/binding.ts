@@ -134,11 +134,12 @@ export function wasmBinding<E extends Record<string, WasmSignature>>(
   imports: WasmImports = {},
   project?: (methods: WasmMethods<E>) => object,
 ): Binding<object> {
-  return moduleBinding(source, exports, imports, (raw) => {
+  return moduleBinding(source, exports, imports, (raw, instance) => {
     // The engine and the signature check establish these methods before
     // handoff. Startup may already have written shared memory, so even a
     // native mismatch sentinel from JS must stop selection.
     const methods = raw as WasmMethods<E>;
+    instance.callerMethods = !!project;
     const service = project ? project(methods) : methods;
     if (typeof service !== "object" || service === null)
       throw new TypeError("Return Wasm service methods.");

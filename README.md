@@ -376,6 +376,8 @@ Use signed i32 numbers, signed i64 bigints, f32 or f64 numbers and single or voi
 
 For offsets or handles, pass a fourth argument to `wasmBinding`, a projection from checked exports to domain methods. Create the handle table **inside** that projection, once per instance. Give the caller opaque objects and resolve them only through that table. Retire a handle before release. A new view after growth cannot prove that the allocation is still live. Startup has already run, so projection failure stops selection.
 
+A method you supply can run several exports. If one refuses its arguments after another ran, the method throws with `effect: "uncertain"`. The refusal stays in `cause` and applies only to that export.
+
 ## Local use
 
 Run `bun run pack:local` with an absolute output directory. Install the archive or unpack it unchanged as a file dependency. This keeps build tools and Git hooks out of the consumer. Rebuild any bundle that embeds the loader. Updating the dependency leaves the old code in that bundle.

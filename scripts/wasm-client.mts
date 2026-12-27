@@ -235,6 +235,32 @@ if (process.execArgv.includes("--expose-gc")) {
   fresh.value.close();
 }
 
+// The first export changes state. Refusing the second does not make
+// the whole caller-defined operation safe to repeat.
+{
+  let replies = 0;
+  const env = { memory: makeMemory(), answer: answering(() => ++replies) };
+  const plan = wasmBinding(bytes, { next }, { env }, (methods) => ({
+    pair() {
+      methods.next();
+      Reflect.apply(methods.next, undefined, [1]);
+    },
+  }));
+  const fresh = await openService(plan);
+  const cached = cachedBinding(plan)();
+  assert(fresh.ok && cached.ok);
+  for (const service of [fresh.value, cached.value]) {
+    const before = replies;
+    assert.throws(service.pair, (error: unknown) => {
+      assert(error instanceof Error && Reflect.get(error, "effect") === "uncertain");
+      assert(error.cause instanceof TypeError && Reflect.get(error.cause, "effect") === "none");
+      return true;
+    });
+    assert.equal(replies, before + 1);
+  }
+  fresh.value.close();
+}
+
 // A callback's failure survives the trap that follows it.
 {
   const cause = Error("callback");

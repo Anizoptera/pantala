@@ -45,6 +45,8 @@ Each stateless route owns its last opening result. A previous refusal can save a
 
 ## What an error promises
 
+Scope the effect to the public operation. A caller-defined Wasm method can run several exports or do its own work. Its owner must treat a thrown inner refusal as uncertain for the outer call and keep the original cause. Only the direct export knows that its own argument check prevented entry.
+
 Every failure says `effect: "none"` or `"uncertain"`. `"none"` is promised only where this library knows that the function was not entered: a refused argument, a full queue, a closed service, a cancellation before the start. Everything else is uncertain, also when the answer was merely lost. Whoever sees `"uncertain"` decides whether repeating is safe. The library never repeats by itself.
 
 A loader's own error can name private paths. It stays in `error.causes`, and the message contains only words of this library.

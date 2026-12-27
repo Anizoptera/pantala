@@ -9,6 +9,7 @@ export const serviceState = new WeakMap<object, { stopped: boolean }>();
 
 export type Owner<T> = {
   methods: T;
+  callerMethods?: boolean | undefined;
   release: (() => void) | undefined;
   authorize: (() => boolean) | undefined;
   later?: boolean | undefined;
@@ -42,7 +43,7 @@ export function exposeCached<T extends object>(owner: Owner<T>): T {
         if (isPromise(result) && !owner.later) pendingWork(result, () => owner);
         return result;
       } catch (failure) {
-        throw withEffect(failure, "uncertain");
+        throw withEffect(failure, "uncertain", owner.callerMethods);
       }
     });
   });
@@ -58,6 +59,7 @@ export function exposeFresh<T extends object>(owner: Owner<T>): T & Closable {
   let uses = 1;
   // Delaying a generated service's close here leaves its detached objects open during drain.
   const countsAdmissions = serviceState.has(owner.methods);
+  const { callerMethods } = owner;
   // A method that was taken off a closed service must not keep the instance alive.
   let live: { owner: Owner<T>; calls: Function[] } | undefined = { owner, calls: [] };
 
@@ -95,7 +97,7 @@ export function exposeFresh<T extends object>(owner: Owner<T>): T & Closable {
         return invoke(live.owner, live.calls[slot]!, args);
       } catch (failure) {
         // Only what refused the call knows that nothing ran, and it said so.
-        throw withEffect(failure, "uncertain");
+        throw withEffect(failure, "uncertain", callerMethods);
       }
     });
   });

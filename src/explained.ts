@@ -21,10 +21,12 @@ export function explanation(causes: readonly unknown[]): string | undefined {
 }
 
 /** Preserve an ordinary error's identity. Frozen errors and thrown values still need an effect. */
-export function withEffect(error: unknown, effect: "none" | "uncertain"): unknown {
+export function withEffect(error: unknown, effect: "none" | "uncertain", nested = false): unknown {
   if (isNativeError(error)) {
     const own = Object.getOwnPropertyDescriptor(error, "effect");
-    if (own?.value === "none" || own?.value === "uncertain") return error;
+    // An inner refusal says nothing about work the outer method already did.
+    // Wrap it below so its own caller still sees the original effect.
+    if ((!nested && own?.value === "none") || own?.value === "uncertain") return error;
     if (
       !own &&
       Reflect.defineProperty(error, "effect", {
