@@ -124,9 +124,15 @@ export function addonCallsBinding<T extends object>(
     const entries = modules.map((part): Entry => {
       return (call, request, length, reply, capacity) => {
         // Only a WebAssembly caller passes numbers.
-        const [from, to] = [request as Uint8Array, reply as Uint8Array];
-        const room = to.subarray(0, capacity);
-        return forward(part.symbol, call, from.subarray(0, length), room) as number;
+        const from = request as Uint8Array;
+        const to = reply as Uint8Array;
+        // The addon infers both lengths from the views. Only trim spare capacity.
+        return forward(
+          part.symbol,
+          call,
+          from.length === length ? from : from.subarray(0, length),
+          to.length === capacity ? to : to.subarray(0, capacity),
+        ) as number;
       };
     });
     const entry = checkedEntry(table, entries, new Uint8Array(1));

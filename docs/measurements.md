@@ -66,6 +66,10 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+**Service setup and addon views.** On Bun, count finalization registry constructions during 100 opens and closes without handles and `Uint8Array.subarray` calls during 1,000 reversals of `abc`. Compare the packed reader at `d2dc13f` with SHA-256 `7a37e00d234a21f0785fce53c17cfca6bf6fa159d526bb1ce54aa9a78b59aed4`. For both text search alone and joined with word tools, registry constructions fell from 100 to zero and subarray calls from 3,000 to 2,000. Opening a document afterwards, counting its lines and closing it left zero documents on Bun, Node and Deno.
+
+The [route comparison](../scripts/compare-routes.mts) on that archive with existing macOS release files returned all answers on all twelve routes. Deno automatic, FFI and addon opening reached 4.40, 4.20 and 4.64 ms. Deno addon first call and two ports reached 13.33 and 12.90 ms. No fresh-file bound follows from this pass.
+
 **File reads in the explicit Wasm client.** Compare [the route client](../scripts/compare-routes.mts) with the synchronous reader at `4233108`, packed JS SHA-256 `cd02617d26384f795d0e769602a1cb9f05ffc0f07b25c776f00360630ee570e3`. Use existing release files on macOS, one fresh process per route and Node old space 512 MB. Include reading through opening. Peak gap in ms, synchronous / asynchronous, was Bun 4.11 / 1.92, Node 1.96 / 3.10 and Deno 8.99 / 3.13. Submission returned sooner on all three. File cache and scheduling differ between runs.
 
 All twelve routes returned the expected answers, handled cancellation and exited. The async-read pass still failed on Node FFI callbacks at **56.31 ms** with 0.50 ms caller CPU. Deno addon first call and two ports reached 12.86 and 11.94 ms. These jobs do not use the Wasm reader.

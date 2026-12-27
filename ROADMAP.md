@@ -10,9 +10,6 @@ Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same
 
 ### Synchronous startup on the caller
 
-- [ ] Remove unused object registries and redundant method indexing on open. Compare single and joined bindings through handle release. Edits: src/calls.ts.
-- [ ] Avoid allocating addon views for already exact spans. Check short and oversized replies through the packed client. Edits: src/calls-hosts.ts.
-
 The [cold-file comparison](docs/measurements.md#turns-of-about-2-ms) separates direct entry from parent responsiveness. The maintainer decides whether interactive callers must own startup before interaction. Preserve the direct API and report startup separately in either case.
 
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms. Separate first use of a file, a new binding and a new owner. Each host's FFI loader and both Bun addon loaders crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry.

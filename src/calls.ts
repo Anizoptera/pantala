@@ -40,7 +40,6 @@ const emptyReply = new Uint8Array(0);
 
 /** One module of an opened service. */
 type Part = {
-  name: string;
   reserve: ReturnType<typeof moduleQueue> | undefined;
   input: ReturnType<typeof inputBudget>;
   /** The calls of each class. Those of the module itself have no class. */
@@ -160,22 +159,28 @@ export function openService<T extends object>(
   const service = { request: () => lane().request() };
   /** Which calls make up each class, by module and by class alone. */
   const classes = new Map<string, [CallForm, number, Part][]>();
-  const parts = partsOf(table).map(({ name, limit, inputLimit, first }, index, all) => {
+  const parts = partsOf(table);
+  const groups = parts.map(({ limit, inputLimit, first }, index) => {
+    const exports: Record<string, unknown> = Object.create(null);
     const part: Part = {
-      name,
       reserve: limit === undefined ? undefined : moduleQueue(limit),
       input: inputBudget(inputLimit),
       classes: new Map(),
     };
-    for (let number = first; number < (all[index + 1]?.first ?? table.calls.length); number++) {
+    for (let number = first; number < (parts[index + 1]?.first ?? table.calls.length); number++) {
       const form = table.calls[number]!;
-      const on = form.on ?? "";
+      const { on } = form;
+      // Only object methods need a receiver that arrives in a later reply.
+      if (on === undefined) {
+        exports[form.name] = method(form, number, part);
+        continue;
+      }
       const methods = part.classes.get(on) ?? [];
       methods.push([form, number, part]);
       part.classes.set(on, methods);
       if (isClass(form.on)) classes.set(on, methods);
     }
-    return part;
+    return Object.freeze(exports);
   });
   // What a directly called function threw. Its caller gets it back once Rust returned.
   let thrown: { cause: unknown } | undefined;
@@ -254,7 +259,7 @@ export function openService<T extends object>(
   }
 
   // Rust drops an object nobody closed once JavaScript can no longer reach it.
-  const forgotten = new FinalizationRegistry(releaseObject);
+  let forgotten: FinalizationRegistry<number> | undefined;
   function releaseObject(id: number) {
     letGo(RELEASE_OBJECT, encodedId(id));
   }
@@ -271,6 +276,7 @@ export function openService<T extends object>(
   const wrapAny = (type: string, id: number) => wrap(type, id, classes);
 
   function wrap(type = "", id: number, from: typeof classes) {
+    const registry = (forgotten ??= new FinalizationRegistry(releaseObject));
     let open = true;
     const object: Record<string, unknown> = Object.create(closedByUsing);
     function identify() {
@@ -283,7 +289,7 @@ export function openService<T extends object>(
     function close() {
       if (!open) return;
       open = false;
-      forgotten.unregister(object);
+      registry.unregister(object);
       releaseObject(id);
     }
     for (const [form, number, part] of from.get(type) ?? [])
@@ -292,7 +298,7 @@ export function openService<T extends object>(
     // Lets the object stand in an argument list.
     Object.defineProperty(object, "toJSON", { value: identify });
     Object.freeze(object);
-    forgotten.register(object, id, object);
+    registry.register(object, id, object);
     return object;
   }
 
@@ -711,15 +717,10 @@ export function openService<T extends object>(
     if (!host) releaseLibrary?.();
   }
 
-  const [exports, ...others] = parts.map((part) => {
-    const methods: Record<string, unknown> = Object.create(null);
-    for (const [form, number] of part.classes.get("") ?? [])
-      methods[form.name] = method(form, number, part);
-    return Object.freeze(methods);
-  });
-  const joined = [exports, ...others].map((methods, index) => [parts[index]?.name, methods]);
   // Finish all fallible projection before Rust retains a callback.
-  const methods = table.parts ? Object.freeze(Object.fromEntries(joined)) : exports!;
+  const methods = table.parts
+    ? Object.freeze(Object.fromEntries(parts.map(({ name }, index) => [name, groups[index]])))
+    : groups[0]!;
   serviceState.set(methods, state);
   if (table.port) {
     host = makePort({ drain, expectsSignal, invoke, interrupt });
