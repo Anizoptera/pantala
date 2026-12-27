@@ -66,6 +66,12 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+With the packed JS from `33720b8` on macOS, run the route comparison once per fresh process on Bun, Node (512 MB old space) and Deno with warm files. Automatic, FFI, addon and Wasm returned the expected answers. Only opens missed 4 ms in this pass (Bun automatic 11.70 ms and addon 8.82 ms, Deno automatic 5.28 ms and addon 4.13 ms). Submitting a million plain numbers took 1.22–1.55 ms of caller CPU versus 0.08–0.16 ms typed. These ranges do not bound slow getters or scheduling.
+
+With two Bun Wasm comparisons overlapping Deno addon delivery under System Trace, the two-port gap was 2.01 ms. Single-port rows missed at 4.17 ms with 0.30 ms caller CPU. During a 3.84 ms `kevent` call the main thread spent 2.50 ms blocked and 1.33 ms runnable. This identifies the wait but cannot say when Rust had a reply ready. Open and first call gaps reached 15.75 and 7.64 ms.
+
+Supplying a shallow copy of the Deno addon exports forced the worker path. First submission took 13.77 ms and submission with a sibling took 11.74 ms. The callback gap peaked at 1.06 ms. Matching return values cannot establish that a wrapper uses the same native port.
+
 **Already loaded addons.** With the exact exports from `createRequire(file)(file)`, compare `1628495` and `33720b8` in three alternating pairs of fresh Deno processes on macOS. Use the same warm file and [route comparison](../scripts/compare-routes.mts). The latter archive is SHA-256 `a2302e367c54fe31e9ffd61fc6ba2dd55c35e77f22885efff5e1c4555850e614`. Median first submission fell from 12.47 to 1.00 ms and submission including a sibling from 11.76 to 0.59 ms. All ordered answers, cancellation and natural exits matched. The median peak callback gap rose from 1.12 to 1.30 ms. A wrapper cannot establish the same file identity.
 
 **Bulk capture.** On macOS at `1628495`, run automatic, FFI, addon and Wasm in fresh Bun, Node and Deno processes. Compare the single checked loop against the same loop in 1,024-element function calls. Both kept every prefix after immediate mutation. Splitting raised submission CPU on Bun FFI from 1.30 to 1.51 ms and lowered it on Deno FFI from 2.34 to 1.47 ms. It cannot yield without risking a changed input. The original loop stayed below 4 ms on these submissions, but the fresh Bun addon open reached 188.71 ms.

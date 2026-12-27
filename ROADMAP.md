@@ -25,7 +25,8 @@ Count [cold startup](docs/measurements.md#turns-of-about-2-ms) on the caller. Ke
 ### Shared delivery budget
 
 - [ ] Keep Deno worker fallback callbacks below 4 ms. Correlate the [worker gap](docs/measurements.md#turns-of-about-2-ms) with scheduling and wakeups on recurrence. Preserve first progress and every ordered answer.
-- [ ] Trace the Deno addon two-port gap under load separately from first submission. Check both row results and natural exit.
+- [ ] Keep Deno addon rows below 4 ms. Correlate Rust reply readiness with the [event wait](docs/measurements.md#turns-of-about-2-ms) on recurrence. Check every row.
+- [ ] Keep Deno addon two-port delivery below 4 ms. Trace both replies separately from first submission on recurrence. Require both complete results and natural exit.
 - [ ] Keep Node FFI callbacks below 4 ms. The [trace](docs/measurements.md#turns-of-about-2-ms) caught scheduling delay but missed the larger error. On recurrence correlate the waiter, delivery and scheduling in that run. Require first progress, count and sum.
 - [ ] Keep two-port delivery below 4 ms. Separate Bun Wasm poll CPU from decoding and Node and Deno automatic FFI scheduling. Check both complete results.
 - [ ] Keep Node Wasm row delivery below 4 ms. Compare each row with the direct result and separate decoding CPU from scheduling.
