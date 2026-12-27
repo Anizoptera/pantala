@@ -13,6 +13,7 @@ Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same
 The [cold-file comparison](docs/measurements.md#turns-of-about-2-ms) separates direct entry from parent responsiveness. The maintainer decides whether interactive callers must own startup before interaction. Preserve the direct API and report startup separately in either case.
 
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms. Separate first use of a file, a new binding and a new owner. Each host's FFI loader and both Bun addon loaders crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry.
+- [ ] Isolate the explicit Wasm client's synchronous file read on Bun and Deno. Compare async reads including file access, validation and first answer on all three hosts. Keep automatic fallback lazy. Edits: scripts/compare-routes.mts, README.md.
 - [ ] Keep worker startup below 4 ms on the parent. Deno exceeded 32 ms before ready. Even an echo worker exceeded 4 ms in construction. Measure construction separately from ready, first use of a sibling and exit.
 - [ ] Keep Deno addon listener creation below 4 ms on first delayed use of each port. Check the first reply, two concurrent results and natural exit. Preserve direct calls without listener startup.
 - [ ] Keep parent delivery below 4 ms through first and reused jobs on Node FFI and Deno addon. Require both replies and natural exit.
