@@ -15,7 +15,6 @@ import { decoder, discardUnread, isColumns, readColumns, readValue } from "./cal
 import {
   ANSWER,
   ASKED,
-  CALL_BITS,
   CANCEL,
   CLOSE_PORT,
   CONNECT,
@@ -27,6 +26,7 @@ import {
   STOPPED,
   address,
   encodedId,
+  portCall,
 } from "./calls-wire";
 import { withEffect } from "./explained";
 import { rollBack } from "./release";
@@ -167,7 +167,7 @@ export function openService<T extends object>(
 
   function request(call: number, bytes: Uint8Array) {
     const current = lane();
-    const packed = current.enter(((port << CALL_BITS) | call) >>> 0, bytes.length, bytes);
+    const packed = current.enter(portCall(port, call), bytes.length, bytes);
     const outcome = packed % 4;
     const reply = current.reply((packed - outcome) / 4);
     if (outcome)
@@ -357,7 +357,7 @@ export function openService<T extends object>(
           delete host.listen;
         }
         entered = true;
-        const packed = current.enter(((port << CALL_BITS) | number) >>> 0, length, bytes);
+        const packed = current.enter(portCall(port, number), length, bytes);
         rethrow(form.name);
         const outcome = packed % 4;
         try {

@@ -2,7 +2,10 @@
 
 // The low bits of the first argument name a function or one of these requests. The rest name the
 // port. See calls.rs.
-export const CALL_BITS = 12;
+const CALL_BITS = 12;
+export const portCall = (port: number, operation: number) =>
+  ((port << CALL_BITS) | operation) >>> 0;
+export const operationOf = (call: number) => call & ((1 << CALL_BITS) - 1);
 export const COLLECT = 0xfff;
 export const RESERVE = 0xffe;
 export const OPEN_PORT = 0xffd;

@@ -6,6 +6,7 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
+- [ ] Centralize port and operation encoding for dispatch, joined calls and waiters. Edits: src/calls-wire.ts, src/calls.ts, src/calls-port.ts, src/calls-tables.ts. Exercise joined services against unchanged Rust.
 - [ ] Give each host sole ownership of listener startup and shutdown. Edits: src/calls.ts, src/calls-port.ts. Keep direct calls worker-free and verify refusal before submission, loss during work, reuse and natural exit.
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms including repeated opens. Each host's FFI loader alone crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry. Count the loader even when inspection meets the target.
 - [ ] Keep worker startup and delivery below 4 ms on the parent. Deno exceeded 8 ms before the first message and Node FFI missed 4 ms during work. Include Deno addon first submission and first use of a sibling. Require the actual reply and natural exit for each transport.

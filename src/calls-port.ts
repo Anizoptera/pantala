@@ -2,7 +2,7 @@ import type { DynamicLibrary } from "node:ffi";
 import type { NativeSymbols } from "./native";
 import type { Worker } from "node:worker_threads";
 import { ROOM } from "./calls-input";
-import { CLOSE_PORT, NEXT_EVENT, WAIT } from "./calls-wire";
+import { CLOSE_PORT, NEXT_EVENT, WAIT, portCall } from "./calls-wire";
 import type { Entry } from "./calls-wire";
 import { bunFfi, ffiAllowed, workerAllowed } from "./native";
 
@@ -183,7 +183,7 @@ function denoPort(
       return BigInt(deno.UnsafePointer.value(invoke.pointer));
     },
     listen(port) {
-      call = ((port << 12) | NEXT_EVENT) >>> 0;
+      call = portCall(port, NEXT_EVENT);
     },
     busy() {},
     idle() {},
@@ -308,7 +308,7 @@ function workerPort(
         throw new Error(
           "Worker permission denied. Start with --allow-worker and keep access until the first delayed call.",
         );
-      const call = ((port << 12) | NEXT_EVENT) >>> 0;
+      const call = portCall(port, NEXT_EVENT);
       const { isMainThread, Worker } = process.getBuiltinModule("node:worker_threads");
       worker = new Worker(source, {
         eval: true,
@@ -333,7 +333,7 @@ function workerPort(
       });
       worker.unref();
       // Node waits for its workers before it exits, and this one waits for Rust.
-      const close = ((port << 12) | CLOSE_PORT) >>> 0;
+      const close = portCall(port, CLOSE_PORT);
       stop = () => {
         if (!canClose || canClose()) entry(close, new Uint8Array(1), 0, new Uint8Array(ROOM), ROOM);
       };

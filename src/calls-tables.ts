@@ -1,5 +1,5 @@
 import type { CallForm, CallTable } from "./binding";
-import { TYPES } from "./calls-wire";
+import { TYPES, operationOf } from "./calls-wire";
 import type { Entry } from "./calls-wire";
 import { explained } from "./explained";
 
@@ -126,7 +126,7 @@ export function checkedEntry(
   });
   return (call, request, length, reply, capacity) => {
     // Runtime requests use the first module. Subtraction preserves the port bits.
-    const { entry, first } = routes[call & 0xfff] ?? shared;
+    const { entry, first } = routes[operationOf(call)] ?? shared;
     return entry(call - first, request, length, reply, capacity);
   };
 }
