@@ -4,9 +4,10 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 **Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name and a deployment still need a ruling.
 
-## Stream delivery
+## Frame checks
 
-- [ ] Check ordered settlement, native release and a host turn during a cancelled read backlog on the installed routes. The previous loop drained the whole queue without yielding.
+- [ ] Compare the [loaded routes](docs/measurements.md#turns-of-about-2-ms) on a host where the package-free timer control stays below 32 ms. Preserve the error threshold for streams, callbacks, opening replies, rows, competing ports and typed input.
+- [ ] Separate submission, Wasm poll and delivery CPU on the million-number Bun and Deno jobs and two Bun ports. Require less than 4 ms per turn and unchanged answers.
 
 ## First release
 

@@ -49,7 +49,21 @@ For `runningTotal` on release FFI, compare a million ones before and after movin
 
 ## Turns of about 2 ms
 
+**Under host contention.** Run the [route comparison](../scripts/compare-routes.mts) on `927798a` (packed JS SHA-256 `4b871ab6e0ff2a1d5fc73f7b388a5aeedf773abbb1a7793a92b18c06287b1cf3`, stripped binaries below). One process at a time, one pass, one-minute load average 85.24 on 16 logical CPUs at launch. All answers matched. These routes returned exit 2 for gaps above 32 ms.
+
+| Host | Automatic | Explicit FFI | Addon | Wasm |
+|---|---|---|---|---|
+| Bun | stream, callbacks | callbacks | callbacks, typed input | no gap above 32 ms |
+| Node | first call, rows | two ports, stream, callbacks | rows, stream, callbacks | stream, callbacks |
+| Deno | stream, callbacks | stream, callbacks | unavailable in this run | no gap above 32 ms |
+
+The largest gap was 140.66 ms on Bun FFI callbacks with 0.84 ms of thread CPU. Repeat the immediate loop control below without loading the package. All three hosts exceeded 32 ms there too (Bun 86.00, Node 37.94, Deno 41.51 ms). A route change cannot by itself guarantee that the host will run a timer.
+
+Also inspect CPU on exit 0. On Wasm, the million-number job reached 8.93 ms on Bun and 5.94 ms on Deno, and two ports reached 4.28 ms on Bun. The job includes delivery. These intervals cannot identify submission as the cause. A separate checked copy without the package took 2.34 ms on Bun and 1.95 ms on Deno. Keep the two measurements separate.
+
 **Cancellation can stall delivery without a single extra native poll.** Queue 32,768 reads on a silent stream, wait for the first poll, then return the iterator. Count `setImmediate` turns and sample thread CPU from return through settlement, excluding submission. On `d104273` Bun, Node and Deno each settled the entire queue in zero host turns on FFI and Wasm, consuming 6.88–25.36 ms. With the shared delivery budget all six yielded (4–17 turns in one pass). Peak intervals were 2.85–8.85 ms, with a 10.31 ms first interval on Node Wasm in a second pass. Total CPU can increase. Check order and yielding in the installed client. A cooperative check cannot interrupt a single promise reaction or a runtime pause.
+
+Use Node's GC performance entries to check for overlapping collection before attributing an overrun. Repeat the backlog with JS from `927798a` and the two release binaries below, once with forced collection before cancellation and once without, during concurrent builds. The worst Wasm interval without forced collection took 42.74 ms wall and 12.57 ms thread CPU, overlapping 37.17 ms of GC wall time. Across both routes and both runs the largest thread CPU interval without recorded GC was 2.14 ms. Overlap does not assign CPU cost. Never subtract wall time from thread CPU or force collection as a scheduling policy.
 
 **Separate availability from thread work.** Run the route comparison with packed JS from `22dc745` (SHA-256 `6139a252a87a5650ece9de46cdae6be0a0c97a5019e98d0a5fce6a9a10bc6f5f`), stripped native SHA-256 `99a120821fd553e7ed732174acb11aa6183fffe4bba85eaa143ddd2216d0c84a` and the resumable Wasm build below. One process per route. All answers matched, including every prefix after immediate mutation. Plain million-element submissions took 1.58–3.76 ms. The longest interval of thread CPU was 3.94 ms on Bun Wasm with two ports. No timer gap exceeded 32 ms in this pass.
 
