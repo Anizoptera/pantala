@@ -70,6 +70,8 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 | Bun addon callbacks | 57.50 | 0.45 |
 | Node FFI stream | 36.31 | 0.71 |
 
+Launch the same clients under macOS System Trace using the same files. Bun addon callbacks peaked at 1.66 ms and Node FFI streaming at 1.25 ms. Neither reproduced the untraced delivery stall. Node FFI opening still crossed 32 ms (37.15 ms gap, 3.04 ms CPU). The trace shows a 31.77 ms main-thread block after startup. Without matching clock markers it cannot identify the blocking call.
+
 **Whole-route check.** Use the uninstrumented `3e56d30` archive (SHA-256 `2f0511805ebeb77fa583a864e3a240fc8cb84cda51046e001d154aed003710ca`), stripped macOS examples on existing paths and [the comparison](../scripts/compare-routes.mts) sequentially in fresh processes with Node old space at 512 MB. All twelve routes matched. No 32 ms error occurred. Gaps over 8 ms were Bun automatic opening (8.78), Deno automatic opening (9.75), Deno FFI callbacks (8.61) and Deno addon first delivery and two ports (18.88 and 13.52).
 
 On Node automatic FFI the million-number job reached 5.65 ms elapsed and 4.43 ms CPU in one interval. Submission used 2.60 ms CPU. With a matching typed array the peak interval used 0.31 ms CPU. Both kept the original values after immediate mutation. Prefer typed input when the caller already has it. Converting a plain list before timing would hide work.
