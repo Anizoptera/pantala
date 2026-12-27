@@ -11,7 +11,7 @@ Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms including repeated opens. Each host's FFI loader alone crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry. Count the loader even when inspection meets the target.
 - [ ] Keep worker startup below 4 ms on the parent. Deno FFI exceeded 32 ms before ready and the addon exceeded 8 ms. Include first use of a sibling.
 - [ ] Keep parent delivery below 4 ms through first and reused jobs on Node FFI and Deno addon. Require both replies and natural exit.
-- [ ] Keep Bun Wasm and Node FFI capture below 4 ms for a million plain numbers. Check every prefix after immediate mutation and compare typed submission CPU. Edits: src/calls-input.ts.
+- [ ] Keep Bun and Node Wasm and Node FFI capture below 4 ms for a million plain numbers. Node Wasm exceeded the budget before returning its promise. Preserve one read per getter, immediate mutation and every prefix. Compare typed submission CPU. Edits: src/calls-input.ts.
 - [ ] Keep two-port delivery below 4 ms. Separate Bun Wasm poll CPU from decoding and Node automatic FFI scheduling. Check both complete results.
 - [ ] Keep Bun FFI row delivery below 4 ms including the automatic route. Compare every row with the direct result.
 - [ ] Keep [Bun addon callbacks](docs/measurements.md#turns-of-about-2-ms) below 4 ms per turn. Require first progress, count and sum.
@@ -19,7 +19,8 @@ Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same
 - [ ] Separate Node automatic FFI input capture from delivery on a million plain numbers if the 4 ms CPU miss recurs. Keep immediate mutation and every prefix check. Compare matching typed input on the same job.
 - [ ] On recurrence of Deno callback intervals above 20 ms CPU, trace the host and callback replies together. The paired trace caught scheduling delay but no CPU spike. Preserve count, sum and first progress.
 - [ ] Keep Bun automatic and Wasm callbacks below 4 ms through first progress and the final count and sum. Trace delivery and scheduling together on recurrence.
-- [ ] Keep Node Wasm streams below 4 ms elapsed. Trace scheduling and delivery together on recurrence and check row order.
+- [ ] Keep Node Wasm streams below 4 ms elapsed. [Preemption](docs/measurements.md#turns-of-about-2-ms) alone exceeded 32 ms in the traced run. Keep row order and report scheduling separately.
+- [ ] Keep Node Wasm callbacks and two-port delivery below 4 ms. Both exceeded 32 ms under CPU profiling. Require the exact sum, count and both results.
 - [ ] On recurrence of a Service parent frame miss, correlate its scheduling trace with worker start, delivery and exit. Require the actual payload and shutdown receipt. A worker returning only markers cannot establish delivery cost.
 - [ ] On recurrence of a Node addon or Deno automatic callback gap above 32 ms, correlate the host scheduling trace with delivery and the reply after await. [Timing both](docs/measurements.md#turns-of-about-2-ms) did not reproduce the miss. Keep the original errors visible.
 

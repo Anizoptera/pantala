@@ -62,6 +62,17 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+**Separate preemption from submission.** Run the [comparison](../scripts/compare-routes.mts) on macOS at `347073e`, archive SHA-256 `3959fdbf7e451c8728949b9187b62254ee5d4faf81b6f9687986ebf7cb97fdaf`. Use existing release files, Node old space 512 MB and fresh sequential processes in automatic, FFI, addon, Wasm order on Bun, Node and Deno. All answers matched and no gap exceeded 32 ms in this pass. Deno automatic callbacks reached 11.03 ms with 0.26 ms CPU. Deno addon first call and two ports reached 15.85 and 14.74 ms. In the separate worker trial below, Deno parent startup still reached 14.84 / 15.58 ms for FFI / addon.
+
+On Node Wasm, submitting one million plain numbers took 7.18 ms CPU versus 0.17 for matching typed input. Six fresh CPU profiles at 100 µs intervals saw 2.12–3.94 ms plain submission CPU. Five runs exceeded 32 ms elapsed during delivery. Profiling did not reproduce the submission cost.
+
+Match `gapStartEpochMs` to macOS System Trace start on a fresh Node Wasm run. Allow 1 ms for clock rounding. The main thread was preempted during both errors. Even a zero-cost JS loop cannot run during those intervals.
+
+| Job | Interval from trace start (ms) | Gap / CPU there (ms) | Preempted spans (ms) |
+|---|---:|---:|---:|
+| Stream | 1381.23–1425.63 | 44.39 / 1.28 | 32.78 and 7.97 |
+| Plain numbers after submission | 1669.43–1724.06 | 54.63 / 3.59 | 45.71 |
+
 **Compare the caller and the owner separately.** Use the [route comparison](../scripts/compare-routes.mts) on macOS at `8a2735e`, archive SHA-256 `6152d44117f11d449a60fad020d90f0aa8c210df2eef94bd166dcea7fc4f3b07`, existing release files, Node old space 512 MB. Launch fresh processes sequentially, automatic / FFI / addon / Wasm on Bun, Node and Deno. All answers matched. These jobs exceeded 32 ms. Use `gapStartEpochMs` with `gap` to locate the interval in a simultaneous trace.
 
 | Route and operation | Gap / thread CPU there (ms) |
