@@ -66,6 +66,16 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+**Already loaded addons.** With the exact exports from `createRequire(file)(file)`, compare `1628495` and `33720b8` in three alternating pairs of fresh Deno processes on macOS. Use the same warm file and [route comparison](../scripts/compare-routes.mts). The latter archive is SHA-256 `a2302e367c54fe31e9ffd61fc6ba2dd55c35e77f22885efff5e1c4555850e614`. Median first submission fell from 12.47 to 1.00 ms and submission including a sibling from 11.76 to 0.59 ms. All ordered answers, cancellation and natural exits matched. The median peak callback gap rose from 1.12 to 1.30 ms. A wrapper cannot establish the same file identity.
+
+**Bulk capture.** On macOS at `1628495`, run automatic, FFI, addon and Wasm in fresh Bun, Node and Deno processes. Compare the single checked loop against the same loop in 1,024-element function calls. Both kept every prefix after immediate mutation. Splitting raised submission CPU on Bun FFI from 1.30 to 1.51 ms and lowered it on Deno FFI from 2.34 to 1.47 ms. It cannot yield without risking a changed input. The original loop stayed below 4 ms on these submissions, but the fresh Bun addon open reached 188.71 ms.
+
+**Cold direct opening.** At `1628495`, use one new copy of the release service per process on macOS. On Bun, Node and Deno, try FFI and addon after asynchronous stat, full read or execute-access check. Measure from binding creation through opening, reversing text and closing. The first call took 52.58–94.24 ms across these cases, then under 0.5 ms on both the same and a new binding. None of the file checks prevented the stall.
+
+Loading on a worker before binding on the caller changes where library constructors run. A separate addon with a constructor and registration counter printed one worker constructor and **two registrations** on each host. Do not warm a library by replaying initialization.
+
+**Worker ownership.** At `33720b8`, run the [worker client's](../scripts/worker-client.mts) two jobs with a fresh file per host and route. Measure the parent at construction, each 1 ms tick, ready, both replies and natural exit. All six pairs of answers matched. Peak gaps through exit stayed under 1.70 ms on Bun and Node. Deno construction alone took 18.99 ms for FFI and 13.81 ms for the addon. Subsequent intervals peaked at 2.38 ms. One run cannot bound scheduling delays.
+
 **Deno addon listeners.** Run the packed [comparison](../scripts/compare-routes.mts) on macOS with the same warm release addon in fresh Deno processes. Rotate three paths over nine rounds without a concurrent build. Compare the immediate wait at `144750a` with the queued wait at `1628495` and the latter with exports supplied via `createRequire` to exercise the worker. Archive SHA-256 before `dbde000f41cc8b5a54d685303f8ea921433f8ca6ed691885496ab1444afc853a`, after `7e68e65b35a94fc3c3448b191cb0138e2cc6f2b3448e4e5f5e297a6f5cdd35ec`.
 
 | Median ms | Worker | Immediate wait | Queued wait |
