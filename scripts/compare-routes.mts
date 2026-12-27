@@ -2,7 +2,9 @@
 // paths, then auto, FFI, Wasm or Node-API. Use a fresh process for each route.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import {
+  type Binding,
   nativeCalls,
   wasmCalls,
   addonCalls,
@@ -30,19 +32,22 @@ function cpuMs() {
   return (user + system) / 1000;
 }
 const host = "Deno" in globalThis ? "deno" : "Bun" in globalThis ? "bun" : "node";
-const offer = () =>
-  route === "auto"
-    ? offerBuilds(textSearch, {
-        native,
-        addon: { file: addon, serve: "callTextSearch" },
-        wasm: () => readFileSync(wasm),
-      })
-    : route === "FFI"
-      ? nativeCalls(native, textSearch)
-      : route === "Wasm"
-        ? wasmCalls(readFileSync(wasm), textSearch)
-        : addonCalls(addon, "callTextSearch", textSearch);
-const open = async (build = offer()) => {
+// A caller choosing Wasm knows it needs the file. Keep its I/O inside
+// opening, but leave the automatic route's unused fallback untouched.
+const open = async (reuse?: Binding<TextSearch>) => {
+  const build =
+    reuse ??
+    (route === "auto"
+      ? offerBuilds(textSearch, {
+          native,
+          addon: { file: addon, serve: "callTextSearch" },
+          wasm: () => readFileSync(wasm),
+        })
+      : route === "FFI"
+        ? nativeCalls(native, textSearch)
+        : route === "Wasm"
+          ? wasmCalls(await readFile(wasm), textSearch)
+          : addonCalls(addon, "callTextSearch", textSearch));
   const result = await openService(build);
   if (!result.ok) throw result.error;
   // With full grants, Document.keepLines requires synchronous callbacks.

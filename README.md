@@ -70,6 +70,8 @@ const search = cachedBinding(
 - **Blocking.** An ordinary function runs on the calling thread. Use an `async fn` for long native work. In this Wasm build an async function still runs on the JS thread between yields. Move blocking work to a worker.
 - **Frame-sensitive callers.** [Open, call and close in a worker](scripts/worker-client.mts). Start it before the interaction and reuse it across jobs. [Worker startup and large replies](docs/measurements.md#turns-of-about-2-ms) can themselves miss a frame. Wait for a ready message before relying on startup and a completion receipt before ending a process that owns writes. Keep handles and immediate callbacks in that worker. The addon supports async callbacks only. Send typed arrays when available. Transfer a buffer only if you own all its views and can give them up. Return just the fields the caller needs.
 
+On a server choosing Wasm directly, read the file asynchronously before calling `wasmCalls`, as in the [route comparison](scripts/compare-routes.mts). Pass the bytes to retain signature checks. A synchronous fallback reader avoids opening an unused file but can block when selected.
+
 ### In a browser or a Cloudflare Worker
 
 The same generated table and the same Rust code, built for `wasm32-unknown-unknown`. Only the way to get the module differs:
