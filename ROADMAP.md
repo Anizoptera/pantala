@@ -6,7 +6,6 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Open a generated synchronous object service without worker permission. Keep refusal before entry for delayed replies. Edits: service example, worker-permission client, calls-hosts, calls-port, README.
 - [ ] Replace the C client's repeated timed close races with observed delivery and shutdown. Edits: scripts/c-client.mts.
 - [ ] Hide queue positions from port callers and exercise withdrawal across partial drains. Edits: Rust port and its tests.
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms including repeated opens. Bun's host loader alone crossed 32 ms on fresh files. Deno first opens and a Node FFI second open exceeded 4 ms CPU. Preserve synchronous calls, callback affinity and single entry.

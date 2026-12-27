@@ -17,6 +17,11 @@ const afterwards = (work: () => void) => void setImmediate(work);
 
 const loaded = (exports: unknown) => exports as never;
 
+// A port owns handles and immediate callbacks too. Only delayed answers
+// (including generated stream reads) need a signal or a waiting thread.
+const needsListener = ({ calls }: Pick<CallTable<object>, "calls">) =>
+  calls.some((call) => call.later);
+
 export function nativeCallsBinding<T extends object>(
   file: string,
   table: CallTable<T>,
@@ -30,11 +35,12 @@ export function nativeCallsBinding<T extends object>(
         ? { parameters: ["u32", "buffer", "u32", "buffer", "u32"], result: "f64" }
         : { arguments: ["uint32", "buffer", "uint32", "buffer", "uint32"], return: "float64" };
   const names = partsOf(table).map(({ symbol }) => symbol);
+  const listen = needsListener(table);
   const descriptor: Record<string, NativeSymbols[string]> = Object.fromEntries(
     names.map((name) => [name, signature]),
   );
   // Deno can wait on another thread without a callback, and so without a wider grant.
-  if ("parameters" in signature) {
+  if (listen && "parameters" in signature) {
     const wait = { ...signature, name: table.symbol, nonblocking: true };
     descriptor[WAIT] = wait;
   }
@@ -69,6 +75,7 @@ export function nativeCallsBinding<T extends object>(
             exports: symbols,
             entry,
             node: opened.node,
+            listen,
           },
           afterwards,
         ),
@@ -76,8 +83,7 @@ export function nativeCallsBinding<T extends object>(
       host.authorize,
     );
   }
-  // Node starts a waiter for a port even when the first call is synchronous.
-  const access = nativeAccess(host, table.port);
+  const access = nativeAccess(host, listen);
   // Ask at open, since the grant can change after the caller offers the builds. A file
   // grant still serves the other methods when the caller supplied no complete alternative.
   if (requireCallback && host.canCallback) {
@@ -100,6 +106,7 @@ export function addonCallsBinding<T extends object>(
   if (!hasNativeLoader()) return unavailableBinding<T>("Node-API", "addon loader unavailable");
   const modules = partsOf(table);
   const host = addon(file, exportsInUse);
+  const listen = needsListener(table);
   const { symbol } = table;
   function acquire() {
     const { exports } = host.acquire();
@@ -117,12 +124,12 @@ export function addonCallsBinding<T extends object>(
     return openService(
       table,
       () => nativeLane(entry),
-      (hooks) => addonPort(hooks, entry, { file, serve, symbol }),
+      (hooks) => addonPort(hooks, entry, listen ? { file, serve, symbol } : undefined),
       undefined,
       host.authorize,
     );
   }
-  return hostBinding<T>("Node-API", acquire, loaded, nativeAccess(host, table.port));
+  return hostBinding<T>("Node-API", acquire, loaded, nativeAccess(host, listen));
 }
 
 export function wasmCallsBinding<T extends object>(

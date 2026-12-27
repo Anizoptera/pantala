@@ -4,6 +4,8 @@ import { addonCalls, cachedBinding, nativeCalls } from "native-boundary/binding"
 import { cLibrary, copyMemory } from "native-boundary/c";
 // @ts-ignore Generated beside the installed client.
 import { wordTools } from "./wordTools.ts";
+// @ts-ignore Generated beside the installed client.
+import { labels } from "./labels.ts";
 
 process.exitCode = 1;
 const [file, addon, shapes] = process.argv.slice(2);
@@ -24,6 +26,14 @@ if (!process.permission.has("worker")) {
     assert.match(String(result.error.causes[0]), /worker/i);
   }
   assert.equal(entries, 0);
+  for (const binding of [nativeCalls(file, labels), addonCalls(addon, "callTextSearch", labels)]) {
+    const opened = cachedBinding(binding)();
+    assert(opened.ok, "A synchronous handle must work without worker access");
+    const label = opened.value.label("kept");
+    assert.equal(label.text(), "kept");
+    label.close();
+    assert.throws(() => label.text(), { effect: "none" });
+  }
   const direct = cachedBinding(cLibrary(shapes, { echo_i8: echo }))();
   assert(direct.ok && direct.value.echo_i8(-5) === -5);
 } else {

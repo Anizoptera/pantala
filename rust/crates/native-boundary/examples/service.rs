@@ -436,6 +436,7 @@ pub fn call_text_search(
         few_places::serve_call,
         bridge_shapes::shapes::serve_call,
         life_cycles::life_cycles::serve_call,
+        life_cycles::labels::serve_call,
     ]
     .into_iter()
     .find_map(serve)

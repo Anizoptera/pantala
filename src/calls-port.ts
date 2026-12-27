@@ -79,6 +79,7 @@ export type PortHost = {
 };
 
 type Library = {
+  listen: boolean;
   file: string;
   symbols: NativeSymbols;
   symbol: string;
@@ -92,34 +93,41 @@ export function nativePort(
   library: Library,
   afterwards: (work: () => void) => void,
 ): PortHost {
-  if (typeof Bun !== "undefined") return bunPort(hooks, afterwards);
+  if (typeof Bun !== "undefined") return bunPort(hooks, library.listen, afterwards);
   if ("Deno" in globalThis) return denoPort(hooks, library, afterwards);
   return nodePort(hooks, library, afterwards);
 }
 
-function bunPort(hooks: PortHooks, afterwards: (work: () => void) => void): PortHost {
+function bunPort(
+  hooks: PortHooks,
+  listen: boolean,
+  afterwards: (work: () => void) => void,
+): PortHost {
   const { JSCallback } = bunFfi();
-  const signal = new JSCallback(hooks.drain, { args: [], returns: "void", threadsafe: true });
+  const signal = listen
+    ? new JSCallback(hooks.drain, { args: [], returns: "void", threadsafe: true })
+    : undefined;
   let invoke: InstanceType<typeof JSCallback> | undefined;
   // A thread-safe callback does not keep Bun running. An idle channel does, without a timer.
   // Bun's channel already supports ref and unref. Loading worker_threads
   // just to get that constructor delays the first port on the calling thread.
-  const { port1, port2 } = new MessageChannel();
-  port1.unref();
+  const channel = listen ? new MessageChannel() : undefined;
+  channel?.port1.unref();
   return {
-    signal: BigInt(signal.ptr ?? 0),
+    signal: BigInt(signal?.ptr ?? 0),
     invoke() {
       invoke = new JSCallback(hooks.invoke, { args: ["u32", "u32"], returns: "void" });
       return BigInt(invoke.ptr ?? 0);
     },
     listen() {},
-    busy: () => port1.ref(),
-    idle: () => port1.unref(),
+    busy: () => channel?.port1.ref(),
+    idle: () => channel?.port1.unref(),
     close() {
-      port1.close();
-      port2.close();
+      channel?.port1.close();
+      channel?.port2.close();
+      if (!signal && !invoke) return;
       afterwards(() => {
-        signal.close();
+        signal?.close();
         invoke?.close();
       });
     },
@@ -144,7 +152,9 @@ function denoPort(
   const { [WAIT]: enter } = exports as {
     [WAIT]: (...args: Parameters<Entry>) => Promise<number>;
   };
-  const reply = new Uint8Array(ROOM);
+  // Only one wait can be in flight. Its request and reply belong to this port.
+  let request: Uint8Array | undefined;
+  let reply: Uint8Array | undefined;
   let invoke: DenoCallback | undefined;
   let call = 0;
   let waiting = false;
@@ -153,7 +163,9 @@ function denoPort(
     if (waiting || !hooks.expectsSignal()) return;
     waiting = true;
     try {
-      const signalled = (await enter(call, new Uint8Array([1]), 1, reply, ROOM)) % 4 === 0;
+      request ??= new Uint8Array([1]);
+      reply ??= new Uint8Array(ROOM);
+      const signalled = (await enter(call, request, 1, reply, ROOM)) % 4 === 0;
       waiting = false;
       if (signalled) hooks.drain();
       else if (call) hooks.interrupt(new Error("Native event waiter stopped."));
@@ -178,7 +190,7 @@ function denoPort(
     await: () => void wait(),
     close() {
       call = 0;
-      afterwards(() => invoke?.close());
+      if (invoke) afterwards(() => invoke?.close());
     },
   };
 }
@@ -227,20 +239,24 @@ function closeAll() {
   for (const close of atExit) close();
 }
 
+const directPort: PortHost = { signal: 0n, listen() {}, busy() {}, idle() {}, close() {} };
+
 function nodePort(
   hooks: PortHooks,
-  { file, symbols, symbol, entry, node }: Library,
+  { file, symbols, symbol, entry, node, listen }: Library,
   afterwards: (work: () => void) => void,
 ): PortHost {
   if (!node) throw new Error("Node FFI did not return its library.");
   let invoke: bigint | undefined;
-  const port = workerPort(
-    hooks,
-    entry,
-    ffiWaiter,
-    { file, symbols, symbol },
-    process.permission && ffiAllowed,
-  );
+  const port = listen
+    ? workerPort(
+        hooks,
+        entry,
+        ffiWaiter,
+        { file, symbols, symbol },
+        process.permission && ffiAllowed,
+      )
+    : directPort;
   return {
     ...port,
     invoke: () =>
@@ -259,10 +275,10 @@ function nodePort(
 export function addonPort(
   hooks: PortHooks,
   entry: Entry,
-  library: { file: string; serve: string; symbol: string },
+  library?: { file: string; serve: string; symbol: string },
 ): PortHost {
   return {
-    ...workerPort(hooks, entry, addonWaiter, library),
+    ...(library ? workerPort(hooks, entry, addonWaiter, library) : directPort),
     invoke() {
       throw new Error("An addon has no address for it. Use `request` in an async function.");
     },

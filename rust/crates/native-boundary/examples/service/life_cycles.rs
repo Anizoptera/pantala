@@ -1,6 +1,22 @@
 //! Work, objects and streams that count themselves. A test starts and ends them in any order and
 //! then asks what is left.
 
+// An owned value needs a port even when the host forbids a reply worker.
+#[native_boundary::calls::export]
+pub mod labels {
+    pub struct Label(String);
+
+    pub fn label(text: String) -> Label {
+        Label(text)
+    }
+
+    impl Label {
+        pub fn text(&self) -> String {
+            self.0.clone()
+        }
+    }
+}
+
 #[native_boundary::calls::export(limit = 3)]
 pub mod life_cycles {
     use std::{
