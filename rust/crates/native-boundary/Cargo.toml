@@ -15,7 +15,8 @@ default = []
 # TypeScript declarations and wire value lists from Rust types. Needs std.
 types = ["dep:native-boundary-derive", "dep:serde_core"]
 # Functions JavaScript can call, with their TypeScript. Needs std.
-calls = ["types", "dep:serde_json", "dep:futures-core"]
+# Without exact parsing serde_json changes the last digit of about one fraction in ten.
+calls = ["types", "dep:serde_json", "serde_json/float_roundtrip", "dep:futures-core"]
 # Cargo merges features across a build, so neither of these may change a declaration's meaning.
 format = ["types", "dep:dprint-plugin-typescript"]
 no-serde-warnings = ["native-boundary-derive?/no-serde-warnings"]

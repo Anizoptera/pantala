@@ -91,6 +91,28 @@ function answer(result: { ok: true; value: unknown } | { ok: false; error: strin
   return result.value;
 }
 
+/** Any number and any text, the same ones on every host. */
+function drawn(count: number) {
+  let state = 1;
+  const bits = () => (state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0);
+  const memory = new DataView(new ArrayBuffer(8));
+  const numbers: number[] = [];
+  const texts: string[] = [];
+  while (numbers.length < count) {
+    memory.setUint32(0, bits());
+    memory.setUint32(4, bits());
+    const number = memory.getFloat64(0);
+    // Every other one has a size people use. Rust may read a longer integer as an integer, and it
+    // cannot come back as a number then.
+    const long = Math.abs(number) > Number.MAX_SAFE_INTEGER && Math.abs(number) < 2 ** 64;
+    if (Number.isFinite(number) && !long) numbers.push(number, (bits() / 2 ** 32) * 1000);
+    const units = Array.from({ length: bits() % 6 }, () => bits() >>> 16);
+    // Half a character is no text, and is refused elsewhere.
+    texts.push(String.fromCharCode(...units).replace(/\p{Surrogate}/gu, "?"));
+  }
+  return { numbers, texts };
+}
+
 export async function checkEveryValue(service: Shapes, direct: boolean) {
   const bytes = new Uint8Array(1);
   const ways: Way[] = [
@@ -134,6 +156,13 @@ export async function checkEveryValue(service: Shapes, direct: boolean) {
         }
       }
   assert.deepEqual(broken, []);
+  // A value nobody chose finds what chosen ones miss: one fraction in ten needs exact parsing.
+  for (const [way, send] of ways) {
+    const { numbers, texts } = drawn(4_000);
+    assert.deepStrictEqual(await send(numbers as never), numbers, way);
+    const named = Object.fromEntries(texts.map((text) => ["_" + text, text]));
+    assert.deepStrictEqual(await send(named as never), named, way);
+  }
   // Refusing everything would keep the law too.
   assert(same > 100 && refused > 100, `${same} arrived and ${refused} were refused`);
 
