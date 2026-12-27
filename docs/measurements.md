@@ -62,6 +62,21 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+**Direct opening and worker ownership.** Run [the comparison](../scripts/compare-routes.mts) on macOS with `87688fc`, stripped release examples and packed JS SHA-256 `712de10b36dd0ffb9b052d319166dd3480bd4b409bb334c5999fe8269b655613`. Launch sequentially in fresh processes, Node old space 512 MB. All twelve routes returned the expected answers. Outside opening, the timed jobs peaked at 3.57 ms of thread CPU between ticks. Callback gaps peaked at 3.67 ms. Opening failed the frame goal.
+
+| Route | Opening that missed | Peak interval CPU (ms) | Longest gap (ms) |
+|---|---|---:|---:|
+| Bun automatic FFI | First | 3.66 | **166.28** |
+| Bun addon | First | 7.14 | **58.84** |
+| Node FFI | Second | 4.16 | 5.22 |
+| Deno automatic FFI | First | 5.06 | 4.88 |
+| Deno FFI | First | 4.86 | 4.74 |
+| Deno addon | First | 6.16 | 17.44 |
+
+Time only Bun's loader after file inspection, checking the requested symbol. On fresh copies FFI and addon took 52.36 and 51.01 ms. In new processes opening those same paths took 3.88 and 3.51 ms. The host alone can exceed 32 ms. This does not identify the cause of the 166.28 ms gap.
+
+In separate fresh processes put the full Bun comparison in a worker with fresh copies. Sample the parent at 1 ms and at worker start, completion and exit. Automatic FFI and addon still reported opening errors inside the worker. Parent peak CPU was 1.99 and 2.13 ms, with gaps of 9.92 and 4.95 ms. Each worker sent both markers and exited with the comparison's error status. This measures a job owned wholly by the worker, without transferring a live service or returning the payload to the parent.
+
 **Shared turn across ports.** Run [the comparison](../scripts/compare-routes.mts) with packed JS SHA-256 `00bf1a9a65e4e3975bbc08fe73443e40c758f204e156a991373f826200d0b623`, stripped native and resumable Wasm examples below. One fresh process per route, Node old space 512 MB. All twelve routes matched. Peak submission CPU was 2.07 ms for a million plain numbers and 0.20 for typed input. Two 10,000-row replies peaked at 2.71 ms of CPU per interval. In the Service trial both carriers matched the vendored groups, digest and highlighting and refused calls after close.
 
 Cold opening exceeded 4 ms of CPU on Bun and Deno automatic, FFI and addon routes, reaching 7.91 ms on the Deno addon. All second opens used at most 1.33 ms per interval. Node addon and Deno automatic exited 2 on callbacks with wall gaps of 38.66 and 48.25 ms and thread CPU of 0.39 and 0.59 ms during those gaps. These remain errors. A single pass cannot establish a frame bound.
