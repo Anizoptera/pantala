@@ -6,9 +6,11 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
+- [ ] Preserve admission limits when a cancellation reply is lost or invalid. Corrupt a real addon reply with one occupied place. Require uncertain cancellation, no queued entry and a working independent port. Edits: scripts/service-client.mts, src/calls.ts, src/calls-wire.ts, README.md.
+
 Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same trace, including CPU at the gap. A passing repeat cannot explain a stall. Keep actual answers, cancellation and natural exit in every comparison.
 
-### Opening and ownership
+### Synchronous startup on the caller
 
 The [cold-file comparison](docs/measurements.md#turns-of-about-2-ms) separates direct entry from parent responsiveness. The maintainer decides whether interactive callers must own startup before interaction. Preserve the direct API and report startup separately in either case.
 
@@ -17,9 +19,11 @@ The [cold-file comparison](docs/measurements.md#turns-of-about-2-ms) separates d
 - [ ] Keep Deno addon listener creation below 4 ms on first delayed use of each port. Check the first reply, two concurrent results and natural exit. Preserve direct calls without listener startup.
 - [ ] Keep parent delivery below 4 ms through first and reused jobs on Node FFI and Deno addon. Require both replies and natural exit.
 
-### Input and delivery
+### Synchronous input capture
 
 - [ ] Keep capture below 4 ms for a million plain numbers on Bun Wasm and Node Wasm, FFI and addon. Preserve one read per getter, immediate mutation and every prefix. Compare typed submission CPU. Edits: src/calls-input.ts.
+
+### Shared delivery budget
 - [ ] Keep two-port delivery below 4 ms. Separate Bun Wasm poll CPU from decoding and Node and Deno automatic FFI scheduling. Check both complete results.
 - [ ] Keep Node Wasm row delivery below 4 ms. Compare each row with the direct result and separate decoding CPU from scheduling.
 - [ ] Keep Bun FFI row delivery below 4 ms including the automatic route. Compare every row with the direct result.
