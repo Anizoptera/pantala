@@ -44,7 +44,7 @@ function offered(files: Files, state: Record<Build, State>): ServiceBuilds {
   };
 }
 
-async function checkEveryCombination(files: Files) {
+async function checkEveryCombination(files: Files, withheld: readonly string[]) {
   for (const native of states)
     for (const addon of files.addon ? states : (["left out"] as const))
       for (const wasm of states) {
@@ -55,7 +55,11 @@ async function checkEveryCombination(files: Files) {
           assert.throws(() => offerBuilds(wordTools, offered(files, state)), TypeError);
           continue;
         }
-        const ends = there.findIndex((build) => build === "wasm" || state[build] !== "missing");
+        // What the launch withholds is passed over, whatever lies at its path.
+        const ends = there.findIndex(
+          (build) =>
+            build === "wasm" || (state[build] !== "missing" && !withheld.includes(routes[build])),
+        );
         const last = there[ends];
         const opened = await openService(offerBuilds(wordTools, offered(files, state)));
         const tried = opened.steps;
@@ -138,14 +142,20 @@ function checkEveryChange(files: Files, seed: number) {
   }
 }
 
-export async function checkEveryChoice(native: string, wasm: string, addon?: string) {
+/** `withheld` names the routes that the command which started this host forbids or lacks. */
+export async function checkEveryChoice(
+  native: string,
+  wasm: string,
+  addon?: string,
+  withheld: readonly string[] = [],
+) {
   const noAddon = `${native}.${process.pid}.node`;
   if (addon) copyFileSync(wasm, noAddon);
   const files = { native, addon, wasm, noAddon };
   try {
-    await checkEveryCombination(files);
+    await checkEveryCombination(files, withheld);
   } finally {
     if (addon) rmSync(noAddon);
   }
-  for (let seed = 1; seed <= 20; seed++) checkEveryChange(files, seed);
+  if (!withheld.length) for (let seed = 1; seed <= 20; seed++) checkEveryChange(files, seed);
 }

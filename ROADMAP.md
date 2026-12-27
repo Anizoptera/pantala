@@ -37,10 +37,11 @@ Use [source requirements](docs/compatibility.md#proof-of-coverage) for the opera
 
 The [development service inventory](docs/measurements.md#installed-binding-clients) matches Rust modules, tables and binary exports, including the separately opened highlighter.
 
-- [ ] Reconcile host capabilities independently of available bindings. Edits: host expectations. Vary permissions and target builds. Separate unavailable prerequisites from unsupported operations.
 - [ ] Choose a route by size or free capacity. Edits: selector and installed clients. No caller needs it yet and no measurement shows a crossover between builds of one function. Find either before adding a choice.
 
 [Installed checks](docs/measurements.md#installed-binding-clients) cover selected declarations, calls, refusals, cleanup and Linux target execution. The [check](scripts/check-installed.ts) reads the stripped library and module and fails on a name that `withhold` should have kept back. The [service client](scripts/service-client.mts) rejects a missing addon on Bun and Node. Compare only observed routes. Build once per input set and run isolated clients in parallel.
+
+The [restricted hosts](scripts/withheld-client.mts) forbid addons, FFI or workers at launch. A forbidden route is passed over whatever lies at its path.
 
 The [Blood client](scripts/blood-client.mts) checks single-read native declarations and recovery after signature refusal. The [Wasm client](scripts/blood-module-client.mts) changes declarations before opening. Emulated Linux x64 Bun verifies the compile veto on both threads without executing the Wasm build.
 

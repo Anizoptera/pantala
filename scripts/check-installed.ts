@@ -60,6 +60,7 @@ try {
   const client = join(dir, "client.mts");
   const service = join(dir, "service." + suffix);
   const serviceAddon = join(dir, "service.node");
+  const withheldClient = join(dir, "withheld-client.mts");
   const serviceExact = join(dir, "service-exact." + suffix);
   const serviceWasm = join(dir, "service.wasm");
   const serviceClient = join(dir, "service-client.mts");
@@ -97,6 +98,7 @@ try {
     copyFile("scripts/every-value.mts", join(dir, "every-value.mts")),
     copyFile("scripts/every-ending.mts", join(dir, "every-ending.mts")),
     copyFile("scripts/every-choice.mts", join(dir, "every-choice.mts")),
+    copyFile("scripts/withheld-client.mts", withheldClient),
     copyFile("scripts/c-client.mts", cClient),
     copyFile("scripts/wasm-client.mts", wasmClient),
     copyFile("scripts/worker-client.mts", workerClient),
@@ -151,9 +153,20 @@ try {
     ),
   ]);
   await $`tar -xzf ${archive} -C ${installed} --strip-components 1`;
+  const builds = [service, serviceWasm, serviceAddon];
+  const restricted = `--permission --allow-fs-read=${dir} --allow-fs-write=${dir}`.split(" ");
   const clients = together([
+    // Each launch forbids or lacks the routes it names.
+    $`bun --no-addons ${withheldClient} Node-API ${builds}`,
+    $`node --no-addons ${withheldClient} Node-API ${builds}`,
+    $`node --no-experimental-ffi ${withheldClient} FFI ${builds}`,
+    $`node ${restricted} --allow-ffi --allow-worker ${withheldClient} Node-API ${builds}`,
+    $`node ${restricted} --allow-addons --allow-worker ${withheldClient} FFI ${builds}`,
+    // This service listens on a worker, so no worker means no native route.
+    $`node ${restricted} --allow-addons --allow-ffi ${withheldClient} FFI,Node-API ${builds}`,
+    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read ${withheldClient} FFI ${service} ${serviceWasm}`,
     ...(args.length ? [checkConsumer(dir)] : []),
-    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${client} ${serviceClient} ${cClient} ${bloodClient} ${permissions} ${workerClient}`,
+    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${client} ${serviceClient} ${cClient} ${bloodClient} ${permissions} ${workerClient} ${withheldClient}`,
     $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-addons ${permissions} ${service} ${serviceAddon}`,
     $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-worker --allow-addons ${permissions} ${service} ${serviceAddon}`,
     $`tsc --ignoreConfig --strict --noEmit --target es2022 --module nodenext --lib es2023,dom,dom.iterable --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${join(dir, "browser-client.mts")} ${wasmClient}`,
