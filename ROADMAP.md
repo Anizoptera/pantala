@@ -1,6 +1,6 @@
 # Work order
 
-The [HLD](HLD.md) decides what belongs here. Finished work leaves this list.
+The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library chooses a route that preserves the operation. Applications decide permissions and acceptable losses. Producers decide what took effect. Finished work leaves this list.
 
 **Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name and a deployment still need a ruling.
 
@@ -8,7 +8,6 @@ The [HLD](HLD.md) decides what belongs here. Finished work leaves this list.
 
 Use the [coverage rules](docs/compatibility.md#before-you-call-something-covered) before claiming the [HLD](HLD.md) is met. Keep package checks separate from the release rehearsal below.
 
-- [ ] Compare the generated contracts against the pinned upstream corpus. Require the same file set and contents except for documented differences. Compile consumers in both directions. Edits: `scripts/check-exports.ts`, [compatibility](docs/compatibility.md).
 - [ ] Exercise each consumer's ordinary entry point with its own inputs and binding as the control. Include the Service's joined modules and shutdown, parser cancellation and streams, Inspector cleanup, exact-size retries, generated contracts and system callback withdrawal. Reconcile the UUID trial with its current caller and rebuild the terminal patch against the current lab in private scratch. The saved patches cannot establish readiness. Edits: private consumer trials and [measurements](docs/measurements.md).
 - [ ] Check the full call against the [frame and resource requirements](HLD.md#what-callers-get). Include one large reply, overlapping ports, repeated stream pulls, conversion before admission, callback backlog and cancelled work awaiting its stop receipt. Separate retained bytes from the encoded input charge. Edits: `scripts/service-client.mts`, `src/calls*.ts`, [measurements](docs/measurements.md).
 - [ ] Check the operation each offered build can actually deliver, including immediate callbacks under restricted grants. Compare startup, conversion, delivery and release on identical jobs before ranking routes. Check combined exposure of JS, native and fallback artifacts and diagnostics. Edits: `scripts/every-choice.mts`, `scripts/check-installed.ts`, [measurements](docs/measurements.md).

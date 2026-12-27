@@ -277,7 +277,7 @@ Carrier::ALL;                                 // [Carrier::PlanMd, Carrier::Todo
 | One Serde attribute it does not know, such as `deserialize_with`, cancels every attribute in the same `#[serde(..)]` list. | The others still count. |
 | `rename(serialize = "a", deserialize = "b")` is ignored. | The name Rust writes is used, or [either one by direction](#declare-each-direction). |
 
-The first line of each file differs too, so update any check that looks for the old banner. Files of deleted types stay on disk until you remove them.
+The first line of each file differs too, so update any check that looks for the old banner. Files of deleted types stay on disk until you remove them. Check the dependency versions behind each feature. For example, `jiff-impl` targets Jiff 1 (`ZonedDateTime`) and `bson-uuid-impl` targets BSON 3. Cargo treats a type from a different major release as a different type.
 
 `WireValues` accepts enums without fields. It runs your real `Serialize`, so the list holds what Rust writes, in declaration order. It refuses two variants with one spelling and a union that disagrees with the list. A `#[serde(alias)]` is read but never written, so it is not in the list. For a field that must keep unknown strings, use the list to recognize known values and leave the rest as they are.
 

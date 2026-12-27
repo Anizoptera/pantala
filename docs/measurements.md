@@ -82,7 +82,7 @@ Budget the whole turn, never one step. A function that asked JavaScript 20,000 q
 
 Treat these as historical comparisons. They identify neither the candidate archive nor each consumer revision. The installed check runs package clients. Run the [consumer comparison](compatibility.md#before-you-call-something-covered) before using these rows to judge a release.
 
-- **ts-rs.** Its tests at `f4b8636` ran unmodified on this crate under its name: 539 of 539 passed, and the 381 files they export were byte for byte the same.
+- **ts-rs.** Compare [the integration suite at `f4b8636`](https://github.com/Aleph-Alpha/ts-rs/tree/f4b8636/ts-rs/tests/integration) with `bccee9b` using all features and fresh output directories. Re-export `native_boundary::types` as `ts_rs` and alias the derive crate as `ts_rs_macros` in the test harness. With the candidate's dependencies, the unused Jiff import requires `ZonedDateTime` in place of `Zoned`. With that change alone, 523 tests passed and 16 rejected the generated banner. With the expected banner updated, all 539 passed. All 381 relative paths matched and only the first line differed in each file. Keep the upstream test target name and export paths identical because the fixtures print both.
 - **Consumers.** The following comparisons used the caller's own binding as the control.
 
 | Caller | What ran | Result |
