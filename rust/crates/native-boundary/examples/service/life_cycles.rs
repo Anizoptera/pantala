@@ -1,0 +1,108 @@
+//! Work, objects and streams that count themselves. A test starts and ends them in any order and
+//! then asks what is left.
+
+#[native_boundary::calls::export(limit = 3)]
+pub mod life_cycles {
+    use std::{
+        collections::HashMap,
+        sync::{
+            LazyLock, Mutex,
+            atomic::{AtomicU32, Ordering::SeqCst},
+        },
+    };
+
+    use native_boundary::calls::{Callback, Cancellation, Held, Stream};
+
+    static RUNS: LazyLock<Mutex<HashMap<u32, u32>>> = LazyLock::new(Mutex::default);
+    static INSIDE: AtomicU32 = AtomicU32::new(0);
+    static MOST_INSIDE: AtomicU32 = AtomicU32::new(0);
+    static THINGS: AtomicU32 = AtomicU32::new(0);
+
+    /// One running function.
+    struct Inside;
+
+    impl Inside {
+        fn enter(number: u32) -> Self {
+            *RUNS
+                .lock()
+                .expect("no panic holds it")
+                .entry(number)
+                .or_default() += 1;
+            MOST_INSIDE.fetch_max(INSIDE.fetch_add(1, SeqCst) + 1, SeqCst);
+            Self
+        }
+    }
+
+    impl Drop for Inside {
+        fn drop(&mut self) {
+            INSIDE.fetch_sub(1, SeqCst);
+        }
+    }
+
+    pub struct Thing {
+        number: u32,
+    }
+
+    impl Thing {
+        pub fn number(&self) -> u32 {
+            self.number
+        }
+
+        pub async fn number_later(&self) -> u32 {
+            self.number
+        }
+    }
+
+    impl Drop for Thing {
+        fn drop(&mut self) {
+            THINGS.fetch_sub(1, SeqCst);
+        }
+    }
+
+    fn thing(number: u32) -> Held<Thing> {
+        THINGS.fetch_add(1, SeqCst);
+        Held::new(Thing { number })
+    }
+
+    /// Asks as often as told, each time with a new thing, and answers with things. Every third one
+    /// computes for a moment where nothing can stop it.
+    pub async fn work(
+        number: u32,
+        turns: u32,
+        ask: Callback<(Held<Thing>,), u32>,
+    ) -> Result<Vec<Held<Thing>>, Held<Thing>> {
+        let _inside = Inside::enter(number);
+        for _ in 0..turns {
+            if ask.request((thing(number),)).await.is_err() {
+                return Err(thing(number));
+            }
+        }
+        #[cfg(not(target_family = "wasm"))]
+        if number.is_multiple_of(3) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        Ok((0..3).map(|_| thing(number)).collect())
+    }
+
+    /// Waits to be cancelled and then still answers.
+    pub async fn work_until_stopped(number: u32, stop: Cancellation) -> Held<Thing> {
+        let _inside = Inside::enter(number);
+        stop.requested().await;
+        thing(number)
+    }
+
+    pub fn things(count: u32) -> Stream<Held<Thing>> {
+        Stream::from_iterator((0..count).map(thing))
+    }
+
+    /// How often this one ran.
+    pub fn runs(number: u32) -> u32 {
+        let runs = RUNS.lock().expect("no panic holds it");
+        runs.get(&number).copied().unwrap_or_default()
+    }
+
+    /// Functions running now, things alive now and the most functions that ever ran at once.
+    pub fn left() -> [u32; 3] {
+        [&INSIDE, &THINGS, &MOST_INSIDE].map(|count| count.load(SeqCst))
+    }
+}
