@@ -67,6 +67,14 @@ type CallbackLoan = {
     | undefined;
 };
 
+// Throwing now and rejecting later both run user code when printed.
+// Withdrawal can happen before printing or inside the printer itself.
+function rejectQuestion(id: number, loan: CallbackLoan, error: unknown) {
+  if (!loan.active) return;
+  const reply = callbackFailure(id, error);
+  loan.active?.send(reply);
+}
+
 // Keep reactions outside openService so a pending promise cannot retain the port
 // or the native event buffer. A late value or rejection can itself run user code.
 async function answerLater(id: number, loan: CallbackLoan, result: unknown) {
@@ -76,8 +84,7 @@ async function answerLater(id: number, loan: CallbackLoan, result: unknown) {
     if (!loan.active) return;
     reply = callbackAnswer(id, loan.active.service, value);
   } catch (error) {
-    if (!loan.active) return;
-    reply = callbackFailure(id, error);
+    return rejectQuestion(id, loan, error);
   }
   // Conversion can cancel its own call.
   loan.active?.send(reply);
@@ -655,8 +662,8 @@ export function openService<T extends object>(
       const value = run(loan, json);
       if (loan) void answerLater(id, loan, value);
     } catch (error) {
-      // Rust may still be awaiting a question that arrived after its slot expired.
-      // Refuse it explicitly. An already withdrawn question ignores the reply.
+      if (loan) return rejectQuestion(id, loan, error);
+      // Rust may still await a question that arrived after its slot expired.
       sendDelayedAnswer(callbackFailure(id, error));
     }
   }
