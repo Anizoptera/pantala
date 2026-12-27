@@ -31,6 +31,8 @@ Before asking about a trade-off, run the operation on the permitted builds. A su
 
 A build is ruled out **before** it loads, or it ends the search. Loading runs initializers, so once a library was entered nobody can prove that a second attempt is harmless.
 
+An object or an immediate callback needs a port for identity. Only delayed answers need an event listener. Derive that requirement from the captured calls, including generated stream reads, before checking worker permission or allocating a listener. A joined service needs delivery if any member does.
+
 An addon supplied by the caller can still need its file on the thread waiting for events. Losing that thread ends the port. Fail submitted calls as uncertain, refuse queued calls before entry and release the port once. Reopening for another call cannot recover an earlier reply.
 
 An offer may include a host API absent from this process. Keep that route in the attempt list with its reason. Requiring its loader just to describe the offer would prevent the selector from reaching Wasm.
