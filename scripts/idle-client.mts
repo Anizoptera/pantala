@@ -8,6 +8,24 @@ import { textSearch } from "./textSearch.ts";
 process.exitCode = 1;
 const [file] = process.argv.slice(2);
 assert(file);
+// No timer or sibling worker may keep the host alive for this first submission.
+// The getter fills the queue before the older call can start its listener.
+const first = await openService(nativeCalls(file, { ...textSearch, limit: 1 }));
+assert(first.ok);
+const service = first.value;
+let younger: Promise<Float32Array> | undefined;
+const input = Object.defineProperty([1], 0, {
+  get() {
+    younger = service.runningTotal([2]);
+    return 1;
+  },
+});
+const older = service.runningTotal(input);
+assert.deepEqual(await older, Float32Array.of(1));
+assert(younger);
+assert.deepEqual(await younger, Float32Array.of(2));
+service.close();
+
 const opened = await openService(nativeCalls(file, { ...textSearch, limit: undefined }));
 assert(opened.ok);
 // Delivering these takes longer than one turn, so the host goes on in the next one.
