@@ -62,6 +62,10 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+**Callback copies.** On macOS, compare the packed Node Wasm client at `6a7724f` and `0e2709f` (new archive SHA-256 `1123ae6d307f9916cf0d63a6d749ef99672ba31e6a0870f31d8e095f17f9103d`). Count `Uint8Array.set` calls with identical source and destination addresses during `sumAnswers`. For 20,000 answers the count fell from 20,000 to zero. Both sums and callback counts matched.
+
+Run the [comparison](../scripts/compare-routes.mts) separately without counting, with existing release files, Node old space 512 MB and a fresh process per route. All answers matched across Bun, Node and Deno. Total callback times moved both ways. The earlier package opened a fresh Bun addon copy in 161.13 ms. Reusing the file for the new package cannot establish an opening improvement. The new package still missed 4 ms on native opens, Bun automatic callbacks, Node plain lists and Deno addon first use and two-port delivery. The longest gap was 13.53 ms on Deno addon first use with 2.01 ms CPU.
+
 **Separate preemption from submission.** Run the [comparison](../scripts/compare-routes.mts) on macOS at `347073e`, archive SHA-256 `3959fdbf7e451c8728949b9187b62254ee5d4faf81b6f9687986ebf7cb97fdaf`. Use existing release files, Node old space 512 MB and fresh sequential processes in automatic, FFI, addon, Wasm order on Bun, Node and Deno. All answers matched and no gap exceeded 32 ms in this pass. Deno automatic callbacks reached 11.03 ms with 0.26 ms CPU. Deno addon first call and two ports reached 15.85 and 14.74 ms. In the separate worker trial below, Deno parent startup still reached 14.84 / 15.58 ms for FFI / addon.
 
 On Node Wasm, submitting one million plain numbers took 7.18 ms CPU versus 0.17 for matching typed input. Six fresh CPU profiles at 100 µs intervals saw 2.12–3.94 ms plain submission CPU. Five runs exceeded 32 ms elapsed during delivery. Profiling did not reproduce the submission cost.
