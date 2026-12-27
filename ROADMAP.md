@@ -6,7 +6,7 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Check the cost of first load separately from a second open under the [timing check](docs/measurements.md#turns-of-about-2-ms). Bun addon opening exceeded 4 ms of CPU. Edits: measurements.
+- [ ] Keep the [frame target](docs/measurements.md#turns-of-about-2-ms) open. Require cold opening, million-number submission and two-port delivery below 4 ms of main-thread work without losing immediate callbacks or the caller's input snapshot. Report each wall gap above 32 ms separately. A warm run cannot close this item.
 
 ## First release
 
