@@ -14,7 +14,7 @@ Read the [HLD](HLD.md) first. It alone says what this library is for. Every othe
 | Claim that something is covered | Read [what is covered](docs/compatibility.md#before-you-call-something-covered) and run that case on each host you name. |
 | Add a kind of value, route, owner, operation or way to end | Extend the law that owns it first ([value](scripts/every-value.mts), [lifetime](scripts/every-ending.mts), [choice](scripts/every-choice.mts)) and plant the defect it must catch. An example proves only the case somebody thought of. |
 | Add or keep a test | It must fail for a caller's loss no other test shows. Delete one that restates the code. |
-| Measure or quote a figure | Quote only [the figures](docs/measurements.md). A new one replaces the old one there, with its conditions. |
+| Measure or quote a figure | Quote only [the figures](docs/measurements.md). Replace a figure only under matching conditions. A fastest synchronous call cannot rank builds for an async job. |
 | Change the API or shipped behaviour | Update the [README](README.md) in the same commit. Before it says what a host does, run that on the host. |
 | Touch a consumer | Read its entry in `.private/consumers.md`: which edits are allowed, and whether anything there is public. Until the first release no public repository may carry this library's files, its name or a local path. |
 
@@ -29,4 +29,4 @@ Read the [HLD](HLD.md) first. It alone says what this library is for. Every othe
 - **A failed run is evidence.** Read the value or order that broke it. A delay or a passing retry proves nothing.
 - **Keep the local checks fast:** a unit case under 1 s, the hook under 10 s, a complete check under 4 minutes, cleanup included. Never trade away what a check detects.
 - Toolchain versions come only from `.tool-versions` and `rust-toolchain.toml`.
-- Work order: [ROADMAP](ROADMAP.md). Finished items leave it. Findings go to the document that owns the fact.
+- Work order: [ROADMAP](ROADMAP.md). Keep each unresolved caller loss there until its own check passes. A package pass cannot close a failed responsiveness or consumer check. Move the evidence to its owning document.

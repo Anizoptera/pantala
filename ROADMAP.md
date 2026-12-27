@@ -8,8 +8,11 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 Use the [coverage rules](docs/compatibility.md#before-you-call-something-covered) before claiming the [HLD](HLD.md) is met. Keep package checks separate from the release rehearsal below.
 
-- [ ] Resolve the [frame overruns](docs/measurements.md#turns-of-about-2-ms). Account for conversion, individual replies and callbacks across ports. Preserve the snapshot before a caller can mutate its input. Compare [retained buffers](docs/measurements.md#what-the-hosts-do) separately from the input charge when changing delivery. Edits: `scripts/service-client.mts`, `src/calls*.ts`, [measurements](docs/measurements.md).
-- [ ] Before ranking routes, compare identical jobs through startup, conversion, delivery and release under controlled load. Include what JS, native and fallback artifacts and diagnostics reveal together. Edits: `scripts/every-choice.mts`, `scripts/check-installed.ts`, [measurements](docs/measurements.md).
+- [ ] Replace the fastest-call comparison. Check answers against the producer, report startup, conversion, first result, completion, stalls and close on matching public routes. Edits: `scripts/compare-routes.mts`, [measurements](docs/measurements.md).
+- [ ] Stop ports and callback chains spending a fresh frame budget per wake. Check progress on competing ports, cancellation and shutdown. Edits: `src/calls-port.ts`, `src/calls.ts`, `scripts/service-client.mts`.
+- [ ] Break up [large replies](docs/measurements.md#turns-of-about-2-ms) without publishing partial answers or reusing borrowed memory. Compare rows, streams and [retention](docs/measurements.md#what-the-hosts-do). Edits: `src/calls-values.ts`, `src/calls.ts`.
+- [ ] Reduce synchronous input conversion while preserving the snapshot before caller mutation. Compare plain lists and typed storage. Edits: `src/calls-input.ts`, `scripts/service-client.mts`.
+- [ ] Check the selected build against permitted alternatives under load, including what the client, fallback binaries and diagnostics disclose together. Edits: `scripts/every-choice.mts`, `scripts/check-installed.ts`, [measurements](docs/measurements.md).
 
 ## First release
 
