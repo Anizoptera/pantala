@@ -145,7 +145,9 @@ export function addonCallsBinding<T extends object>(
           hooks,
           entry,
           listen ? { file, serve, symbol } : undefined,
-          !exportsInUse && "Deno" in globalThis ? addonWait : undefined,
+          "Deno" in globalThis
+            ? (...args) => (host.ownsExports() ? addonWait(...args) : undefined)
+            : undefined,
         ),
       undefined,
       host.authorize,

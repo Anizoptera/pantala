@@ -254,7 +254,6 @@ export function addonPort(
       if (!library || listener) return;
       const identify = portCall(port, TYPES);
       const identity = entry(identify, new Uint8Array(0), 0, new Uint8Array(1), 1);
-      // Supplied exports may come from a different file than the waiter.
       const native = wait?.(hooks, library.file, library.symbol, identify, identity);
       const selected =
         native ?? workerPort(hooks, entry, addonWaiter, () => ({ ...library, identify, identity }));

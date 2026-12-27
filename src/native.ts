@@ -141,6 +141,11 @@ export function addon(file: string, exportsInUse?: () => unknown) {
   return {
     ...access,
     authorize: access.authorize ?? addonsAllowed,
+    // A caller can supply a wrapper or exports from another file. Check
+    // provenance without running addon registration again. Only the
+    // port fingerprint can then confirm the live file is still the same.
+    ownsExports: () =>
+      !exportsInUse || nodeModule().createRequire(file).cache[file]?.exports === loaded?.exports,
     acquire() {
       if (loaded) return loaded;
       if (exportsInUse) return (loaded = { exports: exportsInUse() });
