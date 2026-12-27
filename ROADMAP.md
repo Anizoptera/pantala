@@ -6,8 +6,6 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Keep addon waiters with their owner when the same path loads another live copy. Check overlapping port numbers, independent answers and exit. Edits: scripts/every-choice.mts, src/calls-port.ts, rust/crates/native-boundary/src/calls.rs, README.md.
-
 Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same trace, including CPU at the gap. A passing repeat cannot explain a stall. Keep actual answers, cancellation and natural exit in every comparison.
 
 ### Synchronous startup on the caller
