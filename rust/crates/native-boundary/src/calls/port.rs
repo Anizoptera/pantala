@@ -257,6 +257,21 @@ pub(super) fn open(request: &[u8]) -> Result<u32, Failure> {
     Ok(id)
 }
 
+// Addons hide function addresses. Bind a waiter to the live allocation
+// without disclosing its address or storing another ID. The registry's
+// random hash seed is local to this loaded copy. Negative values cannot
+// match an older library's unsigned type fingerprint.
+#[cfg(not(target_family = "wasm"))]
+pub(super) fn fingerprint(id: u32) -> f64 {
+    use std::hash::BuildHasher;
+    let ports = ports();
+    let Some(port) = ports.open.get(&id) else {
+        return f64::NAN;
+    };
+    let hash = ports.open.hasher().hash_one(Arc::as_ptr(port));
+    -1.0 - (hash >> 11) as f64
+}
+
 pub(super) fn find(id: u32) -> Option<Arc<Port>> {
     ports().open.get(&id).cloned()
 }

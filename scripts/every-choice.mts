@@ -173,18 +173,23 @@ export async function checkEveryChoice(
 ) {
   const noAddon = `${native}.${process.pid}.node`;
   const files = { native, addon, wasm, noAddon };
-  if (node && !withheld.length) {
+  for (const file of node && !withheld.length ? [native, addon] : []) {
+    if (!file) continue;
     // Both fresh copies own port one. A waiter following the changed
     // path would wait forever on the idle copy, even during shutdown.
-    const link = native + "." + process.pid + ".link";
-    const first = link + ".first";
-    const second = link + ".second";
+    const link = file + "." + process.pid + ".node";
+    const first = link + ".first.node";
+    const second = link + ".second.node";
+    const bind = (path: string) =>
+      file === native
+        ? nativeCalls(path, wordTools)
+        : addonCalls(path, "callTextSearch", wordTools);
     try {
-      copyFileSync(native, first);
-      copyFileSync(native, second);
+      copyFileSync(file, first);
+      copyFileSync(file, second);
       symlinkSync(first, link);
-      const owner = await openService(nativeCalls(link, wordTools));
-      const other = await openService(nativeCalls(second, wordTools));
+      const owner = await openService(bind(link));
+      const other = await openService(bind(second));
       assert(owner.ok && other.ok);
       rmSync(link);
       symlinkSync(second, link);

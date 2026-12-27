@@ -594,6 +594,12 @@ pub unsafe fn answer(
         return reserve(request_length as usize, capacity as usize);
     }
     if call == TYPES {
+        // Port zero identifies the contract. A waiter must also identify
+        // the live service, even when two copies have identical contracts.
+        #[cfg(not(target_family = "wasm"))]
+        if id != 0 {
+            return catch_unwind(|| port::fingerprint(id)).unwrap_or(f64::NAN);
+        }
         return catch_unwind(served.types).unwrap_or(f64::NAN);
     }
     // SAFETY: the caller promised both spans. Uninitialized bytes are allowed in the reply.

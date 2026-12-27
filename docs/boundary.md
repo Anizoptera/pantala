@@ -35,7 +35,7 @@ An object or an immediate callback needs a port for identity. Check worker permi
 
 An addon supplied by the caller can still need its file on the thread waiting for events. Losing that thread ends the port. Fail submitted calls as uncertain, refuse queued calls before entry and release the port once. Reopening for another call cannot recover an earlier reply.
 
-Port numbers are local to a loaded library. When a waiter resolves a symbol again, check its address against the owner's pinned entry before waiting. A replacement can export identical signatures and use the same port number for unrelated work.
+Port numbers are local to a loaded library. Before waiting, compare the pinned function address on Node FFI. Addons hide that address, so compare a port fingerprint from the native registry. A replacement can export identical signatures and use the same port number for unrelated work. Older addons return only the type fingerprint and need a stable file through shutdown.
 
 An offer may include a host API absent from this process. Keep that route in the attempt list with its reason. Requiring its loader just to describe the offer would prevent the selector from reaching Wasm.
 

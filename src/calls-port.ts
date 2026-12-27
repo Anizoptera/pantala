@@ -1,7 +1,7 @@
 import type { DynamicLibrary } from "node:ffi";
 import type { NativeSymbols } from "./native";
 import type { Worker } from "node:worker_threads";
-import { CLOSE_PORT, NEXT_EVENT, WAIT, portCall } from "./calls-wire";
+import { CLOSE_PORT, NEXT_EVENT, TYPES, WAIT, portCall } from "./calls-wire";
 import type { Entry } from "./calls-wire";
 import { bunFfi, ffiAllowed, workerAllowed } from "./native";
 
@@ -108,10 +108,10 @@ function bunPort(
   // closes the port. Never give Rust a wakeup address in that worker.
   const waiter =
     listen && !Bun.isMainThread
-      ? workerPort(hooks, entry, bunWaiter, {
+      ? workerPort(hooks, entry, bunWaiter, () => ({
           signature,
           ptr: (exports as Record<string, { ptr: number }>)[symbol]!.ptr,
-        })
+        }))
       : undefined;
   const signal =
     listen && !waiter
@@ -208,6 +208,10 @@ function denoPort(
   };
 }
 
+// A replacement can own the same port number. Waiting there can block even shutdown.
+const checkOwner = `
+if (identity !== workerData.identity) throw new Error("The native library changed before its waiter started. Open a new service and check pending effects.");`;
+
 // The waiter reports readiness only. The owning thread reads the event.
 const waiter = (enter: string) => `
 const { parentPort, workerData } = process.getBuiltinModule("node:worker_threads");
@@ -242,8 +246,8 @@ if (workerData.onDemand) {
 const ffiWaiter = waiter(`
 const { functions } = process.getBuiltinModule("node:ffi").dlopen(file, { [symbol]: workerData.signature });
 const fn = functions[symbol];
-// A replacement can own the same port number. Waiting there can block even shutdown.
-if (fn.pointer !== workerData.pointer) throw new Error("The native library changed before its waiter started. Open a new service and check pending effects.");
+const identity = fn.pointer;
+${checkOwner}
 const enter = () => fn(call, wait, wait.length, reply, reply.length);`);
 // Rust pins the code on port creation. Bind the same address so a waiter
 // cannot load a replacement file with a different set of live ports.
@@ -253,6 +257,8 @@ const enter = () => fn(call, wait, wait.length, reply, reply.length);`);
 const addonWaiter = waiter(`
 const addon = { exports: {} };
 process.dlopen(addon, file);
+const identity = addon.exports[serve](symbol, workerData.identify, wait, reply);
+${checkOwner}
 const enter = () => addon.exports[serve](symbol, call, wait, reply);`);
 
 const atExit = new Map<Worker, () => void>();
@@ -276,7 +282,7 @@ function nodePort(
         hooks,
         entry,
         ffiWaiter,
-        { file, signature, symbol, pointer: node.getSymbol(symbol) },
+        () => ({ file, signature, symbol, identity: node.getSymbol(symbol) }),
         process.permission && ffiAllowed,
       )
     : directPort;
@@ -301,7 +307,14 @@ export function addonPort(
   library?: { file: string; serve: string; symbol: string },
 ): PortHost {
   return {
-    ...(library ? workerPort(hooks, entry, addonWaiter, library) : directPort),
+    ...(library
+      ? workerPort(hooks, entry, addonWaiter, (port: number) => {
+          // Only an addon needs a native query. FFI already has the entry address.
+          const identify = portCall(port, TYPES);
+          const identity = entry(identify, new Uint8Array(0), 0, new Uint8Array(1), 1);
+          return { ...library, identify, identity };
+        })
+      : directPort),
     invoke() {
       throw new Error("An addon has no address for it. Use `request` in an async function.");
     },
@@ -312,7 +325,7 @@ function workerPort(
   hooks: PortHooks,
   entry: Entry,
   source: string,
-  library: object,
+  bind: (port: number) => object,
   canClose?: () => boolean,
 ): PortHost {
   let worker: Worker | undefined;
@@ -345,7 +358,7 @@ function workerPort(
       const { isMainThread, Worker } = process.getBuiltinModule("node:worker_threads");
       worker = new Worker(source, {
         eval: true,
-        workerData: { ...library, call, onDemand: !!canClose, nested: !isMainThread },
+        workerData: { ...bind(port), call, onDemand: !!canClose, nested: !isMainThread },
       });
       // Binding can fail after open, and the waiter can exit without a JS
       // error. Normal close disarms both signals before the exit event.
