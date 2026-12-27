@@ -130,15 +130,16 @@ export async function checkEveryValue(service: Shapes, direct: boolean) {
     const received = service.sameJson({
       list: [1],
       get last() {
-        Object.defineProperty(Array.prototype, "toJSON", { configurable: true, value: () => 99 });
+        const printer = { configurable: true, value: () => 99 };
+        assert(Reflect.defineProperty(Array.prototype, "toJSON", printer));
         return true;
       },
     });
     assert.deepStrictEqual(received, { list: [1], last: true });
     assert.equal(service.sameJson(7), 7);
   } finally {
-    if (previous) Object.defineProperty(Array.prototype, "toJSON", previous);
-    else Reflect.deleteProperty(Array.prototype, "toJSON");
+    if (previous) assert(Reflect.defineProperty(Array.prototype, "toJSON", previous));
+    else assert(Reflect.deleteProperty(Array.prototype, "toJSON"));
   }
   for (const [way, send] of ways) {
     if (way === LATER) continue; // Rust receives this one as a callback error value.
