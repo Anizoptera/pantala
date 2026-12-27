@@ -1,0 +1,43 @@
+// What JavaScript and Rust agreed on. The other half is calls.rs.
+
+// The low bits of the first argument name a function or one of these requests. The rest name the
+// port. See calls.rs.
+export const CALL_BITS = 12;
+export const COLLECT = 0xfff;
+export const RESERVE = 0xffe;
+export const OPEN_PORT = 0xffd;
+export const CLOSE_PORT = 0xffc;
+export const NEXT_EVENT = 0xffb;
+export const CANCEL = 0xffa;
+export const RELEASE_OBJECT = 0xff9;
+export const ANSWER = 0xff8;
+export const CONNECT = 0xff7;
+export const TYPES = 0xff6;
+// What the reply bytes are, in the two low bits of the returned number.
+export const ERROR = 1;
+export const REFUSED = 2;
+export const LOST = 3;
+// The first byte of an event.
+export const DONE = 1;
+export const ASKED = 2;
+export const STOPPED = 3;
+/** What Deno calls the entry it may wait in. */
+export const WAIT = "wait";
+
+export type Entry = (
+  call: number,
+  request: Uint8Array | number,
+  requestLength: number,
+  reply: Uint8Array | number,
+  capacity: number,
+) => number;
+
+/** The number, then a byte that asks for more where a request offers it. */
+export function encodedId(id: number, extra = 0) {
+  const bytes = new Uint8Array(5);
+  new DataView(bytes.buffer).setUint32(0, id, true);
+  bytes[4] = extra;
+  return bytes;
+}
+
+export const address = (value: bigint) => new Uint8Array(new BigUint64Array([value]).buffer);

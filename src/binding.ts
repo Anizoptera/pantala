@@ -11,13 +11,9 @@ import {
 } from "./acquire";
 import { addon, library } from "./native";
 import { moduleBinding } from "./wasm";
-import {
-  addonCallsBinding,
-  joinedTable,
-  moduleStopped,
-  nativeCallsBinding,
-  wasmCallsBinding,
-} from "./calls";
+import { moduleStopped } from "./calls-failures";
+import { addonCallsBinding, nativeCallsBinding, wasmCallsBinding } from "./calls-hosts";
+import { joinedTable } from "./calls-tables";
 import { bunValues, nodeValues } from "./host-values";
 import { share } from "./share";
 import { exposeFresh } from "./ownership";

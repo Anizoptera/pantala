@@ -1,9 +1,9 @@
 import type { DynamicLibrary } from "node:ffi";
 import type { NativeSymbols } from "./binding";
 import type { Worker } from "node:worker_threads";
-import type { Entry } from "./calls";
-import { CLOSE_PORT, NEXT_EVENT, WAIT } from "./calls";
 import { ROOM } from "./calls-input";
+import { CLOSE_PORT, NEXT_EVENT, WAIT } from "./calls-wire";
+import type { Entry } from "./calls-wire";
 import { ffiAllowed } from "./native";
 
 // A frame has 16 ms and most of them belong to the application. The clock stands still in a
