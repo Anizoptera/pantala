@@ -73,6 +73,8 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 | Deno addon | First | 6.33 | 18.14 |
 | Deno addon | Second | 1.09 | 12.56 |
 
+Run the idle and immediate controls below before importing the same archive. On Bun their gaps peaked at 1.80 and 1.34 ms. Automatic delivery of 20,000 callbacks took 1.47 ms at its longest gap, 1.08 ms CPU there. On Node the controls reached 2.76 and 1.54 ms. Streaming 10,000 Wasm rows peaked at 2.54 ms, 2.20 ms CPU there. Counts, sum and row order matched. Neither earlier miss recurred in this pair.
+
 For a frame-sensitive job keep the whole service in one worker. Start a new process and use a fresh library copy per case. Sample parent CPU and elapsed time at 1 ms ticks, worker start, payload delivery and natural exit. Require exit zero and the [worker client's](../scripts/worker-client.mts) actual answers from the search service alone, filtered lines via an immediate callback on FFI and a sum via async callbacks on the addon.
 
 | Worker owner | Parent peak CPU, FFI / addon (ms) | Parent peak gap, FFI / addon (ms) |
