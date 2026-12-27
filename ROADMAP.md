@@ -6,7 +6,6 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Make lifetime failures observable. Edits: scripts/every-ending.mts. Reject execution after close, unexpected failures and wrong cancellation effects. Await settlement directly and sample each native count once per observation.
 - [ ] Give each host sole ownership of listener startup and shutdown. Edits: src/calls.ts, src/calls-port.ts. Keep direct calls worker-free and verify refusal before submission, loss during work, reuse and natural exit.
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms including repeated opens. Each host's FFI loader alone crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry. Count the loader even when inspection meets the target.
 - [ ] Keep worker startup and delivery below 4 ms on the parent. Deno exceeded 8 ms before the first message and Node FFI missed 4 ms during work. Include Deno addon first submission and first use of a sibling. Require the actual reply and natural exit for each transport.

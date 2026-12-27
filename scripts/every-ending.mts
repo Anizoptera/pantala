@@ -9,10 +9,9 @@ import { strict as assert } from "node:assert";
 import type { Binding } from "native-boundary/binding";
 import { openService } from "native-boundary/binding";
 // @ts-ignore The import exists only there.
-import type { LifeCycles, Thing } from "./lifeCycles.ts";
+import { lifeCycles, type LifeCycles, type Thing } from "./lifeCycles.ts";
 
-const LIMIT = 3;
-const nothing = () => {};
+const LIMIT = lifeCycles.limit!;
 const pause = (time: number) => new Promise<void>((resolve) => setTimeout(resolve, time));
 
 /** The same draws for the same seed on every host. */
@@ -42,7 +41,33 @@ let lastNumber = 0;
 
 async function live(service: LifeCycles & { close(): void }, watch: LifeCycles, seed: number) {
   const draw = dice(seed);
-  const work = async () => {
+  // Only withdrawal can reject these admitted calls. Keep assertion and
+  // cleanup failures outside the rejection handler.
+  function counted<T>(
+    number: number,
+    signal: AbortSignal,
+    answer: Promise<T>,
+    close: (value: T) => void,
+  ) {
+    return answer.then(
+      (value) => {
+        close(value);
+        assert.equal(watch.runs(number), 1, "an answer without exactly one run");
+      },
+      (error) => {
+        if (!signal.aborted || error?.name !== "AbortError") throw error;
+        const runs = watch.runs(number);
+        if (error.effect === "none") assert.equal(runs, 0, "a refused call ran");
+        else {
+          assert.equal(error.effect, "uncertain");
+          assert(runs <= 1, "a cancelled call ran twice");
+        }
+      },
+    );
+  }
+  const release = (result: Awaited<ReturnType<LifeCycles["work"]>>) =>
+    result.ok ? closes(result.value) : result.error.close();
+  const work = () => {
     const number = ++lastNumber;
     const stop = new AbortController();
     const abort = () => stop.abort(new Error("enough"));
@@ -59,23 +84,14 @@ async function live(service: LifeCycles & { close(): void }, watch: LifeCycles, 
     };
     const answer = service.work(number, draw(4), ask, stop.signal);
     if (stops === 2) soon(draw, abort);
-    try {
-      const result = await answer;
-      closes(result.ok ? result.value : [result.error]);
-      assert.equal(watch.runs(number), 1, "an answer without a run");
-    } catch (error) {
-      if (error instanceof assert.AssertionError) throw error;
-      const { effect } = error as { effect?: string };
-      assert(effect === "none" || effect === "uncertain", String(error));
-      const runs = watch.runs(number);
-      assert(runs <= (effect === "none" ? 0 : 1), `${runs} runs behind effect ${effect}`);
-    }
+    return counted(number, stop.signal, answer, release);
   };
-  const stopLate = async () => {
+  const stopLate = () => {
     const stop = new AbortController();
-    const answer = service.workUntilStopped(++lastNumber, stop.signal);
+    const number = ++lastNumber;
+    const answer = service.workUntilStopped(number, stop.signal);
     setTimeout(() => stop.abort(), draw(3));
-    await answer.then((thing) => thing.close(), nothing);
+    return counted(number, stop.signal, answer, (thing) => thing.close());
   };
   // An object can be asked on its own, and closing the service must wait for that call too.
   const first = await service.work(++lastNumber, 0, () => 1);
@@ -85,18 +101,19 @@ async function live(service: LifeCycles & { close(): void }, watch: LifeCycles, 
   closes(others);
   const askObject = async () => assert.equal(await kept!.numberLater(), name);
   // Cancelled work that computes on keeps every place, so whoever comes next has to wait.
-  const crowd = async () => {
+  const crowd = () => {
     const stop = new AbortController();
-    const all = Array.from({ length: LIMIT }, () =>
-      service
-        .work((lastNumber += 3 - (lastNumber % 3)), 0, () => 1, stop.signal)
-        .then((made) => closes(made.ok ? made.value : [made.error]), nothing),
-    );
+    const all = Array.from({ length: LIMIT }, () => {
+      lastNumber += 3 - (lastNumber % 3);
+      const answer = service.work(lastNumber, 0, () => 1, stop.signal);
+      return counted(lastNumber, stop.signal, answer, release);
+    });
     setTimeout(() => stop.abort(), draw(2));
-    await Promise.all(all);
+    return Promise.all(all);
   };
   // A closed module cannot be asked what it counted.
   const closesAt = watch === service || draw(3) ? -1 : draw(30);
+  let step = 0;
   const read = async () => {
     let left = draw(80);
     try {
@@ -106,31 +123,29 @@ async function live(service: LifeCycles & { close(): void }, watch: LifeCycles, 
       }
     } catch (error) {
       // Only closing the service under a loop may end it early, and the loop must hear of it.
-      if (closesAt < 0 || (error as { effect?: string }).effect !== "none") throw error;
+      if (step !== closesAt || (error as { effect?: string }).effect !== "none") throw error;
     }
   };
-  const all: Promise<void>[] = [];
-  for (let step = 0; step < 30; step++) {
+  const all: Promise<void | void[]>[] = [];
+  for (; step < 30; step++) {
     if (step === closesAt) {
       // Whatever was let in before gets its answer, even if it has to wait for a place first.
       if (draw(2)) all.push(crowd());
       if (draw(2)) all.push(askObject());
       service.close();
+      // Check each entry path once. Further random calls would only
+      // exercise the same closed owner and could hide unrelated errors.
+      assert.throws(() => service.things(1), { effect: "none" });
+      assert.throws(() => service.work(++lastNumber, 0, () => 1), { effect: "none" });
+      all.push(assert.rejects(kept!.numberLater(), { effect: "none" }));
+      break;
     }
-    const refused = closesAt >= 0 && step >= closesAt;
     const kind = draw(10);
-    // A closed service refuses at once what would otherwise return a promise or an iterator.
-    const started = (kind < 6 ? work : [stopLate, read, askObject, crowd][kind - 6]!)();
-    all.push(refused ? started.catch(nothing) : started);
+    all.push((kind < 6 ? work : [stopLate, read, askObject, crowd][kind - 6]!)());
     if (!draw(6)) await pause(draw(2));
   }
   await Promise.all(all);
   kept!.close();
-}
-
-/** Resolves once `done`, or tells what is still there. */
-async function settles(done: () => boolean, what: () => string) {
-  for (const end = Date.now() + 10_000; !done(); await pause(1)) assert(Date.now() < end, what());
 }
 
 export async function checkEveryEnding(binding: Binding<LifeCycles>, rounds = 40) {
@@ -170,24 +185,26 @@ async function checkEveryRound(binding: Binding<LifeCycles>, rounds: number) {
     assert(opened.ok);
     const service = opened.value;
     const counts = shared ? watch : service;
-    let over = false;
-    const failed = live(service, counts, seed).finally(() => (over = true));
-    failed.catch(nothing);
-    await settles(
-      () => over,
-      () => `seed ${seed}: a promise never settled`,
-    );
-    await failed.catch((cause: unknown) => {
+    const guard = setTimeout(() => {
+      const [running, held] = counts.left();
+      throw new Error(`seed ${seed}: lifetime check froze with ${running} calls and ${held} handles`);
+    }, 10_000);
+    try {
+      await live(service, counts, seed);
+      // Aborted native work can outlive its promise. Closing now would
+      // hide leaks. Only the producer can report the remaining counts.
+      for (;;) {
+        const [running, held, peak] = counts.left();
+        assert(peak <= LIMIT, `${peak} functions ran at once`);
+        if (!running && !held) break;
+        await pause(1);
+      }
+    } catch (cause) {
       throw new Error(`seed ${seed}`, { cause });
-    });
-    // Closing would release whatever leaked, so count first. A service can stay open for days.
-    await settles(
-      () => counts.left()[0] === 0 && counts.left()[1] === 0,
-      () => `seed ${seed}: ${counts.left()[0]} functions and ${counts.left()[1]} things are left`,
-    );
-    const most = counts.left()[2]!;
-    assert(most <= LIMIT, `seed ${seed}: ${most} functions ran at once`);
-    service.close();
+    } finally {
+      clearTimeout(guard);
+      service.close();
+    }
   }
   watch.close();
 }
