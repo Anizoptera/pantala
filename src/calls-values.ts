@@ -173,7 +173,7 @@ export function* readColumns(bytes: Uint8Array): Steps<unknown> {
       case TEXTS: {
         const lengths = part(Uint32Array, filled, 4);
         // One decode for the column. One for each text takes several times as long.
-        return yield* cut(text(size), lengths);
+        return yield* splitColumn(text(size), lengths);
       }
       case RECORDS: {
         const shape = shapeOf(text(size));
@@ -188,16 +188,11 @@ export function* readColumns(bytes: Uint8Array): Steps<unknown> {
       case LISTS: {
         const lengths = part(Uint32Array, filled, 4);
         const { cells } = yield* column();
-        const all: unknown[] = Array.isArray(cells) ? cells : [];
-        if (all !== cells) {
-          for (let i = 0; i < cells.length; i++) {
-            all.push(cells[i]);
-            if (all.length % BLOCK === 0) yield;
-          }
+        if (filled === 1 && Array.isArray(cells)) {
+          if (cells.length !== lengths[0]) invalidReply();
+          return [cells];
         }
-        if (filled !== 1) return yield* cut(all, lengths);
-        if (all.length !== lengths[0]) invalidReply();
-        return [all];
+        return yield* splitColumn(cells, lengths);
       }
       case 0:
         if (filled) invalidReply();
@@ -214,14 +209,27 @@ export function* readColumns(bytes: Uint8Array): Steps<unknown> {
 
 // Amortize the clock over a block of cells. No block is published separately.
 const BLOCK = 1024;
-function* cut<T extends string | unknown[]>(whole: T, lengths: Uint32Array): Steps<T[]> {
-  const parts: T[] = [];
+function* splitColumn(cells: string | Cells, lengths: Uint32Array): Steps<Cells> {
+  const parts: (string | unknown[])[] = [];
   let at = 0;
   for (const length of lengths) {
-    parts.push(whole.slice(at, (at += length)) as T);
+    if (length > cells.length - at) invalidReply();
+    if (typeof cells === "string") {
+      parts.push(cells.slice(at, at + length));
+      at += length;
+    } else {
+      // Numeric columns borrow the reply. Copy straight into the caller's
+      // lists and yield even when a single list spans the entire column.
+      const list = new Array<unknown>(length);
+      for (let i = 0; i < length; i++) {
+        list[i] = cells[at++];
+        if (at % BLOCK === 0) yield;
+      }
+      parts.push(list);
+    }
     if (parts.length % BLOCK === 0) yield;
   }
-  if (at !== whole.length) invalidReply();
+  if (at !== cells.length) invalidReply();
   return parts;
 }
 

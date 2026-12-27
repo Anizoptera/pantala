@@ -18,7 +18,6 @@ The [cold-file comparison](docs/measurements.md#turns-of-about-2-ms) separates d
 
 ### Input and delivery
 
-- [ ] Decode nested numeric lists into their final arrays without staging a second copy of every element. Keep large list splits interruptible, reject inconsistent lengths and compare nested records with producer JSON. Edits: src/calls-values.ts.
 - [ ] Keep capture below 4 ms for a million plain numbers on Bun Wasm and Node Wasm, FFI and addon. Preserve one read per getter, immediate mutation and every prefix. Compare typed submission CPU. Edits: src/calls-input.ts.
 - [ ] Keep two-port delivery below 4 ms. Separate Bun Wasm poll CPU from decoding and Node automatic FFI scheduling. Check both complete results.
 - [ ] Keep Bun FFI row delivery below 4 ms including the automatic route. Compare every row with the direct result.
