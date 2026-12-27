@@ -25,6 +25,8 @@ Before asking about a trade-off, run the operation on the permitted builds. A su
 
 A build is ruled out **before** it loads, or it ends the search. Loading runs initializers, so once a library was entered nobody can prove that a second attempt is harmless.
 
+An offer may include a host API absent from this process. Keep that route in the attempt list with its reason. Requiring its loader just to describe the offer would prevent the selector from reaching Wasm.
+
 - Advance on a missing file, permission or interface only when the host can establish that before loading. A host may grant loading without file inspection. Opening an addon also leaves immediate callbacks unavailable. Check the actual operation when judging a route.
 - Whatever fails afterwards stops with `effect: "uncertain"`: a missing symbol, another fingerprint, a trap or a throw.
 - Check the grant again before dispatch, including on objects and stream readers. An object can outlive the grant, and conversion or a queue can separate the first check from entry. Keep cleanup independent of admission. A cached service can answer again when the grant returns.

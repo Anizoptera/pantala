@@ -6,6 +6,8 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
+- [ ] Withhold native APIs entirely. A mixed generated service and a mixed Blood binding must both reach a usable Wasm operation in browsers, workers and Node without FFI. Edits: shared route construction and installed clients.
+- [ ] Withhold Node worker creation before a C `later` call. Refuse before loading and preserve the direct route. Edits: native checks and permission client.
 - [ ] Revoke a grant during C conversion. Require zero native entries and no retained callbacks. Edits: C dispatch, installed client.
 - [ ] Check the C failure channel before and after submission. Preserve synchronous refusal of a closed library as required by the existing caller. Edits: C client, README.
 - [ ] Compare Blood operations across native and Wasm, including aliases, runtime names and rejected declarations. Edits: Blood declarations, clients.
