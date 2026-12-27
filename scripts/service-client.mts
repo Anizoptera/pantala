@@ -606,6 +606,35 @@ for (const [binding, route] of [
   opened.value.close();
 }
 
+// Catching a nested trap in JS cannot repair the enclosing Wasm call.
+// The producer would ask about both lines if the first failure were lost.
+for (const recover of [false, true]) {
+  const opened = await openService(wasm);
+  assert(opened.ok);
+  const service = opened.value;
+  const document = service.openDocument("a\nb");
+  assert(document.ok);
+  let trap: unknown;
+  let calls = 0;
+  assert.throws(
+    () =>
+      document.value.keepLines(() => {
+        calls++;
+        try {
+          service.powerOfTwo(64);
+        } catch (error) {
+          trap = error;
+          if (!recover) throw error;
+        }
+        return true;
+      }),
+    (error) => error === trap && (error as { effect?: string }).effect === "uncertain",
+  );
+  assert.equal(calls, 1);
+  assert.throws(() => service.reverse("a"), { effect: "none" });
+  service.close();
+}
+
 // Charge a slow caller to the same turn as a second port it wakes. The
 // deliberate stall models user work. Only event order decides the test.
 {
