@@ -128,6 +128,58 @@ export async function checkEveryValue(service: Shapes, direct: boolean) {
     ...(direct ? ([[DIRECT, (value) => answer(service.askJson(() => value))]] as Way[]) : []),
   ];
   const broken: string[] = [];
+  for (const [way, send] of ways) {
+    if (way === LATER) continue; // Rust receives this one as a callback error value.
+    for (const cause of [Object.freeze(new Error("frozen")), 123]) {
+      const effect = way === DIRECT ? "uncertain" : "none";
+      await assert.rejects(
+        async () =>
+          send({
+            get amount() {
+              throw cause;
+            },
+          } as never),
+        (error) =>
+          error instanceof Error &&
+          error.cause === cause &&
+          Reflect.get(error, "effect") === effect,
+        way,
+      );
+    }
+  }
+  // Comparing against the input after the call would read it again and bless a substitution.
+  for (const [way, send] of ways) {
+    let reads = 0;
+    const observed = () => (++reads === 1 ? 17 : Number.NaN);
+    for (const [given, expected] of [
+      [
+        {
+          get amount() {
+            return observed();
+          },
+        },
+        { amount: 17 },
+      ],
+      [Object.defineProperty([0], 0, { get: observed }), [17]],
+      [
+        {
+          get toJSON() {
+            const value = observed();
+            return () => value;
+          },
+        },
+        17,
+      ],
+      [{ nested: [{ toJSON: (key: string) => key }] }, { nested: ["0"] }],
+      [Object.assign([1], { toJSON: () => [2] }), [2]],
+      [{ ["__proto__"]: { toJSON: () => 42 } }, { ["__proto__"]: 42 }],
+    ] as const) {
+      reads = 0;
+      const got = await send(given as never);
+      assert.deepStrictEqual(got, expected, way + " received " + JSON.stringify(got));
+      assert(reads <= 1, way + " repeated a getter");
+    }
+  }
   let same = 0;
   let refused = 0;
   for (const [kind, value] of everyKind())

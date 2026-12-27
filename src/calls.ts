@@ -30,7 +30,7 @@ import {
 } from "./calls-wire";
 import { withEffect } from "./explained";
 import { rollBack } from "./release";
-import { closedByUsing } from "./ownership";
+import { closedByUsing, requireAccess } from "./ownership";
 import type { Withdrawal } from "./withdrawal";
 
 /** One module of an opened service. */
@@ -62,6 +62,7 @@ export function openService<T extends object>(
   makeLane: (depth: number) => Lane,
   makePort: (hooks: PortHooks) => PortHost,
   releaseLibrary?: () => void,
+  authorize?: () => boolean,
 ) {
   // A call made inside a callback must not touch the buffers of the call around it.
   const lanes: Lane[] = [];
@@ -71,7 +72,7 @@ export function openService<T extends object>(
   let host: PortHost | undefined;
   let closing = false;
   const pending = new Map<number, Pending>();
-  /** How to free the place of each cancelled call whose work has not ended. */
+  /** Return both the input budget and any worker place only after Rust drops the work. */
   const leaving = new Map<number, () => void>();
   /**
    * Calls that were let in and have not ended, made on the service or on one of its objects. Only
@@ -257,6 +258,8 @@ export function openService<T extends object>(
     /** Every call that gets past this has to reach `ended`. */
     function letIn(signal?: Withdrawal) {
       if (closing) throw callFailure("The service is closed.", "none");
+      // Objects and stream readers can outlive the grant and bypass the service facade.
+      if (identify) requireAccess(authorize);
       stillWanted(signal);
       accepted++;
     }
@@ -286,6 +289,9 @@ export function openService<T extends object>(
           stillWanted(signal);
           admit?.(length);
         }
+        // Queuing and caller getters can both revoke access after admission. Cleanup and
+        // collection of earlier calls still belong to this port even if new work is denied.
+        requireAccess(authorize);
         entered = true;
         const packed = current.enter(((port << CALL_BITS) | number) >>> 0, length, bytes);
         rethrow(form.name);
@@ -348,16 +354,22 @@ export function openService<T extends object>(
           );
         holds = bytes;
       };
-      /** Its functions and arguments end with the promise. Its place ends with the work. */
+      const releaseWork = () => {
+        if (holds !== undefined) part.input.give(holds);
+        turn?.release();
+      };
+      /** The promise releases its callbacks. Only the work releases its resources. */
       const end = (stillRuns?: number) => {
         reclaim(slots);
-        if (holds !== undefined) part.input.give(holds);
-        if (turn && stillRuns !== undefined) leaving.set(stillRuns, () => turn?.release());
-        else turn?.release();
+        if (stillRuns !== undefined) leaving.set(stillRuns, releaseWork);
+        else releaseWork();
         ended();
       };
       let id: number;
       try {
+        // Idle hosts need not wait for a stop. Collect any receipts before charging new work,
+        // or a full budget could refuse the very call that would wake the host again.
+        if (!awake && leaving.size) drain();
         slots = lend(form, args);
         turn = reserve?.(signal);
         let prepared: Request | undefined;
@@ -382,7 +394,9 @@ export function openService<T extends object>(
           let runsOn: boolean;
           try {
             // Read before reentry.
-            const reply = decoder.decode(request(CANCEL, encodedId(id, turn && 1)));
+            const reply = decoder.decode(
+              request(CANCEL, encodedId(id, holds === undefined ? 0 : 1)),
+            );
             didStart = reply !== "false";
             runsOn = reply === "later";
           } catch (cause) {

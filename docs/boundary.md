@@ -25,7 +25,7 @@ A build is ruled out **before** it loads, or it ends the search. Loading runs in
 
 - Missing files, missing permissions, a host without the interface and a callback contract the host cannot keep are all found before loading. They lead to the next build.
 - Whatever fails afterwards stops with `effect: "uncertain"`: a missing symbol, another fingerprint, a trap or a throw.
-- A permission is asked again on every use. A cached service whose grant is gone refuses, and works again when the grant returns, without a second opening.
+- Check the grant again before dispatch, including on objects and stream readers. An object can outlive the grant, and conversion or a queue can separate the first check from entry. Keep cleanup independent of admission. A cached service can answer again when the grant returns.
 
 A stateless service makes the same choice for each call. It moves on when a permission is lost or a WebAssembly instance stopped, and never repeats a call that ran.
 
@@ -45,7 +45,7 @@ A loader's own error can name private paths. It stays in `error.causes`, and the
 
 ## Work that takes time
 
-- **Limits.** A module can limit how many calls run at once. Waiting calls keep their order and their own copy of the arguments, and one byte limit per module covers everything unfinished. A cancelled call gives its place back when its work has ended, not when its caller left. Otherwise a limit of two would let a third run beside two that cannot stop.
+- **Limits.** Charge encoded input and a per-call allowance per open module, even without a concurrency limit. Waiting calls keep their order and their own copy of the arguments. A single oversized call may run alone and stream reads bypass admission to let a producer make progress. When Rust reports that cancelled work still runs, its stop event returns both the bytes and any place. Returning either when the promise rejects lets more work in while the old work still holds its input.
 - **Turns.** JavaScript delivers answers for about 2 ms and then lets timers, input and drawing go first. Without that a burst of answers blocks the loop for as long as it lasts.
 - **Cancelling** rejects at once and drops the Rust future at its next `.await`. A function that must clean up takes a `Cancellation` and still delivers its answer.
 - **Streams** pull. The source is asked only when JavaScript wants more.
@@ -53,7 +53,7 @@ A loader's own error can name private paths. It stays in `error.causes`, and the
 
 ## Refuse, never guess
 
-A value crosses as itself, or the call throws before Rust runs. JSON would silently turn a `Map` into `{}` and `NaN` or a hole in a list into `null`. So every JSON argument is walked first. That costs a little on each call and is the price of a wrong answer never passing for a right one.
+Print the checked fields and list elements from an owned snapshot. Printing the original after checking it reads getters twice, and a later field can change an earlier one. A `Map` or `NaN` in JSON is refused. Missing fields are omitted and missing list elements mean `null`. The snapshot costs temporary memory proportional to the JSON structure. The input budget applies after conversion.
 
 ## Revealing less
 

@@ -26,11 +26,11 @@ export function replyFailure(name: string, outcome: number, cause: unknown) {
 }
 
 /**
- * What a function threw belongs to its caller and passes unchanged. Only a refusal by another call
- * stays in `cause`: on the call around it, which ran, it would promise that nothing did.
+ * A refusal by another call stays in `cause`. On the call around it, which ran, it would
+ * promise that nothing did. Never execute an effect getter while handling a callback failure.
  */
 export function asError(cause: unknown, name: string) {
-  return isNativeError(cause) && !("effect" in cause && cause.effect === "none")
+  return isNativeError(cause) && Object.getOwnPropertyDescriptor(cause, "effect")?.value !== "none"
     ? cause
     : new Error("A function passed to " + name + " threw.", { cause });
 }

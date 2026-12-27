@@ -190,8 +190,9 @@ export type CallTable<T extends object> = {
   /** How many async calls run at once. Further ones wait. */
   readonly limit?: number;
   /**
-   * How many bytes of arguments the async calls that have not ended may hold, 256 MB by default. The
-   * next call is refused with `effect: "none"`. Set your own with `{ ...table, inputLimit }`.
+   * Budget for encoded arguments and a per-call allowance, 256 MB by default. A lone call can
+   * exceed it. Further calls that do not fit are refused with `effect: "none"`. A cancelled
+   * function still running keeps its reservation. Stream reads bypass admission.
    */
   readonly inputLimit?: number;
   readonly calls: readonly CallForm[];

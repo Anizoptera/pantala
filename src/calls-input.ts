@@ -104,15 +104,6 @@ function cross(value: unknown, beside: Beside | undefined, key: string, depth: n
   if (value === null) return value;
   if (depth === DEEPEST)
     throw new TypeError("This value contains itself or lies deeper than " + DEEPEST + " levels.");
-  if (Array.isArray(value)) {
-    let changed: unknown[] | undefined;
-    for (let index = 0; index < value.length; index++) {
-      const item: unknown = value[index];
-      const crossed = cross(item, beside, key, depth + 1);
-      if (crossed !== item) (changed ??= value.slice())[index] = crossed;
-    }
-    return changed ?? value;
-  }
   const prototype = prototypeOf(value);
   // The second test finds the plain objects of another page or realm.
   const plain =
@@ -126,10 +117,20 @@ function cross(value: unknown, beside: Beside | undefined, key: string, depth: n
   }
   if (!plain && arrayKind(value)) throw lost(arrayKind(value)!, key);
   // Objects of the service and dates say themselves what they are.
-  if ("toJSON" in value && typeof value.toJSON === "function") {
-    const said: unknown = value.toJSON(key);
+  const describe: unknown = Reflect.get(value, "toJSON");
+  if (typeof describe === "function") {
+    const said: unknown = Reflect.apply(describe, value, [key]);
     if (said === null && tag(value) === "Date") throw lost("invalid Date", key);
     return cross(said, beside, key, depth + 1);
+  }
+  // Only print owned data. A second read, even through slice or spread, can run a getter
+  // again or observe a change made by a later field after the first one passed validation.
+  if (Array.isArray(value)) {
+    const list: unknown[] = [];
+    const length = value.length;
+    for (let index = 0; index < length; index++)
+      list.push(cross(value[index], beside, String(index), depth + 1));
+    return list;
   }
   if (!plain) {
     const kind = tag(value);
@@ -138,19 +139,16 @@ function cross(value: unknown, beside: Beside | undefined, key: string, depth: n
     if (kind !== "Object") throw lost(kind, key);
   }
   let empty = true;
-  let changed: Record<string, unknown> | undefined;
-  // Listing the fields first would take several times as long.
-  for (const name in value) {
-    if (!Object.hasOwn(value, name)) continue;
+  // A field named __proto__ is data too. Keep it even if its value is another object.
+  const fields: Record<string, unknown> = Object.create(null);
+  for (const name of Object.keys(value)) {
     empty = false;
-    const item = (value as Record<string, unknown>)[name];
-    const crossed = cross(item, beside, name, depth + 1);
-    // The copy already has the field, so even one named __proto__ is only overwritten.
-    if (crossed !== item) (changed ??= { ...value })[name] = crossed;
+    const item: unknown = name === "toJSON" ? describe : Reflect.get(value, name);
+    fields[name] = cross(item, beside, name, depth + 1);
   }
   // A class that shows no fields keeps its state where printing cannot see it.
   if (empty && !plain) throw lost("object without fields of its own", key);
-  return changed ?? value;
+  return fields;
 }
 
 function framed(text: string, beside?: Beside, offset = 0): Uint8Array {

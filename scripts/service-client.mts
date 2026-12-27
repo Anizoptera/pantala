@@ -772,6 +772,37 @@ if (addonFile) {
   opened.value.close();
 }
 
+// One blocked call fills the input budget but leaves a worker place free. A second call would
+// finish immediately if cancelling the first gave its bytes back before Rust let go.
+for (const limit of [fewPlaces.limit, undefined]) {
+  const opened = await openService(nativeCalls(file, { ...fewPlaces, limit, inputLimit: 1 }));
+  assert(opened.ok);
+  const { block, letGo, inside, insideLater } = opened.value;
+  const stop = new AbortController();
+  const blocked = settled(block(stop.signal));
+  while (!inside()) await turn();
+  try {
+    stop.abort();
+    assert.equal((await blocked).effect, "uncertain");
+    await assert.rejects(insideLater(), { effect: "none", message: /inputLimit/ });
+  } finally {
+    letGo(true);
+    while (inside()) await turn();
+    // Rust releases the work after leaving the function. Wait for its receipt, not a delay.
+    for (;;) {
+      try {
+        assert.equal(await insideLater(), 0);
+        break;
+      } catch (error) {
+        assert.match(String(error), /inputLimit/);
+        await turn();
+      }
+    }
+    letGo(false);
+    opened.value.close();
+  }
+}
+
 // Cancelling rejects at once, but work that cannot stop keeps its place until it ends. Otherwise a
 // limit of two would let a third run beside them.
 {
@@ -1030,8 +1061,19 @@ if (!scoped) await checkEveryChoice(file, moduleFile, addonFile);
   // @ts-expect-error Rust did not promise that this module is stateless
   assert.throws(() => statelessService(textSearch, native), TypeError);
   if (deno && scoped) {
+    const held = await openService(native);
+    assert(held.ok);
+    const document = held.value.openDocument("a");
+    assert(document.ok);
+    const { append } = document.value;
+    assert.equal(append(new Uint8Array(1)), 2);
+    const chunks = held.value.readChunks(2);
     // Losing a permission moves the next call, not the process.
     await deno.permissions.revoke({ name: "ffi", path: file });
+    assert.throws(() => append(new Uint8Array(1)), { effect: "none", message: /permission/i });
+    await assert.rejects(document.value.nextLine(), { effect: "none", message: /permission/i });
+    await assert.rejects(chunks.next(), { effect: "none", message: /permission/i });
+    held.value.close();
     assert.notEqual(tools.build(), "unix");
     assert.equal(await tools.longestWord("a bbb cc"), "bbb");
   }

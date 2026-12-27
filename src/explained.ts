@@ -20,8 +20,27 @@ export function explanation(causes: readonly unknown[]): string | undefined {
   return undefined;
 }
 
-/** Say what a failure proves, unless it says so itself. Changes nothing on a caller's frozen error. */
+/** Preserve an ordinary error's identity. Frozen errors and thrown values still need an effect. */
 export function withEffect(error: unknown, effect: "none" | "uncertain"): unknown {
-  if (isNativeError(error) && !("effect" in error)) Reflect.set(error, "effect", effect);
-  return error;
+  if (isNativeError(error)) {
+    const own = Object.getOwnPropertyDescriptor(error, "effect");
+    if (own?.value === "none" || own?.value === "uncertain") return error;
+    if (
+      !own &&
+      Reflect.defineProperty(error, "effect", {
+        value: effect,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      })
+    )
+      return error;
+  }
+  return Object.assign(
+    new Error(
+      effect === "none" ? "The call did not run." : "The call may have run. Do not retry blindly.",
+      { cause: error },
+    ),
+    { effect },
+  );
 }

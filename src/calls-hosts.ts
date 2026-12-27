@@ -88,6 +88,7 @@ export function nativeCallsBinding<T extends object>(
           afterwards,
         ),
       opened.release,
+      host.authorize,
     );
   }
   return hostBinding<T>("FFI", acquire, loaded, serviceAccess(host, table.port));
@@ -120,6 +121,8 @@ export function addonCallsBinding<T extends object>(
       table,
       () => nativeLane(entry),
       (hooks) => addonPort(hooks, entry, { file, serve, symbol }),
+      undefined,
+      host.authorize,
     );
   }
   return hostBinding<T>("Node-API", acquire, loaded, serviceAccess(host, table.port));

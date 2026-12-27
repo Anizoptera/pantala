@@ -21,7 +21,7 @@ export const closedByUsing: object | null = Symbol.dispose
     )
   : null;
 
-function requireAccess({ authorize }: Owner<object>) {
+export function requireAccess(authorize: Owner<object>["authorize"]) {
   if (authorize && !authorize())
     throw withEffect(new Error("Binding permission denied. Check the file grant."), "none");
 }
@@ -32,7 +32,7 @@ export function exposeCached<T extends object>(owner: Owner<T>): T {
   const view = newView<T>();
   eachMethod(owner.methods, (place, method) => {
     view.put(place, function (...args: unknown[]) {
-      requireAccess(owner);
+      requireAccess(owner.authorize);
       try {
         const result: unknown = Reflect.apply(method, owner.methods, args);
         if (isPromise(result) && !owner.later) pendingWork(result, () => owner);
@@ -78,7 +78,7 @@ export function exposeFresh<T extends object>(owner: Owner<T>): T & Closable {
   eachMethod(owner.methods, (place, fn) => {
     const slot = live!.calls.push(fn) - 1;
     view.put(place, function (...args: unknown[]) {
-      if (live) requireAccess(live.owner);
+      if (live) requireAccess(live.owner.authorize);
       // Asking for the grant can close the service.
       if (!live) throw withEffect(new Error("Binding closed. Open a new service."), "none");
       try {
