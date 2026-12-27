@@ -66,6 +66,8 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+**Readiness waits.** At `a2d291e`, each worker or nonblocking Deno wait uses one byte of reply storage instead of 16 KB. Run the [comparison](../scripts/compare-routes.mts) on macOS with a rebuilt release library, fresh addon copy, Node old space 512 MB and packed JS SHA-256 `06e6cc20a5a11b57591a4c02c3a349d7648e4139de18b901ec3fcccd8cf64a8e`. All six explicit native routes returned the expected answers and exited. Bun FFI and addon opens took peak intervals of **171.06 and 78.94 ms**. Bun addon and Node FFI callback gaps reached **43.10 and 48.24 ms** with 0.59 and 0.21 ms caller CPU. Deno addon first call and two ports reached 17.39 and 20.60 ms. Smaller wait buffers do not establish faster startup.
+
 **Service setup and addon views.** On Bun, count finalization registry constructions during 100 opens and closes without handles and `Uint8Array.subarray` calls during 1,000 reversals of `abc`. Compare the packed reader at `d2dc13f` with SHA-256 `7a37e00d234a21f0785fce53c17cfca6bf6fa159d526bb1ce54aa9a78b59aed4`. For both text search alone and joined with word tools, registry constructions fell from 100 to zero and subarray calls from 3,000 to 2,000. Opening a document afterwards, counting its lines and closing it left zero documents on Bun, Node and Deno.
 
 The [route comparison](../scripts/compare-routes.mts) on that archive with existing macOS release files returned all answers on all twelve routes. Deno automatic, FFI and addon opening reached 4.40, 4.20 and 4.64 ms. Deno addon first call and two ports reached 13.33 and 12.90 ms. No fresh-file bound follows from this pass.
