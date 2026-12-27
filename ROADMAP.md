@@ -1,105 +1,15 @@
-# Native boundary work order
+# Work order
 
-## Scope and permissions
+The [HLD](HLD.md) decides what belongs here. Finished work leaves this list.
 
-The [HLD](HLD.md) requires one typed operation per job, full `ts-rs` replacement, bidirectional FFI and Wasm, and an experimental Blood path. Preserve effects, wire behavior, ownership, responsiveness and disclosure limits before optimizing. The library owns reusable decisions. Applications own permissions and acceptable losses.
+**Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name and a deployment still need a ruling.
 
-**Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name, a deployment, new public loader callbacks and a universal Wasm port still need a ruling. Only the maintainer can change caller guarantees, costs, risks or permissions.
+## First release
 
-Work top down. Start with the first uncovered operation in an authorized caller. Resolve only its prerequisites, then deliver that operation through the installed package before widening the comparison. Skip only the action a hold prevents. Rank independent gaps by caller harm and work unblocked per effort. Put each newly exposed failure beside its owner before changing code. No speed-only work ahead of correctness.
+Held until the maintainer names it. In this order:
 
-## Consumer adoption
-
-Start with the service's generated contracts. [Dependency removal and protocol tests](docs/measurements.md#installed-binding-clients) cover the release graph, database test graph, request schemas and session replay. Keep the upstream generator excluded. Reopen that decision only for a demonstrated service need.
-
-- [ ] Reconcile remaining projects against ordinary launchers and downstream readers. Edits: caller requirements. Keep held uses and missing entry points visible.
-- [ ] Fix the service test feedback loop. Edits: test invocation and build reuse. Compare identical inputs through cleanup under the local budgets. Cold compilation exceeded five minutes. A warm rerun cannot clear it.
-
-[Installed service evidence](docs/measurements.md#installed-binding-clients) covers the ordinary command with its combined library, a missing asset, metadata, catalog, fingerprint lifetime and palette reads on Bun FFI and development addon recovery. Keep declaration, join-order and bundled import checks separate from runtime coverage.
-
-[Interrupted handoff](docs/measurements.md#session-handoff) returns unclaimed keys without repeating failed registration. Concurrent session closes preserve sibling access.
-
-## Isolated adoption
-
-[Isolated trials](docs/measurements.md#complete-replies) cover synchronous UUID conversion, lost replies and paired terminal drivers. The interactive launcher uses the renderer directly. Check three-way conflicts and rebuild embedded copies on [adoption](docs/boundary.md#package-adoption). Keep public changes behind release.
-
-## Independent coverage
-
-The [installed C client](scripts/c-client.mts) exercises competing variadic aliases on one worker and compares offsets with C after declaration changes. It checks view bounds, sparse writes, inherited field names, single argument reads and immediate and retained callbacks after revoking the caller’s declarations.
-
-Three laws judge every call on every host: [each value](scripts/every-value.mts) arrives as itself or is refused, [each lifetime](scripts/every-ending.mts) ends clean in any order and [each choice](scripts/every-choice.mts) takes the first build that works.
-
-Use [source requirements](docs/compatibility.md#proof-of-coverage) for the operation under review. Extend the existing outside clients. Do not build a parallel registry of implementation names.
-
-The [development service inventory](docs/measurements.md#installed-binding-clients) matches Rust modules, tables and binary exports, including the separately opened highlighter.
-
-- [ ] Choose a route by size or free capacity. Edits: selector and installed clients. No caller needs it yet and no measurement shows a crossover between builds of one function. Find either before adding a choice.
-
-[Installed checks](docs/measurements.md#installed-binding-clients) cover selected declarations, calls, refusals, cleanup and Linux target execution. The [check](scripts/check-installed.ts) reads the stripped library and module and fails on a name that `withhold` should have kept back. The [service client](scripts/service-client.mts) rejects a missing addon on Bun and Node. Compare only observed routes. Build once per input set and run isolated clients in parallel.
-
-The [restricted hosts](scripts/withheld-client.mts) forbid addons, FFI or workers at launch. A forbidden route is passed over whatever lies at its path.
-
-The [Blood client](scripts/blood-client.mts) checks single-read native declarations and recovery after signature refusal. The [Wasm client](scripts/blood-module-client.mts) changes declarations before opening. Emulated Linux x64 Bun verifies the compile veto on both threads without executing the Wasm build.
-
-## Rust declarations
-
-[The original suite, its exported files and Serde itself](docs/measurements.md#installed-binding-clients) judge the generator. Six families of service contracts regenerate without `ts-rs`.
-
-## Calls under load
-
-A producer thread behind a [bounded channel](README.md#call-rust-from-javascript) stops with its reader on return, cancellation and close. Use the [pending call](docs/boundary.md#closing-with-work-in-flight) as the sole owner through release. Preserve direct calls. Compare [Asupersync and Beacon](docs/measurements.md#lifecycle-sources) where their ownership rules differ.
-[Installed queue cases](docs/measurements.md#avoidable-work) exercise FIFO, cancellation, snapshot stability, callback delivery, places held until work ends, turns of about 2 ms and a bound on the arguments of unfinished calls. Work that was cancelled but still runs gives its bytes back early: the thread pool bounds how much of it exists.
-
-## Foreign calls
-
-Compare [host interfaces](docs/compatibility.md#foreign-calls) in Bun, Node.js, Deno order. Use the actual callee and both Linux architectures. A refusal documents a limit. It does not settle whether a different implementation can preserve the call. Where a host refuses a C call, a [Rust function around it](README.md#call-a-c-library) is the route. The [C client](scripts/c-client.mts) settles functions, data, runtime compilation, callbacks and lent memory.
-
-## WebAssembly
-
-The [module client](scripts/wasm-client.mts) settles signatures, imports, instances, memory growth and traps on each server. The [bridge client](scripts/browser-client.mts) runs in browsers and in workerd.
-
-## Reference decisions
-
-[Each difference](docs/compatibility.md#other-bridges) to napi-rs, wasm-bindgen, UniFFI, Neon, Specta and Koffi names its reason and the local case. Reopen one only for a caller. Use the [observable differences](docs/compatibility.md#other-bridges) to decide whether a caller needs a new path. Compare eliminating the cost with improving the reference mechanism. Measure the same outcome, including failure and cleanup. Edits: the corresponding installed comparison and its contract. Keep private callers under their aliases. These comparisons grant no migration rights.
-
-## Comparisons without migration rights
-
-Edits: isolated comparisons only. Use the original caller as the control. Keep private identities in the local consumer inventory.
-
-- [ ] Parked parser. Compare versioned bytes, exact numbers, option layout, stream handles, cancellation and browser builds. Preserve its pure-call retry policy.
-- [ ] Held data exports. Check the original generated contracts and downstream readers in isolation. Keep the implementation hold.
-- [ ] Held inspector. Trace worker cancellation and one release of each returned string. Exclude the retired interface.
-- [ ] Legacy codec. Establish current use before comparing empty calls and required-size retries. Keep the implementation hold.
-- [ ] System libraries. Check directory entry lifetime through refill and close, including a real read failure. Keep filesystem policy local.
-
-## Conditional design choices
-
-Investigate only when the named operation needs it. Keep required capabilities open even without an adopter.
-
-- [ ] For callbacks without runtime compilation, compare direct imports with [wasmshake slots](docs/compatibility.md#wasm-bindings). Edits: Wasm build comparison. Exhaust slots and deliver a late call after reuse.
-- [ ] For split Wasm, compare preloading with suspension. Edits: module client. Fail the second load after an effect and require one close without replay.
-
-## Blood libraries
-
-[Bounded Wasm memory](docs/measurements.md#installed-binding-clients) exposes a missing free in the packed client.
-
-Keep [Blood experimental](README.md#call-a-blood-library-experimental). These proposals depend on a caller needing the operation.
-
-- [ ] Generate declarations from the emitted header. Edits: generator and Blood client. Change one width and reject a stale binding.
-- [ ] Compare worker execution with a native wrapper. Edits: Blood client. Distinguish zero from a crash on the executing thread, including Deno.
-- [ ] Check callback reentry. Edits: Blood fixture. Preserve the outer crash record through a nested call or refuse before entry.
-
-## Performance after correctness
-
-- [ ] Qualify [benchmark evidence](docs/measurements.md#avoidable-work) before ranking. Edits: comparison clients outside archived programs. Reject missing rows, stale writes and same-size corruption through cleanup.
-- [ ] Compare prefix reads with full drains. Edits: stream producer and installed client. Count unused allocations, individual closes and crossings alongside first delivery and throughput.
-- [ ] Compare direct calls, fusion, batching, columns and retained replies. Edits: measured routes. Charge startup, conversions, first useful result, recovery, release and retained bytes. Check held-out inputs before changing defaults.
-
-## Release and public integration
-
-- [ ] Confirm package names with the maintainer. Edits: package metadata and imports. Compile outside clients with the confirmed names before preparing a release.
-- [ ] Verify the exact candidate from an isolated registry in each consumer. Edits: release inputs. Resolve actual artifacts, build all affected outputs and rerun [Linux checks](AGENTS.md#rules) on the release revision.
-- [ ] Publish only on explicit instruction. Edits: authorized release metadata. Match published artifacts to the verified candidate. A release grants no push or merge permission.
-- [ ] After release, replace the UUID trial's local dependency and regenerate. Edits: manifest, lockfile and installed package. Rerun all routes before an authorized merge. Hold main pushes until release.
-- [ ] Automate breaking migrations. Edits: migration tooling, manifests, imports and generated outputs. Preview changes, interrupt and resume, rerun without edits and compile existing clients. Keep the compiler out of runtime bundles.
-- [ ] After release, replace the terminal patch's local path and bundled JS. Edits: manifest, lockfile and generated binding. Require both lab runtimes to pass on the released packages.
+- [ ] Settle the package names. `@anizoptera/native-boundary` is chosen for now, and a nicer name may replace it before the release. Edits: package metadata and imports. Compile an outside client under the final names.
+- [ ] Verify the exact candidate from an isolated registry in each consumer. Build everything it affects and rerun [`check:linux`](AGENTS.md#rules) on that revision.
+- [ ] Publish on explicit instruction. The published files must match the verified candidate.
+- [ ] Move the UUID bridge from its local trial to the released packages, regenerate and rerun every route before it is merged.
+- [ ] Do the same for the terminal patch, on both runtimes of its lab.

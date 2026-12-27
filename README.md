@@ -1,8 +1,12 @@
 # native-boundary
 
-[Call Rust functions](#call-rust-from-javascript) from Bun, Node.js and Deno with one attribute, and from [browsers and Cloudflare Workers](#in-a-browser-or-a-cloudflare-worker) through WebAssembly. Use `native-boundary/binding` for synchronous methods on a cached host or a fresh service on Bun, Node.js or Deno. Use the Rust crate to [generate TypeScript from Rust types](#generate-typescript-from-rust) in place of `ts-rs` and to [copy a finished reply](#copy-a-reply-from-rust) into a JavaScript buffer. Both packages are private.
+One typed boundary between Rust and JavaScript:
 
-[Call other C libraries](#call-a-c-library) with `native-boundary/c` by declaring what they export. See the [design](docs/boundary.md) and [compatibility targets](docs/compatibility.md) for the intended scope.
+- [Call Rust functions](#call-rust-from-javascript) from Bun, Node.js and Deno with one attribute, and from [browsers and Cloudflare Workers](#in-a-browser-or-a-cloudflare-worker) through WebAssembly.
+- [Generate TypeScript from Rust types](#generate-typescript-from-rust), in place of `ts-rs`.
+- [Call any C library](#call-a-c-library), a [Blood library](#call-a-blood-library-experimental) or a [WebAssembly module](#bind-a-wasm-module) by declaring what it exports.
+
+Both packages are private until the first release. [How it works](docs/boundary.md), [what is covered](docs/compatibility.md) and [the figures behind it](docs/measurements.md) are separate.
 
 ## Call Rust from JavaScript
 
@@ -51,7 +55,7 @@ const search = cachedBinding(
 );
 ```
 
-- **Order of the builds.** `offerBuilds` normally tries FFI, the addon, then WebAssembly. On Node the addon comes first when no function needs an immediate callback. The addon took less time on [small calls in the measured build](docs/benchmarks.md#one-service-over-each-route) but refuses `call(..)`. This Wasm build supports it but runs work on the thread draining the port. Choose a different order with [`prefer`](#bind-a-service) when those differences matter.
+- **Order of the builds.** `offerBuilds` normally tries FFI, the addon, then WebAssembly. On Node the addon comes first when no function needs an immediate callback. The addon took less time on [small calls in the measured build](docs/measurements.md#which-build-to-try-first) but refuses `call(..)`. This Wasm build supports it but runs work on the thread draining the port. Choose a different order with [`prefer`](#open-a-service) when those differences matter.
 - **Bundle size.** `offerBuilds` brings the code for all three, about 3 KB compressed more than `nativeCalls` alone. If your release ships one build, use its own function there. Put the development choice inside `if (process.env.RELEASE !== "1") { .. }`: Bun removes such a block with its imports, but keeps the imports of code that follows an early `return`.
 - **What crosses how.** A lone string and a returned `String` cross unencoded. Everything else is JSON, except lists of numbers.
 - **Lists of numbers.** `&[f64]`, `Vec<f64>` and the lists of `f32` and of integers up to 32 bits cross as memory. JavaScript passes the matching typed array or a plain list, and gets a typed array back. `NaN`, `-0` and infinities survive. A number that does not fit, such as 1.5 for an `i32`, throws before the function runs. Bytes must be a `Uint8Array`. This holds for a whole argument or answer. A list inside a struct or an `Option` stays JSON, and so does one of 64-bit integers. For bytes at any depth use [`calls::Bytes`](#objects-promises-and-callbacks).
@@ -149,7 +153,7 @@ await files.import(["a", "b"], async (done) => show(done), stop.signal);
 - **Deno.** `--allow-ffi=<file>` is enough, except for `call(..)`. Deno lets native code call a function directly only with `--allow-ffi` for every file. Without it that one call fails with `effect: "none"`.
 - **One package for several platforms.** Pick the file by `process.platform` and `process.arch`. Linux has two C libraries, and only `process.report.getReport().header.glibcVersionRuntime` tells them apart on Bun and Node: Alpine and other musl systems have none. Do not try both files with `prefer`. Alpine can load the glibc file, and elsewhere a musl file fails in a way that ends the search.
 - **Worker startup failure.** If the default native pool cannot start any worker, each waiting call rejects with `effect: "none"`. No function ran. A later call can try again. A failed extra worker leaves the queue with the existing workers.
-- **Closing.** Anything with a `close()` also works with `using`: a service, a borrow and every object. In a project whose TypeScript `lib` lacks `Symbol.dispose` only `close()` is typed.
+- **Closing.** Anything with a `close()` also works with `using`: a service and every object. In a project whose TypeScript `lib` lacks `Symbol.dispose` only `close()` is typed.
 - **Workers.** Each worker opens the library for itself. When one ends without closing, Rust drops its objects and cancels its calls as its thread leaves. Work that never awaits runs to its end without holding the worker. Node may need a quarter of a second to end it. Rust statics are shared by all threads of the process, so keep state per caller in an object.
 - **Node permissions.** A generated table with `port: true` needs worker access as well as FFI or addon access, even for its synchronous methods. Without worker access the binding skips that build before loading it. A separate table with `port: false` needs no worker. Finish calls and close owned services before dropping access. After FFI revocation an idle cached service can exit, but Node can deny explicit native cleanup.
 - **WebAssembly.** This build polls futures on the JS thread. A signal cannot interrupt a running poll.
@@ -178,7 +182,7 @@ opened.value.version(); // reads the variable now
 await opened.value.render(pixels); // runs on another thread
 ```
 
-The methods are typed from the declarations. **The declarations must match the library.** Nothing can check them, and a wrong one can corrupt memory. A bare name such as `libc.so.6` lets the system find the file, and so does a path below `/usr/lib` or `/System` on macOS, where no file exists. Name the library that has the symbol: only Node can open the running program itself. The result is an ordinary binding, so [`prefer` and the other openers](#bind-a-service) work with it.
+The methods are typed from the declarations. **The declarations must match the library.** Nothing can check them, and a wrong one can corrupt memory. A bare name such as `libc.so.6` lets the system find the file, and so does a path below `/usr/lib` or `/System` on macOS, where no file exists. Name the library that has the symbol: only Node can open the running program itself. The result is an ordinary binding, so [`prefer` and the other openers](#open-a-service) work with it.
 
 - **Signatures.** `cLibrary` captures the arguments, return type and callback contract at construction. Create a new binding to change them. Editing a callback later must never shorten its lifetime or change what C receives on failure.
 - **Structs.** `struct` captures field order, types and inline array lengths once. Offsets in `read` and `write` are relative to the supplied view. The whole struct, including padding, must fit inside it. Supply every array element. A conversion error can leave earlier fields written, so discard that result.
@@ -299,83 +303,28 @@ Without a direction you get the declaration `ts-rs` prints. With one, Serde alon
 
 The derive cannot look inside `with`, `serialize_with`, `deserialize_with`, `into`, `from` or `try_from`. Exporting the affected direction fails and names the field until you say what crosses, for example `#[ts(type(deserialize = "string | null"))]`. The other direction still exports. A hand-written `Serialize` or `Deserialize` is invisible to the derive and gets no such error, so describe that type with `#[ts(as = "..")]`.
 
-## Copy a reply from Rust
+## Open a service
 
-After a call reports the reply length, JavaScript allocates that much and calls again. Use `reply::copy_reply` for the second call. It needs no features, allocator or std.
+`nativeCalls`, `wasmCalls`, `offerBuilds`, `cLibrary` and the others only describe a build. Two functions open it:
 
-```rust
-use native_boundary::reply::{ReplyPart, copy_reply};
+- **`cachedBinding(binding)`** returns a reader that opens at the first call and keeps the library for good. Call the reader each time: it asks for a revoked permission again. A second argument hears which builds were passed over.
+- **`await openService(binding, signal)`** opens a service of your own. Close it on every path, or use `using`. Readers who need the same instance share the promise and agree on who closes it.
 
-// SAFETY: the caller passes writable buffers of these lengths that do not overlap.
-let copied = unsafe {
-    copy_reply(&[
-        ReplyPart { bytes: payload, destination: out, destination_length: out_length },
-        ReplyPart { bytes: cursor, destination: cursor_out, destination_length: cursor_length },
-    ])
-};
-```
+`prefer(first, second)` tries the builds in order. The first sets the interface, and the others must accept every argument it accepts.
 
-Pass every output of the reply in one call. All lengths and addresses are checked before the first byte is written. A wrong one leaves every buffer unchanged and returns the part and the reason, so the same reply can be copied again. A longer buffer is refused as well as a shorter one. Check ownership and handle a discard **before** the call. Release the reply after success if your protocol says so.
-
-## Bind a service
-
-Give the factory an absolute filename and a trusted producer adapter. Expose only the methods the client needs. For example, a reader backed by an addon with a checked string result can use this installation.
+**A build is passed over only before it loads:** a missing file, a missing permission or a host that cannot keep the contract. Loading runs code, so whatever fails afterwards ends the search. The result says what happened:
 
 ```ts
-import { cachedBinding, nativeAddon } from "native-boundary/binding";
-
-function installReader(file: string) {
-  const binding = cachedBinding(nativeAddon(file, host => {
-    if (!host || typeof host !== "object" || !("read" in host)) throw Error("Missing reader");
-    const read = host.read;
-    if (typeof read !== "function") throw Error("Invalid reader");
-    return {
-      read(key: string) {
-        const answer: unknown = read.call(host, key);
-        if (typeof answer !== "string") throw Error("Invalid answer");
-        return answer;
-      },
-    };
-  }));
-  return (key: string) => {
-    const result = binding();
-    if (!result.ok) throw result.error;
-    return result.value.read(key);
-  };
+const opened = await openService(prefer(first, second), controller.signal);
+if (!opened.ok) {
+  opened.error.kind; // "refused", "failed" or "cancelled"
+  opened.error.effect; // "none": nothing ran, so you may try again. "uncertain": something may have
+  opened.error.causes; // may contain private paths, so the message has none
 }
+opened.steps; // [{ route: "FFI", status: "blocked", reason: "file unavailable" }, ..]
 ```
 
-Use `nativeLibrary(file, symbols, project)` for direct FFI. Supply the actual host's declarations from the trusted producer. A wrong ABI can corrupt memory. Keep the acquired exports inside the projection. Return own synchronous methods. Reserve `close` and `then` for the boundary.
-
-Grant access to the exact binary. When the runtime allows native loading without a separate filesystem grant, the adapter skips optional discovery. In that case even a missing file can look like failed initialization, so a thrown load error stops fallback.
-
-For native callbacks created inside a JS environment use the producer's matched value bridge. Use `bunHostValues(file, { shim, address }, project)` with a Node-API shim whose `open` accepts the result of the named address function. Use `nodeHostValues(file, { bridge, abi, register, name }, project)` with the bridge's module ABI function, registration function and linked name. Only use these contracts with a trusted producer. They pin code in this environment once callbacks can escape. Closing a service ends its access without unloading registered code.
-
-Use `prefer(first, second)` only for equivalent permitted offers. The first sets the interface. Each alternate must accept the entire argument tuple and deliver the promised result. Use strict TypeScript and give each operation a single signature. Wrap overloads or argument conversions in the adapter.
-
-Missing prerequisites can skip a route. Return `incompatible` only when initialization and your compatibility check leave no effect that would make another attempt unsafe. A throw or failed rollback stops selection. Inspect `steps` for actual entries. Keep causes private. Never retry a failed or cancelled open automatically.
-
-`cachedBinding` returns a lazy reader pinned to its installation. Reuse it for that owner's lifetime. Reentry during host registration fails only the nested request, even through a second reader. The optional recovery reporter runs after publication. Delivery never waits for the reporter. Handle reporting errors there if they matter. The binding ignores both throws and rejected promises.
-
-For fresh ownership use `await openService(binding, signal)`. Cancellation can end the wait for file discovery or Wasm compilation. After entry, rollback must finish before the caller can know whether cleanup succeeded. Close the successful value on every exit. Close is idempotent and stops new calls immediately. Keep both errors if work and close fail. Native initialization and the methods themselves run on the calling thread. Run blocking work on a worker.
-
-Use `const borrow = shareService(binding)` when overlapping readers must see the **same instance**. Each `await borrow(signal)` gets its own close right. Cancellation before handoff withdraws just that request. The last close releases the instance. A new group opens independently. Share only between callers with the same authority, interface and permitted alternatives.
-
-For either call, omit the signal or pass `controller.signal` and cancel with `controller.abort(reason)`. Dispatching an event alone does not cancel. Passing the controller itself returns `failed` before discovery or reuse.
-
-When cancellation has no effect, the first read of `result.error` captures the stack. This keeps stack formatting out of mass cancellation even after a blocked route or clean refusal. Failures and uncertain effects keep the original diagnostic context. Repeated reads return the same error. The message says why where this library knows it, such as a library built from other source. A loader’s own error can name a path, so it stays in `error.causes`.
-
-Closing a borrower blocks its saved methods even during a permission check. A sibling can keep the instance alive. A call already inside the producer can finish.
-
-Check `error.effect` before deciding whether to repeat an open. Startup can write memory before cancellation or permission loss prevents delivery. In that case expect `uncertain` even after successful cleanup. A `ready` step means initialization succeeded. Only an `ok` result gives you the service.
-
-If startup or rollback fails while you withdraw, expect `failed`. If nobody accepts a ready service, the library closes it once. Each affected borrower receives the earlier route failures, the shared failure and only its own cancellation reason in `error.causes`. A cleanup error comes last. Withdrawal waits for that attempt's cleanup, never for a sibling's next route.
-
-## Capture an existing TypeScript interface
-
-When a trusted producer supplies more than one caller needs, generate the projection's private lookup at build time. With TypeScript 7 installed, `await emitHostCapture(tsconfig, sourceFile, exportName)` from `native-boundary/generate` returns an ES module. Import its `captureHost` into the adapter and call it on the acquired exports. Keep the compiler in the build.
-
-Use an exported interface of named methods, constructors and static or nested factories. The generated lookup captures receivers and checks the declared roles without running constructors. It cannot certify parameter types, effects, returned instances or replies. Keep those conversions and checks in the producer adapter. Never hand a captured native object to the application.
+Withdraw with `controller.abort(reason)`. While files are looked up or a module compiles, that takes effect at once. Once the library runs, it is closed first, and `effect` is `"uncertain"`. Opening and synchronous methods run on the calling thread, so put blocking work on a worker.
 
 ## Bind a Wasm module
 
@@ -395,57 +344,17 @@ try {
 }
 ```
 
-The module must define what the callback's failure reply means. A throw, promise or invalid reply sends that value to Wasm and fails the enclosing JS call. Startup can [write memory before trapping](docs/measurements.md#wasm-ownership-and-initialization). Never replay that open.
+The module must define what the callback's failure reply means. A throw, promise or invalid reply sends that value to Wasm and fails the enclosing JS call. Startup can [write memory before trapping](docs/measurements.md#what-the-hosts-do). Never replay that open.
 
 The binding snapshots the byte span and checks signatures before startup. Of a compiled module it can check only the names. Use signed i32 numbers, signed i64 bigints, f32 or f64 numbers and single or void results. Imported memory is caller-owned. Refresh views after growth. Compilation can be shared across fresh instances. Startup and calls run synchronously, so isolate unbounded work on a worker.
 
 For offsets or handles, pass a fourth argument to `wasmBinding`, a projection from checked exports to domain methods. Create the handle table **inside** that projection, once per instance. Give the caller opaque objects and resolve them only through that table. Retire a handle before release. A new view after growth cannot prove that the allocation is still live. Startup has already run, so projection failure stops selection.
 
-## Use values Rust hands over directly
-
-Rust can hand JavaScript live values, such as an object whose methods run in Rust, through a small bridge addon. On Bun, `openBunServices<Services>(file, shim, addresses)` from `native-boundary/bun` resolves the producer's address exports together and returns a typed constructor by key. Pin only borrowed results. On Node, `openLinkedValues(file, bridge)` from `native-boundary/node` uses the bridge path, ABI export, registration export and linked name. Keep the name tied to one producer. Supply trusted declarations and check the returned exports before use. For ordinary calls prefer a [generated service](#call-rust-from-javascript), which needs no bridge.
-
-## Bind services on a process-owned host
-
-Use `pinService(load)` from `native-boundary/open` for one lazy, synchronous acquisition per installation. Call the returned reader to borrow the original service, including its constructors and async methods. The host owns its lifetime. Use `reader.optional()` only where a clean refusal permits an independent route. Set `retry: "clean"` only when a later call can safely retry a temporary refusal. A sibling's `assertIdle` can guard startup before a dependent reader caches anything.
-
-Use `borrowService(primary, alternate, report)` only for interchangeable, retry-safe lookups. An ordinary throw starts the alternate even if the first lookup wrote data or failed to clean up, and TypeScript cannot check native effects. If a throw can leave an effect behind, acquire inside `constructService`, which stops the search. Reporting cannot change the answer. Select the host **before** calling `constructService(create)` for a fresh owner. A throw during construction vetoes outer fallback because native code may already have published the owner. Never put a product operation inside a lookup.
-
-Return a synchronous service object or throw. A promise or missing service leaves ownership uncertain and stops fallback, even from JavaScript. Check the producer's members in the adapter before returning the object.
-
-## When fallback is safe
-
-After a successful read, use `closeBinding(() => handle.close())` from `native-boundary/open` for a synchronous release. Call it once. Failure or incomplete cleanup throws `BindingCleanupError` even though the read succeeded.
-
-In a synchronous adapter use `rollbackBinding(error, () => handle.close())` from `native-boundary/open` when setup fails. Supply independent releases in cleanup order. Return each close result directly so a pending promise stays visible. Clean rollback rethrows the original failure. A throw or non-void result blocks fallback and preserves the original and cleanup errors in order. Never use rollback to turn uncertain work into a clean refusal.
-
-When adapting a binding result to an older loader from the same installation, throw its original error. Only a clean refusal permits fallback. A failed or cancelled open, pending synchronous work and failed service cleanup stop outer selection even through a cached error or an exhausted pair. Wrapping the error yourself loses that decision. Keep operations outside loaders. An ordinary application exception carries no retry decision.
-
-Before caching a failure as unavailable or replacing it with a diagnostic, check `blocksBindingFallback(error)` from `native-boundary/open`. If true, preserve and rethrow that error. False means this installation has no veto. The producer must still allow retry. Keep loaders and selectors on the same installed copy.
-
-Use `BindingCleanupError.is(error)` only to identify cleanup failures. Existing loaders can throw `new BindingCleanupError([failure, cleanup], "Binding cleanup failed", { cause: failure })` after failed rollback. Include just the cleanup error if acquisition succeeded. Pending work and lost handoffs can block fallback without a cleanup error.
-
-**@deprecated** Automatic retry after incomplete cleanup or an uncertain effect. Use one route if initialization or async handoff can leave uncertain effects or cannot reliably mark failed cleanup. Check outer loaders and later calls too.
-
-`borrowService` keeps no cache. If callers share a binding, mark the open pending and stop synchronous reentry before calling it. Throwing inside the first lookup can start the alternate. Store the outcome before issuing a warning. Otherwise a loader or warning handler can [open the same resource twice](docs/measurements.md#construction-and-generated-bindings).
-
-Keep reporting failures from interrupting delivery or cleanup. Reading the message of the error passed to `report` can run loader code and throw. Treat that error as private diagnostics. For public reporting, [build a separate error](docs/boundary.md#release-exposure) without attaching the original.
-
-When both lookups fail, `AggregateError.errors` keeps both causes in order, even when identical or nested.
-
-**@deprecated** Inferring attempts from errors. Count entries inside the loader. One loader can throw its own aggregate of two causes.
-
 ## Local use
 
 Run `bun run pack:local` with an absolute output directory. Install the archive or unpack it unchanged as a file dependency. This keeps build tools and Git hooks out of the consumer. Rebuild any bundle that embeds the loader. Updating the dependency leaves the old code in that bundle.
 
-Run `bun run check:installed` separately from `bun run check`. It compiles outside clients against the packed declarations and exercises native FFI and Wasm on all three server hosts, Node-API on Bun and Node, and Wasm in available browsers and `workerd`. This requires the pinned toolchains and a native linker. A skipped host gives no evidence about that host.
-
-With the [local service client](docs/measurements.md#installed-binding-clients), add `--consumer` to compare metadata, catalog reads and a stateful object through release on the same binary. Bun must deliver them through FFI and recover through Node-API in development when the FFI file is missing. A type fingerprint refusal means that replacement failed. Follow [the service upgrade instructions](#call-rust-from-javascript) before using the new runtime.
-
-These checks exercise selected calls. They cannot establish [full compatibility](docs/compatibility.md#proof-of-coverage) or show that your application uses the replacement. Check your ordinary entry point with the packed dependency and verify that withholding the replaced operation changes the result.
-
-Check the [excluded cases](docs/measurements.md) before [reproducing a benchmark](docs/benchmarks.md#rerunning). A driver can omit failed cases and still exit successfully.
+`bun run check` covers the source and the Rust tests. `bun run check:installed` compiles and runs outside clients against the packed archive on Bun, Node.js, Deno, the installed browsers and `workerd`. It needs the pinned toolchains and a C compiler, and prints what it could not run. `bun run check:linux` does the same on Linux for ARM and x64, and needs Docker.
 
 ## License
 
