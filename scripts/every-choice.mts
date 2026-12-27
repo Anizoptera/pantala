@@ -175,22 +175,24 @@ export async function checkEveryChoice(
   // A supplier can consume a one-shot resource. Only a later public call
   // may ask again after a failed read, even if the same offer occurs twice.
   let reads = 0;
+  let reenter: () => number;
   let nestedRefused = false;
   const supplied = offerBuilds(wordTools, {
     wasm: () => {
       if (++reads === 1) {
-        assert.throws(() => words.countWords("nested"), { effect: "none" });
+        assert.throws(reenter, { effect: "none" });
         nestedRefused = true;
         throw Error("module not ready");
       }
       return readFileSync(wasm);
     },
   });
-  const words = statelessService(wordTools, supplied, supplied);
-  assert.throws(() => words.countWords("one"), { effect: "none" });
+  const reader = statelessService(wordTools, supplied, supplied);
+  reenter = () => reader.countWords("nested");
+  assert.throws(() => reader.countWords("one"), { effect: "none" });
   assert.equal(reads, 1);
   assert(nestedRefused, "A nested call must not start another search.");
-  assert.equal(words.countWords("one two"), 2);
+  assert.equal(reader.countWords("one two"), 2);
   assert.equal(reads, 2);
   // A checked fingerprint must keep its original meaning through selection,
   // joining and dispatch. A changed reply type can silently turn 2 into "2".
