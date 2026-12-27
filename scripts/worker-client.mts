@@ -8,8 +8,18 @@ import { fewPlaces } from "./fewPlaces.ts";
 // @ts-ignore The import exists only there.
 import { textSearch } from "./textSearch.ts";
 
-const [route, file] = process.argv.slice(2);
+const [route, file, job] = process.argv.slice(2);
 assert(file && (route === "FFI" || route === "Node-API"));
+// A frame-sensitive parent must not have to load or pin the library
+// for the worker. Exercise natural shutdown before any parent binding.
+if (isMainThread) {
+  process.exitCode = 1;
+  const owner = new Worker(new URL(import.meta.url), { argv: [route, file, "own"] });
+  const answers: unknown[] = [];
+  owner.on("message", (answer) => answers.push(answer));
+  assert.deepEqual(await once(owner, "exit"), [0]);
+  assert.deepEqual(answers, [route === "FFI" ? ["ba"] : { ok: true, value: 5 }]);
+}
 const both = joinCalls({ places: fewPlaces, search: textSearch });
 const opened = await openService(
   route === "FFI" ? nativeCalls(file, both) : addonCalls(file, "callTextSearch", both),
@@ -18,7 +28,16 @@ if (!opened.ok) throw new AggregateError(opened.error.causes, opened.error.messa
 assert.equal(opened.route, route);
 const { places, search } = opened.value;
 
-if (!isMainThread) {
+if (job === "own") {
+  const document = search.openDocument("ba\ncd");
+  assert(document.ok);
+  const answer =
+    route === "FFI"
+      ? document.value.keepLines((line) => search.reverse(line) === "ab")
+      : await search.sumAnswers([2, 3], (n) => n);
+  opened.value.close();
+  parentPort!.postMessage(answer, []);
+} else if (!isMainThread) {
   // Rust works for this thread, owes it an answer and holds an object of it.
   void places.block();
   const document = search.openDocument("a\nb");
@@ -28,7 +47,7 @@ if (!isMainThread) {
   parentPort!.postMessage("ready", []);
   setInterval(() => {}, 1000);
 } else {
-  process.exitCode = 1;
+  assert.equal(search.openDocuments(), 0, "the first worker left a document behind");
   const mine = search.openDocument("one");
   assert(mine.ok);
   for (let round = 0; round < 6; round++) {

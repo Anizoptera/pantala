@@ -6,7 +6,7 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Resolve [cold opening](docs/measurements.md#turns-of-about-2-ms) above 4 ms on Bun and Deno. The Service loader alone crosses that limit. Keep synchronous methods, immediate callbacks and process-exit cleanup intact.
+- [ ] Verify cold native opening in a worker before the parent loads anything. Check immediate FFI callbacks, async addon callbacks, release and parent reuse. Keep [direct opening costs](docs/measurements.md#turns-of-about-2-ms) visible. Edits: installed worker client, README.
 - [ ] On recurrence of a Node addon or Deno automatic callback gap above 32 ms, correlate the host scheduling trace with delivery and the reply after await. [Timing both](docs/measurements.md#turns-of-about-2-ms) did not reproduce the miss. Keep the original errors visible.
 
 ## First release
