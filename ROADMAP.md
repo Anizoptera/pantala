@@ -10,9 +10,8 @@ Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same
 
 ### Opening and ownership
 
-- [ ] Reopen a generated FFI binding without loading the same resident code again. Compare repeated opens against a fresh binding, require independent callbacks and close, and retain grant checks. Edits: src/calls-hosts.ts, scripts/compare-routes.mts.
-- [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms including repeated opens. Each host's FFI loader alone crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry. Count the loader even when inspection meets the target.
-- [ ] Keep worker startup below 4 ms on the parent. Deno FFI exceeded 32 ms before ready and the addon exceeded 8 ms. Include first use of a sibling.
+- [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms. Separate first use of a file, a new binding and a new owner. Each host's FFI loader and both Bun addon loaders crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry.
+- [ ] Keep worker startup below 4 ms on the parent. Deno exceeded 32 ms before ready. Even an echo worker exceeded 4 ms in construction. Measure construction separately from ready, first use of a sibling and exit.
 - [ ] Keep parent delivery below 4 ms through first and reused jobs on Node FFI and Deno addon. Require both replies and natural exit.
 
 ### Input and delivery

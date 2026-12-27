@@ -62,6 +62,18 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+**Reopening one binding.** Compare packed `9628ab5` and `d6704f5` with the same release library. In a fresh process per host and package, overlap two FFI services on one binding, check distinct callback sums and close one. Run batches of 100 opens, text reversals and closes in reused / fresh / fresh / reused binding order. Caller thread CPU in ms for the two reuse batches:
+
+| Host | Before | Resident symbols |
+|---|---|---|
+| Bun | 6.86 / 4.91 | 6.76 / 2.84 |
+| Node | 8.68 / 7.04 | 7.06 / 4.13 |
+| Deno | 23.90 / 21.63 | 6.63 / 3.90 |
+
+With [the comparison](../scripts/compare-routes.mts) at `e25c716`, existing FFI and Wasm files, a fresh addon copy and Node old space 512 MB, all twelve answers and shutdowns matched. Same-binding gaps stayed below 0.48 ms. First Bun addon opening reached **168.23 ms** with 3.75 ms CPU. On separate fresh copies, loading just the addon after stat took 67.60 ms via `process.dlopen` and 52.78 via `createRequire`. Switching loaders on those paths in new processes took 2.16 and 2.12 ms. Changing loaders cannot be counted as a cold-load fix.
+
+**Worker creation.** Deno addon first call and two ports reached 12.87 and 11.87 ms in that comparison. Separately time the parent through the [worker client's](../scripts/worker-client.mts) constructor, readiness, both checked answers and exit, with 1 ms ticks. In fresh Deno processes the constructor alone took 13.79 ms for FFI, 13.64 for the addon and 13.77 for an echo worker importing no service. All later gaps stayed below 2.7 ms. A module Web Worker echo constructor took 6.13 ms and lacks the same exit receipt.
+
 **Callback copies.** On macOS, compare the packed Node Wasm client at `6a7724f` and `0e2709f` (new archive SHA-256 `1123ae6d307f9916cf0d63a6d749ef99672ba31e6a0870f31d8e095f17f9103d`). Count `Uint8Array.set` calls with identical source and destination addresses during `sumAnswers`. For 20,000 answers the count fell from 20,000 to zero. Both sums and callback counts matched.
 
 Run the [comparison](../scripts/compare-routes.mts) separately without counting, with existing release files, Node old space 512 MB and a fresh process per route. All answers matched across Bun, Node and Deno. Total callback times moved both ways. The earlier package opened a fresh Bun addon copy in 161.13 ms. Reusing the file for the new package cannot establish an opening improvement. The new package still missed 4 ms on native opens, Bun automatic callbacks, Node plain lists and Deno addon first use and two-port delivery. The longest gap was 13.53 ms on Deno addon first use with 2.01 ms CPU.
