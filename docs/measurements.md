@@ -62,18 +62,28 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
-**Direct opening and worker ownership.** Run [the comparison](../scripts/compare-routes.mts) on macOS with `87688fc`, stripped release examples and packed JS SHA-256 `712de10b36dd0ffb9b052d319166dd3480bd4b409bb334c5999fe8269b655613`. Launch sequentially in fresh processes, Node old space 512 MB. All twelve routes returned the expected answers. Outside opening, the timed jobs peaked at 3.57 ms of thread CPU between ticks. Callback gaps peaked at 3.67 ms. Opening failed the frame goal.
+**Direct opening and worker ownership.** Run [the comparison](../scripts/compare-routes.mts) on macOS with `5bdfddd`, stripped release examples and packed JS SHA-256 `c10a9c29000ca6241daa5086255f691cc6adefeb75bc1ea85fa9242cacadac47`. Launch sequentially in fresh processes, Node old space 512 MB. All twelve routes returned the expected answers. Outside opening, peak interval CPU was 3.75 ms. Bun automatic callbacks and Node Wasm streams missed 4 ms elapsed at 7.41 and 4.61 ms.
 
 | Route | Opening that missed | Peak interval CPU (ms) | Longest gap (ms) |
 |---|---|---:|---:|
-| Bun automatic FFI | First | 3.66 | **166.28** |
-| Bun addon | First | 7.14 | **58.84** |
-| Node FFI | Second | 4.16 | 5.22 |
-| Deno automatic FFI | First | 5.06 | 4.88 |
-| Deno FFI | First | 4.86 | 4.74 |
-| Deno addon | First | 6.16 | 17.44 |
+| Bun automatic FFI | First | 3.86 | **189.75** |
+| Bun FFI | First | 4.44 | 4.40 |
+| Bun addon | First | 6.99 | **33.86** |
+| Deno FFI | First | 4.49 | 4.31 |
+| Deno addon | First | 6.33 | 18.14 |
+| Deno addon | Second | 1.09 | 12.56 |
 
-Time only Bun's loader after file inspection, checking the requested symbol. On fresh copies FFI and addon took 52.36 and 51.01 ms. In new processes opening those same paths took 3.88 and 3.51 ms. The host alone can exceed 32 ms. This does not identify the cause of the 166.28 ms gap.
+For a frame-sensitive job keep the whole service in one worker. Start a new process and use a fresh library copy per case. Sample parent CPU and elapsed time at 1 ms ticks, worker start, payload delivery and natural exit. Require exit zero and the [worker client's](../scripts/worker-client.mts) actual answers from the search service alone, filtered lines via an immediate callback on FFI and a sum via async callbacks on the addon.
+
+| Worker owner | Parent peak CPU, FFI / addon (ms) | Parent peak gap, FFI / addon (ms) |
+|---|---:|---:|
+| Bun | 1.84 / 1.70 | 1.83 / 1.70 |
+| Node | 1.08 / 1.12 | 5.18 / 3.74 |
+| Deno using node:worker_threads | 3.88 / 3.92 | 19.43 / 17.50 |
+
+Deno's worst gaps preceded the worker's first message. With a module Web Worker the constructor took 4.64 / 4.63 ms and parent CPU peaked at 0.77 / 0.67 ms. That comparison ends at payload delivery because this client lacks a natural exit receipt. Neither trial bounds startup or large replies.
+
+**Loader control at `87688fc`.** Time only Bun's loader after file inspection, checking the requested symbol. On fresh copies FFI and addon took 52.36 and 51.01 ms. In new processes opening those same paths took 3.88 and 3.51 ms. The host alone can exceed 32 ms. This does not identify the cause of the 166.28 ms automatic opening gap in that run. Node FFI also exceeded 4 ms CPU on a second open at 4.16 ms.
 
 In separate fresh processes put the full Bun comparison in a worker with fresh copies. Sample the parent at 1 ms and at worker start, completion and exit. Automatic FFI and addon still reported opening errors inside the worker. Parent peak CPU was 1.99 and 2.13 ms, with gaps of 9.92 and 4.95 ms. Each worker sent both markers and exited with the comparison's error status. This measures a job owned wholly by the worker, without transferring a live service or returning the payload to the parent.
 
