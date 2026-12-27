@@ -4,6 +4,15 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 **Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name and a deployment still need a ruling.
 
+## Readiness before release
+
+- [ ] Check that a failed adapter setup releases the acquired library exactly once and keeps both errors. Edits: acquisition, binding tests.
+- [ ] Revoke a grant during C conversion. Require zero native entries and no retained callbacks. Edits: C dispatch, installed client.
+- [ ] Verify that each C call declared asynchronous returns a promise even when conversion or admission fails. Edits: C dispatch, installed client.
+- [ ] Compare Blood operations across native and Wasm, including aliases, runtime names and rejected declarations. Edits: Blood declarations, clients.
+- [ ] Challenge generator, service, C, Wasm and Blood coverage against the reference and consumer inventory. Separate solved operations from unsupported substitutions and stale artifact comparisons. Edits: compatibility.
+- [ ] Keep [timing errors](docs/measurements.md#turns-of-about-2-ms) visible independently of successful dispatch. Check for avoidable synchronous work before drawing conclusions from host delays.
+
 ## First release
 
 Held until the maintainer names it. Apply the [coverage rules](docs/compatibility.md#before-you-call-something-covered) to the exact candidate. Package checks alone cannot establish consumer compatibility or [frame times](docs/measurements.md#turns-of-about-2-ms).
