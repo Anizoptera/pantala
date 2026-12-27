@@ -305,10 +305,19 @@ async function checkLater(service: TextSearch, route: string) {
   assert.deepEqual([early.name, early.effect, early.cause], ["AbortError", "none", "no"]);
   const controller = new AbortController();
   controller.signal.addEventListener("abort", (event) => event.stopImmediatePropagation());
+  let printed = 0;
   const late = settled(
-    service.sumAnswers([1], () => (controller.abort("stop"), 1), controller.signal),
+    service.sumAnswers(
+      [1],
+      () => {
+        controller.abort("stop");
+        throw { toString: () => String(++printed) };
+      },
+      controller.signal,
+    ),
   );
   assert.deepEqual([(await late).name, (await late).effect], ["AbortError", "uncertain"]);
+  assert.equal(printed, 0, "A withdrawn callback printed its exception");
   // Resolving a callback after cancellation must not execute a second user operation
   // just to serialize an answer that no recipient can use.
   for (const fails of [false, true]) {
