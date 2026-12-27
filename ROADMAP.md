@@ -12,7 +12,7 @@ Use the [route comparison](docs/measurements.md#which-build-to-try-first) for ma
 
 The [service client](scripts/service-client.mts) checks host progress between two ports even when both close inside a callback chain.
 
-- [ ] Isolate the [two-port overrun](docs/measurements.md#turns-of-about-2-ms) between Wasm polling, collection and JS materialization. Check each uninterrupted stage against the frame goal. Edits: `src/calls*.ts`, [measurements](docs/measurements.md).
+- [ ] Check the [frame goal](docs/measurements.md#turns-of-about-2-ms) for the complete delivery turn after moving event packing outside the lock. A single poll can consume most of a frame. Edits: [measurements](docs/measurements.md).
 
 ## First release
 

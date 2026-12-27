@@ -59,19 +59,65 @@ struct State {
     questions: HashMap<u32, Question>,
 }
 
-/// Something JavaScript has not heard yet.
-struct Event {
-    recipient: Recipient,
-    bytes: Vec<u8>,
-    given: Given,
+// Move the producer's allocation through the queue. Packing under the
+// mutex makes every peer wait for a copy even if JS cancels before delivery.
+enum Event {
+    Answer {
+        id: u32,
+        required: bool,
+        reply: Settled,
+    },
+    Question {
+        id: u32,
+        slot: u32,
+        bytes: Vec<u8>,
+        given: Given,
+    },
+    Stopped(u32),
 }
 
-#[derive(PartialEq)]
-enum Recipient {
-    Call(u32),
-    Question(u32),
-    // Cooperative cancellation still owes the caller a terminal answer.
-    Required,
+impl Event {
+    // Both kinds of recipient draw from State::next_id. Never withdraw a
+    // stop receipt or an answer that reports the effects of cooperative cleanup.
+    fn withdrawable(&self) -> Option<u32> {
+        match self {
+            Self::Answer {
+                id,
+                required: false,
+                ..
+            }
+            | Self::Question { id, .. } => Some(*id),
+            Self::Answer { required: true, .. } | Self::Stopped(_) => None,
+        }
+    }
+
+    fn write(self, target: &mut Reply<'_>) {
+        let (kind, outcome, id, slot, bytes, given) = match self {
+            Self::Answer { id, reply, .. } => (
+                DONE,
+                reply.outcome as u8,
+                id,
+                None,
+                reply.bytes,
+                reply.given,
+            ),
+            Self::Question {
+                id,
+                slot,
+                bytes,
+                given,
+            } => (ASKED, 0, id, Some(slot), bytes, given),
+            Self::Stopped(id) => (STOPPED, 0, id, None, Vec::new(), Given::default()),
+        };
+        target.bytes(&[kind, outcome, 0, 0]);
+        target.bytes(&id.to_le_bytes());
+        if let Some(slot) = slot {
+            target.bytes(&slot.to_le_bytes());
+        }
+        target.bytes(&bytes);
+        // Only a successful handoff through answer() commits the handles.
+        target.given = given;
+    }
 }
 
 #[derive(Default)]
@@ -117,12 +163,7 @@ impl Drop for Occupied {
         };
         let mut state = unpoisoned(&port.state);
         if state.leaving.remove(&self.id) {
-            let event = Event {
-                recipient: Recipient::Required,
-                bytes: Vec::new(),
-                given: Given::default(),
-            };
-            state.announce([STOPPED, 0], self.id, [&[], &[]], event, &port.ready);
+            state.announce(Event::Stopped(self.id), &port.ready);
         }
     }
 }
@@ -240,12 +281,12 @@ pub(super) fn close(id: u32) {
 }
 
 impl State {
-    fn withdraw(&mut self, recipient: Recipient) -> Option<Event> {
+    fn withdraw(&mut self, id: u32) -> Option<Event> {
         // Keep FIFO for surviving calls. Only withdrawal searches the queue.
         let at = self
             .events
             .iter()
-            .position(|event| event.recipient == recipient)?;
+            .position(|event| event.withdrawable() == Some(id))?;
         self.events.remove(at)
     }
 
@@ -257,20 +298,7 @@ impl State {
         self.last_id
     }
 
-    fn announce(
-        &mut self,
-        [kind, outcome]: [u8; 2],
-        id: u32,
-        parts: [&[u8]; 2],
-        mut event: Event,
-        ready: &Condvar,
-    ) {
-        let bytes = &mut event.bytes;
-        bytes.reserve_exact(8 + parts[0].len() + parts[1].len());
-        bytes.extend([kind, outcome, 0, 0]);
-        bytes.extend(id.to_le_bytes());
-        bytes.extend(parts[0]);
-        bytes.extend(parts[1]);
+    fn announce(&mut self, event: Event, ready: &Condvar) {
         self.events.push_back(event);
         // JavaScript drains until the queue is empty, so only the first event needs a signal.
         if self.events.len() == 1 {
@@ -293,13 +321,15 @@ impl Port {
     }
 
     /// Take the oldest event.
-    pub(super) fn next(&self) -> Option<Vec<u8>> {
+    pub(super) fn next(&self, reply: &mut Reply<'_>) -> bool {
         // Dequeue and withdrawal compete for the same handles. Once dequeued
-        // only JS can release them, even if Rust stops waiting for the answer.
-        let mut event = loop {
+        // only the outgoing reply may transfer or release them.
+        let event = loop {
             let mut state = unpoisoned(&self.state);
-            let event = state.events.pop_front()?;
-            if let Recipient::Question(id) = event.recipient {
+            let Some(event) = state.events.pop_front() else {
+                return false;
+            };
+            if let Event::Question { id, .. } = event {
                 let Some(question) = state.questions.get_mut(&id) else {
                     drop(state);
                     continue;
@@ -308,8 +338,8 @@ impl Port {
             }
             break event;
         };
-        event.given.arrived();
-        Some(event.bytes)
+        event.write(reply);
+        true
     }
 
     /// Block until the queue stops being empty or a call was cancelled. For the thread that stands
@@ -353,24 +383,19 @@ impl Port {
                 let Some(port) = occupied.port.upgrade() else {
                     return;
                 };
-                let event = Event {
-                    recipient: if owes_answer {
-                        Recipient::Required
-                    } else {
-                        Recipient::Call(id)
-                    },
-                    bytes: Vec::new(),
-                    given: settled.given,
-                };
-                let kind = [DONE, settled.outcome as u8];
                 let mut state = unpoisoned(&port.state);
                 if state.tasks.remove(&id).is_some() {
-                    state.announce(kind, id, [&settled.bytes, &[]], event, &port.ready);
-                } else {
-                    // Releasing what it gives takes this lock.
-                    drop(state);
-                    drop(event);
+                    state.announce(
+                        Event::Answer {
+                            id,
+                            required: owes_answer,
+                            reply: settled,
+                        },
+                        &port.ready,
+                    );
                 }
+                // A withdrawn reply releases its handles through this same lock.
+                drop(state);
             }),
             spawn,
             withhold,
@@ -397,7 +422,7 @@ impl Port {
         }
         // Nobody will read an answer that is already on its way.
         let unread = if task.is_none() {
-            state.withdraw(Recipient::Call(id))
+            state.withdraw(id)
         } else {
             None
         };
@@ -466,19 +491,19 @@ impl Port {
     pub(super) fn ask(self: &Arc<Self>, slot: u32, arguments: Reply<'static>) -> Asking {
         let mut state = unpoisoned(&self.state);
         let id = state.next_id();
-        let event = Event {
-            recipient: Recipient::Question(id),
-            bytes: Vec::new(),
-            given: arguments.given,
-        };
         if !state.closed {
             state.questions.insert(id, Question::default());
-            let parts = [&slot.to_le_bytes()[..], &arguments.spilled];
-            state.announce([ASKED, 0], id, parts, event, &self.ready);
-        } else {
-            drop(state);
-            drop(event);
+            state.announce(
+                Event::Question {
+                    id,
+                    slot,
+                    bytes: arguments.spilled,
+                    given: arguments.given,
+                },
+                &self.ready,
+            );
         }
+        drop(state);
         Asking {
             port: self.clone(),
             id,
@@ -540,7 +565,7 @@ impl Drop for Asking {
             return;
         };
         let unread = if matches!(question.delivery, Delivery::Queued) {
-            state.withdraw(Recipient::Question(self.id))
+            state.withdraw(self.id)
         } else {
             None
         };

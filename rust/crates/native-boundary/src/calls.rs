@@ -414,13 +414,12 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
                     pool::run_all();
                     false
                 };
-                if let Some(event) = port.next() {
-                    reply.bytes(&event);
-                } else {
-                    #[cfg(target_family = "wasm")]
-                    if more {
-                        reply.bytes(&[0]);
-                    }
+                if port.next(reply) {
+                    return Ok(Outcome::Value);
+                }
+                #[cfg(target_family = "wasm")]
+                if more {
+                    reply.bytes(&[0]);
                 }
             }
         }

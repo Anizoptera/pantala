@@ -1,5 +1,34 @@
 use super::*;
 
+// Model the wire handoff. Until the host accepts an answer the reply owns
+// the handles and dropping it must release them.
+fn next(port: &Port) -> Option<Vec<u8>> {
+    let mut reply = Reply::detached();
+    if !port.next(&mut reply) {
+        return None;
+    }
+    reply.given.arrived();
+    Some(reply.spilled)
+}
+
+#[test]
+fn a_waiting_question_keeps_the_original_argument_storage() {
+    let id = open(&[0; 8]).map_err(|e| e.reason).unwrap();
+    let port = find(id).unwrap();
+    let mut args = Reply::detached();
+    args.bytes(&[7; 32_768]);
+    let allocation = args.spilled.as_ptr();
+    let question = port.ask(12, args);
+    // Holding two copies until enqueue would charge the cost even on withdrawal.
+    let queued = match &unpoisoned(&port.state).events[0] {
+        Event::Question { bytes, .. } => bytes.as_ptr(),
+        _ => panic!("missing callback"),
+    };
+    drop(question);
+    close(id);
+    assert_eq!(queued, allocation);
+}
+
 #[test]
 fn cancellation_releases_only_unread_results() {
     for delivered in [false, true] {
@@ -19,7 +48,7 @@ fn cancellation_releases_only_unread_results() {
         assert!(port.wait(false).map_err(|e| e.reason).unwrap());
         assert!(alive.upgrade().is_some());
         if delivered {
-            port.next().unwrap();
+            next(&port).unwrap();
         }
         assert!(matches!(port.cancel(call, true), Stop::Started));
         if delivered {
@@ -27,7 +56,7 @@ fn cancellation_releases_only_unread_results() {
             port.release(key);
         }
         assert!(alive.upgrade().is_none());
-        assert!(port.next().is_none());
+        assert!(next(&port).is_none());
         close(id);
     }
 }
@@ -45,10 +74,10 @@ fn only_delivered_arguments_survive_withdrawal() {
     let (second, delivered) = send(2);
     drop(first);
     assert!(port.object::<u32>(abandoned).is_err());
-    let event = port.next().unwrap();
+    let event = next(&port).unwrap();
     assert_eq!(event[8..12], 2_u32.to_le_bytes());
     drop(second);
     assert!(port.object::<u32>(delivered).is_ok_and(|value| *value == 2));
-    assert!(port.next().is_none());
+    assert!(next(&port).is_none());
     close(id);
 }

@@ -57,6 +57,8 @@ Separate wall time from thread CPU. A second pass sampled `process.threadCpuUsag
 
 Keep route choice tied to the whole service. In the first pass Bun Wasm answered the callback loop in 23.41 ms versus 639.59 on explicit FFI, but streamed rows in 66.32 versus 12.46. A callback-heavy operation and a stream can share state. Redirecting one to another instance loses that state.
 
+To isolate the two-port gap, bracket Wasm entry for the next event, collection and each decoder step with wall and thread CPU clocks. Alternate the two Rust queues in one host process, eight pairs of 10,000-row replies per build. With the queue owning the producer's payload, maximum thread CPU in ms for poll / collect / decode step was 2.75 / 0.13 / 0.61 on Bun, 3.20 / 0.10 / 0.46 on Node and 3.63 / 0.19 / 0.31 on Deno. The old queue's poll maxima were 2.56, 3.32 and 3.85. Keep the change for removing a payload copy under lock, not a timing claim. Individual stages below 4 ms can still add up to a missed frame.
+
 2,000 answers of 200 rows blocked one turn of the host for 61 ms on Bun, 120 ms on Node and 99 ms on Deno before delivery had a budget. With it, 10,000 one-row answers blocked for 2.6, 8.5 and 5.7 ms instead of 12, 38 and 26. The price is total time: the best runs of the larger burst took 149 instead of 105 ms on Bun and 200 instead of 178 on Node.
 
 Budget the whole turn, never one step. A function that asked JavaScript 20,000 questions in a loop gave a 1 ms timer no turn on any host.
