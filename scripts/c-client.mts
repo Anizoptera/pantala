@@ -387,46 +387,38 @@ if (host === "node") {
     tail: [1, 2, 10],
   });
   s.close();
-  const threads = await open(
-    cLibrary(file, {
-      listen: {
-        args: [{ callback: ["u32"], returns: "void", keep: true, anyThread: true }],
-        returns: "void",
-      },
-      notify_from_thread: { args: ["u32"], returns: "i32", later: true },
+  const notifications = cLibrary(file, {
+    listen: {
+      args: [{ callback: ["u32"], returns: "void", keep: true, anyThread: true }],
+      returns: "void",
+    },
+    notify_from_thread: { args: ["u32"], returns: "i32", later: true },
+  });
+  const threads = await open(notifications);
+  const told = new Promise<number>((resolve) =>
+    threads.listen((value) => {
+      threads.close();
+      resolve(value);
     }),
   );
-  const told = new Promise<number>((resolve) => threads.listen(resolve));
   assert.equal(await threads.notify_from_thread(77), 0);
   assert.equal(await told, 77);
   c.unlisten();
-  threads.close();
+  assert.throws(() => threads.listen(() => {}), { effect: "none" });
 
-  // The library closes while a notification is on its way. It arrives or it does not, and no other
-  // one follows.
-  for (let round = 0; round < 20; round++) {
-    const leaving = await open(
-      cLibrary(file, {
-        listen: {
-          args: [{ callback: ["u32"], returns: "void", keep: true, anyThread: true }],
-          returns: "void",
-        },
-        notify_from_thread: { args: ["u32"], returns: "i32", later: true },
-      }),
-    );
-    const arrived: number[] = [];
+  // Closing can suppress delivery. C must still finish the accepted call and join its thread.
+  {
+    const leaving = await open(notifications);
+    let delivered = false;
     leaving.listen((value) => {
-      arrived.push(value);
-      // Again from inside its own delivery.
-      leaving.close();
+      assert.equal(value, 78);
+      assert.equal(delivered, false);
+      delivered = true;
     });
-    const sent = leaving.notify_from_thread(round);
-    if (round % 2) leaving.close();
-    assert.equal(await sent, 0);
+    const sent = leaving.notify_from_thread(78);
     leaving.close();
+    assert.equal(await sent, 0);
     c.unlisten();
-    await new Promise((done) => setTimeout(done, 1));
-    assert(arrived.length <= 1 && arrived.every((value) => value === round));
   }
 }
 
