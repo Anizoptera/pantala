@@ -73,7 +73,7 @@ type CompiledModule = typeof globalThis extends {
 /**
  * A WebAssembly build: its bytes, or a `WebAssembly.Module`. Cloudflare Workers hand out only the
  * latter. A browser gets it from `await WebAssembly.compileStreaming(fetch(url))`, which compiles
- * while it downloads. A module does not tell its signatures, so only names are checked then.
+ * while it downloads. A module exposes names and kinds but hides scalar signatures.
  */
 export type WasmSource = Uint8Array | CompiledModule;
 type Scalar = "i32" | "i64" | "f32" | "f64";

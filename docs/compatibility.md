@@ -33,7 +33,7 @@ Nothing can check a C declaration against the library. For Rust use a generated 
 
 ## WebAssembly
 
-Generated services run on Bun, Node.js, Deno, in browsers and in Cloudflare Workers from the same table. Modules written by hand go through `wasmBinding`, in both directions. Signatures are read from the bytes before anything starts. A host that hands over a compiled module does not tell them, so there only names are compared.
+Generated services run on Bun, Node.js, Deno, in browsers and in Cloudflare Workers from the same table. Modules written by hand go through `wasmBinding`, in both directions. The byte reader checks signatures before startup. A compiled module exposes names and kinds, so an import that confuses memory and a function still leaves the next build available.
 
 The [module client](../scripts/wasm-client.mts) settles signatures, shared memory, growth, traps and withdrawal on each server. The [browser client](../scripts/browser-client.mts) runs in the installed browsers and in `workerd`. A check that finds no browser prints which one it did not run.
 

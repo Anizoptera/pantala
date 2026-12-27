@@ -6,6 +6,14 @@ import type { WasmSignature } from "./binding";
 // In binary tag order starting at 0x7c.
 export const scalarTypes = ["f64", "f32", "i64", "i32"] as const;
 
+// Both reflection and the byte reader can reject a wrong kind before
+// instantiation, while another build can still answer.
+export function isFunctionImport(
+  field: WasmSignature | WebAssembly.Memory,
+): field is WasmSignature {
+  return "parameters" in field;
+}
+
 export function verifySignatures(
   bytes: Uint8Array,
   exports: ReadonlyMap<string, WasmSignature>,
@@ -75,13 +83,13 @@ export function verifySignatures(
         switch (byte()) {
           case 0: {
             const type = index();
-            if (!("parameters" in expected) || !matches(type, expected))
+            if (!isFunctionImport(expected) || !matches(type, expected))
               return "incompatible Wasm import";
             functions.push(type);
             break;
           }
           case 2: {
-            if ("parameters" in expected) return "expected imported memory";
+            if (isFunctionImport(expected)) return "expected imported memory";
             const flags = index();
             if (flags > 3) return "unsupported memory layout";
             index();

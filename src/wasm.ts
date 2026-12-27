@@ -3,7 +3,7 @@ import { isPromise, isUint8Array } from "./brands";
 import { hostBinding } from "./acquire";
 import { withEffect } from "./explained";
 import { pendingWork } from "./release";
-import { scalarTypes, verifySignatures } from "./wasm-signatures";
+import { isFunctionImport, scalarTypes, verifySignatures } from "./wasm-signatures";
 
 type ImportField = WasmImports[string][string];
 
@@ -40,7 +40,7 @@ function capture(imports: WasmImports) {
     const group: Record<string, ImportField> = Object.create(null);
     snapshot[module] = group;
     for (const [name, field] of Object.entries(fields)) {
-      if (!("parameters" in field)) {
+      if (!isFunctionImport(field)) {
         group[name] = field;
         continue;
       }
@@ -62,7 +62,7 @@ type WasmInstance = {
 };
 
 /** The host compiled it before we got it, so its signatures are out of reach. */
-function missingNames(
+function incompatibleModule(
   build: WebAssembly.Module,
   exports: ReadonlyMap<string, WasmSignature>,
   imports: ReturnType<typeof capture>,
@@ -71,8 +71,12 @@ function missingNames(
     WebAssembly.Module.exports(build).map(({ kind, name }) => kind === "function" && name),
   );
   if ([...exports.keys()].some((name) => !callable.has(name))) return "missing Wasm export";
-  const wanted = WebAssembly.Module.imports(build);
-  if (wanted.some(({ module, name }) => !imports[module]?.[name])) return "missing Wasm import";
+  for (const { module, name, kind } of WebAssembly.Module.imports(build)) {
+    const field = imports[module]?.[name];
+    if (!field) return "missing Wasm import";
+    if (kind !== (isFunctionImport(field) ? "function" : "memory"))
+      return "incompatible Wasm import";
+  }
 }
 
 export function moduleBinding(
@@ -98,7 +102,7 @@ export function moduleBinding(
       // A mutable subview can be replaced during compilation. Copy only its span.
       source = new Uint8Array(build);
     } else if (Object.prototype.toString.call(build) === "[object WebAssembly.Module]") {
-      refusal = missingNames(build, exports, fields);
+      refusal = incompatibleModule(build, exports, fields);
       compiled = build;
     } else
       throw new TypeError(
@@ -154,7 +158,7 @@ export function moduleBinding(
       const group: Bun.WebAssembly.ModuleImports = Object.create(null);
       environment[module] = group;
       for (const [name, field] of Object.entries(fieldsForModule)) {
-        if (!("parameters" in field)) {
+        if (!isFunctionImport(field)) {
           group[name] = field;
           continue;
         }

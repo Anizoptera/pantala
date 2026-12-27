@@ -55,6 +55,24 @@ const compileFailed = (cause: unknown) => assert(cause instanceof WebAssembly.Co
   assert.equal(first(memory), 0);
 }
 
+// Compiled modules expose import kinds even when the host hides scalar widths.
+// Both wrong declarations must leave the matching alternative reachable.
+{
+  const module = new WebAssembly.Module(bytes);
+  const memory = makeMemory();
+  const answer = answering(() => 5);
+  const valid = wasmBinding(module, { next }, { env: { memory, answer } });
+  for (const env of [{ memory, answer: memory }, { memory: answer, answer }]) {
+    const binding = prefer(wasmBinding(module, { next }, { env }), valid);
+    for (const opened of [cachedBinding(binding)(), await openService(binding)]) {
+      assert(opened.ok);
+      assert.deepEqual(opened.steps.map((step) => step.status), ["blocked", "ready"]);
+      assert.equal(opened.value.next(), 10);
+      if ("close" in opened.value && typeof opened.value.close === "function") opened.value.close();
+    }
+  }
+}
+
 // Withdrawing keeps the reason of a failed compile beside the caller's own.
 {
   const plan = wasmBinding(new Uint8Array(), { next });

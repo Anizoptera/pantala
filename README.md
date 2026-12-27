@@ -84,7 +84,7 @@ const opened = await openService(wasmCalls(module, textSearch));
 The [browser and Worker client](scripts/browser-client.mts) exercises [selected values, objects, promises, streams and callbacks](scripts/bridge-shapes-client.mts) and the experimental Blood module. Check the installed run for skipped engines. The [server client](scripts/service-client.mts) separately tests cancellation under load and recovery after a trap.
 
 - **Large modules.** Chrome refuses to start a module above 8 MB on the main thread of a page. Open it in a `Worker`, which also keeps long calls off the page.
-- **Signatures.** Browsers and Workers do not tell the signatures of a compiled module. A generated service compares its own fingerprints, so a stale build is still refused. For `wasmBinding` only names are checked then. Pass the bytes where you can.
+- **Signatures.** A compiled module exposes names and kinds but hides scalar signatures. A generated service compares its own fingerprints, so a stale build is still refused. Pass bytes to `wasmBinding` where you can.
 
 ### Choose the route for each call
 
@@ -355,7 +355,7 @@ try {
 
 The module must define what the callback's failure reply means. A throw, promise or invalid reply sends that value to Wasm and fails the enclosing JS call. Startup can [write memory before trapping](docs/measurements.md#what-the-hosts-do). Never replay that open.
 
-The binding snapshots the byte span and checks signatures before startup. Of a compiled module it can check only the names. Use signed i32 numbers, signed i64 bigints, f32 or f64 numbers and single or void results. Imported memory is caller-owned. Refresh views after growth. Compilation can be shared across fresh instances. Startup and calls run synchronously, so isolate unbounded work on a worker.
+The binding snapshots the byte span and checks signatures before startup. For a compiled module it checks names and distinguishes functions from memory. Use signed i32 numbers, signed i64 bigints, f32 or f64 numbers and single or void results. Imported memory is caller-owned. Refresh views after growth. Compilation can be shared across fresh instances. Startup and calls run synchronously, so isolate unbounded work on a worker.
 
 For offsets or handles, pass a fourth argument to `wasmBinding`, a projection from checked exports to domain methods. Create the handle table **inside** that projection, once per instance. Give the caller opaque objects and resolve them only through that table. Retire a handle before release. A new view after growth cannot prove that the allocation is still live. Startup has already run, so projection failure stops selection.
 
