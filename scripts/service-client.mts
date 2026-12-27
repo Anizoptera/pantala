@@ -909,6 +909,9 @@ async function checkJoined(service: { search: TextSearch; documents: DocumentToo
     assert.deepEqual(documents.firstBytes([data, data]), new Uint8Array(size).fill(7));
   }
   assert.equal(documents.firstBytes([]), null);
+  const span = Uint8Array.of(99, 7, 99).subarray(1, 2);
+  Object.setPrototypeOf(span, null);
+  assert.deepEqual(documents.firstBytes([span]), Uint8Array.of(7));
   // Each occurrence captures the bytes at its own read, including callback replies.
   const shared = Uint8Array.of(1);
   const aliases = [shared, shared];

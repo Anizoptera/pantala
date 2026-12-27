@@ -35,6 +35,8 @@ function everyKind() {
       })(),
     ],
     ["prints NaN", { toJSON: () => Number.NaN }],
+    ["view with no prototype", Object.setPrototypeOf(new Uint16Array([257]), null)],
+    ["record-like DataView", Object.setPrototypeOf(new DataView(new ArrayBuffer(4)), Object.prototype)],
   ];
   for (const name of Object.getOwnPropertyNames(globalThis)) {
     if (!/^[A-Z]/.test(name)) continue;
@@ -61,6 +63,7 @@ function data(value: unknown): unknown {
   if (typeof value !== "object" || value === null) return value;
   if ("toJSON" in value && typeof value.toJSON === "function")
     return value.toJSON() === null ? NOT_DATA : data(value.toJSON());
+  if (ArrayBuffer.isView(value)) return NOT_DATA;
   // new Number(1) and its kin mean what they wrap.
   if (typeof value.valueOf === "function" && typeof value.valueOf() !== "object")
     return value.valueOf();
