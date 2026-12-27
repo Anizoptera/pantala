@@ -771,10 +771,7 @@ const turn = () => new Promise((resolve) => setTimeout(resolve, 1));
 
 // Many answers can arrive at once. The first turn of the host must come before the last of them.
 const unlimited = { ...textSearch, limit: undefined };
-for (const binding of [
-  nativeCalls(file, unlimited),
-  wasmCalls(moduleBytes, unlimited),
-]) {
+for (const binding of [nativeCalls(file, unlimited), wasmCalls(moduleBytes, unlimited)]) {
   const opened = await openService(binding);
   assert(opened.ok);
   const { listRowsLater, close } = opened.value;
@@ -1299,10 +1296,7 @@ if (!scoped) await checkEveryChoice(file, moduleFile, addonFile);
   const spent = cachedBinding(module)();
   assert(spent.ok);
   assert.throws(() => spent.value.countWords("stop"), { effect: "uncertain" });
-  const asking = statelessService(
-    { ...shapes, stateless: true },
-    wasmCalls(moduleBytes, shapes),
-  );
+  const asking = statelessService({ ...shapes, stateless: true }, wasmCalls(moduleBytes, shapes));
   let asked = 0;
   const ask = () => {
     // Without this a replay would go on until the memory is full.

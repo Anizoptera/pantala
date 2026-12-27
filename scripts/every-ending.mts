@@ -187,7 +187,9 @@ async function checkEveryRound(binding: Binding<LifeCycles>, rounds: number) {
     const counts = shared ? watch : service;
     const guard = setTimeout(() => {
       const [running, held] = counts.left();
-      throw new Error(`seed ${seed}: lifetime check froze with ${running} calls and ${held} handles`);
+      throw new Error(
+        `seed ${seed}: lifetime check froze with ${running} calls and ${held} handles`,
+      );
     }, 10_000);
     try {
       await live(service, counts, seed);
