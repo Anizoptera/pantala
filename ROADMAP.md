@@ -6,7 +6,10 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
-- [ ] Keep direct and worker timing separate from correctness. Edits: scripts/compare-routes.mts. Capture the start of the worst interval for correlation with scheduling in the same run.
+- [ ] Capture the worst interval on the host clock in the original job. Edits: scripts/compare-routes.mts. Pair it with CPU and real replies through shutdown.
+- [ ] Remove the extra asynchronous step for buffered stream items. Edits: src/calls-stream.ts. Preserve ordering, yield, close and handle release under backlog.
+- [ ] Reuse request memory for callback answers after conversion. Edits: src/calls-input.ts, src/calls.ts. Check cancellation during printing, nested calls, packed replies, count and sum.
+- [ ] Separate worker liveness from polling. Edits: src/calls.ts, src/calls-port.ts. Queueing alone must not wake Wasm. Exercise idle reuse, cancellation and natural exit.
 
 - [ ] On recurrence of a [Bun addon callback stall](docs/measurements.md#turns-of-about-2-ms) under tracing, correlate scheduling and delivery. Keep first progress, count and sum.
 - [ ] On recurrence of a [Node FFI stream stall](docs/measurements.md#turns-of-about-2-ms) under tracing, correlate scheduling and delivery. Check every row in order through exit.

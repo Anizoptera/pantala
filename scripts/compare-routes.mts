@@ -54,6 +54,7 @@ const open = async () => {
 // Include both edges. A timer alone misses a stall that ends with the promise.
 async function measure<T>(job: string, start: (first: () => void) => Promise<T>) {
   let gap = 0,
+    gapStart = 0,
     last: number,
     cpuAtGap = 0,
     maxCpu = 0,
@@ -64,6 +65,7 @@ async function measure<T>(job: string, start: (first: () => void) => Promise<T>)
     const used = cpuMs();
     maxCpu = Math.max(maxCpu, used - cpu);
     if (end - last > gap) {
+      gapStart = last;
       gap = end - last;
       cpuAtGap = used - cpu;
     }
@@ -95,6 +97,8 @@ async function measure<T>(job: string, start: (first: () => void) => Promise<T>)
         submitCpu,
         first: (first ?? last) - began,
         total: last - began,
+        // Correlate this exact interval with the host scheduling trace.
+        gapStartEpochMs: performance.timeOrigin + gapStart,
         gap,
         cpuAtGap,
         maxCpu,
