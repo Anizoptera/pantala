@@ -11,7 +11,7 @@ import { inputBudget, moduleQueue } from "./calls-queue";
 import { stream } from "./calls-stream";
 import type { Source } from "./calls-stream";
 import { isClass, partsOf } from "./calls-tables";
-import { decoder, discardUnread, readValue } from "./calls-values";
+import { decoder, discardUnread, isColumns, readColumns, readValue } from "./calls-values";
 import {
   ANSWER,
   ASKED,
@@ -193,7 +193,10 @@ export function openService<T extends object>(
   function settle(form: CallForm, outcome: number, bytes: Uint8Array, part: Part): unknown {
     if (outcome >= REFUSED) throw new ProducerFailure(decoder.decode(bytes));
     if (outcome === ERROR) return { ok: false, error: readValue(bytes, wrapAny) };
-    const value = read(form, bytes, part);
+    return success(form, read(form, bytes, part));
+  }
+
+  function success(form: CallForm, value: unknown) {
     return form.fails ? { ok: true, value } : value;
   }
 
@@ -501,6 +504,9 @@ export function openService<T extends object>(
   // Mode 2 accepts a one-byte continuation from Wasm. Older producers
   // treat any non-wait request as an ordinary poll and return whole events.
   const pollEvent = new Uint8Array([2]);
+  // Keep the head of the queue until it is complete. A second event must
+  // neither overtake this answer nor allocate another unfinished result.
+  let reading: { id: number; steps: ReturnType<typeof readColumns> } | undefined;
   let delivery: "idle" | "running" | "scheduled" = "idle";
   function drain() {
     // The last caller can cancel after a yield. Let admission collect its
@@ -524,6 +530,21 @@ export function openService<T extends object>(
           delivery = "scheduled";
           nextTurn(resume);
           return;
+        }
+        if (reading) {
+          const call = pending.get(reading.id);
+          if (call) {
+            try {
+              const step = reading.steps.next();
+              if (!step.done) continue;
+              call.resolve(success(call.form, step.value));
+            } catch (error) {
+              call.reject(replyFailure(call.form.name, 0, error));
+            }
+            call.finish();
+          }
+          reading = undefined;
+          continue;
         }
         const event = port ? request(NEXT_EVENT, pollEvent) : undefined;
         if (!event?.length) break;
@@ -564,8 +585,15 @@ export function openService<T extends object>(
       return release?.();
     }
     const outcome = event[1]!;
+    const bytes = event.subarray(8);
+    // Both lanes collect events larger than ROOM into private storage.
+    // Only columns contain no live handles to return on mid-read cancellation.
+    if (event.length > ROOM && !outcome && call.form.returns === "json" && isColumns(bytes)) {
+      reading = { id, steps: readColumns(bytes) };
+      return;
+    }
     try {
-      call.resolve(settle(call.form, outcome, event.subarray(8), call.part));
+      call.resolve(settle(call.form, outcome, bytes, call.part));
     } catch (error) {
       call.reject(replyFailure(call.form.name, outcome, error));
     }

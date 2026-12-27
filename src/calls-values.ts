@@ -67,11 +67,27 @@ function readBeside(bytes: Uint8Array, wrap: Wrap): unknown {
 type Cells = ArrayLike<unknown>;
 /** Rows without the field hold `undefined`, which JSON has no way to say. */
 type Column = { cells: Cells; hasAbsent: boolean };
-type Shape = { keys: string[]; build: ((columns: Cells[], rows: number) => unknown[]) | undefined };
+type Shape = {
+  keys: string[];
+  build: ((columns: Cells[], rows: unknown[], end: number) => void) | undefined;
+};
+
+// Keep one parser for direct and interruptible reads. Only collected answers
+// own their bytes across a yield. A direct caller consumes all steps inline.
+type Steps<T> = Generator<void, T, void>;
+export const isColumns = (bytes: Uint8Array) => bytes[0] === COLUMNS;
 
 export function readValue(bytes: Uint8Array, wrap: Wrap): unknown {
   if (bytes[0] === BESIDE) return readBeside(bytes, wrap);
-  if (bytes[0] !== COLUMNS) return JSON.parse(decoder.decode(bytes));
+  if (!isColumns(bytes)) return JSON.parse(decoder.decode(bytes));
+  const steps = readColumns(bytes);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+export function* readColumns(bytes: Uint8Array): Steps<unknown> {
   // Numbers are read in place, and WebAssembly memory can put the reply anywhere.
   const { buffer, byteOffset } = bytes.byteOffset % 8 ? bytes.slice() : bytes;
   let at = byteOffset + 8;
@@ -90,7 +106,7 @@ export function readValue(bytes: Uint8Array, wrap: Wrap): unknown {
   }
   const text = (length: number) => decoder.decode(part(Uint8Array, length, 1));
 
-  function column(): Column {
+  function* column(): Steps<Column> {
     const [kind, filled, rows, size] = part(Uint32Array, 4, 4) as ArrayLike<number> as [
       number,
       number,
@@ -98,46 +114,62 @@ export function readValue(bytes: Uint8Array, wrap: Wrap): unknown {
       number,
     ];
     const gaps = rows ? part(Uint8Array, rows, 1) : undefined;
-    const cells = values(kind, filled, size);
+    const cells = yield* values(kind, filled, size);
     if (!gaps) return { cells, hasAbsent: false };
     let next = 0;
     let hasAbsent = false;
-    const spread = Array.from(gaps, (gap) => {
-      if (!gap) return cells[next++];
-      if (gap === NULL) return null;
-      if (gap !== ABSENT) invalidReply();
-      hasAbsent = true;
-      return undefined;
-    });
+    const spread: unknown[] = [];
+    for (const gap of gaps) {
+      if (!gap) spread.push(cells[next++]);
+      else if (gap === NULL) spread.push(null);
+      else if (gap === ABSENT) {
+        hasAbsent = true;
+        spread.push(undefined);
+      } else invalidReply();
+      if (spread.length % BLOCK === 0) yield;
+    }
     if (next !== filled) invalidReply();
     return { cells: spread, hasAbsent };
   }
 
-  function values(kind: number, filled: number, size: number): Cells {
+  function* values(kind: number, filled: number, size: number): Steps<Cells> {
     switch (kind) {
       case NUMBERS:
         return part(Float64Array, filled, 8);
-      case TRUTHS:
-        return Array.from(part(Uint8Array, filled, 1), Boolean);
+      case TRUTHS: {
+        const flags: boolean[] = [];
+        for (const value of part(Uint8Array, filled, 1)) {
+          flags.push(Boolean(value));
+          if (flags.length % BLOCK === 0) yield;
+        }
+        return flags;
+      }
       case TEXTS: {
         const lengths = part(Uint32Array, filled, 4);
         // One decode for the column. One for each text takes several times as long.
-        return cut(text(size), lengths);
+        return yield* cut(text(size), lengths);
       }
       case RECORDS: {
         const shape = shapeOf(text(size));
-        const fields = shape.keys.map(() => {
-          const field = column();
+        const fields: Column[] = [];
+        while (fields.length < shape.keys.length) {
+          const field = yield* column();
           if (field.cells.length !== filled) invalidReply();
-          return field;
-        });
-        return records(shape, fields, filled);
+          fields.push(field);
+        }
+        return yield* records(shape, fields, filled);
       }
       case LISTS: {
         const lengths = part(Uint32Array, filled, 4);
-        const { cells } = column();
-        const all = Array.isArray(cells) ? cells : Array.from(cells);
-        if (filled !== 1) return cut(all, lengths);
+        const { cells } = yield* column();
+        const all: unknown[] = Array.isArray(cells) ? cells : [];
+        if (all !== cells) {
+          for (let i = 0; i < cells.length; i++) {
+            all.push(cells[i]);
+            if (all.length % BLOCK === 0) yield;
+          }
+        }
+        if (filled !== 1) return yield* cut(all, lengths);
         if (all.length !== lengths[0]) invalidReply();
         return [all];
       }
@@ -149,15 +181,20 @@ export function readValue(bytes: Uint8Array, wrap: Wrap): unknown {
     }
   }
 
-  const root = column();
+  const root = yield* column();
   if (root.cells.length !== 1 || at !== end) invalidReply();
   return root.cells[0];
 }
 
-function cut<T extends string | unknown[]>(whole: T, lengths: Uint32Array): T[] {
+// Amortize the clock over a block of cells. No block is published separately.
+const BLOCK = 1024;
+function* cut<T extends string | unknown[]>(whole: T, lengths: Uint32Array): Steps<T[]> {
   const parts: T[] = [];
   let at = 0;
-  for (const length of lengths) parts.push(whole.slice(at, (at += length)) as T);
+  for (const length of lengths) {
+    parts.push(whole.slice(at, (at += length)) as T);
+    if (parts.length % BLOCK === 0) yield;
+  }
   if (at !== whole.length) invalidReply();
   return parts;
 }
@@ -174,17 +211,26 @@ function shapeOf(names: string): Shape {
   return shape;
 }
 
-function records({ keys, build }: Shape, columns: Column[], length: number): unknown[] {
-  if (build && !columns.some(({ hasAbsent }) => hasAbsent))
-    return build(
-      columns.map(({ cells }) => cells),
-      length,
-    );
-  const rows = Array.from({ length }, () => ({}) as Record<string, unknown>);
+function* records({ keys, build }: Shape, columns: Column[], length: number): Steps<unknown[]> {
+  const rows: Record<string, unknown>[] = [];
+  if (build && !columns.some(({ hasAbsent }) => hasAbsent)) {
+    const data = columns.map(({ cells }) => cells);
+    while (rows.length < length) {
+      build(data, rows, Math.min(length, rows.length + BLOCK));
+      if (rows.length < length) yield;
+    }
+    return rows;
+  }
+  while (rows.length < length) {
+    rows.push({});
+    if (rows.length % BLOCK === 0) yield;
+  }
   // Column by column. Row by row takes Node.js 20 times as long on a long list.
   for (const [index, { cells }] of columns.entries())
-    for (let row = 0; row < length; row++)
+    for (let row = 0; row < length; row++) {
       if (cells[row] !== undefined) rows[row]![keys[index]!] = cells[row];
+      if ((row + 1) % BLOCK === 0) yield;
+    }
   return rows;
 }
 
@@ -194,10 +240,9 @@ function compile(keys: string[]): Shape["build"] {
   try {
     return new Function(
       "[" + keys.map((_, index) => "c" + index) + "]",
+      "rows",
       "length",
-      "const rows = []; for (let row = 0; row < length; row++) rows.push({ " +
-        fields +
-        " }); return rows;",
+      "for (let row = rows.length; row < length; row++) rows.push({ " + fields + " });",
     ) as Shape["build"];
   } catch {
     // The host forbids code made from text.
