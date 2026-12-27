@@ -31,11 +31,12 @@ export type Entry = (
   capacity: number,
 ) => number;
 
-/** The number, then a byte that asks for more where a request offers it. */
-export function encodedId(id: number, extra = 0) {
-  const bytes = new Uint8Array(5);
+// The first flag requests a stop receipt for running work. The second
+// accepts one for queued work too. Older producers read only the first.
+export function encodedId(id: number, followDrop = false) {
+  const bytes = new Uint8Array(followDrop ? 6 : 5);
   new DataView(bytes.buffer).setUint32(0, id, true);
-  bytes[4] = extra;
+  if (followDrop) bytes.fill(1, 4);
   return bytes;
 }
 

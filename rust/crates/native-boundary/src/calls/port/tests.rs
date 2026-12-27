@@ -1,5 +1,49 @@
 use super::*;
 
+// Hold the executor's turn until after JS has received the cancellation
+// verdict. The captured allocation survives that verdict but not the receipt.
+#[test]
+fn cancelling_before_entry_holds_capacity_until_drop() {
+    type Turn = Pin<Box<dyn Future<Output = ()> + Send>>;
+    static QUEUED: Mutex<Option<Turn>> = Mutex::new(None);
+    for cleanup in [None, Some(Cancellation::default())] {
+        let id = open(&[0; 8]).map_err(|e| e.reason).unwrap();
+        let port = find(id).unwrap();
+        let input = Arc::new(vec![7_u8; 4096]);
+        let held = Arc::downgrade(&input);
+        let call = port.start(
+            Some(|turn| assert!(unpoisoned(&QUEUED).replace(turn).is_none())),
+            false,
+            cleanup,
+            async move {
+                drop(input);
+                panic!("cancelled function ran")
+            },
+        );
+        let mut reply = Reply::detached();
+        let mut request = call.to_le_bytes().to_vec();
+        request.extend([1, 1]);
+        super::super::serve(super::super::CANCEL, id, &request, &mut reply)
+            .map_err(|e| e.reason)
+            .unwrap();
+        assert!(held.upgrade().is_some());
+        assert!(next(&port).is_none());
+        let mut turn = unpoisoned(&QUEUED).take().unwrap();
+        assert!(
+            turn.as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_ready()
+        );
+        assert!(held.upgrade().is_none());
+        assert_eq!(reply.spilled, b"discarding");
+        let receipt = next(&port).unwrap();
+        assert_eq!(receipt[0], STOPPED);
+        assert_eq!(receipt[4..], call.to_le_bytes());
+        assert!(next(&port).is_none());
+        close(id);
+    }
+}
+
 // Model the wire handoff. Until the host accepts an answer the reply owns
 // the handles and dropping it must release them.
 fn next(port: &Port) -> Option<Vec<u8>> {
@@ -50,7 +94,10 @@ fn cancellation_releases_only_unread_results() {
         if delivered {
             next(&port).unwrap();
         }
-        assert!(matches!(port.cancel(call, true), Stop::Started));
+        assert!(matches!(
+            port.cancel(call, Receipts::Started),
+            Stop::Started
+        ));
         if delivered {
             assert!(port.object::<u32>(key).is_ok_and(|value| *value == 42));
             port.release(key);

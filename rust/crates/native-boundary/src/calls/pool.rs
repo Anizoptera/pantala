@@ -40,6 +40,23 @@ const NOTIFIED: u8 = 4;
 // keeps it, so even a waker retained past delivery cannot schedule work.
 const CLAIMED: u8 = 8;
 
+// The action owns the only wakeup needed after the port records its decision.
+pub(super) enum CancellationAction {
+    Discard(Arc<Task>),
+    RequestCleanup(Cancellation),
+    Interrupt(Arc<Task>),
+}
+
+impl CancellationAction {
+    pub(super) fn wake(self) {
+        match self {
+            Self::RequestCleanup(stop) => stop.request(),
+            // Destructors belong to the executor, even before first poll.
+            Self::Discard(task) | Self::Interrupt(task) => submit(task),
+        }
+    }
+}
+
 impl Task {
     pub(super) fn new(
         work: Work,
@@ -62,19 +79,16 @@ impl Task {
         self.cancellation.is_some()
     }
 
-    /// Drop the work where it next awaits, or before it starts. Work that ends itself is only told.
-    /// Returns whether it had started.
-    pub(super) fn cancel(self: &Arc<Self>) -> bool {
-        let before = self.stage.fetch_or(CANCELLED, Ordering::AcqRel);
-        if let Some(cancellation) = &self.cancellation
-            && before & STARTED != 0
-        {
-            cancellation.request();
-            return true;
+    /// Decide who won first entry under the port lock. The executor may
+    /// reenter the port, so return the wakeup for use after unlocking.
+    pub(super) fn cancel(self: &Arc<Self>) -> CancellationAction {
+        if self.stage.fetch_or(CANCELLED, Ordering::AcqRel) & STARTED == 0 {
+            CancellationAction::Discard(self.clone())
+        } else if let Some(stop) = &self.cancellation {
+            CancellationAction::RequestCleanup(stop.clone())
+        } else {
+            CancellationAction::Interrupt(self.clone())
         }
-        // The pool drops it, so code that runs on drop cannot block JavaScript.
-        submit(self.clone());
-        before & STARTED != 0
     }
 
     fn run(self: Arc<Self>) {

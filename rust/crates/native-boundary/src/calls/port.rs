@@ -141,9 +141,18 @@ const DONE: u8 = 1;
 const ASKED: u8 = 2;
 const STOPPED: u8 = 3;
 
+/// Older clients only understand a receipt for work that had started.
+pub(super) enum Receipts {
+    None,
+    Started,
+    All,
+}
+
 /// What JavaScript learns when it cancels a call.
 pub(super) enum Stop {
     NeverStarted,
+    /// No effect, but the executor still holds the unpolled future.
+    Discarding,
     Started,
     /// It still runs. An event follows once it let go of everything.
     StillRunning,
@@ -266,7 +275,7 @@ pub(super) fn close(id: u32) {
     );
     port.ready.notify_all();
     for task in left.tasks.into_values() {
-        task.cancel();
+        task.cancel().wake();
     }
     for question in left.questions.into_values() {
         if let Some(waker) = question.waker {
@@ -407,42 +416,39 @@ impl Port {
         id
     }
 
-    /// Stop a call. One that ends itself still answers. `follow` asks for an event once the work of
-    /// one that started has ended.
-    pub(super) fn cancel(&self, id: u32, follow: bool) -> Stop {
+    /// Only a started cleanup still owes an answer. For other tasks record
+    /// the receipt before the executor can drop the last input and signal us.
+    pub(super) fn cancel(&self, id: u32, receipts: Receipts) -> Stop {
+        use pool::CancellationAction::{Discard, Interrupt, RequestCleanup};
         let mut state = unpoisoned(&self.state);
-        let task = match state.tasks.get(&id) {
-            Some(task) if task.ends_itself() => Some(task.clone()),
-            _ => state.tasks.remove(&id),
+        let action = state.tasks.get(&id).map(pool::Task::cancel);
+        let stop = match &action {
+            Some(Discard(_)) if matches!(receipts, Receipts::All) => Stop::Discarding,
+            Some(Discard(_)) => Stop::NeverStarted,
+            Some(Interrupt(_)) if !matches!(receipts, Receipts::None) => Stop::StillRunning,
+            Some(Interrupt(_) | RequestCleanup(_)) | None => Stop::Started,
         };
-        // Before the task can end, or its last drop would find nobody interested.
-        let leaving = follow && task.as_ref().is_some_and(|task| !task.ends_itself());
-        if leaving {
+        if matches!(stop, Stop::Discarding | Stop::StillRunning) {
             state.leaving.insert(id);
         }
         // Nobody will read an answer that is already on its way.
-        let unread = if task.is_none() {
-            state.withdraw(id)
-        } else {
-            None
+        let unread = match action {
+            None => state.withdraw(id),
+            Some(RequestCleanup(_)) => None,
+            Some(_) => {
+                state.tasks.remove(&id);
+                None
+            }
         };
         // This may have been the last answer the waiting thread was there for.
         state.rung = true;
         self.ready.notify_one();
         drop(state);
         drop(unread);
-        // A finished call has no task left, so it certainly started.
-        if !task.is_none_or(|task| task.cancel()) {
-            let mut state = unpoisoned(&self.state);
-            state.tasks.remove(&id);
-            state.leaving.remove(&id);
-            return Stop::NeverStarted;
+        if let Some(action) = action {
+            action.wake();
         }
-        if leaving {
-            Stop::StillRunning
-        } else {
-            Stop::Started
-        }
+        stop
     }
 
     /// Give an object to JavaScript.

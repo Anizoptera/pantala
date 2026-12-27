@@ -709,6 +709,19 @@ for (const binding of [
   let answer!: (value: number) => void;
   const asked = new Promise<number>((resolve) => (answer = resolve));
   const running = service.sumAnswers([1], () => asked);
+  if (opened.route === "Wasm") {
+    // Neither task can be polled until this stack returns. The first
+    // still owns its input even though the function will never run.
+    const stop = new AbortController();
+    const input = new Float32Array(16_384);
+    const queued = service.runningTotal(input, stop.signal);
+    stop.abort();
+    const competing = service.runningTotal(input);
+    await Promise.all([
+      assert.rejects(queued, { name: "AbortError", effect: "none" }),
+      assert.rejects(competing, { effect: "none", message: /inputLimit/ }),
+    ]);
+  }
   // The target byte count is known from the list length, even when the elements
   // are getters. Admission after copying would run them for a request that cannot fit.
   let reads = 0;

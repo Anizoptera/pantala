@@ -425,9 +425,15 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
         }
         CANCEL => {
             let (call, rest) = number()?;
-            let stop = self::port(port.as_ref())?.cancel(call, rest.first() == Some(&1));
+            let receipts = match rest {
+                [1, 1, ..] => port::Receipts::All,
+                [1, ..] => port::Receipts::Started,
+                _ => port::Receipts::None,
+            };
+            let stop = self::port(port.as_ref())?.cancel(call, receipts);
             reply.bytes(match stop {
                 port::Stop::NeverStarted => b"false",
+                port::Stop::Discarding => b"discarding",
                 port::Stop::Started => b"true",
                 port::Stop::StillRunning => b"later",
             });

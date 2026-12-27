@@ -450,11 +450,10 @@ export function openService<T extends object>(
           let runsOn: boolean;
           try {
             // Read before reentry.
-            const reply = decoder.decode(
-              request(CANCEL, encodedId(id, holds === undefined ? 0 : 1)),
-            );
-            didStart = reply !== "false";
-            runsOn = reply === "later";
+            const reply = decoder.decode(request(CANCEL, encodedId(id, holds !== undefined)));
+            // An unpolled future can own input without having run any user code.
+            didStart = reply !== "false" && reply !== "discarding";
+            runsOn = reply === "later" || reply === "discarding";
           } catch (cause) {
             // An unconfirmed stop must not interrupt other users of this signal.
             recipient.finish();
