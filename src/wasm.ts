@@ -55,7 +55,7 @@ function capture(imports: WasmImports) {
 }
 
 /** What a projection can use of the instance it was called for. */
-type WasmInstance = {
+export type WasmInstance = {
   readonly memory: { readonly buffer: ArrayBuffer } | undefined;
   /** Runs when the service closes. Set it while projecting. */
   release?: () => void;
@@ -66,9 +66,13 @@ function incompatibleModule(
   build: WebAssembly.Module,
   exports: ReadonlyMap<string, WasmSignature>,
   imports: ReturnType<typeof capture>,
+  needsMemory: boolean,
 ) {
+  const declared = WebAssembly.Module.exports(build);
+  if (needsMemory && !declared.some(({ kind, name }) => kind === "memory" && name === "memory"))
+    return "missing Wasm memory export";
   const callable = new Set<string | false>(
-    WebAssembly.Module.exports(build).map(({ kind, name }) => kind === "function" && name),
+    declared.map(({ kind, name }) => kind === "function" && name),
   );
   if ([...exports.keys()].some((name) => !callable.has(name))) return "missing Wasm export";
   for (const { module, name, kind } of WebAssembly.Module.imports(build)) {
@@ -84,7 +88,7 @@ export function moduleBinding(
   required: Record<string, WasmSignature>,
   imports: WasmImports,
   project: (methods: unknown, instance: WasmInstance) => object,
-  later = false,
+  { memory: needsMemory = false, later = false } = {},
 ) {
   // A function waits until this route is needed. Most opens never get here.
   let pending = typeof given === "function" ? (given as () => WasmSource) : undefined;
@@ -93,6 +97,7 @@ export function moduleBinding(
   let checking: Promise<string | undefined> | undefined;
   let refusal: string | undefined;
   const fields = capture(imports);
+  const memoryChecks: (() => boolean)[] = [];
   const exports = new Map<string, WasmSignature>();
   for (const [name, sig] of Object.entries(required)) exports.set(name, signature(sig));
   if (!exports.size || exports.has("close") || exports.has("then"))
@@ -102,7 +107,7 @@ export function moduleBinding(
       // A mutable subview can be replaced during compilation. Copy only its span.
       source = new Uint8Array(build);
     } else if (Object.prototype.toString.call(build) === "[object WebAssembly.Module]") {
-      refusal = incompatibleModule(build, exports, fields);
+      refusal = incompatibleModule(build, exports, fields, needsMemory);
       compiled = build;
     } else
       throw new TypeError(
@@ -118,12 +123,22 @@ export function moduleBinding(
   }
   function verify(module: WebAssembly.Module) {
     // A synchronous reader can finish while asynchronous compilation is pending.
-    if (!source) return refusal;
-    refusal = verifySignatures(source, exports, fields);
+    if (!source) return ready();
+    refusal = verifySignatures(source, exports, fields, needsMemory, memoryChecks);
     // A refused plan needs only its verdict on reuse, never the compiled code.
     if (!refusal) compiled = module;
     source = undefined;
-    return refusal;
+    return ready();
+  }
+
+  function ready() {
+    if (refusal) return refusal;
+    // A caller can grow a memory between opens. Once it fits it cannot
+    // shrink or change its maximum or sharing, so discard that check.
+    while (memoryChecks.length) {
+      if (!memoryChecks.at(-1)!()) return "incompatible Wasm memory";
+      memoryChecks.pop();
+    }
   }
 
   function instantiate() {
@@ -211,14 +226,14 @@ export function moduleBinding(
     later,
     check() {
       const unread = unverified();
-      return unread ? verify(new WebAssembly.Module(unread)) : refusal;
+      return unread ? verify(new WebAssembly.Module(unread)) : ready();
     },
     checkAsync() {
-      if (checking) return checking;
+      // Reuse even a rejected compilation without delaying its delivery
+      // behind withdrawal. Only a failed memory fit can change later.
       const unread = unverified();
-      return (checking = unread
-        ? WebAssembly.compile(unread).then(verify)
-        : Promise.resolve(refusal));
+      if (!unread) return Promise.resolve(ready());
+      return (checking ??= WebAssembly.compile(unread).then(verify));
     },
   });
 }

@@ -14,7 +14,7 @@ import type {
 import { withEffect } from "./explained";
 import { rollBack } from "./release";
 import { fromScalar, scalar } from "./layout";
-import { moduleBinding } from "./wasm";
+import { moduleBinding, type WasmInstance } from "./wasm";
 
 /** A function a Blood library marks with `@export`. */
 export type BloodFunction = {
@@ -194,7 +194,10 @@ export function bloodModule<const D extends BloodDeclarations>(
       ),
       result: returns === "void" ? "void" : carrier(returns, name),
     };
-  return moduleBinding(source, { ...required, ...moduleRuntime }, {}, (exports, { memory }) => {
+  const abi = { ...required, ...moduleRuntime };
+  return moduleBinding(source, abi, {}, project, { memory: true }) as Binding<CLibrary<D>>;
+
+  function project(exports: unknown, { memory }: WasmInstance) {
     if (!memory) throw new Error("The module does not export its memory.");
     const calls = exports as Record<string, (...raw: unknown[]) => number | bigint | undefined>;
     const { __blood_last_trap_ptr: lastCrash } = calls;
@@ -296,7 +299,7 @@ export function bloodModule<const D extends BloodDeclarations>(
       };
     }
     return Object.fromEntries(functions.map(([name, form]) => [name, method(name, form)]));
-  }) as Binding<CLibrary<D>>;
+  }
 }
 
 // A leading BOM belongs to the returned string. Missing terminators and

@@ -14,10 +14,32 @@ export function isFunctionImport(
   return "parameters" in field;
 }
 
+// JS reflection hides a memory's maximum. Link just its validated type
+// against the caller's memory. This module has no code or data segments,
+// so even a successful link cannot run startup or change caller bytes.
+function acceptsMemory(type: Uint8Array, memory: WebAssembly.Memory) {
+  // One import with two empty names and kind 2. A memory32 descriptor
+  // fits in three u32 encodings, so the section length takes one byte.
+  const contract = new WebAssembly.Module(
+    new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 2, 4 + type.length, 1, 0, 0, 2, ...type]),
+  );
+  return () => {
+    try {
+      void new WebAssembly.Instance(contract, { "": { "": memory } });
+      return true;
+    } catch (error) {
+      if (error instanceof WebAssembly.LinkError) return false;
+      throw error;
+    }
+  };
+}
+
 export function verifySignatures(
   bytes: Uint8Array,
   exports: ReadonlyMap<string, WasmSignature>,
   imports: Record<string, Record<string, WasmSignature | WebAssembly.Memory>>,
+  needsMemory: boolean,
+  memoryChecks: (() => boolean)[],
 ): string | undefined {
   let offset = 8;
   function byte() {
@@ -90,11 +112,12 @@ export function verifySignatures(
           }
           case 2: {
             if (isFunctionImport(expected)) return "expected imported memory";
+            const start = offset;
             const flags = index();
             if (flags > 3) return "unsupported memory layout";
             index();
             if (flags & 1) index();
-            // The engine checks the actual memory limits and sharing at link.
+            memoryChecks.push(acceptsMemory(bytes.subarray(start, offset), expected));
             break;
           }
           default:
@@ -106,14 +129,15 @@ export function verifySignatures(
     } else if (id === 7) {
       // Validation guarantees unique export names. Count matches without
       // copying or consuming the signatures needed for every instance.
-      let missing = exports.size;
+      let missing = exports.size + Number(needsMemory);
       for (let n = index(); n > 0; n--) {
         const key = name(),
           kind = byte(),
           ref = index();
         const expected = exports.get(key);
-        if (!expected) continue;
-        if (kind !== 0 || !matches(functions[ref], expected)) return "incompatible Wasm export";
+        if (expected) {
+          if (kind !== 0 || !matches(functions[ref], expected)) return "incompatible Wasm export";
+        } else if (!needsMemory || key !== "memory" || kind !== 2) continue;
         if (!--missing) return;
       }
       break;

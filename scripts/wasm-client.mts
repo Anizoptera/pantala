@@ -8,7 +8,7 @@ import { bloodModule } from "native-boundary/blood";
 process.exitCode = 1;
 
 // Data writes 'X' at zero, start sets an instance global from env.answer(),
-// next adds another answer, fail calls answer then traps. The memory is shared.
+// next adds another answer, fail calls answer then traps. Instances can use the same memory.
 const bytes = new Uint8Array(
   Buffer.from(
     "AGFzbQEAAAABCAJgAAF/YAAAAh0CA2VudgZhbnN3ZXIAAANlbnYGbWVtb3J5AgEBAgMEAwEAAQYGAX8BQQALBw8CBG5leHQAAgRmYWlsAAMIAQEKGwMGABAAJAALCwAjABAAaiQAIwALBgAQABoACwsHAQBBAAsBWAAdBG5hbWUBEAIABmFuc3dlcgEFc3RhcnQHBAEAAW4=",
@@ -27,6 +27,38 @@ const fail = { parameters: [], result: "void" } as const;
 const makeMemory = () => new WebAssembly.Memory({ initial: 1, maximum: 2 });
 const first = (memory: WebAssembly.Memory) => new Uint8Array(memory.buffer)[0];
 const answering = (call: () => number) => ({ ...next, failure: -1, call });
+
+// The module imports one to two pages without threads. Mismatches
+// must leave a viable alternative reachable without running start.
+{
+  const small = new WebAssembly.Memory({ initial: 0, maximum: 2 });
+  const other = makeMemory();
+  const build = (memory: WebAssembly.Memory) =>
+    wasmBinding(bytes, { next }, { env: { memory, answer: answering(() => 4) } });
+  const plan = prefer(
+    build(new WebAssembly.Memory({ initial: 1, maximum: 3 })),
+    build(new WebAssembly.Memory({ initial: 1, maximum: 2, shared: true })),
+    build(small),
+    build(other),
+  );
+  const fallback = await openService(plan);
+  assert(fallback.ok);
+  assert.deepEqual(
+    fallback.steps.map((step) => step.status),
+    ["blocked", "blocked", "blocked", "ready"],
+  );
+  assert.equal(first(other), 88);
+  fallback.value.close();
+  small.grow(1);
+  const cached = cachedBinding(plan)();
+  assert(cached.ok);
+  assert.equal(first(small), 88);
+  new Uint8Array(small.buffer)[0] = 0;
+  const grown = await openService(plan);
+  assert(grown.ok);
+  assert.equal(first(small), 88);
+  grown.value.close();
+}
 
 const compileFailed = (cause: unknown) => assert(cause instanceof WebAssembly.CompileError);
 
@@ -265,17 +297,40 @@ export function rejectNarrowFallback(
 // Blood ABI fixture. The bump allocator traps on length 13 and free traps
 // on 17. write stores 42 at p+1 then traps or reads q. echo and bad return
 // their pointer unchanged. Memory ends in ff 00 61 62.
-const loans = bloodModule(
-  Buffer.from(
-    "AGFzbQEAAAABHAVgAn9/AX9gAn9/AGAAAX9gA39/fwF/YAF/AX8DBwYAAQIDBAQFAwEAAQYHAX8BQcAACwdSBwZtZW1vcnkCAAtibG9vZF9hbGxvYwAACmJsb29kX2ZyZWUAARVfX2Jsb29kX2xhc3RfdHJhcF9wdHIAAgV3cml0ZQADBGVjaG8ABANiYWQABQpJBhQAIABBDUYEQAALIwAjACAAaiQACwsAIAFBEUYEQAALCwQAQQQLFwAgAEEBakEqOgAAIAIEQAALIAEtAAALBAAgAAsEACAACwsSAgBBBAsBCQBB/P8DCwT/AGFiAA4EbmFtZQcHAQAEbmV4dA==",
-    "base64",
-  ),
-  {
-    write: { args: ["bytes", "bytes", "i32"], returns: "i32" },
-    echo: { args: ["cstring"], returns: "cstring" },
-    bad: { args: ["u32"], returns: "cstring" },
-  },
+const loanBytes = Buffer.from(
+  "AGFzbQEAAAABHAVgAn9/AX9gAn9/AGAAAX9gA39/fwF/YAF/AX8DBwYAAQIDBAQFAwEAAQYHAX8BQcAACwdSBwZtZW1vcnkCAAtibG9vZF9hbGxvYwAACmJsb29kX2ZyZWUAARVfX2Jsb29kX2xhc3RfdHJhcF9wdHIAAgV3cml0ZQADBGVjaG8ABANiYWQABQpJBhQAIABBDUYEQAALIwAjACAAaiQACwsAIAFBEUYEQAALCwQAQQQLFwAgAEEBakEqOgAAIAIEQAALIAEtAAALBAAgAAsEACAACwsSAgBBBAsBCQBB/P8DCwT/AGFiAA4EbmFtZQcHAQAEbmV4dA==",
+  "base64",
 );
+const loanFunctions = {
+  write: { args: ["bytes", "bytes", "i32"], returns: "i32" },
+  echo: { args: ["cstring"], returns: "cstring" },
+  bad: { args: ["u32"], returns: "cstring" },
+} as const;
+const loans = bloodModule(loanBytes, loanFunctions);
+// Only the memory export name differs. Starting this build would commit
+// the search to a module that can never exchange the requested bytes.
+const hidden = Uint8Array.from(loanBytes);
+const offset = loanBytes.indexOf("memory");
+assert(offset > 0);
+hidden[offset] = 77;
+const wrongKind = Uint8Array.from(loanBytes);
+wrongKind[offset + "memory".length] = 0; // Export function zero under the memory name.
+for (const source of [
+  hidden,
+  wrongKind,
+  new WebAssembly.Module(hidden),
+  new WebAssembly.Module(wrongKind),
+]) {
+  const plan = prefer(bloodModule(source, loanFunctions), loans);
+  const opened = await openService(plan);
+  assert(opened.ok);
+  assert.deepEqual(
+    opened.steps.map((step) => step.status),
+    ["blocked", "ready"],
+  );
+  assert.equal(opened.value.echo("second"), "second");
+  opened.value.close();
+}
 async function borrow() {
   const opened = await openService(loans);
   if (!opened.ok) throw opened.error;

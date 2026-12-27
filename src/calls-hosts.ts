@@ -165,6 +165,6 @@ export function wasmCallsBinding<T extends object>(
       instance.release = service.release;
       return service.exports;
     },
-    true,
+    { memory: true, later: true },
   ) as Binding<T>;
 }

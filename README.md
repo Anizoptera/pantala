@@ -370,7 +370,9 @@ try {
 
 The module must define what the callback's failure reply means. A throw, promise or invalid reply sends that value to Wasm and fails the enclosing JS call. Startup can [write memory before trapping](docs/measurements.md#what-the-hosts-do). Never replay that open.
 
-The binding snapshots the byte span and checks signatures before startup. For a compiled module it checks names and distinguishes functions from memory. Use signed i32 numbers, signed i64 bigints, f32 or f64 numbers and single or void results. Imported memory is caller-owned. Refresh views after growth. Compilation can be shared across fresh instances. Startup and calls run synchronously, so isolate unbounded work on a worker.
+The binding snapshots the byte span and checks signatures, imported memory limits and sharing before startup. For a compiled module it checks names and distinguishes functions from memory. The host can still reject hidden limits during startup, ending the search. Blood and generated services require a memory export named `memory` in either form.
+
+Use signed i32 numbers, signed i64 bigints, f32 or f64 numbers and single or void results. Imported memory is caller-owned. Refresh views after growth. A fresh open checks whether a previously undersized memory now fits. Compilation can be shared across fresh instances. Startup and calls run synchronously, so isolate unbounded work on a worker.
 
 For offsets or handles, pass a fourth argument to `wasmBinding`, a projection from checked exports to domain methods. Create the handle table **inside** that projection, once per instance. Give the caller opaque objects and resolve them only through that table. Retire a handle before release. A new view after growth cannot prove that the allocation is still live. Startup has already run, so projection failure stops selection.
 
