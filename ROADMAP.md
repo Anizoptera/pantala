@@ -6,6 +6,11 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 ## Readiness before release
 
+- [ ] Check packed replies against the producer's wire format. Reject truncated payloads and invalid references before publishing handles or bytes. Edits: shared decoder and reply tests.
+- [ ] Check native callback ownership through registration, withdrawal and close. Compare repeated subscriptions with the System calls consumer. Edits: C binding and client if ownership differs.
+- [ ] Check cancellation at the head, middle and tail of a full port. Preserve survivor order, stop receipts and prompt handle release. Edits: Rust port and lifetime tests.
+- [ ] Compare generated declarations with independent upstream fixtures, including feature coverage and direction-specific names. Edits: type generator and compatibility notes for any mismatch.
+- [ ] Trace the [consumer checks](docs/compatibility.md#before-you-call-something-covered) to the current callers. Separate direct use, isolated trials and missing evidence. Edits: compatibility notes.
 - [ ] Keep [cold direct opens above 4 ms](docs/measurements.md#turns-of-about-2-ms) visible on Bun and Deno. The Service read-only job also missed a parent frame through worker exit. On recurrence, correlate the parent scheduling trace with worker start, delivery and exit. Other payloads need their own receipt and shutdown measurements before any frame claim.
 - [ ] On recurrence of a Node addon or Deno automatic callback gap above 32 ms, correlate the host scheduling trace with delivery and the reply after await. [Timing both](docs/measurements.md#turns-of-about-2-ms) did not reproduce the miss. Keep the original errors visible.
 
