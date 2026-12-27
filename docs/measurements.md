@@ -61,6 +61,19 @@ One pass gives no percentile. Bun Wasm also spent 6.25 ms of thread CPU submitti
 
 To isolate addon loading, bracket `createRequire(file)(file)` inside `exportsInUse` with the thread clock. In two fresh Bun processes on `ea1de9e` during a Linux build, the loader took 3.00 and 4.19 ms of CPU. The rest of opening after it returned took 3.03 ms each time. This includes projection and starting the waiter. Passing already loaded exports saves a lookup but cannot move the whole opening off the caller's thread. A synchronous method or immediate callback must stay with its owner. For isolation, open and use the service inside the application worker that owns those calls.
 
+**Worker isolation still charges the sender and receiver.** With the same `a992097` archive and binaries, put both services and callbacks in one application worker. Measure the parent's thread CPU between 1 ms ticks including submission and receipt. Peak intervals in ms across the four routes, one process per route. Compare every running total after mutating the original immediately where retained. Compare both 10,000-row replies with the producer's JSON inside the worker, then check every ID at the receiver.
+
+| Parent operation | Bun | Node | Deno |
+|---|---:|---:|---:|
+| Start worker and open both services | 3.32 | 1.37 | 2.61 |
+| Send one million numbers as a plain list | 0.79 | 4.69 | 5.65 |
+| Send a Float32Array and retain it | 0.40 | 1.59 | 0.79 |
+| Transfer its buffer | 0.38 | 0.30 | 0.28 |
+| Receive full rows | 2.05 | 7.73 | 7.14 |
+| Receive IDs alone in a transferred Uint32Array | 0.10 | 1.02 | 0.30 |
+
+These are different ownership and output contracts. Returning IDs cannot substitute for delivering rows. Include message latency separately. Node addon startup left a 40.01 ms parent gap, and Deno Wasm transfer left 39.97 ms. Worker isolation alone cannot certify a frame.
+
 **Compare the same routes at different loads.** With the package below and `compare-routes.mts` from `df4d5a6`, the package-free timer control peaked at 7.19 ms on Bun, 3.01 on Node and 5.07 on Deno immediately before the comparison. All 11 routes returned correct answers. Bun and Deno Wasm took 2.04 and 1.77 ms of CPU to submit a million numbers. Bun Wasm peaked at 3.84 ms of thread CPU for two ports. Three routes still exited 2. Node Wasm stream and callbacks, Node addon callbacks and Deno FFI stream exceeded 32 ms with at most 0.76 ms of CPU during those gaps.
 
 Run the same host's control in a separate process alongside each route to test whether an earlier control predicts its run. This adds a runnable thread. In one full pass all answers matched and thread CPU peaked at 3.55 ms. Bun automatic FFI and addon callbacks crossed 32 ms (55.38 and 44.93 ms with 0.63 and 0.44 ms of thread CPU). Their controls reached 106.18 and 22.05 ms. The set of late routes changed. Neither the check before a run nor a concurrent process can certify availability of the serving thread. Keep each error even when the same route passes another time.

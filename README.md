@@ -66,6 +66,7 @@ const search = cachedBinding(
 - **Upgrading generated services.** Upgrade the Rust crate and JS runtime together, rebuild the library and run `cargo test` to regenerate the tables. The runtime compares signatures and nested type fingerprints before handing out a service. Loading can still run initializers. Comments do not affect the check. Handwritten `impl TS`, `Serialize` or `Deserialize` can change the wire format without changing the fingerprint.
 - **After a panic.** A caught native unwind can leave the service callable. Its error can include the panic message unless the service [withholds it](#objects-promises-and-callbacks). An abort ends the process. A trapped Wasm service refuses further calls. Close it and open a new instance from the same binding. Keeping the binding retains compiled code without keeping the closed instance alive.
 - **Blocking.** An ordinary function runs on the calling thread. Use an `async fn` for long native work. In this Wasm build an async function still runs on the JS thread between yields. Move blocking work to a worker.
+- **Frame-sensitive callers.** Open and use the service in the same worker as its immediate callbacks. [Copying a large list or reply](docs/measurements.md#turns-of-about-2-ms) between threads can itself miss a frame. Send typed arrays when available. Transfer a buffer only if you own all its views and can give them up. Return just the fields the caller needs.
 
 ### In a browser or a Cloudflare Worker
 
