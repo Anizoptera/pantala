@@ -31,43 +31,42 @@ export function stream(
       // Another reader may spend the next turn before this one resumes.
       if (!open || at < ready.length) {
         while (turnSpent(false)) await new Promise<void>(nextTurn);
-        if (!open) return { done: true, value: undefined };
+      } else {
+        try {
+          // A pre-close admission may still poll. Later reads can only drain a batch.
+          if (!release) requireOpen();
+          const answer = await source.next(stop.signal);
+          if (!answer.ok) close();
+          else {
+            // An array of numbers is one value, whatever its length.
+            ready = ArrayBuffer.isView(answer.value) ? [answer.value] : answer.value;
+            at = 0;
+          }
+        } catch (error) {
+          // Leaving the loop stops a read on purpose.
+          if (open) {
+            close();
+            throw error;
+          }
+        }
       }
-      return await read(release !== undefined);
+      if (!open) {
+        // A reply may have settled just before return() cancelled the read.
+        if (at < ready.length) {
+          discardUnread(ready, at);
+          ready = [];
+        }
+        return { done: true, value: undefined };
+      }
+      const value = ready[at];
+      ready[at++] = undefined;
+      return { done: false, value };
     } finally {
       // The settled promise owns the delivered item. An idle iterator must not pin
       // its last chunk (or a native handle) until the caller asks for another one.
       if (!--reading) last = undefined;
       release?.();
     }
-  }
-  async function read(admitted: boolean): Promise<IteratorResult<unknown, undefined>> {
-    if (open && at === ready.length) {
-      try {
-        // After shutdown only previously requested reads may poll. Anyone can drain a batch
-        // already delivered to JS, including one that arrived while this pull was queued.
-        if (!admitted) requireOpen();
-        const answer = await source.next(stop.signal);
-        if (!answer.ok) close();
-        // An array of numbers is one value, whatever its length.
-        else [ready, at] = [ArrayBuffer.isView(answer.value) ? [answer.value] : answer.value, 0];
-      } catch (error) {
-        // Leaving the loop stops a read on purpose.
-        if (open) {
-          close();
-          throw error;
-        }
-      }
-    }
-    // A reply may have settled just before return() cancelled the read.
-    if (!open) {
-      discardUnread(ready, at);
-      ready = [];
-      return { done: true, value: undefined };
-    }
-    const value = ready[at];
-    ready[at++] = undefined;
-    return { done: false, value };
   }
   return {
     // Reserve in request order. Waiting for the previous poll first loses reads on service close.
@@ -76,7 +75,7 @@ export function stream(
       const pull = () => take(release);
       reading++;
       const taken = last ? last.then(pull, pull) : pull();
-      // A closed reader can finish inside pull(). Only outstanding
+      // A buffered or closed reader can finish inside pull(). Only outstanding
       // reads need a successor to wait for them.
       if (reading) last = taken;
       return taken;
