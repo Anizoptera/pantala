@@ -171,7 +171,8 @@ fn lost(panic: &(dyn Any + Send)) -> Failure {
 pub struct Reply<'caller> {
     buffer: &'caller mut [MaybeUninit<u8>],
     length: usize,
-    /// The whole reply once it outgrew the buffer.
+    /// Only queued events can have a separate header.
+    prefix: [u8; 12],
     spilled: Vec<u8>,
     /// Released with the reply unless JavaScript got it.
     given: Given,
@@ -192,6 +193,7 @@ impl Reply<'static> {
     pub fn detached() -> Self {
         Self {
             buffer: &mut [],
+            prefix: [0; 12],
             length: 0,
             spilled: Vec::new(),
             given: Given::default(),
@@ -200,6 +202,24 @@ impl Reply<'static> {
 }
 
 impl Reply<'_> {
+    // Only the bytes that outgrew the borrowed room survive this call.
+    fn hold(self) {
+        HELD.set(Some(Reply {
+            buffer: &mut [],
+            ..self
+        }));
+    }
+
+    fn collect(mut self, target: &mut Reply<'_>) {
+        // The wire length includes the header. Ordinary payloads have none.
+        let used = self.length - self.spilled.len();
+        if used != 0 {
+            target.bytes(&self.prefix[..used]);
+        }
+        target.bytes(&self.spilled);
+        self.given.arrived();
+    }
+
     pub fn bytes(&mut self, bytes: &[u8]) {
         let end = self.length + bytes.len();
         if self.spilled.is_empty() {
@@ -518,7 +538,7 @@ pub fn unknown_call<T>(call: u32) -> Result<T, Failure> {
 thread_local! {
     // Reporting a length transfers no objects. Their grants travel with
     // the bytes until collection succeeds or the next call discards them.
-    static HELD: RefCell<Option<(Vec<u8>, Given)>> = const { RefCell::new(None) };
+    static HELD: RefCell<Option<Reply<'static>>> = const { RefCell::new(None) };
 }
 
 /// One exported module.
@@ -618,22 +638,20 @@ pub unsafe fn answer(
     };
     let mut reply = Reply {
         buffer,
-        length: 0,
-        spilled: Vec::new(),
-        given: Given::default(),
+        ..Reply::detached()
     };
     if call == COLLECT {
         // A short destination cannot take ownership. Dropping an abandoned
         // object can run producer code, including a panicking destructor.
         return catch_unwind(AssertUnwindSafe(|| {
-            let Some((bytes, mut given)) = HELD.take() else {
+            let Some(pending) = HELD.take() else {
                 return 0.0;
             };
-            if let Some(room) = reply.buffer.get_mut(..bytes.len()) {
-                room.write_copy_of_slice(&bytes);
-                given.arrived();
+            let length = pending.length;
+            if length <= reply.buffer.len() {
+                pending.collect(&mut reply);
             }
-            bytes.len() as f64
+            length as f64
         }))
         .unwrap_or(f64::NAN);
     }
@@ -657,7 +675,7 @@ pub unsafe fn answer(
     let outcome = conclude(result, &mut reply);
     let length = reply.length;
     if length > reply.buffer.len() {
-        HELD.set(Some((reply.spilled, reply.given)));
+        reply.hold();
     } else {
         reply.given.arrived();
     }

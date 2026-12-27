@@ -114,12 +114,26 @@ impl Event {
             } => (ASKED, 0, id, Some(slot), bytes, given),
             Self::Stopped(id) => (STOPPED, 0, id, None, Vec::new(), Given::default()),
         };
-        target.bytes(&[kind, outcome, 0, 0]);
-        target.bytes(&id.to_le_bytes());
-        if let Some(slot) = slot {
-            target.bytes(&slot.to_le_bytes());
+        let mut header = [0; 12];
+        header[0] = kind;
+        header[1] = outcome;
+        header[4..8].copy_from_slice(&id.to_le_bytes());
+        let used = if let Some(slot) = slot {
+            header[8..].copy_from_slice(&slot.to_le_bytes());
+            12
+        } else {
+            8
+        };
+        // A large event already owns its payload. Keep it intact until
+        // collection instead of copying it just to prepend the header.
+        if used + bytes.len() > target.buffer.len() {
+            target.length = used + bytes.len();
+            target.prefix = header;
+            target.spilled = bytes;
+        } else {
+            target.bytes(&header[..used]);
+            target.bytes(&bytes);
         }
-        target.bytes(&bytes);
         // Only a successful handoff through answer() commits the handles.
         target.given = given;
     }
@@ -593,7 +607,7 @@ impl Port {
             );
         };
         let length = arguments.spilled.len() as u32;
-        super::HELD.set(Some((arguments.spilled, arguments.given)));
+        arguments.hold();
         ANSWERED.set(None);
         invoke(slot, length);
         ANSWERED

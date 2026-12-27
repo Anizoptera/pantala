@@ -85,8 +85,9 @@ fn next(port: &Port) -> Option<Vec<u8>> {
     if !port.next(&mut reply) {
         return None;
     }
-    reply.given.arrived();
-    Some(reply.spilled)
+    let mut collected = Reply::detached();
+    reply.collect(&mut collected);
+    Some(collected.spilled)
 }
 
 #[test]
