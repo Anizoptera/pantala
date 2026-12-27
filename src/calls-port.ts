@@ -343,9 +343,8 @@ function workerPort(
         eval: true,
         workerData: { ...library, call, room: ROOM, onDemand: !!canClose, nested: !isMainThread },
       });
-      // The waiter loads its own copy after the service has opened.
-      // It can fail then, or exit without a JS error. Normal close
-      // disarms both signals before the worker reports its exit.
+      // Binding can fail after open, and the waiter can exit without a JS
+      // error. Normal close disarms both signals before the exit event.
       const lost = (cause: unknown) => {
         if (detach()) hooks.interrupt(cause);
       };

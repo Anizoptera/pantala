@@ -10,8 +10,6 @@ Run each route in a fresh process. Match `gapStartEpochMs` and `gap` to the same
 
 ### Opening and ownership
 
-- [ ] Prevent delayed Rust replies from entering a terminated Bun worker. The Linux x64 FFI client crashed during worker termination. Require overlapping completion and termination, natural exit, object release and a usable surviving port. Edits: src/calls-port.ts, scripts/worker-client.mts, README.md, docs/boundary.md.
-
 The [cold-file comparison](docs/measurements.md#turns-of-about-2-ms) separates direct entry from parent responsiveness. The maintainer decides whether interactive callers must own startup before interaction. Preserve the direct API and report startup separately in either case.
 
 - [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms. Separate first use of a file, a new binding and a new owner. Each host's FFI loader and both Bun addon loaders crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry.
