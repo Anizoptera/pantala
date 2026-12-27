@@ -43,7 +43,7 @@ A loader's own error can name private paths. It stays in `error.causes`, and the
 - **A service** refuses new calls, answers accepted ones and drops the objects. The generated service counts admissions through both the service and its objects. Let it start closing immediately. Waiting for promises on the outer view first would leave detached methods usable during shutdown.
 - **An object** belongs to the service that made it. JavaScript holds a counted reference. Rust frees it on `close()`, after garbage collection, or when the service or its thread ends, whichever comes first. An answer that never arrives frees the objects inside it.
 - **Memory** lent to a call is borrowed until the call returns. Whatever Rust keeps is copied first, and so is whatever JavaScript receives. A caller may reuse or transfer its buffer as soon as the call was made.
-- **A callback** lives as long as the call that received it.
+- **A generated callback** lives as long as the call that received it. A C registration with `keep: true` lives until the library closes. Each registration retains a wrapper even for the same function. Withdrawal in C does not notify the binding. Bound the number of registrations per opening and wait for C to stop using them before closing.
 
 ## Work that takes time
 
@@ -55,7 +55,7 @@ A loader's own error can name private paths. It stays in `error.causes`, and the
 
 ## Refuse, never guess
 
-Print the checked fields and list elements from an owned snapshot. Printing the original after checking it reads getters twice, and a later field can change an earlier one. A `Map` or `NaN` in JSON is refused. Missing fields are omitted and missing list elements mean `null`. The snapshot costs temporary memory proportional to the JSON structure. The input budget applies after conversion.
+Print the checked fields and list elements from an owned snapshot. Printing the original after checking it reads getters twice, and a later field can change an earlier one. Isolate the encoder's lists from inherited printers. Capture byte spans per occurrence because two fields can share storage yet show different bytes. A `Map` or `NaN` in JSON is refused. Missing fields are omitted and missing list elements mean `null`. Temporary memory scales with the JSON structure and copied spans. The input budget applies after conversion.
 
 ## Revealing less
 

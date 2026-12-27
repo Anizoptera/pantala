@@ -80,6 +80,13 @@ const lost = (kind: string, key: string) =>
 
 const prototypeOf = Object.getPrototypeOf as (value: object) => object | null;
 
+// A caller can install Array.prototype.toJSON even after a list was checked. Keep it
+// off the argument tuple, byte offsets and finished lists. Caller lists still get their hook.
+function wireList<T extends unknown[]>(values: T): T {
+  Object.setPrototypeOf(values, null);
+  return values;
+}
+
 /**
  * The one judge of what crosses inside JSON. It returns what to print, or throws while nothing ran.
  *
@@ -109,8 +116,9 @@ function cross(value: unknown, beside: Beside | undefined, key: string, depth: n
   const plain =
     prototype === Object.prototype || prototype === null || prototypeOf(prototype) === null;
   if (!plain && beside && isUint8Array(value)) {
-    const bytes = byteSpan(value);
-    const place = [beside.length, bytes.length];
+    // A later getter can change this span or return it again with different contents.
+    const bytes = new Uint8Array(byteSpan(value));
+    const place = wireList([beside.length, bytes.length]);
     beside.parts.push(bytes);
     beside.length += bytes.length;
     return place;
@@ -130,7 +138,7 @@ function cross(value: unknown, beside: Beside | undefined, key: string, depth: n
     const length = value.length;
     for (let index = 0; index < length; index++)
       list.push(cross(value[index], beside, String(index), depth + 1));
-    return list;
+    return wireList(list);
   }
   if (!plain) {
     const kind = tag(value);
@@ -154,7 +162,7 @@ function cross(value: unknown, beside: Beside | undefined, key: string, depth: n
 function framed(text: string, beside?: Beside, offset = 0): Uint8Array {
   const json = encoder.encode(text);
   if (!beside && !offset) return json;
-  // Reserve the aligned array prefix here so large nested bytes move only once.
+  // Leave room for aligned arrays so the completed frame needs no second copy.
   const start = beside ? offset + 8 : offset;
   const frame = new Uint8Array(start + json.length + (beside?.length ?? 0));
   frame.set(json, start);
@@ -209,8 +217,8 @@ export function encode(
     text = only;
   } else {
     const json: unknown[] = object === undefined ? [] : [object];
-    // A composite request copies its views into the frame before yielding.
-    const lifetime = share || takes.length > 1 || object !== undefined ? "borrow" : "snapshot";
+    // Only a lone immediate view reaches dispatch without another argument running JS.
+    const lifetime = share && takes.length === 1 ? "borrow" : "snapshot";
     for (const [index, crosses] of takes.entries()) {
       // A missing argument becomes null, which Rust reads as None or refuses.
       // A function has become its number by now.
@@ -220,7 +228,7 @@ export function encode(
     }
     if (json.length) {
       if (form.packs) beside = { parts: [], length: 0 };
-      text = print(service, json, beside) ?? "";
+      text = print(service, wireList(json), beside) ?? "";
       if (!beside?.parts.length) beside = undefined;
     }
   }

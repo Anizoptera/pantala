@@ -123,6 +123,23 @@ export async function checkEveryValue(service: Shapes, direct: boolean) {
     ...(direct ? ([[DIRECT, (value) => answer(service.askJson(() => value))]] as Way[]) : []),
   ];
   const broken: string[] = [];
+  // A later field can install a printer after a list passed validation. It must see
+  // neither the internal argument list nor the encoder's checked copies.
+  const previous = Object.getOwnPropertyDescriptor(Array.prototype, "toJSON");
+  try {
+    const received = service.sameJson({
+      list: [1],
+      get last() {
+        Object.defineProperty(Array.prototype, "toJSON", { configurable: true, value: () => 99 });
+        return true;
+      },
+    });
+    assert.deepStrictEqual(received, { list: [1], last: true });
+    assert.equal(service.sameJson(7), 7);
+  } finally {
+    if (previous) Object.defineProperty(Array.prototype, "toJSON", previous);
+    else Reflect.deleteProperty(Array.prototype, "toJSON");
+  }
   for (const [way, send] of ways) {
     if (way === LATER) continue; // Rust receives this one as a callback error value.
     for (const cause of [Object.freeze(new Error("frozen")), 123]) {

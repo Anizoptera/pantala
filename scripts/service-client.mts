@@ -668,6 +668,31 @@ async function checkJoined(service: { search: TextSearch; documents: DocumentToo
     assert.deepEqual(documents.firstBytes([data, data]), new Uint8Array(size).fill(7));
   }
   assert.equal(documents.firstBytes([]), null);
+  // Each occurrence captures the bytes at its own read, including callback replies.
+  const shared = Uint8Array.of(1);
+  const aliases = [shared, shared];
+  Object.defineProperty(aliases, 1, { get: () => shared.fill(2) });
+  assert.deepEqual(documents.sameNames(aliases), [Uint8Array.of(1), Uint8Array.of(2)]);
+  const ids = [1];
+  Object.defineProperty(ids, 0, {
+    get() {
+      shared.fill(3);
+      return 1;
+    },
+  });
+  assert.equal(search.request(shared, "", 1, null, ids, 1, true), "[2]  1 None [1] 1 true");
+  const echoed = await documents.trade({ name: "", data: shared }, (_, gift) => {
+    gift.close();
+    return {
+      data: shared,
+      get name() {
+        shared.fill(4);
+        return "";
+      },
+    };
+  });
+  assert(echoed.ok);
+  assert.deepEqual(echoed.value.data, Uint8Array.of(3));
   const names = ["text", new Uint8Array([255, 0])] as const;
   assert.deepEqual(documents.sameNames(names), names);
   // @ts-expect-error a list of numbers is no byte array
