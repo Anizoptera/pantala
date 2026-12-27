@@ -1,6 +1,5 @@
-// The law of every crossing: a value arrives as the same value, or the call is refused before Rust
-// runs and the error says so. Examples miss whatever nobody thought of, so the kinds of value come from the host's own list
-// of classes, and each one is tried in every place a value can stand and on every way into Rust.
+// Required JSON must arrive. For additional classes discovered on the host, check for silent
+// changes whenever a call accepts one. A refusal there proves no support for that class.
 import { strict as assert } from "node:assert";
 // @ts-ignore The import exists only there.
 import type { Shapes } from "./shapes.ts";
@@ -13,7 +12,6 @@ function everyKind() {
     ["NaN", Number.NaN],
     ["Infinity", Infinity],
     ["-Infinity", -Infinity],
-    ["-0", -0],
     ["bigint", 1n],
     ["symbol", Symbol("a")],
     ["function", () => 1],
@@ -21,7 +19,6 @@ function everyKind() {
     ["half a surrogate pair", "\ud800"],
     ["invalid Date", new Date(Number.NaN)],
     ["pending promise", new Promise(() => {})],
-    ["null prototype", Object.assign(Object.create(null), { a: 1 })],
     [
       "hidden state",
       new (class {
@@ -38,8 +35,6 @@ function everyKind() {
       })(),
     ],
     ["prints NaN", { toJSON: () => Number.NaN }],
-    ["list with a hole", Array(2)],
-    ["plain", { a: [1, "b", null, true, { c: 0.5 }], "": {}, b: [] }],
   ];
   for (const name of Object.getOwnPropertyNames(globalThis)) {
     if (!/^[A-Z]/.test(name)) continue;
@@ -180,6 +175,26 @@ export async function checkEveryValue(service: Shapes, direct: boolean) {
       assert(reads <= 1, way + " repeated a getter");
     }
   }
+  // Totals hide a route that refuses an entire valid class. Name the required answers
+  // independently of the discovery pass, including the documented JSON normalizations.
+  const plain = { a: [1, "b", null, true, { c: 0.5 }], "": {}, b: [] };
+  for (const [kind, value, expected] of [
+    ["plain", plain, plain],
+    ["null prototype", Object.assign(Object.create(null), { a: 1 }), { a: 1 }],
+    ["missing field", { a: undefined }, {}],
+    ["list with holes", Array(2), [null, null]],
+    ["negative zero", -0, 0],
+    ["null", null, null],
+    ["false", false, false],
+    ["empty text", "", ""],
+  ] as const)
+    for (const [place, put] of places)
+      for (const [way, send] of ways)
+        assert.deepStrictEqual(
+          await send(put(value) as never),
+          put(expected),
+          `${kind} ${place}, ${way}`,
+        );
   let same = 0;
   let refused = 0;
   for (const [kind, value] of everyKind())
@@ -215,6 +230,8 @@ export async function checkEveryValue(service: Shapes, direct: boolean) {
         }
       }
   assert.deepEqual(broken, []);
+  // Keep the discovery pass sensitive to a host that stopped enumerating classes.
+  assert(same > 100 && refused > 100, `${same} arrived and ${refused} were refused`);
   // A value nobody chose finds what chosen ones miss: one fraction in ten needs exact parsing.
   for (const [way, send] of ways) {
     const { numbers, texts } = drawn(4_000);
@@ -222,8 +239,6 @@ export async function checkEveryValue(service: Shapes, direct: boolean) {
     const named = Object.fromEntries(texts.map((text) => ["_" + text, text]));
     assert.deepStrictEqual(await send(named as never), named, way);
   }
-  // Refusing everything would keep the law too.
-  assert(same > 100 && refused > 100, `${same} arrived and ${refused} were refused`);
 
   // Rust's own numbers arrive as they are, whichever way this host and this length choose.
   const odd = [Number.NaN, Infinity, -Infinity, -0, 0.1];
