@@ -65,6 +65,38 @@ fn encode(whole: &Column) -> Result<Vec<u8>, NoColumns> {
     Ok(out)
 }
 
+// Wasm has no worker or clock import. Give the JS driver a chance to
+// deliver siblings and observe cancellation between groups of rows.
+// Borrow exclusively so the executor needs Send on rows, never Sync.
+#[cfg(any(target_family = "wasm", test))]
+pub(super) async fn write_list<T: Serialize>(values: &mut [T]) -> Result<Vec<u8>, NoColumns> {
+    use std::{future::poll_fn, task::Poll};
+    let mut whole = Column::default();
+    let mut elements = Cell {
+        column: &mut whole,
+        depth: 0,
+    }
+    .serialize_seq(Some(values.len()))?;
+    // Match the granularity of the receiving column reader. Each group
+    // costs another poll, so small replies stay on the immediate path.
+    let mut batches = values.chunks_mut(1024);
+    poll_fn(|cx| {
+        if let Some(batch) = batches.next() {
+            for value in batch {
+                elements.push(value)?;
+            }
+        }
+        if batches.len() == 0 {
+            Poll::Ready(Ok(()))
+        } else {
+            cx.waker().wake_by_ref();
+            Poll::Pending
+        }
+    })
+    .await?;
+    encode(&whole)
+}
+
 /// Why a row has no value.
 #[derive(Clone, Copy)]
 #[repr(u8)]

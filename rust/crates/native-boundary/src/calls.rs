@@ -85,6 +85,10 @@ mod pool;
 mod port;
 mod stream;
 
+#[cfg(any(target_family = "wasm", test))]
+#[doc(hidden)]
+pub mod list;
+
 /// The low bits of the first argument name a function or one of the requests below. The rest name
 /// the port, or zero for a call that needs none.
 const CALL_BITS: u32 = 32 - port::PORT_BITS;

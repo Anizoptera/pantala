@@ -47,6 +47,16 @@ For `runningTotal` on release FFI, compare a million ones before and after movin
 
 ## Turns of about 2 ms
 
+**Wasm production.** Compare the stripped release example from `4ba00ff` with the resumable column writer (Wasm SHA-256 `49a9c7a7b1e0b8f11e342d121e3e85adb6a58062924f1e6a79fe9d323b459c40`). Both used packed JS SHA-256 `8a5938813996d87357ef1e458c42783203778471ff82910c09b3a1777b8cdce1`. Two ports, 10,000 rows each, one warmup then ten alternating pairs, values compared with JSON outside timing. Times in ms, sixth sorted observation except for the last column.
+
+| Host | Largest timer gap | First answer | Both answers | Worst thread CPU between ticks across all trials |
+|---|---:|---:|---:|---:|
+| Bun | 4.06 → 2.41 | 5.56 → 5.48 | 9.06 → 8.84 | 4.20 → 2.72 |
+| Node | 5.10 → 2.48 | 11.16 → 9.34 | 14.29 → 13.79 | 4.24 → 2.65 |
+| Deno | 25.90 → 8.57 | 32.83 → 18.38 | 35.06 → 25.28 | 4.40 → 3.77 |
+
+The new writer adds polls. Its sibling can deliver a single row before the large reply and cancel that reply on the same port. The Deno timer still exceeded 8 ms. A CPU interval below 4 ms establishes neither continuous availability nor a bound for one expensive row.
+
 **The 4 ms goal is unmet.** With the stripped release examples from `761d98b` and the shorter column slice (packed JS SHA-256 `590bdcfe81aadf23a9e75372d508c7b4f93d43cb912a4b2d56251ffb13b5a829`), the [route comparison](../scripts/compare-routes.mts) saw 7.02 ms of thread CPU between ticks on Bun Wasm for two ports. A million plain numbers on Node Wasm took 6.70 ms just to submit. Bun automatic FFI had a 66.17 ms callback gap with 0.13 ms of thread CPU. Keep the error visible even when the thread did little work. One pass per route cannot isolate scheduling, GC or time waiting on another thread.
 
 Compare two concurrent 10,000-row replies against the JSON result, checking order and values after timing. Alternate the packed clients in one process, one warmup then ten pairs. Each cell gives the sixth sorted sample in ms, 2 → 0.5 ms for resumable decoding only. Count gaps from submission through settlement with a 1 ms timer.

@@ -490,7 +490,7 @@ fn one_call(
     let (run, value, error) = match result_sides(&returned) {
         None => {
             let answer = answers(&returned);
-            let write = write(krate, &answer, is_object(&returned));
+            let write = write(krate, &answer, is_object(&returned), wait.is_some());
             (
                 quote!({ let value = #call; #write #krate::calls::Outcome::Value }),
                 returned,
@@ -498,11 +498,20 @@ fn one_call(
             )
         }
         Some((value, error)) => {
-            let write_value = write(krate, &answers(&value), is_object(&value));
+            let write_value = write(krate, &answers(&value), is_object(&value), wait.is_some());
             (
-                quote!(match #call {
-                    ::core::result::Result::Ok(value) => { #write_value #krate::calls::Outcome::Value }
-                    ::core::result::Result::Err(value) => { reply.json(port, &value)?; #krate::calls::Outcome::Error }
+                // End the match before an encoder can suspend. The error
+                // type need not be Send even when the producer future is.
+                quote!({
+                    let value = match #call {
+                        ::core::result::Result::Ok(value) => value,
+                        ::core::result::Result::Err(error) => {
+                            reply.json(port, &error)?;
+                            return ::core::result::Result::Ok(#krate::calls::Outcome::Error);
+                        }
+                    };
+                    #write_value
+                    #krate::calls::Outcome::Value
                 }),
                 value,
                 Some(error),
@@ -676,9 +685,9 @@ fn decode(krate: &TokenStream, arguments: &[Argument]) -> TokenStream {
     quote!(#split #read #(#find)*)
 }
 
-fn write(krate: &TokenStream, wire: &Wire, always: bool) -> TokenStream {
+fn write(krate: &TokenStream, wire: &Wire, always: bool, later: bool) -> TokenStream {
     match wire {
-        Wire::Stream(_) => write(krate, &Wire::Object, true),
+        Wire::Stream(_) => write(krate, &Wire::Object, true, later),
         Wire::Object if always => {
             quote!(let id = reply.keep(port, value)?; reply.json(port, &id)?;)
         }
@@ -693,10 +702,28 @@ fn write(krate: &TokenStream, wire: &Wire, always: bool) -> TokenStream {
         Wire::Nothing => quote!(let () = value;),
         Wire::Text => quote!(reply.bytes(value.as_bytes());),
         Wire::Array(_) => quote!(reply.bytes(#krate::calls::memory(&value));),
-        Wire::List => quote!({
-            static HABIT: #krate::calls::Habit = #krate::calls::Habit::of_lists();
-            reply.value(port, &value, &HABIT)?;
-        }),
+        Wire::List => {
+            let direct = quote!(reply.value(port, &value, &HABIT)?;);
+            let send = if later {
+                quote! {
+                    #[cfg(target_family = "wasm")]
+                    {
+                        use #krate::calls::list::WriteList as _;
+                        // Drop a thread-local result before awaiting its already written reply.
+                        let writing = #krate::calls::list::List(value).write_list(reply, port, &HABIT);
+                        writing.await?;
+                    }
+                    #[cfg(not(target_family = "wasm"))]
+                    #direct
+                }
+            } else {
+                direct
+            };
+            quote!({
+                static HABIT: #krate::calls::Habit = #krate::calls::Habit::of_lists();
+                #send
+            })
+        }
         Wire::Json => quote!({
             static HABIT: #krate::calls::Habit = #krate::calls::Habit::of_values();
             reply.value(port, &value, &HABIT)?;

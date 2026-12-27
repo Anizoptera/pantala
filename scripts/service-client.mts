@@ -757,6 +757,18 @@ for (const binding of [
   const opened = await openService(binding);
   assert(opened.ok);
   const { listRowsLater, close } = opened.value;
+  if (opened.route === "Wasm") {
+    // Both calls share one executor. Yielding only in the JS decoder
+    // leaves the small reply behind the entire first event.
+    const stop = new AbortController();
+    const large = listRowsLater(10_000, stop.signal);
+    const small = listRowsLater(1);
+    const first = await Promise.race([large, small]);
+    assert.equal(first.length, 1, "Wasm packed the entire large reply before polling its sibling");
+    stop.abort();
+    await assert.rejects(large, { name: "AbortError", effect: "uncertain" });
+    assert.equal((await listRowsLater(1)).length, 1);
+  }
   let left = 400;
   const answers = Array.from({ length: left }, async () => {
     const rows = await listRowsLater(200);
