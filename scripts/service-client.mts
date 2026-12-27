@@ -526,8 +526,23 @@ async function checkLater(service: TextSearch, route: string) {
   const silent = service.staySilent(observer);
   const waiting = silent.next();
   await observer.polled();
+  // No later native event will pace these reads. The host still needs
+  // a turn while the promises behind the cancelled poll are settling.
+  let settledReads = 0;
+  const reads = 32_768;
+  const backlog = Promise.all(
+    Array.from({ length: reads }, (_, index) =>
+      silent.next().then(({ done }) => {
+        assert(done);
+        assert.equal(settledReads++, index);
+      }),
+    ),
+  );
+  const progress = new Promise<number>((resolve) => setImmediate(() => resolve(settledReads)));
   await silent.return!();
   assert.deepEqual(await waiting, { done: true, value: undefined });
+  assert((await progress) < reads, route + " drained cancelled reads in one turn");
+  await backlog;
   // On Wasm any later call would drive the release itself. Without one it may take a turn of the host.
   if (route !== "Wasm") await observer.released();
   else await new Promise((resolve) => setImmediate(resolve));

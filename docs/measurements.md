@@ -49,6 +49,8 @@ For `runningTotal` on release FFI, compare a million ones before and after movin
 
 ## Turns of about 2 ms
 
+**Cancellation can stall delivery without a single extra native poll.** Queue 32,768 reads on a silent stream, wait for the first poll, then return the iterator. Count `setImmediate` turns and sample thread CPU from return through settlement, excluding submission. On `d104273` Bun, Node and Deno each settled the entire queue in zero host turns on FFI and Wasm, consuming 6.88–25.36 ms. With the shared delivery budget all six yielded (4–17 turns in one pass). Peak intervals were 2.85–8.85 ms, with a 10.31 ms first interval on Node Wasm in a second pass. Total CPU can increase. Check order and yielding in the installed client. A cooperative check cannot interrupt a single promise reaction or a runtime pause.
+
 **Separate availability from thread work.** Run the route comparison with packed JS from `22dc745` (SHA-256 `6139a252a87a5650ece9de46cdae6be0a0c97a5019e98d0a5fce6a9a10bc6f5f`), stripped native SHA-256 `99a120821fd553e7ed732174acb11aa6183fffe4bba85eaa143ddd2216d0c84a` and the resumable Wasm build below. One process per route. All answers matched, including every prefix after immediate mutation. Plain million-element submissions took 1.58–3.76 ms. The longest interval of thread CPU was 3.94 ms on Bun Wasm with two ports. No timer gap exceeded 32 ms in this pass.
 
 | Host | Automatic FFI stream gap | Automatic FFI callback gap | CPU during that callback gap | Idle control gap | Immediate loop control gap |

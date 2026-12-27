@@ -4,6 +4,10 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 **Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name and a deployment still need a ruling.
 
+## Stream delivery
+
+- [ ] Check ordered settlement, native release and a host turn during a cancelled read backlog on the installed routes. The previous loop drained the whole queue without yielding.
+
 ## First release
 
 Held until the maintainer names it. Apply the [coverage rules](docs/compatibility.md#before-you-call-something-covered) to the exact candidate. Package checks alone cannot establish consumer compatibility or [frame times](docs/measurements.md#turns-of-about-2-ms).

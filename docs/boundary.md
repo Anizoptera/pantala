@@ -60,6 +60,8 @@ A loader's own error can name private paths. It stays in `error.causes`, and the
 - **Waking.** Bun and Deno let any thread call into JavaScript. Node does not, so a worker waits for Rust there and passes a message on.
 - **Wasm polling.** An empty reply lets JS sleep. A poll that leaves runnable work but no event must instead ask JS to poll again. Only mode 2 accepts that one-byte continuation. Older hosts use mode 0 and need Rust to drain the queue. Older producers treat mode 2 as mode 0. Closing still drops queued cancellations before the last driver disappears.
 
+Apply the shared turn budget to stream reads that can settle without another poll. Returning an iterator must cancel the poll immediately. The promises already queued behind it can otherwise occupy the whole thread even after Rust has stopped.
+
 ## Refuse, never guess
 
 Print the checked fields and list elements from an owned snapshot. Printing the original after checking it reads getters twice, and a later field can change an earlier one. Isolate the encoder's lists from inherited printers. Capture byte spans per occurrence because two fields can share storage yet show different bytes. A `Map` or `NaN` in JSON is refused. Missing fields are omitted and missing list elements mean `null`.

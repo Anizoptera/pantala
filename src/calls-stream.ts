@@ -1,4 +1,5 @@
 import { discardUnread } from "./calls-values";
+import { nextTurn, turnSpent } from "./calls-port";
 
 /** What Rust offers of a stream. */
 export type Source = {
@@ -25,6 +26,13 @@ export function stream(
   }
   async function take(release?: () => void): Promise<IteratorResult<unknown, undefined>> {
     try {
+      // Only a new poll passes through the port's delivery budget. A batch or
+      // cancellation can settle a chain of pulls entirely in microtasks.
+      // Another reader may spend the next turn before this one resumes.
+      if (!open || at < ready.length) {
+        while (turnSpent(false)) await new Promise<void>(nextTurn);
+        if (!open) return { done: true, value: undefined };
+      }
       return await read(release !== undefined);
     } finally {
       // The settled promise owns the delivered item. An idle iterator must not pin
