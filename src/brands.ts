@@ -29,10 +29,10 @@ const viewExtent = slot("byteLength", DataView.prototype);
 
 // Shrinking a buffer can leave a view out of bounds. Its size then reads
 // as zero, but the intrinsic rejects it and accepts a genuinely empty view.
-const at = Uint8Array.prototype.at;
+const typedArrayAt = Uint8Array.prototype.at;
 function liveSize(value: ArrayBufferView, measure: () => number) {
   const size = measure.call(value);
-  if (!size) at.call(value, 0);
+  if (!size) typedArrayAt.call(value, 0);
   return size;
 }
 
