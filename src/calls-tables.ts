@@ -13,19 +13,6 @@ type RawTable = Pick<
 export const partsOf = ({ parts, symbol, types, limit, inputLimit }: RawTable) =>
   parts ?? [{ name: "", symbol, types, limit, inputLimit, first: 0 }];
 
-export function declaredModules(table: RawTable) {
-  // Old tables have no fingerprint. Their runtime could dispatch TYPES as a
-  // user call, so reject the entire offer before any host can initialize.
-  const modules = partsOf(table);
-  for (const { name, types } of modules) {
-    if (!Number.isSafeInteger(types) || types < 0)
-      throw new TypeError(
-        `Invalid or missing type fingerprint for ${name || "this service"}. Update the Rust crate and JS runtime together, rebuild the library and run cargo test to regenerate the tables.`,
-      );
-  }
-  return modules;
-}
-
 /** Streams have a class of their own, which no other module can name. */
 export const isClass = (on: string | undefined) => on !== undefined && !on.endsWith("()");
 

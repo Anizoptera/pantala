@@ -26,8 +26,8 @@ function invalidReply(): never {
 // Only decoded, never published values enter here. JSON cannot supply a
 // callable own property, so a field named "close" cannot impersonate a handle.
 // Reuse the abandoned batch as the work list. Byte views have no children.
-export function discardUnread(batch: unknown[], at: number, interrupted?: unknown[]) {
-  const failures = interrupted ?? [];
+export function discardUnread(batch: unknown[], at: number) {
+  const failures: unknown[] = [];
   for (; at < batch.length; at++) {
     const item = batch[at];
     if (!item || typeof item !== "object" || ArrayBuffer.isView(item)) continue;
@@ -42,54 +42,26 @@ export function discardUnread(batch: unknown[], at: number, interrupted?: unknow
         if (child && typeof child === "object") batch.push(child);
     }
   }
-  if (interrupted) {
-    if (failures.length === 1) throw failures[0];
-    throw new AggregateError(failures, "Native reply delivery failed.", { cause: failures[0] });
-  }
   if (failures.length)
     throw new AggregateError(failures, "Could not release unread stream objects.");
 }
 
-type ReplyHandles = {
-  wrap(type: string, id: number): unknown;
-  release(id: number): void;
-};
+/** Makes the object that stands for one Rust keeps. */
+type Wrap = (type: string, id: number) => unknown;
 
 /** JSON in which arrays that start with a secret number stand for objects, big integers, NaN, infinities and the bytes beside it. */
-function readBeside(bytes: Uint8Array, handles: ReplyHandles): unknown {
-  if (bytes.length < HEADER) invalidReply();
+function readBeside(bytes: Uint8Array, wrap: Wrap): unknown {
   const header = new DataView(bytes.buffer, bytes.byteOffset, HEADER);
   const end = HEADER + header.getUint32(4, true);
-  if (end > bytes.length) invalidReply();
   const secret = header.getFloat64(8, true);
-  let failures: unknown[] | undefined;
-  const result: unknown = JSON.parse(decoder.decode(bytes.subarray(HEADER, end)), (_, value) => {
+  return JSON.parse(decoder.decode(bytes.subarray(HEADER, end)), (_, value) => {
     if (!Array.isArray(value) || value[0] !== secret) return value;
-    // Rust transferred every handle together. Finish visiting the reply so
-    // later handles can be released too. Successful reads need no second list.
-    try {
-      return revive(value);
-    } catch (error) {
-      (failures ??= []).push(error);
-      return null;
-    }
-  });
-  if (failures) discardUnread([result], 0, failures);
-  return result;
-
-  function revive(value: unknown[]) {
     const [, first, second] = value as [number, number | string, number | string];
     // The digits of a big integer, or a number JSON has no word for.
-    if (typeof first === "string")
-      return failures ? null : /\d/.test(first) ? BigInt(first) : Number(first);
-    if (!Number.isSafeInteger(first) || first < 0) invalidReply();
-    if (typeof second === "string")
-      return failures ? handles.release(first) : handles.wrap(second, first);
-    if (failures) return null;
-    if (!Number.isSafeInteger(second) || second < 0 || first + second > bytes.length - end)
-      invalidReply();
+    if (typeof first === "string") return /\d/.test(first) ? BigInt(first) : Number(first);
+    if (typeof second === "string") return wrap(second, first);
     return bytes.slice(end + first, end + first + second);
-  }
+  });
 }
 
 type Cells = ArrayLike<unknown>;
@@ -97,8 +69,8 @@ type Cells = ArrayLike<unknown>;
 type Column = { cells: Cells; hasAbsent: boolean };
 type Shape = { keys: string[]; build: ((columns: Cells[], rows: number) => unknown[]) | undefined };
 
-export function readValue(bytes: Uint8Array, handles: ReplyHandles): unknown {
-  if (bytes[0] === BESIDE) return readBeside(bytes, handles);
+export function readValue(bytes: Uint8Array, wrap: Wrap): unknown {
+  if (bytes[0] === BESIDE) return readBeside(bytes, wrap);
   if (bytes[0] !== COLUMNS) return JSON.parse(decoder.decode(bytes));
   // Numbers are read in place, and WebAssembly memory can put the reply anywhere.
   const { buffer, byteOffset } = bytes.byteOffset % 8 ? bytes.slice() : bytes;

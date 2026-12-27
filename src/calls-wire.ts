@@ -15,10 +15,9 @@ export const CONNECT = 0xff7;
 export const TYPES = 0xff6;
 // What the reply bytes are, in the two low bits of the returned number.
 export const ERROR = 1;
+/** Nothing ran. Above it, the answer was lost after the function ran. */
 export const REFUSED = 2;
-export const LOST = 3;
-// The first byte of an event.
-export const DONE = 1;
+// The first byte of an event. One is an ordinary answer.
 export const ASKED = 2;
 export const STOPPED = 3;
 /** What Deno calls the entry it may wait in. */

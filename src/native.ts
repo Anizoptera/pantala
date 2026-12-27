@@ -141,18 +141,6 @@ export function library(file: string, symbols: NativeSymbols, system = false) {
   const access = fileAccess(file, system);
   const bun = typeof Bun !== "undefined";
   const deno = "Deno" in globalThis;
-  const descriptor: NativeSymbols = structuredClone(symbols);
-  for (const signature of Object.values(descriptor)) {
-    if (
-      !(bun
-        ? "returns" in signature
-        : deno
-          ? "result" in signature || "type" in signature
-          : "return" in signature)
-    ) {
-      throw new TypeError("Use the target host's FFI declaration, including its return type.");
-    }
-  }
   return {
     ...access,
     ...(!deno &&
@@ -164,23 +152,10 @@ export function library(file: string, symbols: NativeSymbols, system = false) {
       const host: FfiHost = deno
         ? Reflect.get(globalThis, "Deno")
         : nodeModule().createRequire(import.meta.url)(bun ? "bun:ffi" : "node:ffi");
-      const opened = host.dlopen(file, descriptor);
-      // Hand over close before reading host-owned symbols. Even a failed
-      // getter must leave the adapter or selector able to release the load.
-      if ("lib" in opened)
-        return {
-          get exports() {
-            return opened.functions;
-          },
-          release: () => opened.lib.close(),
-          node: opened.lib,
-        };
-      return {
-        get exports() {
-          return opened.symbols;
-        },
-        release: () => opened.close(),
-      };
+      const opened = host.dlopen(file, symbols);
+      return "lib" in opened
+        ? { exports: opened.functions, release: () => opened.lib.close(), node: opened.lib }
+        : { exports: opened.symbols, release: () => opened.close() };
     },
   };
 }

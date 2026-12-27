@@ -237,8 +237,7 @@ export function encode(
   if (!text && arrays.length === 1) return { length: array.length, bytes: array };
   // The lengths of the arrays, the arrays and the JSON. Each starts at a multiple of eight, so Rust
   // can read numbers in place.
-  const header = 4 * arrays.length;
-  let at = aligned(header);
+  let at = aligned(4 * arrays.length);
   let prefix = at;
   for (const part of arrays) prefix += aligned(part.length);
   // Direct calls encode into the destination. A queued call must not
@@ -247,14 +246,10 @@ export function encode(
   const room = prefix + 3 * text.length;
   const shared = !frame && share && room <= ROOM ? share() : undefined;
   const target = frame ?? shared ?? new Uint8Array(room);
-  // Rust skips alignment gaps, but they cross the boundary with the input.
-  if (shared && header < at) shared.fill(0, header, at);
   for (const [index, part] of arrays.entries()) {
     for (let byte = 0; byte < 4; byte++) target[4 * index + byte] = part.length >>> (8 * byte);
     target.set(part, at);
-    const end = at + part.length;
-    at = aligned(end);
-    if (shared && end < at) shared.fill(0, end, at);
+    at += aligned(part.length);
   }
   if (frame) return { length: frame.length, bytes: frame };
   if (text) at += encoder.encodeInto(text, target.subarray(at)).written;

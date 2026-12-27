@@ -67,4 +67,4 @@ Three laws judge every call on every host:
 - [Each lifetime](../scripts/every-ending.mts) ends clean in every order.
 - [Each choice](../scripts/every-choice.mts) takes the first build that works.
 
-Add a kind of value, a route, an owner or a way to end to the law first and plant the defect it must catch. The other [clients](../scripts) hold what a law cannot derive: damaged replies, permissions, workers, browsers and foreign libraries. They run against the packed archive in an outside folder, because an import inside the repository hides packaging errors.
+Add a kind of value, a route, an owner or a way to end to the law first and plant the defect it must catch. The other [clients](../scripts) hold what a law cannot derive: permissions, workers, browsers and foreign libraries. They run against the packed archive in an outside folder, because an import inside the repository hides packaging errors.

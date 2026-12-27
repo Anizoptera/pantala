@@ -1,6 +1,7 @@
 import type { DynamicLibrary } from "node:ffi";
 import type { Worker } from "node:worker_threads";
 import type { Field, Scalar, Struct } from "./c";
+import { withEffect } from "./explained";
 import { sizeOf } from "./layout";
 import type { NativeSymbols } from "./native";
 import { nodeFfi } from "./native";
@@ -443,7 +444,7 @@ export function awayFromLoop(
       const call = calls.get(reply.id);
       calls.delete(reply.id);
       if (!calls.size) started.unref();
-      if ("error" in reply) call?.reject(reply.error);
+      if ("error" in reply) call?.reject(withEffect(reply.error, "uncertain"));
       else call?.resolve(reply.value);
     });
     // An error explains the loss. Only exit ends every outstanding buffer loan.
@@ -457,7 +458,7 @@ export function awayFromLoop(
       const error = new Error(`C worker exited (${code}). Effects uncertain. Do not replay.`, {
         cause,
       });
-      const failure = Object.assign(error, { effect: "uncertain" } as const);
+      const failure = withEffect(error, "uncertain");
       for (const call of calls.values()) call.reject(failure);
       calls.clear();
     });

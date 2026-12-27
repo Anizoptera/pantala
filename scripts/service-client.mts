@@ -199,37 +199,6 @@ function check(service: TextSearch, route: string) {
   for (const [run, length] of [1, 16_384, 16_385, 200_000, 5].entries())
     assert.equal(service.countRuns(length), String(run + 1).padStart(length, "0"));
 
-  // Without memory for a large answer the caller must still learn that the function ran.
-  if (route !== "Wasm") {
-    const Bytes = globalThis.Uint8Array;
-    const cause = Object.assign(new RangeError("no memory"), { effect: "none" });
-    service.resetRuns();
-    globalThis.Uint8Array = new Proxy(Bytes, {
-      construct() {
-        throw cause;
-      },
-    });
-    try {
-      assert.throws(() => service.countRuns(200_000), { effect: "uncertain", cause });
-    } finally {
-      globalThis.Uint8Array = Bytes;
-    }
-    assert.equal(service.countRuns(0), "2");
-    // A call in between replaces the answer Rust kept. Empty bytes must not pass for it.
-    globalThis.Uint8Array = new Proxy(Bytes, {
-      construct(target, args) {
-        globalThis.Uint8Array = Bytes;
-        service.countRuns(0);
-        return Reflect.construct(target, args);
-      },
-    });
-    try {
-      assert.throws(() => service.countRuns(200_000), { effect: "uncertain" });
-    } finally {
-      globalThis.Uint8Array = Bytes;
-    }
-  }
-
   assert.equal(service.lastWord([]), null);
   assert.equal(service.lastWord([], "f"), "f");
   assert.equal(service.lastWord(["a", "b"] as const), "b");
@@ -637,26 +606,6 @@ async function checkJoined(service: { search: TextSearch; documents: DocumentToo
   assert.equal(search.reverse("ab"), "ba");
   const opened = search.openDocument("a\nb\nc");
   assert(opened.ok);
-  // Interrupt a real handoff between siblings. Neither garbage collection
-  // nor closing the service may be needed to release the rejected batch.
-  const beforeCut = search.openDocuments();
-  const registry = FinalizationRegistry.prototype;
-  const register = registry.register;
-  const interrupted = Error("interrupted registration");
-  let registrations = 0;
-  try {
-    registry.register = function (...args) {
-      if (++registrations >= 2) throw interrupted;
-      return register.apply(this, args);
-    };
-    assert.throws(() => documents.cutDocument(opened.value, true), {
-      effect: "uncertain",
-      cause: interrupted,
-    });
-  } finally {
-    registry.register = register;
-  }
-  assert.equal(search.openDocuments(), beforeCut);
   const cut = documents.cutDocument(opened.value, true);
   assert.equal(cut.count, 3);
   assert.deepEqual(cut.note, [Infinity, 0, 1]);
@@ -780,140 +729,9 @@ assert.throws(() => joinCalls({ a: textSearch, b: textSearch }), /both export Do
 // Exports the program already holds are used as they are.
 if (addonFile) {
   const held = createRequire(addonFile)(addonFile);
-  let submissions: Uint8Array[] | undefined;
-  let stops = 0;
-  // Corrupt a real reply after Rust writes it. Keep the bytes beyond a
-  // shortened view intact so reading the backing allocation looks plausible.
-  let fault:
-    | "column"
-    | "array"
-    | "text"
-    | "event"
-    | "kind"
-    | "asDone"
-    | "asCallback"
-    | "short"
-    | "status"
-    | "length"
-    | "cancel"
-    | "repeat"
-    | Uint8Array
-    | undefined;
-  const callTextSearch = (symbol: string, call: number, input: Uint8Array, output: Uint8Array) => {
-    submissions?.push(input.slice());
-    const result: number = held.callTextSearch(symbol, call, input, output);
-    if (fault === "repeat") {
-      fault = output.slice(0, result / 4);
-    } else if (typeof fault === "object") {
-      const receipt = fault;
-      fault = undefined;
-      output.set(receipt);
-      return receipt.length * 4;
-    }
-    if ((call & 0xfff) === 0xffa) stops++;
-    if (fault === "cancel" && (call & 0xfff) === 0xffa) {
-      assert.equal(new TextDecoder().decode(output.subarray(0, result / 4)), "later");
-      output[0] = 0x3f;
-      fault = undefined;
-    }
-    if (fault === "length") return -4;
-    if ((call & 0xfff) === 0xffb && result > 0) {
-      if (fault === "short") {
-        fault = undefined;
-        return 7 * 4;
-      }
-      if (fault === "kind" || fault === "asCallback" || fault === "asDone") {
-        assert.equal(output[0], fault === "asCallback" ? 1 : 2);
-        output[0] = { kind: 0xff, asCallback: 2, asDone: 1 }[fault];
-        fault = undefined;
-      }
-    }
-    if (fault === "event" || fault === "status") {
-      if ((call & 0xfff) === 0xffb && result > 32 && output[0] === 1) {
-        output[fault === "status" ? 1 : 8] = 0xff;
-        fault = undefined;
-      }
-    } else if (fault === "text") output[0] = 0xff;
-    else if (fault === "column" || fault === "array") {
-      if (fault === "column") assert.equal(output[0], 1);
-      return result - (fault === "column" ? 32 : 4);
-    }
-    return result;
-  };
-  const inUse = addonCalls(addonFile, "callTextSearch", textSearch, () => ({ callTextSearch }));
-  const receipts = await openService(inUse);
-  assert(receipts.ok);
-  // Rust ignores alignment gaps, but the addon sees every byte in them.
-  const maskInput = (prior: string) => {
-    receipts.value.reverse(prior.repeat(32));
-    submissions = [];
-    assert.deepEqual(receipts.value.mask(1, new Uint8Array([3])), new Uint8Array([2]));
-    assert.equal(submissions.length, 1);
-    const [input] = submissions;
-    submissions = undefined;
-    return input;
-  };
-  assert.deepEqual(maskInput("A"), maskInput("B"));
-  const lost = { effect: "uncertain" };
-  // Withdraw in the submission turn, before either native answer can arrive.
-  // A damaged ID must never become the target of a stop, even if it is live.
-  for (const receipt of ["repeat", "0", "4294967297", "1e2"]) {
-    const withdraw = new AbortController();
-    fault = receipt === "repeat" ? "repeat" : new TextEncoder().encode(receipt);
-    const original: ReturnType<TextSearch["listRowsLater"]> | undefined =
-      receipt === "repeat" ? receipts.value.listRowsLater(1) : undefined;
-    const damaged = settled(receipts.value.listRowsLater(2, withdraw.signal));
-    withdraw.abort();
-    assert.equal(stops, 0, "Cancellation used damaged receipt " + receipt);
-    assert.equal((await damaged).effect, "uncertain");
-    if (original) assert.deepEqual(await original, receipts.value.listRows(1));
-  }
-  // A rejected receipt leaves Rust free to deliver a late completion.
-  // Check reuse, then close its port before targeting the next event.
-  assert.deepEqual(await receipts.value.listRowsLater(3), receipts.value.listRows(3));
-  receipts.value.close();
-  const opened = await openService(inUse);
+  const opened = await openService(addonCalls(addonFile, "callTextSearch", textSearch, () => held));
   assert(opened.ok);
-  const stop = new AbortController();
-  fault = "cancel";
-  await assert.rejects(
-    opened.value.sumAnswers([1], () => (stop.abort(), 1), stop.signal),
-    lost,
-  );
-  assert.equal(fault, undefined);
-  assert.equal(stops, 1);
-  let callbacks = 0;
-  // Keep the outer call live through damaged events on the same port.
-  const sibling = await opened.value.sumAnswers([1], async () => {
-    for (const damage of ["kind", "asDone"] as const) {
-      fault = damage;
-      const refused = await opened.value.sumAnswers([1], () => ++callbacks);
-      assert(!refused.ok);
-      assert.equal(callbacks, 0);
-      assert.equal(fault, undefined);
-    }
-    fault = "asCallback";
-    await assert.rejects(opened.value.listRowsLater(3), lost);
-    assert.equal(fault, undefined);
-    return 17;
-  });
-  assert.deepEqual(sibling, { ok: true, value: 17 });
-  for (const damage of ["short", "event", "status"] as const) {
-    fault = damage;
-    await assert.rejects(opened.value.listRowsLater(3), lost);
-    assert.equal(fault, undefined);
-  }
-  fault = "length";
-  assert.throws(() => opened.value.reverse("x"), lost);
-  fault = "column";
-  assert.throws(() => opened.value.listRows(9), lost);
-  fault = "array";
-  assert.throws(() => opened.value.shift([1], 0, []), lost);
-  fault = "text";
-  assert.throws(() => opened.value.reverse("x"), lost);
-  fault = undefined;
-  assert.equal(opened.value.reverse("\ufffd\ufeff"), "\ufeff\ufffd");
-  assert.deepEqual(await opened.value.listRowsLater(3), opened.value.listRows(3));
+  assert.equal(opened.value.reverse("ab"), "ba");
   opened.value.close();
 }
 
@@ -1063,19 +881,6 @@ for (const binding of [
   // Left open on purpose. An idle service must not keep the process alive.
 }
 
-// JS can still supply an old generated table. Even a later module must stop
-// construction before an older dispatcher sees a request it does not reserve.
-{
-  const legacy = { ...documentTools };
-  Reflect.deleteProperty(legacy, "types");
-  const mixed = joinCalls({ textSearch, legacy });
-  const upgrade = /fingerprint for legacy.*cargo test/;
-  assert.throws(() => nativeCalls(file, mixed), upgrade);
-  assert.throws(() => wasmCalls(() => assert.fail("loaded Wasm"), mixed), upgrade);
-  if (addonFile) assert.throws(() => addonCalls(addonFile, "callTextSearch", mixed), upgrade);
-  nativeCalls(file, { ...textSearch, types: 0 });
-}
-
 // A library built from other source fails to open instead of misreading a call.
 const staleNative = nativeCalls(file, { ...textSearch, symbol: "nb_text_search_old" });
 const staleAddon =
@@ -1089,56 +894,6 @@ for (const binding of [
   assert(!stale.ok);
   if (binding === staleNative || binding === staleAddon)
     assert.match(String(stale.error.causes[0]), /\brebuild\b/i);
-}
-// Fail after a real load, before the selector owns release. A terminal
-// result alone cannot show whether setup leaked the handle or lost its cause.
-if ("Bun" in globalThis) {
-  const { cLibrary } = await import("native-boundary/c");
-  const ffi: {
-    dlopen(path: string, symbols: object): { symbols: object; close(): void };
-  } = createRequire(import.meta.url)("bun:ffi");
-  const load = ffi.dlopen;
-  const cleanup = Error("close failed after release");
-  try {
-    for (const [plan, reason, fault] of [
-      [nativeCalls(file, textSearch), /symbol read failed/, "throw"],
-      [nativeCalls(file, textSearch), /Missing/, "missing"],
-      [
-        nativeCalls(file, { ...textSearch, types: textSearch.types + 1 }),
-        /different source/,
-        "stale",
-      ],
-      [
-        cLibrary(file, { address: { symbol: textSearch.symbol, data: "address" } }),
-        /Missing/,
-        "missing",
-      ],
-    ] as const) {
-      let closes = 0;
-      ffi.dlopen = (path, symbols) => {
-        const opened = load(path, symbols);
-        return {
-          get symbols() {
-            if (fault === "throw") throw Error("symbol read failed");
-            return fault === "missing" ? {} : opened.symbols;
-          },
-          close() {
-            closes++;
-            opened.close();
-            throw cleanup;
-          },
-        };
-      };
-      const result = await openService<object>(plan);
-      assert(!result.ok && result.error.effect === "uncertain");
-      assert.equal(closes, 1, "Missing release after " + reason);
-      const cause = result.error.causes[0];
-      assert(cause instanceof AggregateError && cause.errors[1] === cleanup);
-      assert.match(String(cause.errors[0]), reason);
-    }
-  } finally {
-    ffi.dlopen = load;
-  }
 }
 // The same signatures with another field inside a type. Every host refuses that too.
 {

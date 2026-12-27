@@ -491,9 +491,6 @@ impl Port {
         let mut state = unpoisoned(&self.state);
         // A question whose call was cancelled is gone, and its answer with it.
         let waker = state.questions.get_mut(&id).and_then(|question| {
-            if !matches!(question.delivery, Delivery::Delivered(None)) {
-                return None;
-            }
             question.delivery = Delivery::Delivered(Some(answer));
             question.waker.take()
         });

@@ -193,16 +193,13 @@ export function bloodModule<const D extends BloodDeclarations>(
 
     function method(name: string, { args, returns }: BloodFunction) {
       return (...given: unknown[]) => {
-        // A crash leaves its stack and its locks as they were.
-        if (crashed) throw refused(name + " did not run: the module crashed. Open it again.");
-        if (given.length !== args.length)
-          throw withEffect(
-            new TypeError(name + " takes " + args.length + " arguments, not " + given.length),
-            "none",
-          );
         let entered = false;
         const lent: { at: number; bytes: Uint8Array; back: boolean }[] = [];
         try {
+          // A crash leaves its stack and its locks as they were.
+          if (crashed) throw new Error(name + " did not run: the module crashed. Open it again.");
+          if (given.length !== args.length)
+            throw new TypeError(name + " takes " + args.length + " arguments, not " + given.length);
           const raw = args.flatMap((type, i) => {
             const value = given[i];
             if (typeof type !== "string") return [];
@@ -252,4 +249,3 @@ export function bloodModule<const D extends BloodDeclarations>(
 
 const cText = " a well-formed string without a zero character.";
 const isText = (value: unknown) => typeof value === "string" && !/\p{Surrogate}|\0/u.test(value);
-const refused = (message: string) => Object.assign(new Error(message), { effect: "none" as const });

@@ -7,7 +7,7 @@ import { together } from "./together";
 const javascript = new Bun.Transpiler({ loader: "js" });
 
 /** Static imports must resolve even on unused paths. A dynamic import can wait for a server. */
-export function serverImport(code: string) {
+function serverImport(code: string) {
   return javascript
     .scanImports(code)
     .find(

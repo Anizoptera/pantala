@@ -4,7 +4,7 @@ import { openService } from "./calls";
 import { entryOf, nativeLane, wasmLanes } from "./calls-lanes";
 import { addonPort, nativePort, wasmPort } from "./calls-port";
 import type { PortHooks } from "./calls-port";
-import { checkedEntry, declaredModules } from "./calls-tables";
+import { checkedEntry, partsOf } from "./calls-tables";
 import { WAIT } from "./calls-wire";
 import type { Entry } from "./calls-wire";
 import { explained } from "./explained";
@@ -44,7 +44,7 @@ export function nativeCallsBinding<T extends object>(
       : "Deno" in globalThis
         ? { parameters: ["u32", "buffer", "u32", "buffer", "u32"], result: "f64" }
         : { arguments: ["uint32", "buffer", "uint32", "buffer", "uint32"], return: "float64" };
-  const names = declaredModules(table).map(({ symbol }) => symbol);
+  const names = partsOf(table).map(({ symbol }) => symbol);
   const descriptor: Record<string, NativeSymbols[string]> = Object.fromEntries(
     names.map((name) => [name, signature]),
   );
@@ -100,7 +100,7 @@ export function addonCallsBinding<T extends object>(
   table: CallTable<T>,
   exportsInUse?: () => object,
 ): Binding<T> {
-  const modules = declaredModules(table);
+  const modules = partsOf(table);
   const host = addon(file, exportsInUse);
   const { symbol } = table;
   function acquire() {
@@ -138,7 +138,7 @@ export function wasmCallsBinding<T extends object>(
     failure: undefined,
     call: (slot: number, length: number) => running?.(slot, length),
   } as const;
-  const modules = declaredModules(table);
+  const modules = partsOf(table);
   return moduleBinding(
     source,
     Object.fromEntries(modules.map(({ symbol }) => [symbol, signature])),

@@ -1,14 +1,7 @@
 import type { CallForm, CallTable } from "./binding";
 import { callerWithdrawal } from "./acquire";
 import { isNativeError, isPromise } from "./brands";
-import {
-  ProducerFailure,
-  asError,
-  callFailure,
-  cancelled,
-  receiptOutcome,
-  replyFailure,
-} from "./calls-failures";
+import { ProducerFailure, asError, callFailure, cancelled, replyFailure } from "./calls-failures";
 import { ARRAYS, ROOM, callbackAnswer, callbackFailure, encode, printing } from "./calls-input";
 import type { Request } from "./calls-input";
 import type { Lane } from "./calls-lanes";
@@ -26,9 +19,7 @@ import {
   CANCEL,
   CLOSE_PORT,
   CONNECT,
-  DONE,
   ERROR,
-  LOST,
   NEXT_EVENT,
   OPEN_PORT,
   REFUSED,
@@ -59,6 +50,11 @@ type Pending = {
   /** Free what lived as long as the call. Its place stays taken while its work `runsOn`. */
   finish(runsOn?: boolean): void;
 };
+
+function submissionId(outcome: number, bytes: Uint8Array) {
+  if (outcome >= REFUSED) throw new ProducerFailure(decoder.decode(bytes));
+  return Number(decoder.decode(bytes));
+}
 
 /** One opened service. The lanes and the port are the only things that differ between hosts. */
 export function openService<T extends object>(
@@ -96,21 +92,6 @@ export function openService<T extends object>(
       host?.idle();
     }
   }
-  function submissionId(outcome: number, bytes: Uint8Array): number {
-    if (outcome >= REFUSED) throw new ProducerFailure(decoder.decode(bytes));
-    // Rust writes a positive u32 in decimal. Rounding or truncating a damaged
-    // key could cancel another call, as could replacing its live recipient.
-    let id = 0;
-    if (outcome === 0 && bytes.length <= 10 && bytes[0] !== 48) {
-      for (const byte of bytes) {
-        if (byte < 48 || byte > 57) throw new RangeError("Expected a decimal native call ID.");
-        id = id * 10 + byte - 48;
-      }
-    }
-    if (!id || id > 0xffff_ffff || pending.has(id))
-      throw new RangeError("Invalid or duplicate native call ID.");
-    return id;
-  }
   const functions = new Map<number, (...args: unknown[]) => unknown>();
   let lastFunction = 0;
   /** Stands for this service while arguments are printed. */
@@ -144,7 +125,7 @@ export function openService<T extends object>(
   function request(call: number, bytes: Uint8Array) {
     const current = lane();
     const packed = current.enter(((port << CALL_BITS) | call) >>> 0, bytes.length, bytes);
-    const outcome = receiptOutcome(packed);
+    const outcome = packed % 4;
     const reply = current.reply((packed - outcome) / 4);
     if (outcome)
       throw callFailure(decoder.decode(reply), outcome === REFUSED ? "none" : "uncertain");
@@ -171,9 +152,8 @@ export function openService<T extends object>(
   }
 
   function settle(form: CallForm, outcome: number, bytes: Uint8Array, part: Part): unknown {
-    if (outcome > LOST) throw new RangeError("Unknown call outcome " + outcome);
     if (outcome >= REFUSED) throw new ProducerFailure(decoder.decode(bytes));
-    if (outcome === ERROR) return { ok: false, error: readValue(bytes, handles) };
+    if (outcome === ERROR) return { ok: false, error: readValue(bytes, wrapAny) };
     const value = read(form, bytes, part);
     return form.fails ? { ok: true, value } : value;
   }
@@ -185,7 +165,7 @@ export function openService<T extends object>(
       case "text":
         return decoder.decode(bytes);
       case "json":
-        return readValue(bytes, handles);
+        return readValue(bytes, wrapAny);
       case "object": {
         const id = JSON.parse(decoder.decode(bytes)) as number | null;
         return id === null ? null : wrap(form.object, id, part.classes);
@@ -220,10 +200,7 @@ export function openService<T extends object>(
   }
 
   /** An object from anywhere in an answer. Its class can belong to any joined module. */
-  const handles = {
-    wrap: (type: string, id: number) => wrap(type, id, classes),
-    release: releaseObject,
-  };
+  const wrapAny = (type: string, id: number) => wrap(type, id, classes);
 
   function wrap(type = "", id: number, from: typeof classes) {
     let open = true;
@@ -241,20 +218,14 @@ export function openService<T extends object>(
       forgotten.unregister(object);
       releaseObject(id);
     }
-    // Rust relinquished this ID with the reply. Until the caller receives
-    // the wrapper, even failure inside registration must return it here.
-    try {
-      for (const [form, number, part] of from.get(type) ?? [])
-        object[form.name] = method(form, number, part, identify);
-      object.close = close;
-      // Lets the object stand in an argument list.
-      Object.defineProperty(object, "toJSON", { value: identify });
-      Object.freeze(object);
-      forgotten.register(object, id, object);
-      return object;
-    } catch (error) {
-      return rollBack(error, close);
-    }
+    for (const [form, number, part] of from.get(type) ?? [])
+      object[form.name] = method(form, number, part, identify);
+    object.close = close;
+    // Lets the object stand in an argument list.
+    Object.defineProperty(object, "toJSON", { value: identify });
+    Object.freeze(object);
+    forgotten.register(object, id, object);
+    return object;
   }
 
   // Only calls lending functions need slots. One service owns the registry
@@ -318,16 +289,10 @@ export function openService<T extends object>(
         entered = true;
         const packed = current.enter(((port << CALL_BITS) | number) >>> 0, length, bytes);
         rethrow(form.name);
-        const outcome = receiptOutcome(packed);
+        const outcome = packed % 4;
         try {
           return use(outcome, current.reply((packed - outcome) / 4));
         } catch (cause) {
-          if (form.later && outcome < REFUSED)
-            throw callFailure(
-              form.name + " returned an invalid call ID. Do not retry.",
-              "uncertain",
-              { cause },
-            );
           throw replyFailure(form.name, outcome, cause);
         }
       } catch (error) {
@@ -416,10 +381,8 @@ export function openService<T extends object>(
           let didStart: boolean;
           let runsOn: boolean;
           try {
-            // Read before reentry. Only an explicit false proves no execution.
+            // Read before reentry.
             const reply = decoder.decode(request(CANCEL, encodedId(id, turn && 1)));
-            if (reply !== "true" && reply !== "false" && reply !== "later")
-              throw new Error("Invalid cancellation reply.");
             didStart = reply !== "false";
             runsOn = reply === "later";
           } catch (cause) {
@@ -451,7 +414,7 @@ export function openService<T extends object>(
           reject,
           finish(runsOn) {
             // A cancellation request can reenter delivery. Only the owner
-            // still registered for this receipt can return the place.
+            // still registered can return the place.
             if (pending.get(id) !== recipient) return;
             pending.delete(id);
             signal?.forget(abort);
@@ -507,34 +470,26 @@ export function openService<T extends object>(
   function receive(event: Uint8Array) {
     const header = new DataView(event.buffer, event.byteOffset, event.length);
     const id = header.getUint32(4, true);
-    if (!id) throw new RangeError("Missing native event ID.");
-    // Rust never reuses IDs across calls and questions. A damaged kind
-    // cannot turn a live completion into authority to invoke a JS function.
+    if (event[0] === ASKED) return ask(id, header.getUint32(8, true), event.subarray(12));
     const call = pending.get(id);
-    const release = leaving.get(id);
-    if (release && event[0] === STOPPED) {
+    if (event[0] === STOPPED || !call) {
+      // Nobody waits for this place if the cancellation itself failed.
+      const release = leaving.get(id);
       leaving.delete(id);
-      return release();
+      return release?.();
     }
-    if (!call) {
-      // Rust ignores stale IDs. Trusting DONE here could strand a question.
-      if (event[0] !== ASKED || event[1] !== 0 || event.length < 12)
-        return replyToCallback(callbackFailure(id, "Invalid native callback header."));
-      return ask(id, header.getUint32(8, true), event.subarray(12));
-    }
-    const outcome = event[0] === DONE ? event[1] : undefined;
+    const outcome = event[1]!;
     try {
-      if (outcome === undefined) throw new RangeError("Invalid native completion kind.");
       call.resolve(settle(call.form, outcome, event.subarray(8), call.part));
     } catch (error) {
-      call.reject(replyFailure(call.form.name, outcome ?? LOST, error));
+      call.reject(replyFailure(call.form.name, outcome, error));
     }
     call.finish();
   }
 
   // Rust writes `()`, the tuple of a function without arguments, as null.
   function run(slot: number, json: Uint8Array) {
-    const args = readValue(json, handles) as unknown[] | null;
+    const args = readValue(json, wrapAny) as unknown[] | null;
     const lent = functions.get(slot);
     if (lent) return lent(...(args ?? []));
     // Its call was cancelled while the question was on its way. The objects in it are ours by now,

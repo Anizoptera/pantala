@@ -11,19 +11,8 @@ export interface Lane {
   enter(call: number, length: number, request?: Uint8Array): number;
   /** The reply. Valid until the next call. */
   reply(length: number): Uint8Array;
-  /** Bytes Rust kept for us. */
+  /** Bytes Rust kept for us, until the next call on this thread. */
   collect(length: number): Uint8Array;
-}
-
-/** Fetch what Rust kept. Any later call on this thread replaces it. */
-function collectInto(
-  entry: Entry,
-  request: Uint8Array | number,
-  to: Uint8Array | number,
-  length: number,
-) {
-  if (entry(COLLECT, request, 0, to, length) !== length)
-    throw new Error("Another call replaced the answer before it was fetched.");
 }
 
 export function entryOf(exports: unknown, symbol: string) {
@@ -38,7 +27,7 @@ export function nativeLane(entry: Entry): Lane {
   function collect(length: number) {
     // An empty array can have no address, so always lend a real one.
     const whole = new Uint8Array(length || 1);
-    collectInto(entry, request, whole, length);
+    entry(COLLECT, request, 0, whole, length);
     return whole.subarray(0, length);
   }
   return {
@@ -76,7 +65,7 @@ export function wasmLanes(entry: Entry, memory: { readonly buffer: ArrayBuffer }
     }
     function collect(length: number) {
       const start = reserve(2 * depth + 1, length || 1);
-      collectInto(entry, request | 0, start | 0, length);
+      entry(COLLECT, request | 0, 0, start | 0, length);
       const whole = view(start, length).slice();
       reply = reserve(2 * depth + 1, ROOM);
       return whole;
