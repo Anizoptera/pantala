@@ -327,7 +327,7 @@ The derive cannot look inside `with`, `serialize_with`, `deserialize_with`, `int
 
 `prefer(first, second)` tries the builds in order. The first sets the interface, and the others must accept every argument it accepts.
 
-**A build is passed over only before it loads:** a missing file, a missing permission or a host that cannot keep the contract. Loading runs code, so whatever fails afterwards ends the search. The result says what happened:
+**A build is passed over only before it loads.** A missing file, a denied permission or an explicitly unimplemented permission check blocks that route. Other check errors stop selection. Loading runs code, so whatever fails afterwards ends the search. Inspect the result to see which builds were tried.
 
 ```ts
 const opened = await openService(prefer(first, second), controller.signal);

@@ -149,7 +149,7 @@ export async function checkEveryEnding(binding: Binding<LifeCycles>, rounds = 40
 
 async function checkEveryRound(binding: Binding<LifeCycles>, rounds: number) {
   const watching = await openService(binding);
-  assert(watching.ok);
+  if (!watching.ok) throw new AggregateError(watching.error.causes, watching.error.message);
   const watch = watching.value;
   // Another instance of a module has its own memory, so the counts can only be asked for inside.
   const shared = watching.route !== "Wasm";

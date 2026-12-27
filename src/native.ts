@@ -8,14 +8,23 @@ const nodeFiles = () => process.getBuiltinModule("node:fs");
 
 export const hasNativeLoader = () => typeof globalThis.process?.getBuiltinModule === "function";
 
+// Some hosts expose Node's permission API but implement no checks.
+// Only that explicit refusal lets selection continue. Unexpected errors
+// must still reach the caller as a failed check.
+function permitted(scope: "worker" | "addon" | "ffi" | "fs.read", file?: string) {
+  try {
+    return process.permission?.has(scope, file) ?? true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code === "ERR_METHOD_NOT_IMPLEMENTED")
+      return false;
+    throw error;
+  }
+}
+
 // Node checks worker creation separately from loading. Test before entry
 // while another build is safe, and again for a worker started on demand.
 export function workerAllowed() {
-  return (
-    typeof Bun !== "undefined" ||
-    "Deno" in globalThis ||
-    (process.permission?.has("worker") ?? true)
-  );
+  return typeof Bun !== "undefined" || "Deno" in globalThis || permitted("worker");
 }
 
 export function nativeAccess(
@@ -59,7 +68,7 @@ function fileAccess(file: string, system = false) {
   function canInspect() {
     return deno
       ? deno.permissions.querySync({ name: "read", path: file }).state === "granted"
-      : (process.permission?.has("fs.read", file) ?? true);
+      : permitted("fs.read", file);
   }
   return {
     canInspect,
@@ -105,7 +114,7 @@ async function inspectFile(file: string) {
 
 function addonsAllowed() {
   // Node's permission scope is singular even though the CLI flag is plural.
-  return !process.execArgv.includes("--no-addons") && (process.permission?.has("addon") ?? true);
+  return !process.execArgv.includes("--no-addons") && permitted("addon");
 }
 
 export function addon(file: string, exportsInUse?: () => unknown) {
@@ -130,7 +139,7 @@ export function addon(file: string, exportsInUse?: () => unknown) {
 }
 
 export function ffiAllowed() {
-  return process.permission?.has("ffi") ?? true;
+  return permitted("ffi");
 }
 
 export function nodeFfi() {
