@@ -25,9 +25,10 @@ Compare `cLibrary` with [Bun](https://bun.com/docs/runtime/ffi), [Node.js](https
 | Values | Every scalar width, exact 64-bit integers, text, buffers, structs with nested structs and inline arrays, by pointer and by value |
 | Memory | Variables, copies, live views, addresses, text the caller frees |
 | Calls | On this thread or another one, with extra arguments after `...` |
-| Callbacks | During the call, kept until close, or from any thread |
+| Callbacks | During the call, kept until close or until the caller gives one up, or from any thread. `null` for none |
+| Errors | `errno` with the answer of the same call, on Bun |
 
-What a host refuses is in the [README's table](../README.md#call-a-c-library). A Rust function around the C call works everywhere, because the Rust compiler knows the target.
+What a host refuses is in the [README's table](../README.md#call-a-c-library). **Nothing has run on Windows.** The Rust side compiles for `x86_64-pc-windows-gnu` and no more is known. A Rust function around the C call works everywhere, because the Rust compiler knows the target.
 
 Nothing can check a C declaration against the library. For Rust use a generated service, which can.
 
@@ -73,12 +74,15 @@ A reference shows what callers need. It never makes its interface a requirement.
 | Waiting for a promise inside an ordinary Wasm function (wasm-bindgen, experimental) | `request(..).await` in an `async fn` | Safari and Node 24 still lack the engine feature by default. | `introduceLater` |
 | Writing into a buffer of the caller (napi-rs, wasm-bindgen, Koffi) | A new array per answer. [C libraries](../README.md#call-a-c-library) can write in place | Rust would hold memory that JavaScript can detach. A view is measured when it is passed, so resizable, shared and Wasm memory work. A buffer that was transferred away is refused, never read as empty. | `smallNumbers`, [`fill`](../scripts/c-client.mts) |
 | A loader that picks the file for the platform (napi-rs) | The caller names the file, as the [README](../README.md#call-rust-from-javascript) shows | The names and places of the files belong to the package that ships them, and so do building and publishing. | nothing to run |
+| A callback object with its own address and release (Koffi, `JSCallback` of Bun) | `cCallback`. An argument that names its callback needs none | Only C knows when it stops using the address, so the caller has to close it. | [`listen`](../scripts/c-client.mts) |
+| Text, arrays of text and buffers inside a struct (Koffi, node-ffi-rs, [bun-ffi-structs](https://github.com/anomalyco/bun-ffi-structs)) | `cstring`, `["cstring", n]` and `bytes` fields | The struct keeps what it points to alive. | [`Entry`](../scripts/c-client.mts) |
+| Defaults, enums and computed lengths in a struct (bun-ffi-structs) | Plain JavaScript before `write` | `{ ...defaults, ...options }` says it already, and types check it. | nothing to run |
 | Unions and arrays behind a struct (Koffi) | One `struct` per member over the same bytes. The array is the rest of the buffer | The caller already knows which member holds. By value a union needs a Rust function. | [`halve`, `append`](../scripts/c-client.mts) |
 | Text the caller frees (Koffi disposable types) | Declare the result as `pointer`, read it with `copyMemory`, then call its `free` | Only the library knows which function frees it. A returned `cstring` is never freed. | [`strdup`](../scripts/c-client.mts) |
 | Prototype text, load flags and x86 calling conventions (Koffi) | Typed declarations. The runtime opens the library its own way | TypeScript derives each method from the declaration. The conventions differ only on 32-bit x86, which none of the three hosts offers. | nothing to run |
 | UTF-16 text (Koffi `str16`) | For a little-endian terminated input use `bytes` with `Buffer.from(text + "\0", "utf16le")` | Counts are in units. C stops at the first zero. `copyMemory` reads returned text and its owner frees it. Windows is untested. | nothing to run |
 | Variadic C functions (Koffi) | One declaration per list of extra arguments, `"..."` before them. For floats export a Rust function around the call | On x64 C wants the number of floats in a register, and no runtime promises to set it. The Rust compiler does. | [`gather`](../scripts/c-client.mts), `printNumbers` |
-| `errno` beside the answer (node-ffi-rs) or from a second call (Koffi) | A Rust function around the call that returns both | A second call read a wrong one 6 times in 400,000 on Bun 1.5.0, and never on Node 26.15.1 or Deno 2.9.9 (macOS arm64). Only capture on the calling thread before intervening work preserves the pair. | `accessError` |
+| `errno` beside the answer (node-ffi-rs) or from a second call (Koffi) | `errno: true` on Bun. Elsewhere a Rust function around the call that returns both | A second call read a wrong one 6 times in 400,000 on Bun 1.5.0, and never on Node 26.15.1 or Deno 2.9.9 (macOS arm64). Only capture on the calling thread before intervening work preserves the pair. | `accessError`, [`closeFile`](../scripts/c-client.mts) |
 | Bindings for other languages and schema formats (UniFFI, Specta) | TypeScript only | Outside the [HLD](../HLD.md). | nothing to run |
 | Symbols, `this`, property descriptors, evaluating code (napi-rs, Neon) | Refused | They name things of one JavaScript engine. A value crosses, never the engine. | nothing to run |
 

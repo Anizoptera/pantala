@@ -1,13 +1,13 @@
-import { byteSpan, isPromise, isUint8Array } from "./brands";
+import { elementCount, isPromise, spanOf } from "./brands";
 import { cSpan } from "./c-arguments";
 import { hostBinding, unavailableBinding } from "./acquire";
-import type { Binding } from "native-boundary/binding";
+import type { Binding, Closable } from "native-boundary/binding";
 import { awayFromLoop, cHost } from "./c-hosts";
 import type { RawFunction, RawSignature, RawType, RawValue } from "./c-hosts";
 import { withEffect } from "./explained";
-import { captureField, fromScalar, layout, load, scalar, sizeOf } from "./layout";
+import { captureField, fromC, layout, load, sizeOf, toC } from "./layout";
 import { hasNativeLoader, library, nativeAccess, nodeFfi, prepareLibrary } from "./native";
-import { requireAccess } from "./ownership";
+import { closedByUsing, requireAccess } from "./ownership";
 import type { NativeSymbols, OpenLibrary } from "./native";
 
 /** A single C value. `pointer` is an address and `usize` is `size_t`. */
@@ -24,36 +24,45 @@ export type Scalar =
   | "pointer"
   | Wide;
 type Wide = "i64" | "u64" | "isize" | "usize";
-/** What a struct can hold: a value, another struct or `[type, count]` for an inline array. */
-export type Field = Scalar | Struct<object> | readonly [Field, number];
+/**
+ * What a struct can hold: a value, another struct or `[type, count]` for an inline array. `cstring`
+ * and `bytes` hold an address. The struct keeps the text or the buffer behind it alive.
+ */
+export type Field = Scalar | "cstring" | "bytes" | Struct<object> | readonly [Field, number];
 
 /** What JavaScript gets for a C type. */
 export type FromC<F> = F extends "bool"
   ? boolean
   : F extends Wide
     ? bigint
-    : F extends "pointer"
+    : F extends "pointer" | "bytes"
       ? bigint | null
-      : F extends Scalar
-        ? number
-        : F extends Struct<infer T>
-          ? T
-          : F extends readonly [infer E, number]
-            ? FromC<E>[]
-            : never;
+      : F extends "cstring"
+        ? string | null
+        : F extends Scalar
+          ? number
+          : F extends Struct<infer T>
+            ? T
+            : F extends readonly [infer E, number]
+              ? FromC<E>[]
+              : never;
 /** What JavaScript can pass for a C type. */
 export type ToC<F> = F extends Wide
   ? bigint | number
-  : F extends Scalar
-    ? FromC<F>
-    : F extends Struct<infer T>
-      ? T
-      : F extends readonly [infer E, number]
-        ? readonly ToC<E>[]
-        : never;
+  : F extends "cstring"
+    ? string | null
+    : F extends "bytes"
+      ? ArrayBufferView | ArrayBuffer | null
+      : F extends Scalar
+        ? FromC<F>
+        : F extends { write(value: infer W, bytes?: Uint8Array, at?: number): Uint8Array }
+          ? W
+          : F extends readonly [infer E, number]
+            ? readonly ToC<E>[]
+            : never;
 
 /** Where a C struct keeps its fields. */
-export interface Struct<T extends object> {
+export interface Struct<T extends object, W extends object = T> {
   readonly size: number;
   readonly align: number;
   readonly fields: Readonly<Record<string, Field>>;
@@ -61,13 +70,13 @@ export interface Struct<T extends object> {
   /** Copy the fields out of a buffer. */
   read(bytes: ArrayBufferView, at?: number): T;
   /** Write every field into a buffer, a new one by default. Padding keeps what it held. */
-  write(value: T, bytes?: Uint8Array, at?: number): Uint8Array;
+  write(value: W, bytes?: Uint8Array, at?: number): Uint8Array;
 }
 
 /** Describe a C struct with its fields in declaration order. Packed structs and unions differ. */
 export function struct<const F extends Readonly<Record<string, Field>>>(
   fields: F,
-): Struct<{ -readonly [K in keyof F]: FromC<F[K]> }> {
+): Struct<{ -readonly [K in keyof F]: FromC<F[K]> }, { [K in keyof F]: ToC<F[K]> }> {
   return layout(fields) as never;
 }
 
@@ -92,8 +101,9 @@ export type CCallback = CallbackBase &
   );
 
 /**
- * An argument. `bytes` passes the address of a `Uint8Array`. `bytes+usize` and `bytes+u32` pass its
- * length as the next C argument too. A `cstring` ends with a zero byte that we add.
+ * An argument. `bytes` passes the address of any array view or `ArrayBuffer`. `bytes+usize` and
+ * `bytes+u32` take a `Uint8Array` and pass its length as the next C argument too. A `cstring` ends
+ * with a zero byte that we add.
  */
 export type CArgument =
   | Scalar
@@ -113,6 +123,11 @@ export type CFunction = {
   readonly symbol?: string;
   /** Run on another thread and return a promise. The buffers belong to C until it settles. */
   readonly later?: true;
+  /**
+   * Give back `{ value, errno }`. It is 0 if C reported no error. Only Bun can read it safely. Any
+   * other host needs a Rust function around the call.
+   */
+  readonly errno?: true;
 };
 /** An exported variable. Its method reads the current value. `address` gives its place instead. */
 export type CData = { readonly data: Field | "address"; readonly symbol?: string };
@@ -120,12 +135,15 @@ export type CDeclarations = Readonly<Record<string, CFunction | CData>>;
 
 type Answer<R> = R extends "void" ? void : R extends "cstring" ? string | null : FromC<R>;
 type Taken<A> = A extends { callback: infer P extends readonly unknown[]; returns: infer R }
-  ? (...args: { -readonly [I in keyof P]: Answer<P[I]> }) => R extends "void" ? void : ToC<R>
+  ? | ((...args: { -readonly [I in keyof P]: Answer<P[I]> }) => R extends "void" ? void : ToC<R>)
+    | null
   : A extends "cstring"
     ? string | null
-    : A extends "bytes" | "bytes+usize" | "bytes+u32"
-      ? Uint8Array | null
-      : ToC<A>;
+    : A extends "bytes"
+      ? ArrayBufferView | ArrayBuffer | null
+      : A extends "bytes+usize" | "bytes+u32"
+        ? Uint8Array | null
+        : ToC<A>;
 type Given<P extends readonly unknown[]> = Each<Unmarked<P>>;
 type Unmarked<P extends readonly unknown[]> = P extends readonly ["...", ...infer Extra]
   ? Extra
@@ -139,7 +157,13 @@ export type CLibrary<D extends CDeclarations> = {
     args: infer P extends readonly unknown[];
     returns: infer R;
   }
-    ? (...args: Given<P>) => D[K] extends { later: true } ? Promise<Answer<R>> : Answer<R>
+    ? (
+        ...args: Given<P>
+      ) => D[K] extends { later: true }
+        ? Promise<Answer<R>>
+        : D[K] extends { errno: true }
+          ? { value: Answer<R>; errno: number }
+          : Answer<R>
     : D[K] extends { data: infer F }
       ? () => F extends "address" ? bigint : FromC<F>
       : never;
@@ -196,6 +220,16 @@ type Prepared = {
   readonly variadic?: { readonly after: number; readonly fillers: number };
 };
 
+/** Registration and delivery must use the lifetime and ABI checked here. */
+function captureCallback(type: CCallback): CCallback {
+  const callback = [...type.callback];
+  const keep = type.keep ? { keep: true as const } : {};
+  const { returns } = type;
+  return returns === "void"
+    ? { callback, returns, ...keep, ...(type.anyThread && { anyThread: true }) }
+    : { callback, returns, ...keep, failure: type.failure };
+}
+
 /** Decide once how the arguments cross, so a call only converts them. */
 function prepare(args: CFunction["args"]): Prepared {
   const types: CArgument[] = [];
@@ -205,15 +239,7 @@ function prepare(args: CFunction["args"]): Prepared {
       if (at !== undefined) throw new TypeError('Write "..." once.');
       at = types.length;
     } else if (isCallback(type)) {
-      // Registration and delivery must use the lifetime and ABI checked here.
-      const callback = [...type.callback];
-      const keep = type.keep ? { keep: true as const } : {};
-      const { returns } = type;
-      types.push(
-        returns === "void"
-          ? { callback, returns, ...keep, ...(type.anyThread && { anyThread: true }) }
-          : { callback, returns, ...keep, failure: type.failure },
-      );
+      types.push(captureCallback(type));
     } else types.push(type);
   }
   if (at === undefined) return { types, raw: types.flatMap(rawArgument) };
@@ -257,11 +283,87 @@ function answer(type: CFunction["returns"], raw: unknown): unknown {
   if (type === "void") return undefined;
   if (isStruct(type)) return type.read(raw as Uint8Array);
   if (type === "cstring") return readText(raw as bigint);
-  return fromScalar(type, raw as number | bigint);
+  return fromC[type](raw as number | bigint);
 }
 
 function readText(raw: number | bigint) {
   return raw ? cHost().text(BigInt(raw)) : null;
+}
+
+type SpanType = "cstring" | "bytes" | "bytes+usize" | "bytes+u32";
+const isSpan = (type: Scalar | SpanType): type is SpanType =>
+  type === "cstring" || type === "bytes" || type === "bytes+usize" || type === "bytes+u32";
+
+/** Turns a length into the argument after its buffer. Only Node insists on a `bigint`. */
+function lengthOf(type: SpanType): ((length: number) => number | bigint) | undefined {
+  if (type === "bytes+u32") return toC.u32;
+  if (type !== "bytes+usize") return undefined;
+  return typeof Bun !== "undefined" || "Deno" in globalThis ? (length) => length : BigInt;
+}
+
+/**
+ * A function whose arguments are only scalars, text and buffers, or nothing for any other. It runs
+ * no code of the caller before it enters C, so it needs no second check of the grant and lends no
+ * callback. Written out arguments cost a few nanoseconds here, a list of them ten times as much.
+ */
+function flatMethod(
+  name: string,
+  { types, variadic }: Prepared,
+  enter: RawFunction,
+  finish: (raw: unknown) => unknown,
+): ((...args: unknown[]) => unknown) | undefined {
+  const converters: ((value: unknown) => RawValue)[] = [];
+  const counts: ReturnType<typeof lengthOf>[] = [];
+  if (variadic) return undefined;
+  for (const type of types) {
+    if (isStruct(type) || isCallback(type)) return undefined;
+    converters.push(isSpan(type) ? (value) => cSpan(name, value, type) : toC[type]);
+    counts.push(isSpan(type) ? lengthOf(type) : undefined);
+  }
+  const { length } = types;
+  if (length <= 4 && counts.every((count) => !count)) {
+    const [first, second, third, fourth] = converters;
+    return function (a, b, c, d) {
+      if (arguments.length !== length) requireCount(name, types, arguments);
+      let x: RawValue, y: RawValue, z: RawValue, w: RawValue;
+      try {
+        if (first) x = first(a);
+        if (second) y = second(b);
+        if (third) z = third(c);
+        if (fourth) w = fourth(d);
+      } catch (error) {
+        throw withEffect(error, "none");
+      }
+      return finish(invokeC(name, enter, length, x, y, z, w));
+    };
+  }
+  return (...args) => {
+    const raw: RawValue[] = [];
+    try {
+      if (args.length !== types.length) requireCount(name, types, args);
+      for (let i = 0; i < types.length; i++) {
+        const value = converters[i]!(args[i]);
+        raw.push(value);
+        const count = counts[i];
+        if (count) raw.push(count(value ? elementCount(value as Uint8Array) : 0));
+      }
+    } catch (error) {
+      throw withEffect(error, "none");
+    }
+    return finish(invokeAll(name, enter, raw));
+  };
+}
+
+function requireCount(
+  name: string,
+  types: readonly CArgument[],
+  { length }: { readonly length: number },
+) {
+  if (length !== types.length)
+    throw withEffect(
+      new TypeError(name + " takes " + types.length + " arguments, not " + length + "."),
+      "none",
+    );
 }
 
 type MakeCallback = (type: CCallback, run: (...args: unknown[]) => unknown) => bigint;
@@ -281,24 +383,21 @@ function convert(
   args: unknown[],
   make: MakeCallback,
 ): RawValue[] {
-  if (args.length !== types.length)
-    throw new TypeError(name + " takes " + types.length + " arguments, not " + args.length + ".");
+  requireCount(name, types, args);
   const raw: RawValue[] = [];
   types.forEach((type, i) => {
     const value = args[i];
     if (isStruct(type)) raw.push(type.write(value as object));
     else if (isCallback(type)) {
-      if (typeof value !== "function") throw new TypeError("Pass a function to " + name + ".");
-      raw.push(make(type, value as (...args: unknown[]) => unknown));
-    } else if (type === "cstring") {
-      raw.push(cSpan(name, value, true));
-    } else if (type === "bytes" || type === "bytes+usize" || type === "bytes+u32") {
-      const span = cSpan(name, value, false);
+      if (value !== null && typeof value !== "function")
+        throw new TypeError("Pass a function or null to " + name + ".");
+      raw.push(value ? make(type, value as (...args: unknown[]) => unknown) : 0n);
+    } else if (isSpan(type)) {
+      const span = cSpan(name, value, type);
       raw.push(span);
-      const length = span?.length ?? 0;
-      if (type === "bytes+usize") raw.push(BigInt(length));
-      else if (type === "bytes+u32") raw.push(scalar("u32", length));
-    } else raw.push(scalar(type, value));
+      const count = lengthOf(type);
+      if (count) raw.push(count(span ? elementCount(span) : 0));
+    } else raw.push(toC[type](value));
   });
   if (!variadic) return raw;
   return [
@@ -314,11 +413,31 @@ function convert(
 // The JS stack owns synchronous errors. Undefined means outside C, null means no failure yet.
 let callbackFailure: { cause: unknown } | null | undefined;
 
-function invokeC(name: string, enter: RawFunction, raw: RawValue[]) {
+function invokeC(
+  name: string,
+  enter: RawFunction,
+  count: number,
+  a?: RawValue,
+  b?: RawValue,
+  c?: RawValue,
+  d?: RawValue,
+  more?: RawValue[],
+) {
   const outer = callbackFailure;
   callbackFailure = null;
   try {
-    const result = enter(...raw);
+    const result =
+      count === 1
+        ? enter(a)
+        : count === 2
+          ? enter(a, b)
+          : count === 3
+            ? enter(a, b, c)
+            : count === 4
+              ? enter(a, b, c, d)
+              : more
+                ? enter(...more)
+                : enter();
     if (callbackFailure) throw callbackError(name, callbackFailure);
     return result;
   } finally {
@@ -326,18 +445,25 @@ function invokeC(name: string, enter: RawFunction, raw: RawValue[]) {
   }
 }
 
+function invokeAll(name: string, enter: RawFunction, raw: RawValue[]) {
+  const { length } = raw;
+  return length > 4
+    ? invokeC(name, enter, length, null, null, null, null, raw)
+    : invokeC(name, enter, length, raw[0], raw[1], raw[2], raw[3]);
+}
+
 /** The function C gets. Nothing may be thrown into C. */
 function guarded(type: CCallback, run: (...args: unknown[]) => unknown) {
-  const failure = type.returns === "void" ? undefined : scalar(type.returns, type.failure);
+  const failure = type.returns === "void" ? undefined : toC[type.returns](type.failure);
   return (...raw: (number | bigint)[]) => {
     try {
       const value = run(
         ...type.callback.map((kind, i) =>
-          kind === "cstring" ? readText(raw[i] ?? 0) : fromScalar(kind, raw[i] ?? 0),
+          kind === "cstring" ? readText(raw[i] ?? 0) : fromC[kind](raw[i] ?? 0),
         ),
       );
       if (type.returns === "void") return undefined;
-      return scalar(type.returns, value);
+      return toC[type.returns](value);
     } catch (cause) {
       if (callbackFailure === undefined || ("anyThread" in type && type.anyThread)) report(cause);
       else callbackFailure ??= { cause };
@@ -394,7 +520,16 @@ export function cLibrary<const D extends CDeclarations>(
       const { data } = declared;
       return { name, symbol, data: data === "address" ? data : captureField(data) };
     }
-    const { args, returns, later } = declared;
+    const { args, returns, later, errno } = declared;
+    if (errno && (later || !host.withErrno))
+      throw new TypeError(
+        "Export a Rust function around " +
+          name +
+          " that returns errno too. " +
+          (later
+            ? "A later call cannot give it."
+            : "Only Bun on Linux and macOS can read it here."),
+      );
     const prepared = prepare(args);
     if (later && prepared.types.some((type) => isCallback(type) && !type.keep))
       throw new TypeError("Add `keep: true` to the callback of " + name + ". C outlives the call.");
@@ -403,7 +538,7 @@ export function cLibrary<const D extends CDeclarations>(
     register(host.signature(signature, later === true));
     // One slot per declaration. Aliases can differ in signature and execution mode.
     const slot = !deno && later ? away.push({ name, symbol, signature }) - 1 : undefined;
-    return { name, symbol, wanted: { returns, prepared }, signature, slot };
+    return { name, symbol, wanted: { returns, prepared, later, errno }, signature, slot };
   });
   // macOS keeps its own libraries in one cache, so their paths lead to no file.
   const system =
@@ -415,6 +550,7 @@ export function cLibrary<const D extends CDeclarations>(
   }
   function prepareMethods(handle: OpenLibrary) {
     const opened = { ...handle, file };
+    host.opened?.(file);
     const functions = opened.exports as Record<string, RawFunction>;
     const worker = away.length ? awayFromLoop(file, away) : undefined;
     const kept: { close(): void }[] = [];
@@ -431,7 +567,10 @@ export function cLibrary<const D extends CDeclarations>(
         continue;
       }
       let enter: RawFunction;
-      if (slot !== undefined && worker) enter = (...args) => worker.call(slot, args);
+      let lastErrno: (() => number) | undefined;
+      if (wanted.errno && host.withErrno)
+        [enter, lastErrno] = host.withErrno(host.dataAddress(opened, listed), signature);
+      else if (slot !== undefined && worker) enter = (...args) => worker.call(slot, args);
       else if (
         listed !== name ||
         (typeof Bun !== "undefined" &&
@@ -449,6 +588,7 @@ export function cLibrary<const D extends CDeclarations>(
         wanted,
         enter,
         kept,
+        lastErrno,
         slot === undefined ? undefined : worker?.canSubmit,
       );
     }
@@ -465,11 +605,25 @@ export function cLibrary<const D extends CDeclarations>(
   function method(
     opened: Parameters<typeof host.callback>[0],
     name: string,
-    { prepared, returns }: { readonly prepared: Prepared; readonly returns: CFunction["returns"] },
+    {
+      prepared,
+      returns,
+      later,
+    }: {
+      readonly prepared: Prepared;
+      readonly returns: CFunction["returns"];
+      readonly later: true | undefined;
+    },
     enter: RawFunction,
     kept: { close(): void }[],
+    lastErrno?: () => number,
     canSubmit?: () => boolean,
   ) {
+    const finish = lastErrno
+      ? (raw: unknown) => ({ errno: lastErrno(), value: answer(returns, raw) })
+      : (raw: unknown) => answer(returns, raw);
+    const simple = later ? undefined : flatMethod(name, prepared, enter, finish);
+    if (simple) return simple;
     // Reading a struct can run caller getters. Refuse before transferring
     // any callbacks if one withdrew the file grant during conversion.
     const recheck = prepared.types.some(isStruct) && opener.authorize;
@@ -497,13 +651,13 @@ export function cLibrary<const D extends CDeclarations>(
           kept.push(...retained);
           retained = undefined;
         }
-        const result = invokeC(name, enter, raw);
+        const result = invokeAll(name, enter, raw);
         if (isPromise(result)) {
           // The synchronous owner guard has returned. A failed delivery
           // cannot certify non-entry unless the worker refused submission.
           return laterAnswer(returns, result);
         }
-        return answer(returns, result);
+        return finish(result);
       } finally {
         if (retained) for (const callback of retained) callback.close();
         if (lent) for (const callback of lent) callback.close();
@@ -543,18 +697,54 @@ export function cFunctionAt<
   if (!address) throw new TypeError("Pass the address of a function.");
   const prepared = prepare(args);
   const enter = cHost().at(address, rawSignature(prepared, returns));
+  const name = "The function";
+  const finish = (raw: unknown) => answer(returns, raw);
   const call = (...given: unknown[]) =>
-    answer(
-      returns,
-      invokeC(
-        "The function",
+    finish(
+      invokeAll(
+        name,
         enter,
-        pass("The function", prepared, given, () => {
+        pass(name, prepared, given, () => {
           throw new TypeError("Pass the address of a function C can call.");
         }),
       ),
     );
-  return call as never;
+  return (flatMethod(name, prepared, enter, finish) ?? call) as never;
+}
+
+/** A function C can call, with an address of its own. */
+export interface OwnCallback extends Closable {
+  /** Pass it where C wants a `pointer`, or store it in a struct. */
+  readonly address: bigint;
+}
+
+/**
+ * Give a JavaScript function an address until you close it. Use this where C has to see the same
+ * address twice, to add and remove a listener, where a struct holds functions, or to give up one
+ * callback while the library stays open. Otherwise name the callback in the arguments.
+ */
+export function cCallback<const T extends CCallback>(
+  type: T,
+  run: NonNullable<Taken<T>>,
+): OwnCallback {
+  const captured = captureCallback(type);
+  const answerC = guarded(captured, run as (...args: unknown[]) => unknown);
+  const failure = captured.returns === "void" ? undefined : toC[captured.returns](captured.failure);
+  let open = true;
+  const { address, close } = cHost().callback(undefined, rawCallback(captured), (...raw: never[]) =>
+    open ? answerC(...raw) : failure,
+  );
+  return Object.freeze(
+    Object.assign(Object.create(closedByUsing), {
+      address,
+      close() {
+        if (!open) return;
+        open = false;
+        // C can still be inside this very function. No C call outlasts a turn of the event loop.
+        setImmediate(close);
+      },
+    }),
+  );
 }
 
 /** Copy memory C owns. The caller must know that the whole range is readable now. */
@@ -572,8 +762,8 @@ export function viewMemory(address: bigint, length: number): Uint8Array {
 }
 
 /** The address of a buffer, to store inside a struct. Keep the buffer reachable while C uses it. */
-export function addressOf(bytes: Uint8Array): bigint {
-  const span = isUint8Array(bytes) && byteSpan(bytes);
-  if (!span || !span.length) throw new TypeError("Pass a Uint8Array that is not empty.");
+export function addressOf(bytes: ArrayBufferView | ArrayBuffer): bigint {
+  const span = spanOf(bytes);
+  if (!span?.length) throw new TypeError("Pass an array view or ArrayBuffer that is not empty.");
   return cHost().addressOf(span);
 }

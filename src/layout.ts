@@ -1,5 +1,7 @@
 import type { Field, Scalar, Struct } from "./c";
 import { structView } from "./brands";
+import { cSpan } from "./c-arguments";
+import { cHost } from "./c-hosts";
 
 /** Every supported host is 64-bit and little-endian. */
 const sizes = {
@@ -17,7 +19,22 @@ const sizes = {
   isize: 8,
   usize: 8,
   pointer: 8,
-} satisfies Record<Scalar, number>;
+  cstring: 8,
+  bytes: 8,
+} satisfies Record<Extract<Field, string>, number>;
+
+// C reads the text long after the struct was written, and an address alone keeps nothing alive. So
+// whatever a struct points to lives as long as its memory, or until the field changes.
+const lent = new WeakMap<ArrayBufferLike, Map<number, Uint8Array>>();
+function lend(view: DataView, at: number, type: "cstring" | "bytes", value: unknown) {
+  const span = cSpan("the struct", value, type);
+  const place = view.byteOffset + at;
+  let owned = lent.get(view.buffer);
+  if (!owned) lent.set(view.buffer, (owned = new Map()));
+  if (span) owned.set(place, span);
+  else owned.delete(place);
+  view.setBigUint64(at, span?.length ? cHost().addressOf(span) : 0n, true);
+}
 
 // A changed array length would shift native fields without moving their JS offsets.
 export function captureField(field: Field): Field {
@@ -123,7 +140,12 @@ export function load(view: DataView, at: number, field: Field): unknown {
     case "usize":
       return view.getBigUint64(at, true);
     case "pointer":
+    case "bytes":
       return view.getBigUint64(at, true) || null;
+    case "cstring": {
+      const address = view.getBigUint64(at, true);
+      return address ? cHost().text(address) : null;
+    }
   }
 }
 
@@ -143,7 +165,8 @@ function store(view: DataView, at: number, field: Field, value: unknown): void {
     for (let i = 0; i < count; i++) store(view, at + i * step, element, value[i]);
     return;
   }
-  const raw = scalar(field, value);
+  if (field === "cstring" || field === "bytes") return lend(view, at, field, value);
+  const raw = toC[field](value);
   if (typeof raw === "bigint") {
     if (field === "i64" || field === "isize") view.setBigInt64(at, raw, true);
     else view.setBigUint64(at, raw, true);
@@ -155,36 +178,62 @@ function store(view: DataView, at: number, field: Field, value: unknown): void {
   else view.setUint8(at, raw);
 }
 
-/**
- * The number that stands for a value in C. Hosts wrap or reject a value that does not fit, each in
- * its own way, so refuse it here before anything runs.
- */
-export function scalar(type: Scalar, value: unknown): number | bigint {
-  if (type === "bool") {
-    if (typeof value === "boolean") return Number(value);
-  } else if (type === "f64" || type === "f32") {
-    if (typeof value === "number") return value;
-  } else if (sizes[type] === 8) {
-    if (type === "pointer" && value === null) return 0n;
-    const wide =
-      typeof value === "number" && type !== "pointer" && Number.isSafeInteger(value)
-        ? BigInt(value)
-        : value;
-    const fit = type === "i64" || type === "isize" ? BigInt.asIntN : BigInt.asUintN;
-    if (typeof wide === "bigint" && fit(64, wide) === wide) return wide;
-  } else if (typeof value === "number" && Number.isInteger(value)) {
-    const range = 2 ** (8 * sizes[type]);
-    const low = type.startsWith("i") ? -range / 2 : 0;
-    if (value >= low && value < low + range) return value;
-  }
+const refuse = (type: Scalar, value: unknown): never => {
   const given =
     typeof value === "bigint" || typeof value === "number" ? String(value) : typeof value;
   throw new TypeError("Pass a value that fits " + type + ", not " + given + ".");
+};
+const whole = (type: Scalar, low: number, high: number) => (value: unknown) =>
+  typeof value === "number" && value >= low && value <= high && Number.isInteger(value)
+    ? // Node refuses -0 for an integer.
+      value + 0
+    : refuse(type, value);
+const real = (type: Scalar) => (value: unknown) =>
+  typeof value === "number" ? value : refuse(type, value);
+function wide(type: Scalar, fit: (bits: number, value: bigint) => bigint) {
+  return (value: unknown) => {
+    const big = typeof value === "number" && Number.isSafeInteger(value) ? BigInt(value) : value;
+    return typeof big === "bigint" && fit(64, big) === big ? big : refuse(type, value);
+  };
 }
+const address = wide("pointer", BigInt.asUintN);
+
+/**
+ * The number that stands for a value in C. Hosts wrap or reject a value that does not fit, each in
+ * its own way, so refuse it here before anything runs. A call looks its converters up once.
+ */
+export const toC: Record<Scalar, (value: unknown) => number | bigint> = {
+  bool: (value) => (typeof value === "boolean" ? Number(value) : refuse("bool", value)),
+  i8: whole("i8", -(2 ** 7), 2 ** 7 - 1),
+  u8: whole("u8", 0, 2 ** 8 - 1),
+  i16: whole("i16", -(2 ** 15), 2 ** 15 - 1),
+  u16: whole("u16", 0, 2 ** 16 - 1),
+  i32: whole("i32", -(2 ** 31), 2 ** 31 - 1),
+  u32: whole("u32", 0, 2 ** 32 - 1),
+  f32: real("f32"),
+  f64: real("f64"),
+  i64: wide("i64", BigInt.asIntN),
+  isize: wide("isize", BigInt.asIntN),
+  u64: wide("u64", BigInt.asUintN),
+  usize: wide("usize", BigInt.asUintN),
+  pointer: (value) =>
+    value === null ? 0n : typeof value === "bigint" ? address(value) : refuse("pointer", value),
+};
 
 /** The JavaScript value for what a host returned. */
-export function fromScalar(type: Scalar, raw: number | bigint): unknown {
-  if (type === "bool") return raw !== 0;
-  if (type === "pointer") return raw || null;
-  return sizes[type] === 8 && type !== "f64" ? BigInt(raw) : raw;
-}
+export const fromC: Record<Scalar, (raw: number | bigint) => unknown> = {
+  bool: (raw) => raw !== 0,
+  i8: Number,
+  u8: Number,
+  i16: Number,
+  u16: Number,
+  i32: Number,
+  u32: Number,
+  f32: Number,
+  f64: Number,
+  i64: BigInt,
+  isize: BigInt,
+  u64: BigInt,
+  usize: BigInt,
+  pointer: (raw) => BigInt(raw) || null,
+};

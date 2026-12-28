@@ -29,6 +29,8 @@ When a fallback copies borrowed memory, check what the callee sees through overl
 
 **An object costs the same whatever it can do.** Its methods are getters on one prototype that bind on first use. A bound method keeps the object alive when it is taken off.
 
+**A C call** prepares its converters once, while opening, and calls with written out arguments. Building a list of them per call added about 110 ns on Node. Before each call Bun is asked for the buffer of a small array, since asking for it later moves the array while C still writes to the old place. Functions from the built-in compiler of Bun go through `CFunction`, because [a direct call reads integers wrongly](measurements.md).
+
 **Text.** Bun stores a joined text in pieces and `TextEncoder.encode` is then up to 25 times slower, so the pieces are joined first. Deno decodes text of up to 1 MB 2 to 7 times faster when it may replace damage, so only an answer holding U+FFFD is decoded strictly as well.
 
 **Only one version is spoken.** Each fingerprint includes the number of the protocol, so a library and a runtime that differ in it never meet. Change the number with the protocol instead of supporting both sides of a change.
@@ -77,7 +79,8 @@ A loader's own error can name private paths. It stays in `error.causes`, and the
 - **Memory** lent to a call is borrowed until the call returns. Whatever Rust keeps is copied first, and so is whatever JavaScript receives. A caller may reuse or transfer its buffer as soon as the call was made.
 - **A generated callback** lives as long as the call that received it. Clear the function and port together when the call ends. A promise kept by the caller can stay pending forever. Its late answer or failure must not run a printer after cancellation.
 - **Immediate arguments.** Collect into the reply room at the current depth and decode before invoking JS. A nested call can overwrite the room once its arguments have become independent values.
-- **A C registration** with `keep: true` lives until the library closes. C can distinguish registrations by address even for the same function. Register once and multiplex subscriptions by context where C allows it. Withdrawal in C does not notify the binding. Bound registrations per opening and wait for C to stop using them before closing.
+- **A C registration** with `keep: true` lives until the library closes, and each has another address even for the same function. A caller that adds and removes by address, or makes one per subscription, needs `cCallback`, which owns its address until it is closed. Freeing waits for a turn of the event loop, because C can still be inside that very function. Withdrawal in C does not notify the binding. Bound registrations per opening and wait for C to stop using them before closing.
+- **What a C struct points to** lives as long as the memory of the struct, or until the field is written again. C reads the text long after `write` returned, and an address keeps nothing alive.
 - **A synchronous callback failure** belongs to the innermost active C call on this JS thread. Save the first cause until C returns and restore the enclosing call on every exit. A queued delivery has no waiting caller and must report separately.
 - **Generated callbacks** prepare either an answer or a failure before sending. Send once. A failed send cannot establish that the producer received nothing. A nested trap stops the service, so preserve the original error for the enclosing caller and never send into the stopped instance.
 

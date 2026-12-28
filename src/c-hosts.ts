@@ -27,6 +27,8 @@ type RawCallback = {
 type Opened = { file: string; exports: unknown; node?: DynamicLibrary };
 
 type Host = {
+  /** Learns of every library, because a callback of the process can belong to any of them. */
+  opened?(file: string): void;
   signature(signature: RawSignature, later: boolean): NativeSymbols[string];
   /** Declares exported data, where the host resolves it while opening. */
   readonly data?: NativeSymbols[string];
@@ -34,8 +36,11 @@ type Host = {
   dataAddress(opened: Opened, name: string): bigint;
   /** Call a function by address. */
   at(address: bigint, signature: RawSignature): RawFunction;
+  /** The same, and a function that gives the errno of the last such call. */
+  withErrno?(address: bigint, signature: RawSignature): [RawFunction, () => number];
   callback(
-    opened: Opened,
+    // Without a library the callback belongs to the process.
+    opened: Opened | undefined,
     signature: RawCallback,
     run: (...args: never[]) => unknown,
   ): { address: bigint; close(): void };
@@ -79,12 +84,20 @@ function bunHost(): Host {
     },
     at(address, wanted) {
       if (isStruct(wanted.returns) || wanted.args.some(isStruct))
-        return byValue(ffi, address, wanted);
+        return compiled(ffi, address, wanted);
       return ffi.CFunction({
         ...bunSignature({ args: wanted.args, returns: wanted.returns }),
         ptr: address,
       }) as unknown as RawFunction;
     },
+    // A runtime can change errno between two calls, so one compiled function calls and reads.
+    ...(process.platform !== "win32" && {
+      withErrno(address, wanted) {
+        const saved = new Int32Array(1);
+        const enter = compiled(ffi, address, wanted, saved);
+        return [enter, () => saved[0]!];
+      },
+    }),
     callback(_, { args, returns, anyThread }, run) {
       const callback = new ffi.JSCallback(run, {
         ...bunSignature({ args, returns }),
@@ -150,11 +163,25 @@ function halvesFit({ args, returns }: RawSignature): boolean {
   });
 }
 
-/** Bun passes no struct by value, but its C compiler does. */
-function byValue(
-  { cc }: typeof import("bun:ffi"),
+/** Where C keeps errno for the calling thread. */
+function errnoPlace({ dlopen }: typeof import("bun:ffi")) {
+  const apple = process.platform === "darwin";
+  const type = { args: [], returns: "ptr" } as const;
+  const { symbols } = apple
+    ? dlopen("/usr/lib/libSystem.B.dylib", { __error: type })
+    : dlopen("libc.so.6", { __errno_location: type });
+  return (Object.values(symbols)[0] as unknown as { ptr: number }).ptr;
+}
+
+/**
+ * Bun passes no struct by value and gives no errno, but its C compiler can do both. With `saved` the
+ * function also stores errno there, 0 if C did not set it.
+ */
+function compiled(
+  ffi: typeof import("bun:ffi"),
   address: bigint,
   { args, returns }: RawSignature,
+  saved?: Int32Array,
 ): RawFunction {
   const names = new Map<Struct<object>, string>();
   let source = "#include <stdint.h>\n#include <string.h>\n";
@@ -181,14 +208,15 @@ function byValue(
   }
   function member(field: Field, called: string): string {
     if (Array.isArray(field)) return member(field[0], called + "[" + field[1] + "]");
-    return cName(field as Scalar | Struct<object>) + " " + called + ";";
+    return cName(field as Exclude<Field, readonly unknown[]>) + " " + called + ";";
   }
-  function cName(type: Scalar | RawType | Struct<object>): string {
+  function cName(type: Extract<Field, string> | RawType | Struct<object>): string {
     if (typeof type !== "string") return declare(type);
     if (type === "view") return "void *";
     if (type === "void") return "void";
     if (type === "bool") return "_Bool";
-    if (type === "pointer" || type === "usize") return "uint64_t";
+    if (type === "pointer" || type === "usize" || type === "cstring" || type === "bytes")
+      return "uint64_t";
     return scalars[type === "isize" ? "i64" : type];
   }
   if (!halvesFit({ args, returns }))
@@ -221,17 +249,30 @@ function byValue(
   const answers = isStruct(returns);
   if (answers) taken.push("void *out");
   source += (answers ? "void" : result) + " call(" + (taken.join(", ") || "void") + ") { ";
+  let after = "";
+  if (saved) {
+    // Its own memory no longer moves once something has asked for the buffer.
+    void saved.buffer;
+    source += "int *place = ((int *(*)(void))" + errnoPlace(ffi) + "ull)(); *place = 0; ";
+    after = "*(int *)" + ffi.ptr(saved) + "ull = *place; ";
+  }
   if (answerHalves) {
     // The function also left a float behind. Only its register tells which one.
     const whole = answerHalves.indexOf("uint64_t");
     source += "uint64_t whole = " + call + "; double real; ";
-    source += '__asm__("movq %%xmm0, %0" : "=m"(real)); ';
+    source += '__asm__("movq %%xmm0, %0" : "=m"(real)); ' + after;
     source +=
       "((uint64_t *)out)[" + whole + "] = whole; ((double *)out)[" + (1 - whole) + "] = real;";
   } else
-    source += answers
-      ? result + " r = " + call + "; memcpy(out, &r, sizeof r);"
-      : (returns === "void" ? "" : "return ") + call + ";";
+    source +=
+      returns === "void"
+        ? call + "; " + after
+        : result +
+          " r = " +
+          call +
+          "; " +
+          after +
+          (answers ? "memcpy(out, &r, sizeof r);" : "return r;");
   source += " }\n";
   const { mkdtempSync, rmSync, writeFileSync } = process.getBuiltinModule("node:fs");
   const { join } = process.getBuiltinModule("node:path");
@@ -240,22 +281,27 @@ function byValue(
   try {
     const file = join(dir, "call.c");
     writeFileSync(file, source);
-    const { symbols } = cc({
-      source: file,
-      symbols: {
-        call: {
-          args: [...args.map(bunType), ...(answers ? (["ptr"] as const) : [])],
-          returns: answers ? "void" : bunType(returns),
-        },
-      },
-    });
-    const enter = symbols.call as unknown as RawFunction;
-    if (!answers) return enter;
-    return (...values) => {
-      const out = new Uint8Array(returns.size);
-      enter(...values, out);
-      return out;
-    };
+    const type = {
+      args: [...args.map(bunType), ...(answers ? (["ptr"] as const) : [])],
+      returns: answers ? "void" : bunType(returns),
+    } as const;
+    const { symbols } = ffi.cc({ source: file, symbols: { call: type } });
+    // Bun 1.5.0 reads only the low half of a small integer here. The engine may store 7 as a fraction,
+    // and C then gets 0. A function made from the address converts its arguments first.
+    const { ptr } = symbols.call as unknown as { ptr?: number };
+    if (!ptr) throw new Error("Bun gave no address for a compiled function.");
+    const enter = ffi.CFunction({ ...type, ptr: ptr as never }) as unknown as RawFunction;
+    return Object.assign(
+      answers
+        ? (...values: RawValue[]) => {
+            const out = new Uint8Array(returns.size);
+            enter(...values, out);
+            return out;
+          }
+        : (...values: RawValue[]) => enter(...values),
+      // Collecting the compiled library would free its code.
+      { symbols },
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -292,12 +338,12 @@ function nodeHost(): Host {
         );
       return own.toFunction(address, nodeSignature(wanted));
     },
-    callback({ node }, { args, returns, anyThread }, run) {
+    callback(opened, { args, returns, anyThread }, run) {
       if (anyThread)
         throw new Error(
           "Node runs a callback only on the thread that made it. Use a Rust service.",
         );
-      const library = node as DynamicLibrary;
+      const library = opened?.node ?? (own ??= new ffi.DynamicLibrary(null));
       const address = library.registerCallback(nodeSignature({ args, returns }), run as never);
       return { address, close: () => library.unregisterCallback(address) };
     },
@@ -343,12 +389,15 @@ function denoHost(): Host {
     });
     symbols.dlopen(new TextEncoder().encode(file + "\0"), 1 | (apple ? 0x80 : 0x1000));
   }
+  const files = new Set<string>();
+  let anyFile = false;
   const flat = (field: Field): unknown[] => {
     if (Array.isArray(field)) {
       const [element, count] = field as readonly [Field, number];
       return Array.from({ length: count }, () => flat(element)).flat();
     }
-    return typeof field === "string" ? [field] : [name(field as Struct<object>)];
+    if (typeof field !== "string") return [name(field as Struct<object>)];
+    return [field === "cstring" || field === "bytes" ? "pointer" : field];
   };
   const name = (type: RawType | Struct<object>): unknown => {
     if (isStruct(type)) return { struct: Object.values(type.fields).flatMap(flat) };
@@ -360,6 +409,10 @@ function denoHost(): Host {
   });
   const pointer = (address: bigint) => deno.UnsafePointer.create(address);
   return {
+    opened(file) {
+      if (anyFile) neverUnload(file);
+      files.add(file);
+    },
     signature: (wanted, later) => ({ ...signature(wanted), ...(later && { nonblocking: true }) }),
     // Deno resolves data while opening and gives its address, never a value read once.
     data: { type: "pointer" } as unknown as NativeSymbols[string],
@@ -369,9 +422,13 @@ function denoHost(): Host {
       const target = new deno.UnsafeFnPointer(pointer(address), signature(wanted));
       return (...args) => target.call(...args);
     },
-    callback({ file }, { args, returns, anyThread }, run) {
+    callback(opened, { args, returns, anyThread }, run) {
       const { UnsafeCallback } = deno;
-      if (anyThread) neverUnload(file);
+      if (anyThread && opened) neverUnload(opened.file);
+      else if (anyThread && !anyFile) {
+        anyFile = true;
+        files.forEach(neverUnload);
+      }
       const type = signature({ args, returns });
       const callback = anyThread
         ? UnsafeCallback.threadSafe(type, run)

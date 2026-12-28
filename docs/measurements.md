@@ -22,6 +22,14 @@ The [documented order](../README.md#call-rust-from-javascript) follows from what
 
 As JSON the number took 0.20, 0.35 and 0.29 on Bun, 0.57, 0.45 and 0.37 on Node and 0.98, 1.23 and 0.50 on Deno in the same run. Crossing from JavaScript to Rust and back with nothing around it takes 8, 85 and 7 ns on Bun and 250, 90 and 7 on Node. About 0.55 µs of each native call on Deno is the [question for the grant](#what-the-hosts-do).
 
+**Plain C calls.** ns per call of `cLibrary` and, in brackets, of the function the host itself gives. The rest is checking each value, noticing a callback that failed and refusing a closed library.
+
+| Arguments | Bun | Node | Deno |
+|---|---:|---:|---:|
+| one `i32` | 17 (1) | 45 (18) | 596 (5) |
+| one `bytes+usize` | 57 (12) | 178 (88) | 695 (13) |
+| two `bytes` and a `usize` | 84 (7) | 227 (131) | 711 (16) |
+
 **Never choose a route by input size alone.** WebAssembly won only up to about 1,000 bytes and by at most 0.9 µs, while the same work ran up to 21 times slower there. A small input can start long work.
 
 ## How answers cross
@@ -149,6 +157,9 @@ Reads above 1,024 rows gained nothing more. Part of the gain is that an item whi
 
 **C**
 
+- A function from `cc` in Bun 1.5.0 reads only the low 32 bits of an `i32` or a smaller integer. The engine may store 7 as a fraction, and C then gets 0. A `u32` of 3,000,000,000 arrived as 3,221,225,472. Functions from `dlopen` and `CFunction` convert first and are right, so compiled ones are called through `CFunction`.
+- On Apple silicon C takes the arguments after `...` from the stack and every host passes them in registers. `ioctl` and `fcntl` declared without the marker then report success and write their answer to an unrelated address.
+- Bun moves a small typed array when something first asks for its buffer. C that got the address before writes into memory nobody reads.
 - A second call read a wrong `errno` 6 times in 400,000 on Bun and never on Node or Deno. Only a function that calls and reads on one thread is safe.
 
 **Process end**
@@ -167,7 +178,7 @@ These ran on copies, partly with older versions of this library. They prove neit
 | Terminal patch | Typecheck and 138 tests on Bun: equal-length changes, refused writeback and a random walk |
 | Recovering parser | FFI on all three servers: eight inputs by nine operations, and an abort during work followed by the next parse |
 | Inspector and number codec | Bun FFI: an error text, frees after an interrupted decode, five inputs each way with a retry at the exact size |
-| System calls | Bun FFI: repeated disposal, two subscriptions at once and one dispatch source cancelled from its handler. A kept C callback costs one registration per call until close |
+| System calls | Bun FFI: repeated disposal, two subscriptions at once and one dispatch source cancelled from its handler. A callback with `keep: true` costs one registration per call until close, one from `cCallback` a single registration |
 
 **Disclosure.** In the minified table and both stripped builds of a withheld service, the public export names stayed in JavaScript and panic texts stayed in native and Wasm. The module name was in neither. Unstripped builds contained it. Bun prints a panic to stderr on both native routes, and Wasm traps.
 

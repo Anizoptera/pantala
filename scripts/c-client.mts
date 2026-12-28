@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { openService } from "native-boundary/binding";
 import {
   addressOf,
+  cCallback,
   cFunctionAt,
   cLibrary,
   copyMemory,
@@ -371,6 +372,12 @@ if (host === "node") {
     id: 18,
     weight: [0.5, 1, 4],
   });
+  // An engine may store whole numbers as fractions, and Bun then passed 0 for each of them.
+  const stored = new Float64Array([1, 2, 3, 2 ** 32 - 1]);
+  assert.equal(
+    s.weigh(stored[0]!, stored[1]!, { id: 10, weight: [0, 1, 2] }, stored[2]!, { x: 0.5, y: 4 }).id,
+    18,
+  );
   const stack = await openService(
     cLibrary(file, {
       crowded: { args: ["i64", "i64", "i64", "i64", "i64", "i64", Point], returns: "f64" },
@@ -462,8 +469,12 @@ const libc = await open(
   }),
 );
 assert.equal(libc.strlen("four"), 4n);
+// On Bun a small array moves when something first asks for its buffer, here during the call.
 const order = new Uint8Array([3, 1, 2]);
-libc.qsort(order, 3, 1, (a, b) => (copyMemory(a!, 1)[0] ?? 0) - (copyMemory(b!, 1)[0] ?? 0));
+libc.qsort(order, 3, 1, (a, b) => {
+  order.buffer.slice(0);
+  return (copyMemory(a!, 1)[0] ?? 0) - (copyMemory(b!, 1)[0] ?? 0);
+});
 assert.deepEqual([...order], [1, 2, 3]);
 // Text that the caller has to free keeps its address, which a returned `cstring` would lose.
 const owned = libc.strdup("mine ü");
@@ -536,6 +547,107 @@ if (process.platform === "darwin") {
   apple.close();
   assert.equal(new TextDecoder().decode(path.subarray(0, 9)), "/dev/null");
 }
+
+// C fills arrays of any type, such as the two numbers of a new pipe or a window size.
+{
+  const pixels = await open(
+    cLibrary(file, { fill: { args: ["bytes", "u32", "u8"], returns: "void" } }),
+  );
+  const { fill: paint } = pixels;
+  const wide = new Uint16Array(6).subarray(1, 3);
+  paint(wide, 4, 1);
+  assert.deepEqual([...new Uint16Array(wide.buffer)], [0, 257, 257, 0, 0, 0]);
+  const whole = new ArrayBuffer(3);
+  paint(whole, 3, 2);
+  paint(new DataView(whole, 1), 1, 5);
+  assert.deepEqual([...new Uint8Array(whole)], [2, 5, 2]);
+  // @ts-expect-error a list is no memory
+  assert.throws(() => paint([1], 1, 1), unfit);
+  // C may count elements here. Counting bytes would then send it past the end.
+  // @ts-expect-error declare the length instead
+  assert.throws(() => c.fill(wide, 1), unfit);
+  pixels.close();
+}
+assert.equal(c.echo_i8(-0), 0);
+
+// Text and buffers inside a struct. Only the struct keeps them alive until C reads them.
+{
+  const Entry = struct({ name: "cstring", names: ["cstring", 3], data: "bytes" });
+  const written = Entry.write({ name: "ü", names: ["a", null, "c"], data: Uint16Array.of(258) });
+  const used = Array.from({ length: 200_000 }, (_, i) => new Uint8Array([i, 88, 88]));
+  assert.equal(used.length, 200_000);
+  await new Promise((resolve) => setTimeout(resolve, 1));
+  const back = Entry.read(written);
+  assert.deepEqual([back.name, back.names], ["ü", ["a", null, "c"]]);
+  assert.deepEqual([...copyMemory(back.data!, 2)], [2, 1]);
+  Entry.write({ name: null, names: ["", null, null], data: null }, written);
+  assert.deepEqual(Entry.read(written), { name: null, names: ["", null, null], data: null });
+  const plain = { name: null, names: [null, null, null], data: null };
+  assert.throws(() => Entry.write({ ...plain, name: "a\0b" }), TypeError);
+}
+
+// Null takes a listener away again.
+c.listen(() => {});
+assert(c.get_listener());
+c.listen(null);
+assert.equal(c.get_listener(), null);
+
+// A callback with its own address: the same one for adding and removing, inside a struct, and gone
+// before the library is.
+{
+  const by = await open(cLibrary(file, { listen: { args: ["pointer"], returns: "void" } }));
+  const Table = struct({ run: "pointer" });
+  const told: number[] = [];
+  const own = cCallback({ callback: ["u32"], returns: "void" }, (heardOwn) => {
+    told.push(heardOwn);
+    // C is still inside this function when it gives itself up.
+    if (heardOwn === 2) own.close();
+  });
+  by.listen(Table.read(Table.write({ run: own.address })).run);
+  assert.equal(c.get_listener(), own.address);
+  c.notify(1);
+  c.notify(2);
+  c.notify(3);
+  assert.deepEqual(told, [1, 2]);
+  const mine = Error("mine");
+  const fails = cCallback({ callback: ["u32"], returns: "void" }, () => {
+    throw mine;
+  });
+  by.listen(fails.address);
+  assert.throws(() => c.notify(4), { cause: mine, effect: "uncertain" });
+  by.listen(null);
+  fails.close();
+  fails.close();
+  by.close();
+}
+
+// The runtime can change errno between two calls, so one call has to give both.
+const failing = { symbol: "close", args: ["i32"], returns: "i32", errno: true } as const;
+const opening = {
+  symbol: "open",
+  args: ["cstring", "i32", "..."],
+  returns: "i32",
+  errno: true,
+} as const;
+const system = process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6";
+if (host === "bun") {
+  const echo = await open(
+    cLibrary(file, { echo_u32: { args: ["u32"], returns: "u32", errno: true } }),
+  );
+  for (const stored of new Float64Array([7, 2 ** 32 - 1]))
+    assert.deepEqual(echo.echo_u32(stored), { value: stored, errno: 0 });
+  echo.close();
+  const reporting = await open(cLibrary(system, { closeFile: failing, openFile: opening }));
+  for (let i = 0; i < 20_000; i++) {
+    assert.deepEqual(reporting.closeFile(-1), { value: -1, errno: 9 });
+    const none = reporting.openFile("/no such file", 0);
+    assert.deepEqual(none, { value: -1, errno: 2 });
+  }
+  const real = reporting.openFile("/dev/null", 0);
+  assert.equal(real.errno, 0);
+  assert.deepEqual(reporting.closeFile(real.value), { value: 0, errno: 0 });
+  reporting.close();
+} else assert.throws(() => cLibrary(system, { closeFile: failing }), /Rust function/);
 
 // A missing symbol fails while opening, and a closed library answers nothing.
 const missing = await openService(cLibrary(file, { absent: { args: [], returns: "void" } }));

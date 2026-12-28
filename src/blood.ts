@@ -13,7 +13,7 @@ import type {
 } from "native-boundary/c";
 import { withEffect } from "./explained";
 import { rollBack } from "./release";
-import { fromScalar, scalar } from "./layout";
+import { fromC, toC } from "./layout";
 import { moduleBinding, type WasmInstance } from "./wasm";
 
 /** A function a Blood library marks with `@export`. */
@@ -153,7 +153,7 @@ function carrier(
 
 /** A WebAssembly integer has no sign of its own. The caller sends signed ones and gets them back. */
 function toModule(type: Scalar, value: unknown) {
-  const raw = scalar(type, value);
+  const raw = toC[type](value);
   if (type === "f32" || type === "f64") return raw;
   if (type === "i64" || type === "u64") return BigInt.asIntN(64, BigInt(raw));
   const number = Number(raw);
@@ -169,9 +169,9 @@ function fromModule(type: Scalar, raw: number | bigint) {
       return Number(raw) >>> 0;
     case "usize":
     case "pointer":
-      return fromScalar(type, BigInt(Number(raw) >>> 0));
+      return fromC[type](BigInt(Number(raw) >>> 0));
     default:
-      return fromScalar(type, raw);
+      return fromC[type](raw);
   }
 }
 
@@ -256,7 +256,7 @@ export function bloodModule<const D extends BloodDeclarations>(
               raw.push(toModule(type, given[i]));
               continue;
             }
-            const bytes = cSpan(name, given[i], type === "cstring");
+            const bytes = cSpan(name, given[i], type);
             if (bytes?.length) inputs.push({ slot: raw.length, bytes, back: type !== "cstring" });
             raw.push(0);
             if (type === "bytes+usize" || type === "bytes+u32") raw.push((bytes?.length ?? 0) | 0);

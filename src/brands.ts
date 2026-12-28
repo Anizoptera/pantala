@@ -26,6 +26,7 @@ const count = slot("length");
 const viewBuffer = slot("buffer", DataView.prototype);
 const viewOffset = slot("byteOffset", DataView.prototype);
 const viewExtent = slot("byteLength", DataView.prototype);
+const bufferExtent = slot("byteLength", ArrayBuffer.prototype);
 
 // Shrinking a buffer can leave a view out of bounds. Its size then reads
 // as zero, but the intrinsic rejects it and accepts a genuinely empty view.
@@ -53,6 +54,30 @@ export function structView(bytes: ArrayBufferView, at: number, size: number): Da
 
 export const arrayKind = (value: unknown): string | undefined => kind.call(value);
 export const elementCount = (value: ArrayBufferView) => liveSize(value, count);
+
+/** The bytes behind any view or buffer, or nothing for another value. */
+export function spanOf(value: unknown): Uint8Array | undefined {
+  if (arrayKind(value) !== undefined) return byteSpan(value as ArrayBufferView);
+  if (ArrayBuffer.isView(value))
+    return new Uint8Array(viewBuffer.call(value), viewOffset.call(value), viewExtent.call(value));
+  try {
+    bufferExtent.call(value);
+  } catch {
+    return undefined;
+  }
+  return new Uint8Array(value as ArrayBuffer);
+}
+
+/**
+ * Whether this lends its own bytes as they are. On Bun a small array can move when something first
+ * asks for its buffer. Asking now keeps the address if a callback asks during the call.
+ */
+export function lendable(value: unknown): value is Uint8Array {
+  if (arrayKind(value) !== "Uint8Array") return false;
+  buffer.call(value);
+  liveSize(value as Uint8Array, extent);
+  return true;
+}
 
 /** Alias just the live span so native writes still reach the original storage. */
 export const byteSpan = (value: ArrayBufferView) =>
