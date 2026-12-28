@@ -54,6 +54,7 @@ try {
   const idleClient = join(dir, "idle-client.mts");
   const shapes = join(dir, "shapes." + suffix);
   const cClient = join(dir, "c-client.mts");
+  const firstUse = join(dir, "first-use-client.mts");
   const wasmClient = join(dir, "wasm-client.mts");
   const workerClient = join(dir, "worker-client.mts");
   const blood = join(dir, "blood." + suffix);
@@ -75,6 +76,7 @@ try {
     copyFile("scripts/every-choice.mts", join(dir, "every-choice.mts")),
     copyFile("scripts/withheld-client.mts", withheldClient),
     copyFile("scripts/c-client.mts", cClient),
+    copyFile("scripts/first-use-client.mts", firstUse),
     copyFile("scripts/wasm-client.mts", wasmClient),
     copyFile("scripts/worker-client.mts", workerClient),
     copyFile("scripts/blood-client.mts", bloodClient),
@@ -131,6 +133,17 @@ try {
   const builds = [service, serviceWasm, serviceAddon];
   const restricted = `--permission --allow-fs-read=${dir} --allow-fs-write=${dir}`.split(" ");
   const isolated = ["--no-prompt", "--cached-only", "--node-modules-dir=manual"];
+  // Another identifier in the signature makes a copy new to the system, however often this runs.
+  async function unused(host: string) {
+    const files = ["control", "opened", "withdrawn"].map((use) =>
+      join(dir, `${host}-${use}.${suffix}`),
+    );
+    for (const file of files) {
+      await copyFile(shapes, file);
+      if (process.platform === "darwin") await $`codesign -f -s - -i ${file} ${file}`.quiet();
+    }
+    return files;
+  }
   const clients = together([
     // Each launch forbids or lacks the routes it names.
     $`bun --no-addons ${withheldClient} Node-API ${builds}`,
@@ -156,6 +169,11 @@ try {
     $`deno run ${isolated} --allow-read --allow-ffi ${workerClient} Node-API ${serviceAddon}`,
     $`bun ${cClient} ${shapes}`,
     $`node ${cClient} ${shapes}`,
+    unused("bun").then((files) => $`bun ${firstUse} ${files}`),
+    unused("node").then((files) => $`node ${firstUse} ${files}`),
+    unused("deno").then(
+      (files) => $`deno run ${isolated} --allow-ffi --allow-read ${firstUse} ${files}`,
+    ),
     // C needs a pointer to call JavaScript, which Deno grants only for every library.
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi ${cClient} ${shapes}`,
     // Printed, because it names what a machine could not run.

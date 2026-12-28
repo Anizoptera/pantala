@@ -76,7 +76,20 @@ Supplying a shallow copy of the Deno addon exports forced the worker path. First
 
 **Bulk capture.** On macOS at `1628495`, run automatic, FFI, addon and Wasm in fresh Bun, Node and Deno processes. Compare the single checked loop against the same loop in 1,024-element function calls. Both kept every prefix after immediate mutation. Splitting raised submission CPU on Bun FFI from 1.30 to 1.51 ms and lowered it on Deno FFI from 2.34 to 1.47 ms. It cannot yield without risking a changed input. The original loop stayed below 4 ms on these submissions, but the fresh Bun addon open reached 188.71 ms.
 
-**Cold direct opening.** At `1628495`, use one new copy of the release service per process on macOS. On Bun, Node and Deno, try FFI and addon after asynchronous stat, full read or execute-access check. Measure from binding creation through opening, reversing text and closing. The first call took 52.58–94.24 ms across these cases, then under 0.5 ms on both the same and a new binding. None of the file checks prevented the stall.
+**First use of a file.** macOS examines a library when anybody first maps it for execution, and the mapping thread waits. On macOS 27.2 arm64 a C program timed `dlopen` on fresh files: 137–152 ms for contents never seen, 27–40 ms for a new copy of seen contents, 0.1–0.4 ms afterwards. Mapping one page with `mmap` first took over the whole wait, without running the constructor, and left 0.2–0.9 ms to `dlopen`. While another thread mapped the page, the main thread's longest gap was 2.57 ms in 18 trials, also when it kept mapping memory itself. Attaching the signature, `dlopen_preflight`, stat, reading the whole file and an execute-access check move nothing. After remounting the volume, a used file took 3.5–4.5 ms, so the result outlives the mapping.
+
+Open the release service through the package before and after this change, three fresh processes per cell in alternating order, timer at 1 ms. Files on a RAM disk. One pass with files on APFS matched, at 3.2–6.7 ms for new files after the change. Longest gap on the caller in ms, lowest to highest:
+
+| Route | New contents, before | after | New copy, before | after | Used file, before | after |
+|---|---:|---:|---:|---:|---:|---:|
+| Bun FFI | 153–170 | 5.3–10.4 | 43–59 | 5.5–6.8 | 4.9–5.8 | 4.2–7.2 |
+| Bun addon | 163–175 | 5.6–6.4 | 51–59 | 5.2–6.0 | 4.3–4.4 | 4.6–4.8 |
+| Node FFI | 163–167 | 3.6–6.9 | 56–59 | 3.4–5.3 | 3.6–4.8 | 4.1–4.7 |
+| Node addon | 164–189 | 3.2–3.7 | 47–54 | 2.9–3.2 | 2.6–3.0 | 2.9–3.3 |
+| Deno FFI | 155–176 | 5.6–7.6 | 50–60 | 6.1–7.7 | 5.9–8.4 | 5.7–6.7 |
+| Deno addon | 167–178 | 6.2–7.4 | 58–67 | 5.7–6.2 | 6.2–6.4 | 6.2–6.9 |
+
+The promise takes as long as before, plus up to 13 ms to start the waiting thread. A file counts as new until it has been read more than a minute after it was placed: copying, cloning, compiling and unpacking all leave an access time no later than the change, a load moves it, and `codesign` reads the file 5 ms after writing it. A file read later than that but never loaded still blocks its first caller once.
 
 Loading on a worker before binding on the caller changes where library constructors run. A separate addon with a constructor and registration counter printed one worker constructor and **two registrations** on each host. Do not warm a library by replaying initialization.
 
@@ -92,7 +105,7 @@ Loading on a worker before binding on the caller changes where library construct
 | Largest gap during those two results | 12.40 | 1.96 | 2.63 |
 | 20,000 sequential callback replies | 339.13 | 362.26 | 319.02 |
 
-All runs checked ordered answers, cancellation and natural exit. Letting queued answers wake Rust first shortened the median callback chain. The largest queued callback gap was 2.95 ms. One worker run failed the timing check at 34.90 ms with 0.20 ms of caller CPU. Under concurrent checks at `3cb8306` the native two-port gap reached 4.08 ms and a worker stream gap reached 42.07 ms. These trials cannot bound cold file loading.
+All runs checked ordered answers, cancellation and natural exit. Letting queued answers wake Rust first shortened the median callback chain. The largest queued callback gap was 2.95 ms. One worker run failed the timing check at 34.90 ms with 0.20 ms of caller CPU. Under concurrent checks at `3cb8306` the native two-port gap reached 4.08 ms and a worker stream gap reached 42.07 ms.
 
 **Collection and delivery.** Run the [comparison](../scripts/compare-routes.mts) at `c5c1996` on macOS with packed JS SHA-256 `def2edb44f46a5ea8fe5aed330566328f82b90dcc14cf4cdc1c041d8e9e73beb`, stripped release examples and Node old space 512 MB. Use fresh processes in automatic, FFI, addon, Wasm order on Bun, Node and Deno. All twelve routes matched the ordered callback arguments, rows, cancellation and every prefix after immediate mutation, then exited. This workload varies the numbers. Do not compare it directly with repeated ones.
 
@@ -132,8 +145,6 @@ Launch the same Node FFI comparison under macOS System Trace and align the callb
 | Deno | 23.90 / 21.63 | 6.63 / 3.90 |
 
 With [the comparison](../scripts/compare-routes.mts) at `e25c716`, existing FFI and Wasm files, a fresh addon copy and Node old space 512 MB, all twelve answers and shutdowns matched. Same-binding gaps stayed below 0.48 ms. First Bun addon opening reached **168.23 ms** with 3.75 ms CPU. On separate fresh copies, loading just the addon after stat took 67.60 ms via `process.dlopen` and 52.78 via `createRequire`. Switching loaders on those paths in new processes took 2.16 and 2.12 ms. Changing loaders cannot be counted as a cold-load fix.
-
-**Cold entry.** Async inspection does not move Bun's native load off the caller. In one process use a fresh copy per operation and check the forwarding function after `createRequire`. The loader alone took 38.02–52.45 ms after stat, 38.68–45.81 after reading the whole file, 39.20–45.38 after checking execute access and 40.81 after opening and closing the file. Avoid those extra reads.
 
 **Worker creation.** Deno addon first call and two ports reached 12.87 and 11.87 ms in the route comparison. For a service owned entirely by a worker, measure the parent separately. Use the [worker client's](../scripts/worker-client.mts) joined service with a fresh process and file per route at `cf6f7fb`. Sample at 1 ms and at construction, ready, both checked replies and natural exit. All six jobs returned both answers and exited zero. Peak parent gaps in ms for FFI / addon:
 
@@ -249,8 +260,6 @@ For the single-job comparison below use a fresh library copy per process and the
 | Deno using node:worker_threads | 3.88 / 3.92 | 19.43 / 17.50 |
 
 Deno's worst gaps preceded the worker's first message. With a module Web Worker the constructor took 4.64 / 4.63 ms and parent CPU peaked at 0.77 / 0.67 ms. That comparison ends at payload delivery because this client lacks a natural exit receipt. Neither trial bounds startup or large replies.
-
-**Loader control at `87688fc`.** Time only Bun's loader after file inspection, checking the requested symbol. On fresh copies FFI and addon took 52.36 and 51.01 ms. In new processes opening those same paths took 3.88 and 3.51 ms. The host alone can exceed 32 ms. This does not identify the cause of the 166.28 ms automatic opening gap in that run. Node FFI also exceeded 4 ms CPU on a second open at 4.16 ms.
 
 In separate fresh processes put the full Bun comparison in a worker with fresh copies. Sample the parent at 1 ms and at worker start, completion and exit. Automatic FFI and addon still reported opening errors inside the worker. Parent peak CPU was 1.99 and 2.13 ms, with gaps of 9.92 and 4.95 ms. Each worker sent both markers and exited with the comparison's error status. This measures a job owned wholly by the worker, without transferring a live service or returning the payload to the parent.
 

@@ -9,6 +9,11 @@
 typedef struct { double x; int32_t y; } Point;
 typedef struct { uint8_t tag; Point at; uint16_t tail[3]; void *next; } Nested;
 
+static int starts;
+static pthread_t starter;
+__attribute__((constructor)) static void start(void) { starts++; starter = pthread_self(); }
+_Bool started_here(void) { return starts == 1 && pthread_equal(starter, pthread_self()); }
+
 int32_t counter = 7;
 int32_t other = 9;
 int32_t *slot = &counter;

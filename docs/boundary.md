@@ -12,7 +12,7 @@ One Rust attribute describes a service. Everything else is derived from it.
 | Crossing | One native signature for every service: request bytes in, reply bytes out. Text and lists of numbers cross as memory, the rest as JSON, large answers as columns | `src/calls.rs`, `calls/numbers.rs`, `calls/columns.rs`, and `calls-input.ts`, `calls-values.ts` |
 | Port | Whatever outlives one call: objects, later answers, streams and questions to JavaScript. One opened service has one port | `calls/port.rs`, `calls-port.ts` |
 | Host | How bytes and wake-ups move on Bun FFI, Node FFI, Deno FFI, Node-API and WebAssembly | `calls-hosts.ts`, `calls-lanes.ts`, `native.ts`, `wasm.ts` |
-| Opening | Which build answers, and who releases it | `acquire.ts`, `ownership.ts` |
+| Opening | Which build answers, and who releases it | `acquire.ts`, `first-use.ts`, `ownership.ts` |
 | Libraries we did not write | Declared C functions and Blood | `c.ts`, `c-hosts.ts`, `layout.ts`, `blood.ts` |
 
 All hosts share the crossing, the port protocol, the queue and the errors. A host adds only how it calls and how it is woken. A rule fixed once is therefore fixed on every route.
@@ -39,6 +39,7 @@ Port numbers are local to a loaded library. Before waiting, compare the pinned f
 
 An offer may include a host API absent from this process. Keep that route in the attempt list with its reason. Requiring its loader just to describe the offer would prevent the selector from reaching Wasm.
 
+- macOS examines a library when anybody first maps it for execution and remembers the result. The mapping thread waits. Map one page on another thread while opening still looks at files: that runs no initializer, so nothing was entered and the caller can still withdraw. Never load the library there. Its initializers belong to the thread that opens it and an addon would register twice. Infer a new file from its access time, because asking the kernel costs every later opening an FFI library.
 - Advance on a missing file, permission or interface only when the host can establish that before loading. A host may grant loading without file inspection. Opening an addon also leaves immediate callbacks unavailable. Check the actual operation when judging a route.
 - Whatever fails afterwards stops with `effect: "uncertain"`: a missing symbol, another fingerprint, a trap or a throw.
 - Check the grant again before dispatch, including on objects and stream readers. An object can outlive the grant, and conversion or a queue can separate the first check from entry. Keep cleanup independent of admission. A cached service can answer again when the grant returns.

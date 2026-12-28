@@ -339,7 +339,7 @@ The derive cannot look inside `with`, `serialize_with`, `deserialize_with`, `int
 
 ## Open a service
 
-Opening can block while the host loads the library. During async delivery, ports on the same thread share a turn budget. Where the host supports immediate resumption, decoding a large column reply shortens that turn for all ports. Even if the clock stands still they yield between batches so cancellation timers can run. A single synchronous callback or Wasm poll must still return first.
+Opening can block while the host loads the library. On macOS the first load of a new file takes 30 to 190 ms, because the system examines it. `openService` lets another thread wait for that, so your thread stays free. It needs worker access on Node and an `--allow-ffi` that covers `/usr/lib/libSystem.B.dylib` on Deno. `cachedBinding` cannot wait, so open a new file with `openService` first where a frame matters. During async delivery, ports on the same thread share a turn budget. Where the host supports immediate resumption, decoding a large column reply shortens that turn for all ports. Even if the clock stands still they yield between batches so cancellation timers can run. A single synchronous callback or Wasm poll must still return first.
 
 `nativeCalls`, `wasmCalls`, `offerBuilds`, `cLibrary` and the others only describe a build. Two functions open it:
 

@@ -1,5 +1,6 @@
 import type { DynamicLibrary } from "node:ffi";
 import { rollBack } from "./release";
+import { firstUse } from "./first-use";
 
 // Browsers load this file too and have none of these modules. Importing node:ffi at the top would
 // also break an addon-only build where FFI is disabled.
@@ -8,7 +9,7 @@ const nodeFiles = () => process.getBuiltinModule("node:fs");
 
 // Loading node:fs on Deno can spend a frame before the first stat even
 // starts. Both readers follow links and expose missing paths as ENOENT.
-type DenoFile = { isFile: boolean };
+type DenoFile = { isFile: boolean; atime: Date | null; ctime: Date | null };
 type DenoFiles = {
   stat(path: string): Promise<DenoFile>;
   statSync(path: string): DenoFile;
@@ -119,11 +120,11 @@ export function checkFiles(check: (files: string[]) => string | undefined) {
 
 async function inspectFile(file: string) {
   try {
-    const deno = denoFiles();
-    const found = deno
-      ? (await deno.stat(file)).isFile
-      : (await nodeFiles().promises.stat(file)).isFile();
-    return found ? undefined : "file unavailable";
+    const found = await (denoFiles() ?? nodeFiles().promises).stat(file);
+    if (!(typeof found.isFile === "function" ? found.isFile() : found.isFile))
+      return "file unavailable";
+    await firstUse(file, found);
+    return;
   } catch (error) {
     return inspectionFailure(error);
   }

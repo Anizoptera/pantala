@@ -10,9 +10,9 @@ Run the [packed comparison](scripts/compare-routes.mts) in a fresh process per h
 
 ### Synchronous startup on the caller
 
-Start with Bun's [cold open](docs/measurements.md#turns-of-about-2-ms). Time loader entry and return inside the first operation on a fresh file, then reuse the file with a new binding. File prechecks left the stall intact. Worker preloading moved constructors and registered addons twice. Keep direct calls direct and include scheduling gaps in elapsed time. Changing initialization threads, requiring a prestarted owner or excluding scheduler time needs a maintainer ruling.
+Start with the open of a file already in use. The [first use of a new file](docs/measurements.md#turns-of-about-2-ms) now waits elsewhere for `openService`. Worker preloading moved constructors and registered addons twice. Keep direct calls direct and include scheduling gaps in elapsed time. Changing initialization threads, requiring a prestarted owner or excluding scheduler time needs a maintainer ruling.
 
-- [ ] Keep [direct opens](docs/measurements.md#turns-of-about-2-ms) below 4 ms. Separate first use of a file, a new binding and a new owner. Each host's FFI loader and both Bun addon loaders crossed 32 ms on fresh files. Preserve synchronous calls, callback affinity and single entry.
+- [ ] Keep the first [open](docs/measurements.md#turns-of-about-2-ms) in a process below 4 ms on a used file. Bun and Deno take 4 to 8 ms, nearly all of it CPU. Separate the host's loader from this library's own work. Preserve synchronous calls, callback affinity and single entry.
 - [ ] Keep worker startup below 4 ms on the parent. Deno exceeded 32 ms before ready. Even an echo worker exceeded 4 ms in construction. Measure construction separately from ready, first use of a sibling and exit.
 - [ ] Keep Deno listener startup below 4 ms for wrappers, unconfirmed exports and forwarding-only addons. Preserve file replacement checks and direct calls. Compare with the [cached export path](docs/measurements.md#turns-of-about-2-ms).
 - [ ] Keep parent delivery below 4 ms through first and reused jobs on Node FFI and Deno addon. On a miss, correlate parent scheduling with worker start, delivery and exit. Require both actual payloads, shutdown receipt and natural exit. Markers alone miss delivery cost.
