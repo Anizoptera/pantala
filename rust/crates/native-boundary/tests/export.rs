@@ -446,6 +446,20 @@ fn a_shape_the_derive_cannot_see_is_refused_only_where_it_is_hidden() {
     assert_eq!(Hidden::inline(&Config::new()), "{ \"row-limit\": number, }");
 }
 
+#[derive(TS)]
+#[ts(rename = "yield")]
+struct Reserved {
+    left: bool,
+}
+
+#[test]
+fn a_word_of_the_language_names_no_type() {
+    let (cfg, dir) = output("keyword");
+    let refused = Reserved::export(&cfg).unwrap_err().to_string();
+    assert!(refused.contains("`yield`"), "{refused}");
+    assert!(!dir.exists());
+}
+
 #[cfg(feature = "calls")]
 #[test]
 fn a_module_and_its_object_cannot_share_a_type() {

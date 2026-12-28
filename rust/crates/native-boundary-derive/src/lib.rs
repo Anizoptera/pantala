@@ -58,7 +58,7 @@ impl DerivedTS {
         let krate = self.crate_rename.clone();
         let flat = |shape: &Self| {
             shape.inline_flattened.clone().unwrap_or_else(|| {
-                quote!(panic!("{} cannot be flattened", <Self as #krate::TS>::name(cfg)))
+                quote!(::std::panic!("{} cannot be flattened", <Self as #krate::TS>::name(cfg)))
             })
         };
         let cfg = quote!(cfg.direction());
@@ -98,21 +98,21 @@ impl DerivedTS {
             // expression of type `String` containing the file path
             let path_string = match &self.export_to {
                 Some(dir_or_file) => quote![{
-                    let dir_or_file = format!("{}", #dir_or_file);
+                    let dir_or_file = ::std::format!("{}", #dir_or_file);
                     if dir_or_file.ends_with('/') {
                         // export into directory
-                        format!("{dir_or_file}{}.ts", #ts_name)
+                        ::std::format!("{dir_or_file}{}.ts", #ts_name)
                     } else {
                         // export into provided file
-                        format!("{dir_or_file}")
+                        ::std::format!("{dir_or_file}")
                     }
                 }],
-                None => quote![format!("{}.ts", #ts_name)],
+                None => quote![::std::format!("{}.ts", #ts_name)],
             };
 
             quote! {
-                fn output_path() -> Option<std::path::PathBuf> {
-                    Some(std::path::PathBuf::from(#path_string))
+                fn output_path() -> ::core::option::Option<::std::path::PathBuf> {
+                    ::core::option::Option::Some(::std::path::PathBuf::from(#path_string))
                 }
             }
         };
@@ -121,8 +121,8 @@ impl DerivedTS {
         let docs = match &*self.docs {
             [] => None,
             docs => Some(quote! {
-                fn docs() -> Option<::std::string::String> {
-                    Some(#crate_rename::format_docs(&[#(#docs),*]))
+                fn docs() -> ::core::option::Option<::std::string::String> {
+                    ::core::option::Option::Some(#crate_rename::format_docs(&[#(#docs),*]))
                 }
             }),
         };
@@ -143,7 +143,13 @@ impl DerivedTS {
         let dependencies = &self.dependencies;
         let generics_fn = self.generate_generics_fn(&generics);
 
+        // The code around the derive may have types of its own called `Option` or `String`, or no prelude.
+        // Every name here is therefore a full path, and these bring in methods without a name.
         quote! {
+            const _: () = {
+            #[allow(unused_imports)]
+            use ::std::{borrow::ToOwned as _, convert::Into as _, iter::Iterator as _, string::ToString as _};
+
             #[automatically_derived]
             #impl_start {
                 #assoc_type
@@ -171,6 +177,7 @@ impl DerivedTS {
                     #dependencies
                 }
             }
+            };
 
             #export
         }
@@ -190,10 +197,10 @@ impl DerivedTS {
 
         if generics_ts_names.peek().is_some() {
             quote! {
-                format!(
+                ::std::format!(
                     "{}<{}>",
                     cfg.local_name((#name).to_string(), <Self as #crate_rename::TS>::output_path),
-                    vec![#(#generics_ts_names),*].join(", "),
+                    ::std::vec![#(#generics_ts_names),*].join(", "),
                 )
             }
         } else {
@@ -223,21 +230,24 @@ impl DerivedTS {
         let name = quote![<Self as #crate_rename::TS>::name(cfg)];
         quote! {
             #(
-                #[derive(Copy, Clone, Debug, Hash, Eq, PartialEq, Ord, PartialOrd)]
+                #[derive(
+                    ::core::marker::Copy, ::core::clone::Clone, ::core::fmt::Debug, ::core::hash::Hash,
+                    ::core::cmp::Eq, ::core::cmp::PartialEq, ::core::cmp::Ord, ::core::cmp::PartialOrd
+                )]
                 struct #generics;
-                impl std::fmt::Display for #generics {
-                    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                        write!(f, "{:?}", self)
+                impl ::core::fmt::Display for #generics {
+                    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                        ::std::write!(f, "{:?}", self)
                     }
                 }
                 impl #crate_rename::TS for #generics {
                     type WithoutGenerics = #generics;
                     type OptionInnerType = Self;
-                    fn name(cfg: &#crate_rename::Config) -> ::std::string::String { stringify!(#generics).to_owned() }
-                    fn inline(cfg: &#crate_rename::Config) -> ::std::string::String { panic!("{} cannot be inlined", #name) }
-                    fn inline_flattened(cfg: &#crate_rename::Config) -> ::std::string::String { stringify!(#generics).to_owned() }
-                    fn decl(cfg: &#crate_rename::Config) -> ::std::string::String { panic!("{} cannot be declared", #name) }
-                    fn decl_concrete(cfg: &#crate_rename::Config) -> ::std::string::String { panic!("{} cannot be declared", #name) }
+                    fn name(cfg: &#crate_rename::Config) -> ::std::string::String { ::std::stringify!(#generics).to_owned() }
+                    fn inline(cfg: &#crate_rename::Config) -> ::std::string::String { ::std::panic!("{} cannot be inlined", #name) }
+                    fn inline_flattened(cfg: &#crate_rename::Config) -> ::std::string::String { ::std::stringify!(#generics).to_owned() }
+                    fn decl(cfg: &#crate_rename::Config) -> ::std::string::String { ::std::panic!("{} cannot be declared", #name) }
+                    fn decl_concrete(cfg: &#crate_rename::Config) -> ::std::string::String { ::std::panic!("{} cannot be declared", #name) }
                 }
             )*
         }
@@ -262,7 +272,8 @@ impl DerivedTS {
             #[test]
             fn #test_fn() {
                 let cfg = #crate_rename::Config::from_env();
-                #ty::export_all(&cfg).expect("could not export type");
+                #ty::export_all(&cfg)
+                    .unwrap_or_else(|error| ::std::panic!("could not export the type: {error}"));
             }
         }
     }
@@ -304,7 +315,7 @@ impl DerivedTS {
 
         let inline_flattened = self.inline_flattened.clone().unwrap_or_else(|| {
             quote! {
-                panic!("{} cannot be flattened", <Self as #crate_rename::TS>::name(cfg))
+                ::std::panic!("{} cannot be flattened", <Self as #crate_rename::TS>::name(cfg))
             }
         });
 
@@ -321,13 +332,13 @@ impl DerivedTS {
                 }
 
                 let mut buffer = ::std::string::String::new();
-                let mut latest = None::<isize>;
+                let mut latest = ::core::option::Option::None::<isize>;
 
                 for variant in variants {
                     let value = variant.or(latest.map(|x| x + 1)).unwrap_or(0);
-                    buffer.push_str(&format!("{} | ", value));
+                    buffer.push_str(&::std::format!("{} | ", value));
 
-                    latest = Some(value)
+                    latest = ::core::option::Option::Some(value)
                 }
 
                 buffer.trim_end_matches(['|', ' ']).into()
@@ -377,11 +388,11 @@ impl DerivedTS {
             let inline = &self.inline;
             return quote! {
                 fn decl_concrete(cfg: &#crate_rename::Config) -> ::std::string::String {
-                    format!("enum {} {{ {} }}", #name, #inline)
+                    ::std::format!("enum {} {{ {} }}", #name, #inline)
                 }
 
                 fn decl(cfg: &#crate_rename::Config) -> ::std::string::String {
-                    format!("enum {} {{ {} }}", #name, #inline)
+                    ::std::format!("enum {} {{ {} }}", #name, #inline)
                 }
             };
         }
@@ -412,13 +423,13 @@ impl DerivedTS {
         });
         quote! {
             fn decl_concrete(cfg: &#crate_rename::Config) -> ::std::string::String {
-                format!("type {} = {};", #name, <Self as #crate_rename::TS>::inline(cfg))
+                ::std::format!("type {} = {};", #name, <Self as #crate_rename::TS>::inline(cfg))
             }
             fn decl(cfg: &#crate_rename::Config) -> ::std::string::String {
                 #generic_types
                 let inline = <#rust_ty<#(#generic_idents,)*> as #crate_rename::TS>::inline(cfg);
                 let generics = #ts_generics;
-                format!("type {}{generics} = {inline};", #name)
+                ::std::format!("type {}{generics} = {inline};", #name)
             }
         }
     }

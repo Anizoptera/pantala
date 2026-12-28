@@ -42,6 +42,8 @@ import { checkEveryEnding } from "./every-ending.mts";
 import { everyForm } from "./everyForm.ts";
 // @ts-ignore The import exists only there.
 import { lifeCycles } from "./lifeCycles.ts";
+// @ts-ignore The import exists only there.
+import { strangeNames, type StrangeNames } from "./strangeNames.ts";
 
 // A host can end quietly while something is still awaited. Only the last line clears this.
 process.exitCode = 1;
@@ -1206,6 +1208,32 @@ for (const binding of [
   assert(opened.value.isAllForms(all));
   assert(!opened.value.isAllForms({ ...all, letter: "x" }));
   assert(await opened.value.areAllForms([all, all]));
+  opened.value.close();
+}
+// Names that are keywords, or that hide what generated code uses.
+const strangeAddon = addonFile && addonCalls(addonFile, "callTextSearch", strangeNames);
+for (const binding of [
+  nativeCalls(file, strangeNames),
+  ...(strangeAddon ? [strangeAddon] : []),
+  wasmCalls(moduleBytes, strangeNames),
+]) {
+  const opened = await openService(binding);
+  assert(opened.ok);
+  type List = Parameters<StrangeNames["delete"]>[1];
+  const all: List[] = [];
+  for await (const list of opened.value.each()) all.push(list);
+  const promise = { async: null, bool: true, function: ["when"] };
+  assert.deepEqual(all.at(-1), { else: promise });
+  assert.deepEqual(await opened.value.throw(promise), promise);
+  const given = { return: (list: List) => list, wait: () => 0 };
+  for (const value of all) {
+    // An addon has no address that Rust could call before the answer.
+    if (binding === strangeAddon)
+      assert.throws(() => opened.value.delete(given, value), { effect: "none" });
+    else assert.deepEqual(opened.value.delete(given, value), { ok: true, value });
+  }
+  const thing = opened.value.final(0.5);
+  assert.equal(await thing.while([thing.hashCode()]), 1);
   opened.value.close();
 }
 await checkEveryEnding(nativeCalls(file, lifeCycles));

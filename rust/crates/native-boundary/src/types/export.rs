@@ -20,6 +20,7 @@ use crate::types::Crossing;
 use crate::types::{Config, Dependency, Direction, TS, TypeVisitor};
 
 mod error;
+pub(super) mod names;
 mod path;
 
 pub(super) const NOTE: &str =
@@ -128,12 +129,14 @@ impl Module {
         dependencies.retain(|dependency| dependency.type_id != TypeId::of::<T>());
 
         let own_name = T::ident(cfg);
+        names::declarable(&own_name)?;
         let from = absolute(cfg.file_for(&own_path))?;
         // Every original name stays reserved, so an alias can never collide with a later import.
         let mut taken = HashSet::from([own_name.clone()]);
         taken.extend(dependencies.iter().map(|d| d.ts_name.clone()));
         // Names declared in this file cannot be aliased, so they claim theirs before any import.
         let mut claimed = HashSet::from([own_name.clone()]);
+        claimed.extend(names::GLOBALS.map(str::to_owned));
         let mut imports = BTreeMap::new();
         let named = bind_imports(
             cfg,
@@ -146,7 +149,16 @@ impl Module {
         )?;
 
         let mut declaration = T::docs().unwrap_or_default();
-        write!(declaration, "export {}", T::decl(&named))?;
+        let declared = T::decl(&named);
+        // Its own name cannot give way to the global one that its fields use.
+        if names::GLOBALS.contains(&own_name.as_str()) && names::mentions(&declared, &own_name) > 1
+        {
+            return Err(ExportError::NameTaken {
+                name: own_name,
+                path: from,
+            });
+        }
+        write!(declaration, "export {declared}")?;
         Ok(Self {
             imports,
             declarations: BTreeMap::from([(own_name, declaration)]),

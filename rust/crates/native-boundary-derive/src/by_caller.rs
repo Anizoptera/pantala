@@ -4,7 +4,7 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use syn::{
     FnArg, ItemTrait, Pat, ReceiverKind, Result, ReturnType, TraitItem, TraitItemFn, Type,
-    parse_quote,
+    ext::IdentExt, parse_quote,
 };
 
 use crate::{
@@ -49,7 +49,7 @@ pub(crate) fn implemented_by_caller(item: &ItemTrait) -> Result<TokenStream> {
         syn_err_spanned!(&item.ident; "Give this trait at least one method without a body, or remove the attribute");
     }
     let (ident, shape) = (&item.ident, fingerprint.0);
-    let name = ident.to_string();
+    let name = ident.unraw().to_string();
     let docs = docs(&item.attrs);
     Ok(quote! {
         #item

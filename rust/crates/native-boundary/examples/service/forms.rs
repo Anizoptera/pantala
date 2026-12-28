@@ -2,12 +2,15 @@
 //! compares. Reading or writing one form wrongly changes the answer.
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
-    ops::Range,
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    ops::{Range, RangeFrom},
+    time::{Duration, SystemTime},
 };
 
 use native_boundary::types::TS;
 use serde::{Deserialize, Serialize};
+
+use super::strange_names;
 
 #[derive(Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct Forms {
@@ -39,6 +42,11 @@ pub struct Forms {
     clashes: Vec<Clash>,
     words_of_languages: Reserved,
     sizes: Vec<Size>,
+    strange: Vec<strange_names::List>,
+    from: RangeFrom<u8>,
+    queue: VecDeque<u8>,
+    took: Duration,
+    at: SystemTime,
 }
 
 // Comments cross into every language, and ordinary paths end or break them there.
@@ -275,6 +283,11 @@ pub mod every_form {
                 two_lines: 7,
             },
             sizes: vec![Size::Kb, Size::KB],
+            strange: strange_names::lists(),
+            from: 3..,
+            queue: VecDeque::from([1, 2]),
+            took: Duration::new(2, 999_999_999),
+            at: SystemTime::UNIX_EPOCH + Duration::new(1_700_000_000, 5),
         }
     }
 

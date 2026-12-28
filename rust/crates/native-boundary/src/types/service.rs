@@ -7,7 +7,7 @@ use std::{
 
 use super::{
     Config, Direction, ExportError, escape,
-    export::{self, NOTE, Needs, Reachable, bind_imports},
+    export::{self, NOTE, Needs, Reachable, bind_imports, names},
     format_docs,
     interface::Interface,
     shape::Shape,
@@ -203,6 +203,7 @@ impl Service {
             .map(|name| (*name).to_owned())
             .collect();
         let mut claimed = taken.clone();
+        claimed.extend(names::GLOBALS.map(str::to_owned));
         taken.extend(needed.iter().flatten().map(|d| d.ts_name.clone()));
         let mut imports = BTreeMap::new();
         let arguments = needed.remove(0);
@@ -240,7 +241,18 @@ impl Service {
             reasons: vec![format!("Two things are called `{name}`. Rename one")],
         };
         // The module becomes a type too, so `mod reader` cannot hold a `Reader`.
-        let mut own = HashSet::from([self.table_type(), self.type_name]);
+        let mut own = HashSet::from([self.table_type()]);
+        own.extend(names::GLOBALS);
+        if !own.insert(self.type_name) {
+            return Err(twice(self.type_name));
+        }
+        let interfaces = self.methods.iter().flat_map(Method::interfaces);
+        for name in interfaces
+            .map(|(_, interface, _)| interface.name)
+            .chain(self.classes.iter().copied())
+        {
+            names::declarable(name)?;
+        }
         if let Some(class) = self.classes.iter().find(|class| !own.insert(class)) {
             return Err(twice(class));
         }

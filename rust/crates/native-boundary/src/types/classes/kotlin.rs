@@ -11,7 +11,7 @@ use super::{
 };
 use crate::types::{service::Service, tree::Tagging};
 
-const KEYWORDS: [&str; 29] = [
+pub(super) const KEYWORDS: [&str; 29] = [
     "as",
     "break",
     "class",

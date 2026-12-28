@@ -9,14 +9,20 @@
 use std::{
     borrow::Cow,
     cell::{Cell, RefCell},
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    cmp::Reverse,
+    collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, LinkedList, VecDeque},
+    ffi::CString,
     marker::PhantomData,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6},
-    num::{NonZeroI32, NonZeroU8},
-    ops::{Range, RangeInclusive},
+    num::{NonZeroI32, NonZeroU8, Saturating, Wrapping},
+    ops::{Range, RangeFrom, RangeInclusive, RangeTo},
     path::PathBuf,
-    rc::Rc,
-    sync::{Arc, Mutex, RwLock, Weak},
+    rc::{self, Rc},
+    sync::{
+        Arc, Mutex, RwLock, Weak,
+        atomic::{AtomicBool, AtomicI16, AtomicU64},
+    },
+    time::{Duration, SystemTime},
 };
 
 use native_boundary::types::{Config, TS};
@@ -24,7 +30,8 @@ use serde::Serialize;
 
 /// Write `sent` beside its declaration as a constant of that type.
 fn send<T: TS + Serialize + 'static>(sent: &T) {
-    let cfg = Config::from_env();
+    // JSON has no other number, whatever the declaration calls it.
+    let cfg = Config::from_env().with_large_int("number");
     T::export_all(&cfg).unwrap();
     let name = T::name(&cfg);
     let json = serde_json::to_string_pretty(sent).unwrap();
@@ -140,14 +147,18 @@ struct Standard {
     nothing: (),
     options: [Option<u8>; 2],
     results: [Result<u8, String>; 2],
-    ranges: (Range<u8>, RangeInclusive<u8>),
-    lists: (Vec<u8>, [u8; 2], Box<[u8]>),
+    ranges: (Range<u8>, RangeInclusive<u8>, RangeFrom<u8>, RangeTo<u8>),
+    lists: (Vec<u8>, [u8; 2], Box<[u8]>, CString),
+    queues: (VecDeque<u8>, LinkedList<u8>, BinaryHeap<u8>),
+    times: (Duration, SystemTime),
+    around: (Wrapping<u8>, Saturating<u8>, Reverse<u8>),
+    atomics: (AtomicBool, AtomicI16, AtomicU64),
     sets: (HashSet<u8>, BTreeSet<u8>),
     maps: (HashMap<u8, bool>, BTreeMap<String, Vec<u8>>),
     shared: (Rc<u8>, Arc<str>),
     cells: (Cell<u8>, RefCell<u8>, Mutex<u8>, RwLock<u8>),
     phantom: PhantomData<u8>,
-    weak: Weak<u8>,
+    weak: (Weak<u8>, rc::Weak<u8>),
 }
 
 #[test]
@@ -162,13 +173,17 @@ fn standard() {
         nothing: (),
         options: [Some(1), None],
         results: [Ok(1), Err("no".into())],
-        ranges: (0..3, 0..=3),
-        lists: (vec![1], [1, 2], [1].into()),
+        ranges: (0..3, 0..=3, 1.., ..2),
+        lists: (vec![1], [1, 2], [1].into(), c"a".into()),
+        queues: ([1].into(), [1].into(), [1].into()),
+        times: (Duration::from_millis(1500), SystemTime::now()),
+        around: (Wrapping(1), Saturating(1), Reverse(1)),
+        atomics: (true.into(), 1.into(), 1.into()),
         sets: ([1].into(), [1].into()),
         maps: ([(1, true)].into(), [("a".into(), vec![1])].into()),
         shared: (1.into(), "a".into()),
         cells: (1.into(), 1.into(), 1.into(), 1.into()),
         phantom: PhantomData,
-        weak: Weak::new(),
+        weak: (Weak::new(), rc::Weak::new()),
     });
 }

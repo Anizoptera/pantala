@@ -280,7 +280,7 @@ impl Types {
 
     /// Answers are what a caller handles most, so they keep the plain names.
     fn class_name(&self, id: TypeId, direction: Direction) -> String {
-        let name = free(&self.side(direction).types[&id].name, &BUILT_IN);
+        let name = class(&self.side(direction).types[&id].name);
         if direction == Direction::IntoRust && !self.same.contains(&id) {
             format!("{name}Input")
         } else {
@@ -490,7 +490,7 @@ impl Classes<'_> {
             (Content::Record(fields), _) => Inside::Record(self.parts(fields, fields, d)),
         };
         Case {
-            class: free(&variant.own, &BUILT_IN),
+            class: class(&variant.own),
             constant,
             wire: variant.name.clone(),
             docs: variant.docs.clone(),
@@ -591,7 +591,7 @@ impl Classes<'_> {
 }
 
 /// Types that generated code mentions without a package. A class of this name would hide one.
-const BUILT_IN: [&str; 27] = [
+const BUILT_IN: [&str; 28] = [
     "Any",
     "Array",
     "Boolean",
@@ -601,6 +601,7 @@ const BUILT_IN: [&str; 27] = [
     "Companion",
     "Double",
     "DoubleArray",
+    "Exception",
     "Float",
     "FloatArray",
     "Int",
@@ -642,6 +643,20 @@ fn free(name: &str, taken: &[&str]) -> String {
     } else {
         name.to_owned()
     }
+}
+
+/// Java keeps these for types alone, so a field may have such a name and a class may not.
+const NO_CLASS: [&str; 5] = ["permits", "record", "sealed", "var", "yield"];
+
+/// The name of a class. A quoted keyword would do in Kotlin, but both languages keep the same names.
+fn class(name: &str) -> String {
+    if NO_CLASS.contains(&name)
+        || java::KEYWORDS.contains(&name)
+        || kotlin::KEYWORDS.contains(&name)
+    {
+        return format!("{name}_");
+    }
+    free(name, &BUILT_IN)
 }
 
 /// Rust tells `Kb` from `KB`, and both give the same constant.
@@ -782,10 +797,11 @@ fn print(
             read,
         });
     }
-    for name in service.classes.iter().copied().chain([service.type_name]) {
+    let own = service.classes.iter().copied().chain([service.type_name]);
+    for name in own {
         if classes.found.contains_key(name) || BUILT_IN.contains(&name) {
             classes.problems.insert(format!(
-                "The type `{name}` has a name the generated classes need. Rename it with `#[ts(rename = \"...\")]`"
+                "The type `{name}` has a name the generated classes need. Rename it, a record or enum with `#[ts(rename = \"...\")]`"
             ));
         }
     }

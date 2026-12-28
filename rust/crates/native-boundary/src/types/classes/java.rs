@@ -12,7 +12,7 @@ use super::{
 };
 use crate::types::{service::Service, tree::Tagging};
 
-const KEYWORDS: [&str; 53] = [
+pub(super) const KEYWORDS: [&str; 53] = [
     "abstract",
     "assert",
     "boolean",

@@ -14,6 +14,9 @@ pub mod forms;
 #[path = "service/life_cycles.rs"]
 pub mod life_cycles;
 
+#[path = "service/strange_names.rs"]
+pub mod strange_names;
+
 #[cfg(not(target_family = "wasm"))]
 #[path = "service/c_tools.rs"]
 pub mod c_tools;
@@ -442,6 +445,7 @@ pub fn call_text_search(
         forms::every_form::serve_call,
         life_cycles::life_cycles::serve_call,
         life_cycles::labels::serve_call,
+        strange_names::strange_names::serve_call,
     ]
     .into_iter()
     .find_map(serve)

@@ -50,6 +50,11 @@ private class Client(val library: Library) {
     same(all.hashCode(), every.allForms().hashCode())
     same(false, every.isAllForms(all.copy(letter = "x")))
     same(Corner(2.0, 3.0), all.ticked.single().corner)
+    val given = object : Any_ {
+      override fun `return`(`in`: List_) = `in`
+      override fun wait_() = 0
+    }
+    for (value in all.strange) same(Outcome.ok(value), StrangeNames(library).delete(given, value))
     same(true, WideForms(library).run { isWidest(widest()) })
     every.toy("name").use {
       same("name", it.toString_())

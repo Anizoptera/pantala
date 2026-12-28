@@ -204,7 +204,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
     let java = format!("Java_nativeboundary_s{java_name}_Entry");
     let type_name = Inflection::Pascal.apply(&service);
     let constant = Inflection::Camel.apply(&service);
-    let classes: Vec<_> = objects.iter().map(ToString::to_string).collect();
+    let classes: Vec<_> = objects.iter().map(|o| o.unraw().to_string()).collect();
     let declared = objects.iter().zip(&classes).map(|(object, class)| {
         quote!(impl #krate::calls::Object for #object {
             const CLASS: &'static ::core::primitive::str = #class;
@@ -291,7 +291,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                     reads: ::std::vec![#(#reads),*],
                 }
                 .export(&#krate::types::Config::from_env())
-                .expect("could not export the service");
+                .unwrap_or_else(|error| ::std::panic!("could not export the service: {error}"));
             }
         }
     })
@@ -607,7 +607,7 @@ fn one_call(
     let on = match function.on {
         None => quote!(::core::option::Option::None),
         Some(on) => {
-            let on = on.to_string();
+            let on = on.unraw().to_string();
             quote!(::core::option::Option::Some(#on))
         }
     };

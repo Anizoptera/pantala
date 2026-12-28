@@ -259,6 +259,18 @@ public final class Client {
     same(new Corner(2.0, 3.0), all.ticked.get(0).corner);
     same(record("list", list(1L, null, record("a", "b")), "text", "more"), all.ticked.get(0).more);
     same(new Outline.Other("else"), all.outlines.get(4));
+    StrangeNames strange = new StrangeNames(library);
+    Any_ given =
+        new Any_() {
+          public List_ return_(List_ value) {
+            return value;
+          }
+
+          public int wait_() {
+            return 0;
+          }
+        };
+    for (List_ value : all.strange) same(Outcome.ok(value), strange.delete(given, value));
     WideForms wide = new WideForms(library);
     require(wide.isWidest(wide.widest()), "a wide number changed");
     same(BigInteger.ONE.shiftLeft(128).subtract(BigInteger.ONE), wide.widest().larger.get(1));

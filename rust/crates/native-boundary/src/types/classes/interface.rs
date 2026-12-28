@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use super::{
-    ARGUMENTS, Class, Classes, Holds, Kind, METHODS, Wanted, camel, free, java, kotlin,
+    ARGUMENTS, Class, Classes, Holds, Kind, METHODS, Wanted, camel, class, free, java, kotlin,
     words::{codec, comment, list, quoted},
 };
 use crate::types::{Direction, interface::Interface};
@@ -11,18 +11,17 @@ use crate::types::{Direction, interface::Interface};
 impl Classes<'_> {
     /// `direction` is that of the object. What Rust passes to its functions goes the other way.
     pub(super) fn interface(&mut self, interface: &Interface, direction: Direction) -> Kind {
+        let name = class(interface.name);
         let kind = Kind::Class {
-            name: interface.name.to_owned(),
+            name: name.clone(),
             lazy: false,
         };
         let id = (interface.id)();
-        match self.owners.insert(interface.name.to_owned(), id) {
+        match self.owners.insert(name.clone(), id) {
             Some(owner) if owner == id => return kind,
             Some(_) => {
-                self.problems.insert(format!(
-                    "Two types are called `{}`. Rename one",
-                    interface.name
-                ));
+                self.problems
+                    .insert(format!("Two types are called `{name}`. Rename one"));
                 return kind;
             }
             None => {}
@@ -49,11 +48,11 @@ impl Classes<'_> {
             });
         }
         let class = Class {
-            name: interface.name.to_owned(),
+            name: name.clone(),
             docs: interface.docs.join("\n"),
             holds: Holds::Interface(wanted),
         };
-        self.found.insert(class.name.clone(), class);
+        self.found.insert(name, class);
         kind
     }
 }

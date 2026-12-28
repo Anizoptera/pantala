@@ -4,7 +4,7 @@ use proc_macro2::{Group, TokenStream, TokenTree};
 use quote::{ToTokens, format_ident, quote};
 use syn::{
     FnArg, GenericArgument, Ident, PathArguments, Result, Signature, Type, TypeParamBound,
-    parse_quote,
+    ext::IdentExt, parse_quote,
 };
 
 /// How one value crosses. The generated TypeScript and Rust both follow this choice, which rests on
@@ -104,11 +104,11 @@ pub(crate) fn shape(
         }
         Wire::Object => match type_arguments(ty, "Option").as_slice() {
             [inner] => {
-                let name = inner.to_token_stream().to_string();
+                let name = object_name(inner);
                 quote!(#krate::calls::Shape::Object { name: #name, nullable: true })
             }
             _ => {
-                let name = ty.to_token_stream().to_string();
+                let name = object_name(ty);
                 quote!(#krate::calls::Shape::Object { name: #name, nullable: false })
             }
         },
@@ -160,6 +160,19 @@ pub(crate) fn shape(
             quote!(#krate::calls::Shape::of::<#ty>())
         }
     }
+}
+
+/// The class of an object in the generated code, which no path or `r#` can be a part of.
+fn object_name(ty: &Type) -> String {
+    match ty {
+        Type::Path(path) => path
+            .path
+            .segments
+            .last()
+            .map(|last| last.ident.unraw().to_string()),
+        _ => None,
+    }
+    .unwrap_or_else(|| ty.to_token_stream().to_string())
 }
 
 /// The type to decode for an argument, and whether the function wants a reference to it.

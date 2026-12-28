@@ -18,7 +18,7 @@ pub(crate) fn named(attr: &StructAttr, ts_name: Expr, fields: &FieldsNamed) -> R
 
     if let Some(tag) = &attr.tag {
         formatted_fields.push(quote! {
-            format!("\"{}\": \"{}\",", #crate_rename::escape(#tag), #ts_name)
+            ::std::format!("\"{}\": \"{}\",", #crate_rename::escape(#tag), #ts_name)
         });
     }
 
@@ -38,7 +38,7 @@ pub(crate) fn named(attr: &StructAttr, ts_name: Expr, fields: &FieldsNamed) -> R
 
     let inline = match (formatted_fields.len(), flattened_fields.len()) {
         (0, 0) => quote!("{  }".to_owned()),
-        (_, 0) => quote!(format!("{{ {} }}", #fields)),
+        (_, 0) => quote!(::std::format!("{{ {} }}", #fields)),
         (0, 1) => quote! {{
             if #flattened.starts_with('(') && #flattened.ends_with(')') {
                 #flattened[1..#flattened.len() - 1].trim().to_owned()
@@ -47,14 +47,14 @@ pub(crate) fn named(attr: &StructAttr, ts_name: Expr, fields: &FieldsNamed) -> R
             }
         }},
         (0, _) => quote!(#flattened),
-        (_, _) => quote!(format!("{{ {} }} & {}", #fields, #flattened)),
+        (_, _) => quote!(::std::format!("{{ {} }} & {}", #fields, #flattened)),
     };
 
     let inline_flattened = match (formatted_fields.len(), flattened_fields.len()) {
         (0, 0) => quote!("{  }".to_owned()),
-        (_, 0) => quote!(format!("{{ {} }}", #fields)),
+        (_, 0) => quote!(::std::format!("{{ {} }}", #fields)),
         (0, _) => quote!(#flattened),
-        (_, _) => quote!(format!("{{ {} }} & {}", #fields, #flattened)),
+        (_, _) => quote!(::std::format!("{{ {} }} & {}", #fields, #flattened)),
     };
 
     Ok(DerivedTS {
@@ -109,11 +109,11 @@ fn format_field(
     // Start every doc string with a newline, because when other characters are in front, it is not "understood" by VSCode
     let docs = match &*field_attr.docs {
         &[] => quote!(""),
-        docs => quote!(format!("\n{}", #crate_rename::format_docs(&[#(#docs),*]))),
+        docs => quote!(::std::format!("\n{}", #crate_rename::format_docs(&[#(#docs),*]))),
     };
 
     formatted_fields.push(quote! {
-        format!("{}{}{}: {},", #docs, #valid_name, #optional_annotation, #formatted_ty)
+        ::std::format!("{}{}{}: {},", #docs, #valid_name, #optional_annotation, #formatted_ty)
     });
 
     Ok(())

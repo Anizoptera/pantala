@@ -122,7 +122,7 @@ pub fn raw_name_to_ts_field(crate_rename: &Path, value: &str) -> TokenStream {
     if valid {
         quote!(#value)
     } else {
-        quote!(format!("\"{}\"", #crate_rename::escape(#value)))
+        quote!(::std::format!("\"{}\"", #crate_rename::escape(#value)))
     }
 }
 
@@ -206,7 +206,7 @@ pub fn format_generics(
                 if let Some((_, default)) = &type_param.default {
                     deps.push(default);
                     Some(quote!(
-                        format!("{} = {}", #ty, <#default as #crate_rename::TS>::name(cfg))
+                        ::std::format!("{} = {}", #ty, <#default as #crate_rename::TS>::name(cfg))
                     ))
                 } else {
                     Some(quote!(#ty.to_owned()))
@@ -221,7 +221,7 @@ pub fn format_generics(
     }
 
     let comma_separated = quote!([#(#expanded_params),*].join(", "));
-    quote!(format!("<{}>", #comma_separated))
+    quote!(::std::format!("<{}>", #comma_separated))
 }
 
 pub fn make_string_literal(content: &str, span: Span) -> Expr {

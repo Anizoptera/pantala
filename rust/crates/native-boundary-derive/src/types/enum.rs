@@ -72,7 +72,7 @@ pub(crate) fn r#enum_def(s: &ItemEnum, direction: Option<Direction>) -> syn::Res
     let inline = quote!([#(#formatted_variants),*].join(#separator));
     Ok(DerivedTS {
         inline_flattened: enum_attr.repr.is_none().then_some(quote!(
-            format!("({})", [#(#formatted_variants),*].join(" | "))
+            ::std::format!("({})", [#(#formatted_variants),*].join(" | "))
         )),
         dependencies,
         ts_enum: enum_attr.repr,
@@ -111,15 +111,15 @@ fn format_variant(
     let ts_name = variant_attr.name(enum_attr, &variant.ident);
 
     // From here on the name only appears between quotes.
-    let ts_name: Expr = parse_quote!(#crate_rename::escape(format!("{}", #ts_name)));
+    let ts_name: Expr = parse_quote!(#crate_rename::escape(::std::format!("{}", #ts_name)));
 
     if let Some(ref repr) = enum_attr.repr {
         let formatted = match (repr, &variant.discriminant) {
             (Repr::Int, Some((_, value))) => {
-                quote!(format!("\"{}\" = {}", #ts_name, #value))
+                quote!(::std::format!("\"{}\" = {}", #ts_name, #value))
             }
-            (Repr::Int, None) => quote!(format!("\"{}\"", #ts_name)),
-            (Repr::Name, _) => quote!(format!("\"{}\" = \"{}\"", #ts_name, #ts_name)),
+            (Repr::Int, None) => quote!(::std::format!("\"{}\"", #ts_name)),
+            (Repr::Name, _) => quote!(::std::format!("\"{}\" = \"{}\"", #ts_name, #ts_name)),
         };
 
         formatted_variants.push(formatted);
@@ -154,7 +154,7 @@ fn format_variant(
     let formatted = match (untagged_variant, enum_attr.tagged()?) {
         (true, _) | (_, Tagged::Untagged) => parsed_ty,
         (false, Tagged::Externally) => match &variant.fields {
-            Fields::Unit => quote!(format!("\"{}\"", #ts_name)),
+            Fields::Unit => quote!(::std::format!("\"{}\"", #ts_name)),
             Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
                 let field = &unnamed.unnamed[0];
                 let field_attr = FieldAttr::from_field(field, enum_attr.direction)?;
@@ -162,12 +162,12 @@ fn format_variant(
                 field_attr.assert_validity(field)?;
 
                 if field_attr.skip {
-                    quote!(format!("\"{}\"", #ts_name))
+                    quote!(::std::format!("\"{}\"", #ts_name))
                 } else {
-                    quote!(format!("{{ \"{}\": {} }}", #ts_name, #parsed_ty))
+                    quote!(::std::format!("{{ \"{}\": {} }}", #ts_name, #parsed_ty))
                 }
             }
-            _ => quote!(format!("{{ \"{}\": {} }}", #ts_name, #parsed_ty)),
+            _ => quote!(::std::format!("{{ \"{}\": {} }}", #ts_name, #parsed_ty)),
         },
         (false, Tagged::Adjacently { tag, content }) => {
             let tag = quote!(#crate_rename::escape(#tag));
@@ -180,7 +180,7 @@ fn format_variant(
                     field_attr.assert_validity(field)?;
 
                     if field_attr.skip {
-                        quote!(format!("{{ \"{}\": \"{}\" }}", #tag, #ts_name))
+                        quote!(::std::format!("{{ \"{}\": \"{}\" }}", #tag, #ts_name))
                     } else {
                         let ty = match field_attr.type_override {
                             Some(type_override) => quote!(#type_override),
@@ -190,13 +190,13 @@ fn format_variant(
                             }
                         };
                         quote!(
-                            format!("{{ \"{}\": \"{}\", \"{}\": {} }}", #tag, #ts_name, #content, #ty)
+                            ::std::format!("{{ \"{}\": \"{}\", \"{}\": {} }}", #tag, #ts_name, #content, #ty)
                         )
                     }
                 }
-                Fields::Unit => quote!(format!("{{ \"{}\": \"{}\" }}", #tag, #ts_name)),
+                Fields::Unit => quote!(::std::format!("{{ \"{}\": \"{}\" }}", #tag, #ts_name)),
                 _ => quote!(
-                    format!("{{ \"{}\": \"{}\", \"{}\": {} }}", #tag, #ts_name, #content, #parsed_ty)
+                    ::std::format!("{{ \"{}\": \"{}\", \"{}\": {} }}", #tag, #ts_name, #content, #parsed_ty)
                 ),
             }
         }
@@ -210,7 +210,7 @@ fn format_variant(
                     field_attr.assert_validity(field)?;
 
                     if field_attr.skip {
-                        quote!(format!("{{ \"{}\": \"{}\" }}", #tag, #ts_name))
+                        quote!(::std::format!("{{ \"{}\": \"{}\" }}", #tag, #ts_name))
                     } else {
                         let ty = match field_attr.type_override {
                             Some(type_override) => quote! { #type_override },
@@ -220,10 +220,10 @@ fn format_variant(
                             }
                         };
 
-                        quote!(format!("{{ \"{}\": \"{}\" }} & {}", #tag, #ts_name, #ty))
+                        quote!(::std::format!("{{ \"{}\": \"{}\" }} & {}", #tag, #ts_name, #ty))
                     }
                 }
-                Fields::Unit => quote!(format!("{{ \"{}\": \"{}\" }}", #tag, #ts_name)),
+                Fields::Unit => quote!(::std::format!("{{ \"{}\": \"{}\" }}", #tag, #ts_name)),
                 _ => parsed_ty,
             }
         }

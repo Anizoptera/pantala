@@ -25,7 +25,6 @@ use std::{
         NonZeroI8, NonZeroI16, NonZeroI32, NonZeroI64, NonZeroI128, NonZeroIsize, NonZeroU8,
         NonZeroU16, NonZeroU32, NonZeroU64, NonZeroU128, NonZeroUsize,
     },
-    ops::{Range, RangeInclusive},
     path::{Component, Path, PathBuf},
 };
 
@@ -56,6 +55,7 @@ mod serde_json;
 pub(crate) mod service;
 #[cfg(feature = "calls")]
 pub(crate) mod shape;
+mod standard;
 #[cfg(feature = "tokio-impl")]
 mod tokio;
 #[cfg(feature = "java")]
@@ -1222,66 +1222,6 @@ impl<K: TS, V: TS, H> TS for HashMap<K, V, H> {
     }
 }
 
-impl<I: TS> TS for Range<I> {
-    type WithoutGenerics = Range<Dummy>;
-    type OptionInnerType = Self;
-    const SHAPE: u64 = shape_of("Range");
-
-    fn ident(_: &Config) -> String {
-        "Range".to_owned()
-    }
-
-    #[cfg(feature = "java")]
-    fn describe(d: &mut tree::Describer) -> tree::Form
-    where
-        Self: 'static,
-    {
-        d.define::<Self>(
-            String::new(),
-            |d| vec![I::describe(d)],
-            |d| {
-                let end = |name: &str, form| tree::Field {
-                    name: name.to_owned(),
-                    docs: String::new(),
-                    form,
-                    optional: false,
-                    flat: false,
-                };
-                let form = I::describe(d);
-                tree::Body::Record {
-                    tag: None,
-                    fields: vec![end("start", form.clone()), end("end", form)],
-                }
-            },
-        )
-    }
-
-    fn name(cfg: &Config) -> String {
-        let name = I::name(cfg);
-        format!("{{ start: {name}, end: {name}, }}")
-    }
-
-    fn visit_dependencies(v: &mut impl TypeVisitor)
-    where
-        Self: 'static,
-    {
-        I::visit_dependencies(v);
-    }
-
-    fn visit_generics(v: &mut impl TypeVisitor)
-    where
-        Self: 'static,
-    {
-        I::visit_generics(v);
-        v.visit::<I>();
-    }
-
-    fn inline(cfg: &Config) -> String {
-        panic!("{} cannot be inlined", Self::name(cfg))
-    }
-}
-
-impl_shadow!(as Range<I>: impl<I: TS> TS for RangeInclusive<I>);
 impl_shadow!(as Vec<T>: impl<T: TS, H> TS for HashSet<T, H>);
 impl_shadow!(as Vec<T>: impl<T: TS> TS for BTreeSet<T>);
 impl_shadow!(as HashMap<K, V>: impl<K: TS, V: TS> TS for BTreeMap<K, V>);
@@ -1289,16 +1229,6 @@ impl_shadow!(as Vec<T>: impl<T: TS> TS for [T]);
 
 impl_wrapper!(impl<T: TS + ?Sized> TS for &T);
 impl_wrapper!(impl<T: TS + ?Sized> TS for Box<T>);
-impl_wrapper!(impl<T: TS + ?Sized> TS for std::sync::Arc<T>);
-impl_wrapper!(impl<T: TS + ?Sized> TS for std::rc::Rc<T>);
-impl_wrapper!(impl<'a, T: TS + ToOwned + ?Sized> TS for std::borrow::Cow<'a, T>);
-impl_wrapper!(impl<T: TS> TS for std::cell::Cell<T>);
-impl_wrapper!(impl<T: TS> TS for std::cell::RefCell<T>);
-impl_wrapper!(impl<T: TS> TS for std::sync::Mutex<T>);
-impl_wrapper!(impl<T: TS> TS for std::sync::RwLock<T>);
-// Once the value is gone, Serde writes null.
-impl_shadow!(as Option<std::sync::Arc<T>>: impl<T: TS + ?Sized> TS for std::sync::Weak<T>);
-impl_shadow!(as (): impl<T: ?Sized> TS for std::marker::PhantomData<T>);
 
 impl_tuples!(T1, T2, T3, T4, T5, T6, T7, T8, T9, T10);
 

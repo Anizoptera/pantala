@@ -13,6 +13,10 @@ Two things go further:
 
 The derive cannot read a type of another crate, so the library states what that looks like in JSON. [sent-values](../rust/crates/sent-values/src/lib.rs) sends a real value of each and lets the TypeScript compiler compare it with the statement. Add every new one there, because a test that repeats the statement passes when the statement is wrong.
 
+`Bound` and `OsString` have no type here. Serde writes the second differently on each platform, so name what yours is with `#[ts(as = "..")]`. Serde refuses to write a `SystemTime` before 1970, and a function that answers with one fails after it ran.
+
+**Names.** An author picks names for Rust, and each language keeps words of its own. TypeScript refuses a type called by a keyword, so the export does too. Kotlin and Java add `_` to a class, method or argument whose name is taken, `List_` for instance, and both languages use the same class name. [`strange_names.rs`](../rust/crates/native-boundary/examples/service/strange_names.rs) holds such names, and hides everything a macro could write by a short name. Add there what a new language reserves.
+
 A derive sees the item it stands on, never a separate `impl Serialize`. Where a field names a conversion the derive cannot read, the export fails and asks for the type. A hand-written implementation of the whole type cannot be noticed at all: describe it with `#[ts(as = "..")]`.
 
 Serde attributes always count here, whatever features another crate enables. Cargo merges features across a build, so a feature that changes a declaration's meaning would let one crate rename another's fields.

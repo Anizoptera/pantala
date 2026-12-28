@@ -23,7 +23,7 @@ pub(crate) fn tuple(attr: &StructAttr, ts_name: Expr, fields: &FieldsUnnamed) ->
         let printed = super::field_type(attr, &field_attr, &place, &ty, &mut dependencies);
         formatted_fields.push(quote! {
             if #is_optional {
-                format!("({})?", #printed)
+                ::std::format!("({})?", #printed)
             } else {
                 #printed
             }
@@ -31,7 +31,7 @@ pub(crate) fn tuple(attr: &StructAttr, ts_name: Expr, fields: &FieldsUnnamed) ->
     }
 
     let inline = quote! {
-        format!(
+        ::std::format!(
             "{}[{}]",
             cfg.readonly("readonly "),
             [#(#formatted_fields),*].join(", ")

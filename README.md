@@ -214,7 +214,7 @@ const book = notebook.open(new Files());
 - **An ordinary `fn` answers at once.** From JavaScript, Rust can ask it only on the thread that passed the object, so during a call. Where [`call(..)` is refused](#objects-promises-and-callbacks) an object with such a method is refused too, before anything runs. Prefer `async fn`.
 - **Hold what Rust gave you.** Neither object keeps the process running. If nobody holds `book`, it is garbage, Rust drops it and with it your `Files`, and a listener goes quiet.
 - **Close a circle yourself.** If your object holds the Rust object that keeps it, the collector sees no end to either. Call `close()`.
-- **Where it fits:** an argument of its own, as `Arc<dyn Storage>`, `Box<dyn Storage>` or an `Option` of them. It cannot stand inside a record or a list, be an answer, or go to a `stateless` module, because no signature would say who keeps it.
+- **Where it fits:** an argument of its own, as `Arc<dyn Storage>`, `Box<dyn Storage>` or an `Option` of them. Inside a record or a list JavaScript could not tell it from plain data, so pass it beside the record. It is no answer either, and a `stateless` module cannot take one.
 
 The [example](rust/crates/native-boundary/examples/service/bridge_shapes.rs) is `Shelf`, and `tune` shows a listener.
 
@@ -403,6 +403,9 @@ Carrier::ALL;                                 // [Carrier::PlanMd, Carrier::Todo
 | Two types exported to one file under one name: one of them is lost. | The export fails and names both the file and the type. |
 | A type that cannot be exported leaves the tree half written. | Nothing is written until the whole tree is rendered. Unchanged files are not touched. |
 | A quote or backslash in a renamed variant or field prints broken TypeScript. | It is escaped. |
+| A type called `yield` or `null` prints broken TypeScript, and an imported `Promise` hides the global one. | The export refuses the first and gives the second an alias. |
+| A type of your own called `Option` or `String` beside the derive does not compile. | The derive writes every name in full. |
+| `Duration`, `SystemTime`, `VecDeque`, `RangeFrom` and the like need a type of your own. | They have one, as Serde writes them. |
 | One Serde attribute it does not know, such as `deserialize_with`, cancels every attribute in the same `#[serde(..)]` list. | The others still count. |
 | BSON's `ObjectId` is a `string`, `PhantomData<T>` a `T`, and a `sync::Weak<T>` is never null. | They are what Serde writes: `{ $oid: string }`, `null` and `T \| null`. |
 | `rename(serialize = "a", deserialize = "b")` is ignored. | The name Rust writes is used, or [either one by direction](#declare-each-direction). |

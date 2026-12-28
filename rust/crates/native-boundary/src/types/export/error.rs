@@ -12,6 +12,8 @@ pub enum ExportError {
         /// The file that would have declared or imported it twice.
         path: PathBuf,
     },
+    /// TypeScript cannot declare a type with this name.
+    Keyword(String),
     /// Serde reads or writes part of this type through custom code, so the derive cannot see the JSON
     /// that crosses in the chosen direction.
     UnknownShape {
@@ -41,6 +43,10 @@ impl fmt::Display for ExportError {
                 f,
                 "{} needs {name} for two different types. Rename one with #[ts(rename = \"..\")] or give it another file with #[ts(export_to = \"..\")]",
                 path.display()
+            ),
+            Self::Keyword(name) => write!(
+                f,
+                "`{name}` is a word of TypeScript. Name the type with #[ts(rename = \"..\")], or rename the object or trait"
             ),
             Self::UnknownShape { ty, reasons } => {
                 write!(f, "cannot declare {ty}: {}", reasons.join("; "))
