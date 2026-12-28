@@ -226,10 +226,17 @@ function framed(text: string, beside?: Beside, offset = 0): Uint8Array {
   return frame;
 }
 
-/** The service whose arguments are being printed. It accepts only objects of its own. */
-export let printing: object | undefined;
+/** Stands for an opened service while arguments are printed. */
+export type Printer = {
+  request(): Uint8Array;
+  /** Where every object that is printed leaves its number. */
+  named?: number[] | undefined;
+};
 
-function print(service: object, value: unknown, beside?: Beside): string | undefined {
+/** The service whose arguments are being printed. It accepts only objects of its own. */
+export let printing: Printer | undefined;
+
+function print(service: Printer, value: unknown, beside?: Beside): string | undefined {
   const outer = printing;
   printing = service;
   try {
@@ -279,7 +286,7 @@ export function encodeSingles(
 }
 
 export function encode(
-  service: object,
+  service: Printer,
   form: CallForm,
   args: unknown[],
   object: number | undefined,
@@ -359,6 +366,8 @@ export function encode(
 // Rust uses zero for a direct callback and a question ID for an async one.
 // Reserve the ID and status up front to avoid copying the payload to prepend them.
 const CALLBACK_HEADER = 5;
+/** Beside the status: the numbers of objects follow, and how many. */
+const NAMES = 4;
 function callbackReply(
   id: number,
   status: "answer" | "failure",
@@ -376,16 +385,30 @@ function callbackReply(
 }
 
 /** Throws where the value cannot cross, so the caller of an immediate call learns it as well as Rust. */
-export function callbackAnswer(
-  id: number,
-  service: { request(): Uint8Array },
-  value: unknown,
-): Request {
+export function callbackAnswer(id: number, service: Printer, value: unknown): Request {
   const beside: Beside = { parts: [], length: 0 };
-  const text = print(service, value, beside) ?? "null";
+  const outer = service.named;
+  const named: number[] = (service.named = []);
+  let text: string;
+  try {
+    text = print(service, value, beside) ?? "null";
+  } finally {
+    service.named = outer;
+  }
   // Printing can reenter Rust and grow Wasm memory. Borrow only after
   // conversion, through the synchronous send that consumes this reply.
   const packed = beside.parts.length ? beside : undefined;
+  if (id && named.length) {
+    // Rust reads this answer later on another thread. By then JavaScript can have closed or
+    // forgotten the objects, so Rust takes them as the answer arrives.
+    const numbers = new Uint32Array([named.length, ...named]);
+    const start = CALLBACK_HEADER + numbers.byteLength;
+    const frame = framed(text, packed, start);
+    frame.set(new Uint8Array(numbers.buffer), CALLBACK_HEADER);
+    const reply = callbackReply(id, "answer", frame);
+    frame[4]! |= NAMES;
+    return reply;
+  }
   if (packed || CALLBACK_HEADER + 3 * text.length > ROOM)
     return callbackReply(id, "answer", framed(text, packed, CALLBACK_HEADER));
   const room = service.request();

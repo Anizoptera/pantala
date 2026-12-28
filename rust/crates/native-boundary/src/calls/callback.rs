@@ -3,8 +3,9 @@ use std::{error::Error, fmt, marker::PhantomData, sync::Arc};
 use serde_core::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 
 use super::{
-    Reply, arguments, held,
+    Reply, held,
     port::{Answer, Port},
+    read_json,
 };
 
 /// A JavaScript function passed to an exported Rust function.
@@ -68,8 +69,8 @@ fn read<Value: DeserializeOwned>(
     port: &Arc<Port>,
     answer: Answer,
 ) -> Result<Value, CallbackFailed> {
-    let bytes = answer.map_err(CallbackFailed)?;
-    arguments(Some(port), &bytes)
+    let returned = answer.map_err(CallbackFailed)?;
+    read_json(Some(port), &returned.objects, &returned.json)
         .map_err(|failure| CallbackFailed(format!("its answer does not fit: {}", failure.reason)))
 }
 

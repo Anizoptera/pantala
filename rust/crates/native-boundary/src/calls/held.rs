@@ -14,7 +14,11 @@ use std::{
 
 use serde_core::{Deserialize, Deserializer, Serialize, Serializer, de, ser};
 
-use super::{Failure, port::Port, refused};
+use super::{
+    Failure,
+    port::{NamedObject, Port},
+    refused,
+};
 use crate::types::{Config, Crossing, TS, shape_of};
 
 /// A Rust object that JavaScript keeps. Unlike a plain `T` or `&T` it can stand anywhere in an
@@ -225,6 +229,7 @@ type BorrowedPort = Option<NonNull<Arc<Port>>>;
 #[derive(Clone, Copy)]
 struct Reading {
     port: BorrowedPort,
+    named: *const [NamedObject],
     bytes: *const [u8],
 }
 
@@ -265,12 +270,18 @@ pub(super) fn writing<T>(
 }
 
 /// Read JSON that can contain objects, bytes and functions.
-pub(super) fn reading<T>(port: Option<&Arc<Port>>, bytes: &[u8], read: impl FnOnce() -> T) -> T {
+pub(super) fn reading<T>(
+    port: Option<&Arc<Port>>,
+    named: &[NamedObject],
+    bytes: &[u8],
+    read: impl FnOnce() -> T,
+) -> T {
     let outer = READING.replace(Some(Reading {
         port: port.map(NonNull::from),
+        named,
         bytes,
     }));
-    // Both are only borrowed, so nothing may find them here afterwards.
+    // All are only borrowed, so nothing may find them here afterwards.
     let _restore = Restore(|| READING.set(outer));
     read()
 }
@@ -355,7 +366,12 @@ impl Serialize for Bytes {
 impl<'de, T: Object> Deserialize<'de> for Held<T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let id = u32::deserialize(deserializer)?;
-        let object = reading_port::<D::Error>("an object")?.object(id);
+        let port = reading_port::<D::Error>("an object")?;
+        // SAFETY: `reading` borrows the list and removes this before it returns.
+        let named = READING
+            .get()
+            .map_or(&[][..], |reading| unsafe { &*reading.named });
+        let object = port.object_among(named, id);
         object
             .map(Self)
             .map_err(|failure| de::Error::custom(failure.reason))

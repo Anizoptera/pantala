@@ -421,8 +421,17 @@ pub fn arguments<'de, T: Deserialize<'de>>(
     port: Option<&Arc<Port>>,
     request: &'de [u8],
 ) -> Result<T, Failure> {
+    read_json(port, &[], request)
+}
+
+/// Read JSON. An object is looked for among `named` first, then among all of the service.
+fn read_json<'de, T: Deserialize<'de>>(
+    port: Option<&Arc<Port>>,
+    named: &[port::NamedObject],
+    request: &'de [u8],
+) -> Result<T, Failure> {
     let (json, bytes) = held::split_beside(request)?;
-    held::reading(port, bytes, || serde_json::from_slice(json)).map_err(refused)
+    held::reading(port, named, bytes, || serde_json::from_slice(json)).map_err(refused)
 }
 
 /// The port of a call that needs one.
@@ -481,7 +490,22 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
                 .split_first()
                 .ok_or_else(|| refused("the answer is incomplete"))?;
             let answer = if status & 1 == 1 {
-                Ok(bytes.to_vec())
+                let (names, json) = if status & port::NAMES == 0 {
+                    (&[][..], bytes)
+                } else {
+                    bytes
+                        .split_first_chunk::<4>()
+                        .and_then(|(count, rest)| {
+                            rest.split_at_checked(4 * u32::from_le_bytes(*count) as usize)
+                        })
+                        .ok_or_else(|| refused("the answer is incomplete"))?
+                };
+                Ok(port::Returned {
+                    json: json.to_vec(),
+                    objects: port
+                        .as_ref()
+                        .map_or_else(Vec::new, |port| port.named(names)),
+                })
             } else {
                 Err(String::from_utf8_lossy(bytes).into_owned())
             };

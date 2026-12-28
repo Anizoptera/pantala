@@ -12,7 +12,7 @@ import {
   printing,
   takesSingles,
 } from "./calls-input";
-import type { Request } from "./calls-input";
+import type { Printer, Request } from "./calls-input";
 import type { Lane, LaneOwner } from "./calls-lanes";
 import { nextTurn, turnSpent } from "./calls-port";
 import type { PortHooks, PortHost } from "./calls-port";
@@ -79,7 +79,7 @@ type CallbackLoan = {
   active:
     | {
         run: (...args: unknown[]) => unknown;
-        service: Pick<Lane, "request">;
+        service: Printer;
         send: (question: number, reply: Request) => void;
       }
     | undefined;
@@ -174,7 +174,7 @@ export function openService<T extends object>(
   const functions = new Map<number, CallbackLoan>();
   let lastFunction = 0;
   /** Stands for this service while arguments are printed. */
-  const service = { request: () => lane().request() };
+  const service: Printer = { request: () => lane().request() };
   /** Which calls make up each class, by module and by class alone. */
   const classes: Classes = new Map();
   const parts = partsOf(table);
@@ -282,8 +282,30 @@ export function openService<T extends object>(
 
   // Rust drops an object nobody closed once JavaScript can no longer reach it.
   let forgotten: FinalizationRegistry<number> | undefined;
+  /**
+   * The objects that calls in progress were given. Rust reads the arguments of such a call when it
+   * starts it, so one closed or forgotten before then goes only when the last of these calls ends.
+   */
+  const busy = new Map<number, { calls: number; gone: boolean }>();
+  function use(ids: number[]) {
+    for (const id of ids) {
+      const user = busy.get(id);
+      if (user) user.calls++;
+      else busy.set(id, { calls: 1, gone: false });
+    }
+  }
+  function used(ids: number[]) {
+    for (const id of ids) {
+      const user = busy.get(id)!;
+      if (--user.calls) continue;
+      busy.delete(id);
+      if (user.gone) releaseObject(id);
+    }
+  }
   function releaseObject(id: number) {
-    letGo(RELEASE_OBJECT, encodedId(id));
+    const user = busy.get(id);
+    if (user) user.gone = true;
+    else letGo(RELEASE_OBJECT, encodedId(id));
   }
   /** Give something back. A module that stopped has nothing left to release. */
   function letGo(call: number, bytes: Uint8Array) {
@@ -325,6 +347,7 @@ export function openService<T extends object>(
         // Its number names something else there.
         if (printing && printing !== service)
           throw callFailure("This " + type + " belongs to another opened service.", "none");
+        printing?.named?.push(id);
         return id;
       }
       static close(object: Kept) {
@@ -470,8 +493,28 @@ export function openService<T extends object>(
       if (signal?.aborted) throw cancelled(form, false, signal.reason);
       return identify?.();
     }
-    const write = takesSingles(form) ? encodeSingles : encode;
+    const encodes = takesSingles(form) ? encodeSingles : encode;
+    /** Write the arguments and keep every object among them, and the one with this method. */
+    function write(
+      uses: number[],
+      args: unknown[],
+      object: number | undefined,
+      share?: Lane,
+      fits?: (bytes: number) => void,
+    ) {
+      const named = object === undefined ? [] : [object];
+      const outer = service.named;
+      service.named = named;
+      try {
+        return encodes(service, form, args, object, share, fits);
+      } finally {
+        service.named = outer;
+        use(named);
+        uses.push(...named);
+      }
+    }
     const submit = (
+      uses: number[],
       args: unknown[],
       prepared?: Request,
       signal?: Withdrawal,
@@ -484,8 +527,7 @@ export function openService<T extends object>(
       let entered = false;
       depth++;
       try {
-        const { length, bytes } =
-          prepared ?? write(service, form, args, object, current, admission?.check);
+        const { length, bytes } = prepared ?? write(uses, args, object, current, admission?.check);
         if (!prepared) {
           stillWanted(signal);
           admission?.take(length);
@@ -533,6 +575,7 @@ export function openService<T extends object>(
       let slots: number[] | undefined;
       let turn: ReturnType<NonNullable<typeof reserve>> | undefined;
       let holds: number | undefined;
+      const uses: number[] = [];
       // A stream reader that cannot read on would never make room.
       const admission: Admission | undefined = form.unlimited
         ? undefined
@@ -554,6 +597,7 @@ export function openService<T extends object>(
       const releaseWork = () => {
         if (holds !== undefined) part.input.give(holds);
         turn?.release();
+        used(uses);
       };
       /** The promise releases its callbacks. Only the work releases its resources. */
       const end = (stillRuns?: number) => {
@@ -571,7 +615,7 @@ export function openService<T extends object>(
         turn = reserve?.(signal);
         let prepared: Request | undefined;
         if (turn?.ready) {
-          prepared = write(service, form, args, identify?.(), undefined, admission?.check);
+          prepared = write(uses, args, identify?.(), undefined, admission?.check);
           admission?.take(prepared.length);
           // A small subview may keep a much larger caller buffer alive.
           args.length = 0;
@@ -580,7 +624,7 @@ export function openService<T extends object>(
           if (leaving.size) stayAwake();
           await turn.ready;
         }
-        id = submit(args, prepared, signal, admission);
+        id = submit(uses, args, prepared, signal, admission);
       } catch (error) {
         end();
         // `submit` spoke for itself. Everything before it only prepares.

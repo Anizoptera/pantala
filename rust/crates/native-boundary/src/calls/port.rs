@@ -158,8 +158,19 @@ enum Delivery {
     Delivered(Option<Answer>),
 }
 
-/// The JSON a JavaScript function returned, or the message it threw.
-pub(super) type Answer = Result<Vec<u8>, String>;
+/// What a JavaScript function returned.
+#[derive(Default)]
+pub(super) struct Returned {
+    pub(super) json: Vec<u8>,
+    /// The objects it names. JavaScript can close or forget them before anybody reads this.
+    pub(super) objects: Vec<NamedObject>,
+}
+
+/// An object and its number.
+pub(super) type NamedObject = (u32, Arc<dyn Any + Send + Sync>);
+
+/// The answer of a JavaScript function, or the message it threw.
+pub(super) type Answer = Result<Returned, String>;
 
 /// First byte of an event.
 const DONE: u8 = 1;
@@ -167,6 +178,8 @@ const ASKED: u8 = 2;
 const STOPPED: u8 = 3;
 /// Beside the status of an answer: JavaScript takes the next event with it.
 pub(super) const STAY: u8 = 2;
+/// Beside the status of an answer: the numbers of its objects follow, and how many.
+pub(super) const NAMES: u8 = 4;
 
 /// What JavaScript learns when it cancels a call.
 pub(super) struct Stopped {
@@ -532,10 +545,34 @@ impl Port {
 
     /// Look up an object JavaScript names.
     pub fn object<T: Any + Send + Sync>(&self, id: u32) -> Result<Arc<T>, Failure> {
-        let object = unpoisoned(&self.state).objects.get(&id).cloned();
+        self.object_among(&[], id)
+    }
+
+    /// The same, where some objects are held already.
+    pub(super) fn object_among<T: Any + Send + Sync>(
+        &self,
+        named: &[NamedObject],
+        id: u32,
+    ) -> Result<Arc<T>, Failure> {
+        let object = named.iter().find(|(number, _)| *number == id);
         object
+            .map(|(_, object)| object.clone())
+            .or_else(|| unpoisoned(&self.state).objects.get(&id).cloned())
             .and_then(|object| object.downcast().ok())
             .ok_or_else(|| refused("the object is closed or has another class"))
+    }
+
+    /// Take hold of what an answer names. One that is gone already fails where it is read.
+    pub(super) fn named(&self, ids: &[u8]) -> Vec<NamedObject> {
+        let state = unpoisoned(&self.state);
+        ids.as_chunks::<4>()
+            .0
+            .iter()
+            .filter_map(|id| {
+                let id = u32::from_le_bytes(*id);
+                state.objects.get(&id).map(|object| (id, object.clone()))
+            })
+            .collect()
     }
 
     pub(super) fn release(&self, id: u32) {
@@ -589,17 +626,20 @@ impl Port {
     /// next question or its result then arrives on this stack, without two threads putting each
     /// other to sleep and waking each other up.
     pub(super) fn answered(&self, id: u32, answer: Answer, stays: bool) {
+        let mut answer = Some(answer);
         let mut state = unpoisoned(&self.state);
         // Before anybody learns of the answer. The reaction can be faster than this thread.
         let watches = stays && state.events.waiting.is_empty() && can_watch();
         self.watched.store(watches, Ordering::Relaxed);
         // A question whose call was cancelled is gone, and its answer with it.
         let waker = state.questions.get_mut(&id).and_then(|question| {
-            question.delivery = Delivery::Delivered(Some(answer));
+            question.delivery = Delivery::Delivered(answer.take());
             question.waker.take()
         });
         self.answers.fetch_add(1, Ordering::Release);
         drop(state);
+        // An object can run any code while it is dropped.
+        drop(answer);
         if let Some(waker) = waker {
             waker.wake();
         }

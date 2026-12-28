@@ -185,7 +185,7 @@ fn an_event_rings_unless_javascript_stayed_for_it() {
             .is_pending()
     );
     assert!(rang() && next(&port).is_some());
-    port.answered(first.id, Ok(Vec::new()), true);
+    port.answered(first.id, Ok(Returned::default()), true);
     assert!(
         !rang() || !can_watch(),
         "the reaction woke a thread that was looking"
@@ -194,7 +194,7 @@ fn an_event_rings_unless_javascript_stayed_for_it() {
 
     let last = port.ask(0, Reply::detached());
     assert!(rang() && next(&port).is_some());
-    port.answered(last.id, Ok(Vec::new()), true);
+    port.answered(last.id, Ok(Returned::default()), true);
     let _late = port.ask(0, Reply::detached());
     assert!(rang(), "nobody heard of an event after JavaScript left");
     close(id);

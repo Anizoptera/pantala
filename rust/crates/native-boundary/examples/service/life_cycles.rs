@@ -123,6 +123,21 @@ pub mod life_cycles {
         thing(number)
     }
 
+    pub fn make(number: u32) -> Held<Thing> {
+        thing(number)
+    }
+
+    /// Uses what it was given and what JavaScript gives back, whatever became of them there.
+    pub async fn swap(
+        given: Held<Thing>,
+        trade: Callback<(Held<Thing>,), Held<Thing>>,
+    ) -> Result<u32, String> {
+        let offered = thing(given.number + 1);
+        let back = trade.request((offered,)).await;
+        back.map(|back| back.number - given.number)
+            .map_err(|error| error.to_string())
+    }
+
     pub fn things(count: u32) -> Stream<Held<Thing>> {
         Stream::from_iterator((0..count).map(thing))
     }

@@ -3,6 +3,7 @@
 //   2. A function runs once at most. It never ran where the error says `effect: "none"`.
 //   3. No more run at once than the limit allows, even while cancelled ones still compute.
 //   4. Once the caller closed what it got, Rust holds nothing, even while the service stays open.
+//   5. What Rust was given is there when it looks, even if the caller closed it right after.
 // Examples test the orders somebody thought of. This draws the orders, and prints the seed of a
 // broken one.
 import { strict as assert } from "node:assert";
@@ -12,6 +13,9 @@ import { openService } from "native-boundary/binding";
 import { lifeCycles, type LifeCycles, type Thing } from "./lifeCycles.ts";
 
 const LIMIT = lifeCycles.limit!;
+async function pastMicrotasks(count: number) {
+  while (count--) await Promise.resolve();
+}
 const pause = (time: number) => new Promise<void>((resolve) => setTimeout(resolve, time));
 
 /** The same draws for the same seed on every host. */
@@ -100,6 +104,19 @@ async function live(service: LifeCycles & { close(): void }, watch: LifeCycles, 
   const name = kept!.number();
   closes(others);
   const askObject = async () => assert.equal(await kept!.numberLater(), name);
+  const swap = async () => {
+    const given = service.make(++lastNumber);
+    const answer = service.swap(given, (offered) => {
+      // Once the answer is on its way.
+      const close = () => offered.close();
+      if (draw(2)) setTimeout(close);
+      else void pastMicrotasks(4).then(close);
+      return offered;
+    });
+    // It can still wait for a place, and Rust reads the arguments even later.
+    soon(draw, () => given.close());
+    assert.deepEqual(await answer, { ok: true, value: 1 });
+  };
   // Cancelled work that computes on keeps every place, so whoever comes next has to wait.
   const crowd = () => {
     const stop = new AbortController();
@@ -140,8 +157,8 @@ async function live(service: LifeCycles & { close(): void }, watch: LifeCycles, 
       all.push(assert.rejects(kept!.numberLater(), { effect: "none" }));
       break;
     }
-    const kind = draw(10);
-    all.push((kind < 6 ? work : [stopLate, read, askObject, crowd][kind - 6]!)());
+    const kind = draw(11);
+    all.push((kind < 6 ? work : [stopLate, read, askObject, crowd, swap][kind - 6]!)());
     if (!draw(6)) await pause(draw(2));
   }
   await Promise.all(all);
