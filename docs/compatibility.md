@@ -28,7 +28,7 @@ Compare `cLibrary` with [Bun](https://bun.com/docs/runtime/ffi), [Node.js](https
 | Callbacks | During the call, kept until close or until the caller gives one up, or from any thread. `null` for none |
 | Errors | `errno` with the answer of the same call, on Bun |
 
-What a host refuses is in the [README's table](../README.md#call-a-c-library). **Nothing has run on Windows.** The Rust side compiles for `x86_64-pc-windows-gnu` and no more is known. A Rust function around the C call works everywhere, because the Rust compiler knows the target.
+What a host refuses is in the [README's table](../README.md#call-a-c-library). The routine Linux check uses glibc. The [C client](../scripts/c-client.mts) passed on Bun in Alpine images for arm64 and x64, read 2026-12-28. **Nothing has run on Windows.** The Rust side compiles for `x86_64-pc-windows-gnu` and no more is known. A Rust function around the C call works everywhere, because the Rust compiler knows the target.
 
 Nothing can check a C declaration against the library. For Rust use a generated service, which can.
 

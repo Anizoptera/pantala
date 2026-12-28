@@ -199,7 +199,7 @@ opened.value.version(); // reads the variable now
 await opened.value.render(pixels); // runs on another thread
 ```
 
-The methods are typed from the declarations. **The declarations must match the library.** Nothing can check them, and a wrong one can corrupt memory. A bare name such as `libc.so.6` lets the system find the file, and so does a path below `/usr/lib` or `/System` on macOS, where no file exists. Name the library that has the symbol: only Node can open the running program itself. The result is an ordinary binding, so [`prefer` and the other openers](#open-a-service) work with it.
+The methods are typed from the declarations. **The declarations must match the library.** Nothing can check them, and a wrong one can corrupt memory. A bare name such as `libc.so.6` lets the system find the file, and so does a path below `/usr/lib` or `/System` on macOS, where no file exists. `libc.so.6` and `libutil.so.1` open on Alpine too, so a list of names to try is not needed. Name the library that has the symbol: only Node can open the running program itself. The result is an ordinary binding, so [`prefer` and the other openers](#open-a-service) work with it.
 
 - **Signatures.** `cLibrary` captures the arguments, return type and callback contract at construction. Create a new binding to change them. Editing a callback later must never shorten its lifetime or change what C receives on failure.
 - **Structs.** `struct` captures field order, types and inline array lengths once. Offsets in `read` and `write` are relative to the supplied view. The whole struct, including padding, must fit inside it. Supply every array element. A conversion error can leave earlier fields written, so discard that result.
@@ -207,7 +207,7 @@ The methods are typed from the declarations. **The declarations must match the l
 - **Buffers.** `bytes+usize` and `bytes+u32` turn one `Uint8Array` into the address and the length. `bytes` passes only the address, of any array view or `ArrayBuffer`: `pipe(new Int32Array(2))`. For a wider array declare the length yourself, because some C functions count elements and others bytes. C writes straight into it.
 - **Text.** `cstring` adds the closing zero byte. A returned one is copied and never freed. For wide text pass its units and a closing zero as `bytes`, and read a returned `pointer` with `copyMemory`.
 - **Variadic functions.** Write `"..."` where the C declaration has it, then what this call passes: `fcntl: { args: ["i32", "i32", "...", "bytes"], returns: "i32" }`. Without the marker C reads the wrong memory on Apple silicon and reports no error. After it only integers, pointers, text and buffers can follow. A float or a struct is refused.
-- **Error codes.** Add `errno: true` and the method gives `{ value, errno }`, where 0 means that C reported none. Only Bun on Linux and macOS can do this, through its built-in C compiler. Do not read `errno` with a second call. The runtime can change it in between: on Bun 6 of 400,000 readings were wrong.
+- **Error codes.** Add `errno: true` and the method gives `{ value, errno }`, where 0 means that C reported none. Only Bun on Linux and macOS can do this, through its built-in C compiler. It needs no headers or tools on the machine. Do not read `errno` with a second call. The runtime can change it in between: on Bun 6 of 400,000 readings were wrong.
 - **What a host refuses.** Floats after `...`, `errno` outside Bun, and structs by value on Node need a compiler that knows the target. Export one Rust function per C function and [call that](#call-rust-from-javascript). It works on every host, as [these three](rust/crates/native-boundary/examples/service/c_tools.rs) do.
 - **Other names.** `closeFile: { symbol: "close", args: ["i32"], returns: "i32" }` calls `close` as `closeFile`. Use it for `close` and `then`, which the binding needs, and to declare one variadic function several times.
 - **Structs.** `Point.write(value)` and `Point.read(bytes)` convert, with C's padding. Pass the bytes for a pointer, or name `Point` itself as the type to pass it by value. A `cstring` field takes text and a `bytes` field takes a buffer. The written struct keeps both alive, so `struct({ argv: ["cstring", 3] })` needs no `addressOf`. Reading a `bytes` field gives its address.
@@ -220,6 +220,7 @@ The methods are typed from the declarations. **The declarations must match the l
 | | Bun | Node.js | Deno |
 |---|---|---|---|
 | Struct by value | through its built-in C compiler | refused | yes |
+| `errno: true` | the same, on Linux and macOS | refused | refused |
 | `cFunctionAt` | yes | yes, from a version with `DynamicLibrary.toFunction` (tested on 26.15.1) | yes |
 | `anyThread` | yes | refused | yes |
 | Permission | none | `--allow-ffi` under the permission model | `--allow-ffi=<file>`, or `--allow-ffi` for callbacks, variables, returned text and memory |

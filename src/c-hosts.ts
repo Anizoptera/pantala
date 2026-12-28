@@ -184,15 +184,21 @@ function compiled(
   saved?: Int32Array,
 ): RawFunction {
   const names = new Map<Struct<object>, string>();
-  let source = "#include <stdint.h>\n#include <string.h>\n";
+  // A server image has no C headers and no library to link, so this needs neither. The compiler
+  // itself calls memmove to copy a struct.
+  let source =
+    "typedef unsigned long long uint64_t;\n" +
+    "void *memmove(void *to, const void *from, __SIZE_TYPE__ size) {" +
+    " for (__SIZE_TYPE__ i = 0; i < size; i++) ((char *)to)[i] = ((const char *)from)[i];" +
+    " return to; }\n";
   const scalars: Record<Exclude<RawType, "view" | "void">, string> = {
-    i8: "int8_t",
-    u8: "uint8_t",
-    i16: "int16_t",
-    u16: "uint16_t",
-    i32: "int32_t",
-    u32: "uint32_t",
-    i64: "int64_t",
+    i8: "signed char",
+    u8: "unsigned char",
+    i16: "short",
+    u16: "unsigned short",
+    i32: "int",
+    u32: "unsigned int",
+    i64: "long long",
     u64: "uint64_t",
     f32: "float",
     f64: "double",
@@ -254,7 +260,9 @@ function compiled(
     // Its own memory no longer moves once something has asked for the buffer.
     void saved.buffer;
     source += "int *place = ((int *(*)(void))" + errnoPlace(ffi) + "ull)(); *place = 0; ";
-    after = "*(int *)" + ffi.ptr(saved) + "ull = *place; ";
+    // On x64 this compiler cuts an address written as a constant to 32 bits.
+    source += "int *saved = (int *)" + ffi.ptr(saved) + "ull; ";
+    after = "*saved = *place; ";
   }
   if (answerHalves) {
     // The function also left a float behind. Only its register tells which one.
@@ -272,7 +280,7 @@ function compiled(
           call +
           "; " +
           after +
-          (answers ? "memcpy(out, &r, sizeof r);" : "return r;");
+          (answers ? "memmove(out, &r, sizeof r);" : "return r;");
   source += " }\n";
   const { mkdtempSync, rmSync, writeFileSync } = process.getBuiltinModule("node:fs");
   const { join } = process.getBuiltinModule("node:path");
@@ -285,7 +293,11 @@ function compiled(
       args: [...args.map(bunType), ...(answers ? (["ptr"] as const) : [])],
       returns: answers ? "void" : bunType(returns),
     } as const;
-    const { symbols } = ffi.cc({ source: file, symbols: { call: type } });
+    const { symbols } = ffi.cc({
+      source: file,
+      flags: ["-nostdlib"],
+      symbols: { call: type },
+    });
     // Bun 1.5.0 reads only the low half of a small integer here. The engine may store 7 as a fraction,
     // and C then gets 0. A function made from the address converts its arguments first.
     const { ptr } = symbols.call as unknown as { ptr?: number };

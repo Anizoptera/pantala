@@ -73,8 +73,7 @@ mkdir -p /work/src /work/tmp && cd /work/src && tar xf /in/src.tar
 # libc and GCC together: without -B, GCC can pick the build CPU's assembler.
 if [ "$BUILDARCH" != "$TARGETARCH" ]; then
   ln -s "/target/usr/lib/$CPU-linux-gnu" /usr/lib/
-  # Bun compiles C call adapters at runtime outside GCC's sysroot.
-  ln -s "/target/usr/include/$CPU-linux-gnu" /usr/include/
+  # The headers stay out of reach. Bun compiles C call adapters at runtime, and a server has none.
   case "$CPU" in
     x86_64) ln -s /target/usr/lib64 /lib64 ;;
     aarch64) ln -s /target/lib/ld-linux-aarch64.so.1 /lib/ ;;
