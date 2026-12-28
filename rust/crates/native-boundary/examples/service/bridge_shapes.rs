@@ -623,6 +623,35 @@ pub mod shapes {
         Stream::from_iterator([Ok(Bytes(b"partial".to_vec())), Err("boom".to_owned())].into_iter())
     }
 
+    /// An object that works through functions of its caller, as a client does with its network and
+    /// its storage.
+    pub struct Catalogue {
+        load: Callback<(String,), Option<String>>,
+        store: Callback<(String, String), ()>,
+    }
+
+    /// Lends the catalogue to `run` for as long as `run` takes. The functions belong to this call,
+    /// so nobody has to say when Rust lets go of them.
+    pub async fn with_catalogue(
+        load: Callback<(String,), Option<String>>,
+        store: Callback<(String, String), ()>,
+        run: Callback<(Held<Catalogue>,), ()>,
+    ) -> Result<(), String> {
+        let catalogue = Held::new(Catalogue { load, store });
+        let done = run.request((catalogue,)).await;
+        done.map_err(|error| error.to_string())
+    }
+
+    impl Catalogue {
+        pub async fn rename(&self, id: String, title: String) -> Result<Option<String>, String> {
+            let old = self.load.request((id.clone(),)).await;
+            let old = old.map_err(|error| error.to_string())?;
+            let stored = self.store.request((id, title)).await;
+            stored.map_err(|error| error.to_string())?;
+            Ok(old)
+        }
+    }
+
     /// Push events and obey each answer. The call is the subscription: it owns the function, and
     /// cancelling it withdraws the function.
     pub async fn watch(events: u32, keep_going: Callback<(u32,), bool>) -> Result<u32, String> {

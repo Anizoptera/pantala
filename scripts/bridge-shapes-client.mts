@@ -295,6 +295,7 @@ async function checkLater(service: Shapes, route: string) {
   assert.deepEqual(chunks, [{ Ok: new TextEncoder().encode("partial") }, { Err: "boom" }]);
 
   // A pushed event waits for the caller's decision. Answering no ends the subscription.
+  let escaped: Parameters<Parameters<typeof service.withCatalogue>[2]>[0] | undefined;
   const events: number[] = [];
   const decided = await service.watch(9, (event) => (events.push(event), event < 2));
   assert.deepEqual([decided, events], [{ ok: true, value: 3 }, [0, 1, 2]]);
@@ -319,6 +320,31 @@ async function checkLater(service: Shapes, route: string) {
   });
   assert(atTick !== undefined && atTick < received, route + " starved timers during callbacks");
   assert.deepEqual(watched, { ok: true, value: atTick + 1 });
+
+  // An object that needs functions of its caller gets them for as long as the caller works with it.
+  const shelf = new Map([["1", "Emma"]]);
+  const load = async (id: string) => shelf.get(id) ?? null;
+  const store = async (id: string, title: string) => void shelf.set(id, title);
+  const lent = await service.withCatalogue(load, store, async (catalogue) => {
+    const renamed = ["1", "2"].map((id) => catalogue.rename(id, "Persuasion"));
+    assert.deepEqual(await Promise.all(renamed), [
+      { ok: true, value: "Emma" },
+      { ok: true, value: null },
+    ]);
+    escaped = catalogue;
+  });
+  assert.deepEqual(
+    [lent, shelf.get("1"), shelf.size],
+    [{ ok: true, value: undefined }, "Persuasion", 2],
+  );
+  // Kept beyond that, it finds no function, and never the one of a later call.
+  const ownEvents: number[] = [];
+  const busy = service.watch(2, (event) => (ownEvents.push(event), true));
+  const refused = await escaped!.rename("1", "Emma");
+  assert(!refused.ok);
+  assert.match(refused.error, /The call that lent this function has ended/);
+  await busy;
+  assert.deepEqual([ownEvents, shelf.get("1")], [[0, 1], "Persuasion"]);
 
   // Rust pulls from a stream of the caller and stops early. The source never runs ahead.
   let made = 0;

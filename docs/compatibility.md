@@ -71,7 +71,7 @@ A reference shows what callers need. It never makes its interface a requirement.
 | A failing callback as an error value (UniFFI) | Rust observes failure. Check the original thrown value at the JS caller. | Preserving the JS cause does not give Rust the same object. | `catch` |
 | Constructors, getters and setters (napi-rs, wasm-bindgen) | A `pub fn` that returns the object, and methods | One way to make an object, which can also fail or wait. | `hatchNamed`, `hatchLater` |
 | Several objects in one answer, or in one argument (UniFFI) | `calls::Held` at any depth | Check release of each handle after partial delivery and reuse of its siblings. | `buildAviary`, `visit` |
-| One object that implements a Rust trait (UniFFI) | One `Callback` argument per function | Check shared receiver state, retention past return and destruction before claiming object equivalence. | `introduce` proves separate calls |
+| One JavaScript object that implements a Rust trait, which Rust may keep (UniFFI, wasm-bindgen) | One `Callback` per function. An `async fn` builds the Rust object from them and lends it to a last function | The functions end with that call. A kept one would need a release that nobody can time, because the JavaScript object and the Rust object can hold each other. | `withCatalogue`, `introduce` |
 | Any function of the page or of Node from Rust (wasm-bindgen, Neon) | The generated callback interface exposes functions the caller passes | This restricts that interface. Native code still has process access. | No general host access test |
 | Waiting for a promise inside an ordinary Wasm function (wasm-bindgen, experimental) | `request(..).await` in an `async fn` | Safari and Node 24 still lack the engine feature by default. | `introduceLater` |
 | Writing into a buffer of the caller (napi-rs, wasm-bindgen, Koffi) | A new array per answer. [C libraries](../README.md#call-a-c-library) can write in place | Rust would hold memory that JavaScript can detach. A view is measured when it is passed, so resizable, shared and Wasm memory work. A buffer that was transferred away is refused, never read as empty. | `smallNumbers`, [`fill`](../scripts/c-client.mts) |
@@ -94,7 +94,7 @@ A reference shows what callers need. It never makes its interface a requirement.
 
 ## Before you call something covered
 
-For readiness start with each [HLD](../HLD.md) capability and the consumer inventory. Pair each promised operation with its failure path, actual dispatch and final release. A package pass cannot stand in for a consumer, or a generated service for a foreign call.
+For readiness start with each [HLD](../HLD.md) capability and search every consumer again for what it binds: `bun:ffi`, `node:ffi`, `Deno.dlopen`, `napi`, `wasm-bindgen`. NEVER start from a kept list or from this page, because both name only the callers somebody already met. Pair each promised operation with its failure path, actual dispatch and final release. A package pass cannot stand in for a consumer, or a generated service for a foreign call.
 
 Record the consumer revision, library revision, packed artifact identity, host, operation, selected route and observed result together. Reproduce the failure when an operation is withheld. A previous comparison survives as evidence for those inputs alone.
 
