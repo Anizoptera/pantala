@@ -11,6 +11,7 @@ import type {
   CLibrary,
   Scalar,
 } from "native-boundary/c";
+import { byteSpan } from "./brands";
 import { withEffect } from "./explained";
 import { rollBack } from "./release";
 import { fromC, toC } from "./layout";
@@ -256,7 +257,9 @@ export function bloodModule<const D extends BloodDeclarations>(
               raw.push(toModule(type, given[i]));
               continue;
             }
-            const bytes = cSpan(name, given[i], type);
+            const span = cSpan(name, given[i], type);
+            // The lengths below are read as properties, and an array can carry its own.
+            const bytes = span && byteSpan(span);
             if (bytes?.length) inputs.push({ slot: raw.length, bytes, back: type !== "cstring" });
             raw.push(0);
             if (type === "bytes+usize" || type === "bytes+u32") raw.push((bytes?.length ?? 0) | 0);

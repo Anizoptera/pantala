@@ -1,5 +1,6 @@
 import type { Field, Scalar, Struct } from "./c";
 import { structView } from "./brands";
+import { elementCount } from "./brands";
 import { cSpan } from "./c-arguments";
 import { cHost } from "./c-hosts";
 
@@ -33,7 +34,7 @@ function lend(view: DataView, at: number, type: "cstring" | "bytes", value: unkn
   if (!owned) lent.set(view.buffer, (owned = new Map()));
   if (span) owned.set(place, span);
   else owned.delete(place);
-  view.setBigUint64(at, span?.length ? cHost().addressOf(span) : 0n, true);
+  view.setBigUint64(at, span && elementCount(span) ? cHost().addressOf(span) : 0n, true);
 }
 
 // A changed array length would shift native fields without moving their JS offsets.

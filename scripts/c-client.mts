@@ -583,6 +583,10 @@ assert.equal(c.echo_i8(-0), 0);
   Entry.write({ name: null, names: ["", null, null], data: null }, written);
   assert.deepEqual(Entry.read(written), { name: null, names: ["", null, null], data: null });
   const plain = { name: null, names: [null, null, null], data: null };
+  // An array can carry a length of its own. It must not turn into no address.
+  const mislabelled = Object.defineProperty(new Uint8Array([7]), "length", { value: 0 });
+  const kept = Entry.read(Entry.write({ ...plain, data: mislabelled }));
+  assert.deepEqual([...copyMemory(kept.data!, 1)], [7]);
   assert.throws(() => Entry.write({ ...plain, name: "a\0b" }), TypeError);
 }
 
