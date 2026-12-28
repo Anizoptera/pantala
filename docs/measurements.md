@@ -176,6 +176,7 @@ These ran on copies, partly with older versions of this library. They prove neit
 |---|---|
 | Service | 48 joined groups on Bun FFI and the development addon: the digest after the input was changed at once, refusal after finalization and close, highlighting, and refusal without the binary |
 | UUID bridge | The parity suite on Bun FFI and the addon on Node and Deno, with missing builds and a lost batch reply followed by the next ID. Its Wasm worker was not part of it |
+| Terminal library | Its own test suite on Bun with `cLibrary` and `cCallback` in place of `bun:ffi` for all its functions. 7,860 of the 7,861 tests that pass with its own binding pass, and no value was refused. The other one compares the message of an error thrown in a callback, which arrives here as the `cause` |
 | Terminal patch | Typecheck and 138 tests on Bun: equal-length changes, refused writeback and a random walk |
 | Recovering parser | FFI on all three servers: eight inputs by nine operations, and an abort during work followed by the next parse |
 | Inspector and number codec | Bun FFI: an error text, frees after an interrupted decode, five inputs each way with a retry at the exact size |
