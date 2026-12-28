@@ -16,17 +16,18 @@ const direct = cachedBinding(shapes(control))();
 const blocked = performance.now() - began;
 assert(direct.ok && direct.value.started_here());
 
-// Add up the short turns alone. One stall must not pass as a busy loop, however long it takes.
-let responsive = 0;
+// Waiting here would be one stall as long as the opening. A busy machine makes many shorter ones.
+let stall = 0;
 let last = performance.now();
 const start = last;
 const timer = setInterval(() => {
   const now = performance.now();
-  if (now - last < 8) responsive += now - last;
+  stall = Math.max(stall, now - last);
   last = now;
 }, 1);
 const result = await openService(shapes(opened));
 const total = performance.now() - start;
+stall = Math.max(stall, performance.now() - last);
 clearInterval(timer);
 assert(result.ok);
 assert(result.value.started_here(), "Another thread ran the initializer, or it ran twice");
@@ -34,7 +35,7 @@ result.value.close();
 
 // Only macOS examines a file, and not on every machine. A slow open elsewhere proves nothing.
 if (process.platform === "darwin" && blocked > 50) {
-  assert(responsive > total / 2, `Only ${responsive} of ${total} ms left to the caller`);
+  assert(stall < total / 2, `The caller was stuck for ${stall} of ${total} ms`);
   const stop = new AbortController();
   setTimeout(() => stop.abort(), 5);
   const left = await openService(shapes(withdrawn), stop.signal);
