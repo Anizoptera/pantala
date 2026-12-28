@@ -169,7 +169,7 @@ await files.import(["a", "b"], async (done) => show(done), stop.signal);
 - **Exit.** Pending calls keep the process running. An idle service does not.
 - **Hosts without FFI.** Node 24 has none. Build the same library as a Node-API addon and let one addon function forward its five arguments, `(service: f64, call: u32, request: &[u8], length: u32, reply: &mut [u8]) -> f64`, to the generated `files::serve_call`. Then name it as `addon` in [`offerBuilds`](#call-rust-from-javascript), or use `addonCalls("/abs/files.node", "callFiles", files)` alone. If your code has already loaded the addon, pass `exportsInUse: () => itsExports`, or the function last to `addonCalls`, so that it is not loaded twice. Everything works the same except `call(..)`, which is refused with `effect: "none"`.
 - **Deno.** `--allow-ffi=<file>` is enough, except for `call(..)`. Deno lets native code call a function directly only with `--allow-ffi` for every file. Without it that one call fails with `effect: "none"`. Revoking the file grant also stops new calls through objects and stream readers you already hold. Close them to release their resources.
-- **One package for several platforms.** Pick the file by `process.platform` and `process.arch`. Linux has two C libraries, and only `process.report.getReport().header.glibcVersionRuntime` tells them apart on Bun and Node: Alpine and other musl systems have none. Do not try both files with `prefer`. Alpine can load the glibc file, and elsewhere a musl file fails in a way that ends the search.
+- **One package for several platforms.** Pick the file by `process.platform` and `process.arch`. Linux has two C libraries, and only `process.report.getReport().header.glibcVersionRuntime` tells them apart on Bun and Node: Alpine and other musl systems have none. Do not try both files with `prefer`. Alpine can load the glibc file, and elsewhere a musl file fails in a way that ends the search. Rust builds no `cdylib` for musl by default: set `RUSTFLAGS="-C target-feature=-crt-static"`. The file then needs `libgcc_s.so.1`, which the Alpine images of Node, Bun and Temurin have and a bare Alpine gets with `apk add libgcc`.
 - **Worker startup failure.** If the default native pool cannot start any worker, each waiting call rejects with `effect: "none"`. No function ran. A later call can try again. A failed extra worker leaves the queue with the existing workers.
 - **Who waits for answers.** Bun FFI is woken by Rust and Deno waits without a thread of its own. Node FFI, addons and Bun FFI inside a worker start one reply worker per service at the first promise or stream read. On Node and for addons it opens the file again, so keep that file in place, also when you pass `exportsInUse`. If another library took its place, the call is refused. Deno needs the worker only for an addon whose exports you wrapped or whose symbols are hidden, and blocks 10 to 14 ms to start it.
 - **When the reply worker fails.** Without permission to start it, the call rejects with `effect: "none"` and synchronous methods go on working. If it dies later, the service stops: sent calls reject with `"uncertain"` and waiting ones with `"none"`. Open a new service.
@@ -186,7 +186,12 @@ The same module serves Java 8 and newer and Android 6 and newer. Enable the `jav
 NATIVE_BOUNDARY_KOTLIN=app/generated NATIVE_BOUNDARY_PACKAGE=text cargo test   # or NATIVE_BOUNDARY_JAVA
 ```
 
-Build the crate as a `cdylib`, and add `native-boundary.jar` from [`pack:java`](#local-use) to the project.
+Build the crate as a `cdylib` and add one line. The archive is not published yet, so [`pack:java`](#local-use) writes a Maven repository to name in your build:
+
+```kotlin
+implementation("anizoptera:native-boundary-kotlin:0.0.0")  // Kotlin, brings the coroutines
+implementation("anizoptera:native-boundary:0.0.0")         // Java, brings nothing else
+```
 
 ```kotlin
 Library.named("textlib").use { library ->                  // or Library.at("/abs/libtextlib.so")
@@ -210,7 +215,7 @@ try (Library library = Library.named("textlib")) {
 - **Failures** throw `CallFailed` with the same `effect` as in JavaScript. An exception in a function you passed comes back as its cause.
 - **Objects and streams** are `AutoCloseable`. The collector closes a forgotten one, but only when it runs.
 - **A function you pass** works until the Rust function ends. Rust may keep one by staying in an `async fn`, and call it from any of its threads.
-- **Coroutines.** `suspend` functions and `flow()` need `kotlinx-coroutines-core`. Cancelling the coroutine cancels the call and waits until Rust has let go.
+- **Coroutines.** Cancelling the coroutine cancels the call and waits until Rust has let go.
 
 There are three ways into the library, tried in this order. `library.through(Route.JNA)` picks one.
 
@@ -444,7 +449,7 @@ A method you supply can run several exports. If one refuses its arguments after 
 
 ## Local use
 
-Run `bun run pack:local` with an absolute output directory. Install the archive or unpack it unchanged as a file dependency. This keeps build tools and Git hooks out of the consumer. Rebuild any bundle that embeds the loader. Updating the dependency leaves the old code in that bundle. For Kotlin and Java, `bun run pack:java <folder>` writes `native-boundary.jar`. It needs a Java below 22, one from 22 on, and `kotlinc`.
+Run `bun run pack:local` with an absolute output directory. Install the archive or unpack it unchanged as a file dependency. This keeps build tools and Git hooks out of the consumer. Rebuild any bundle that embeds the loader. Updating the dependency leaves the old code in that bundle. For Kotlin and Java, `bun run pack:java <folder>` writes a Maven repository: `maven { url = uri("<folder>") }` in Gradle. It needs a Java below 22, one from 22 on, and `kotlinc`.
 
 `bun run check` covers the source and the Rust tests. `bun run check:installed` compiles and runs outside clients against the packed archive on Bun, Node.js, Deno, the installed browsers and `workerd`. It needs the pinned toolchains and a C compiler, and prints what it could not run. `bun run check:linux` does the same on Linux for ARM and x64, and needs Docker. `bun run check:java` runs Java and Kotlin clients on every Java it finds, and `bun run check:android` runs them on every running emulator, also shrunk with R8.
 

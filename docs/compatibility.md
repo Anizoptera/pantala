@@ -34,6 +34,10 @@ What a host refuses is in the [README's table](../README.md#call-a-c-library). T
 
 Nothing can check a C declaration against the library. For Rust use a generated service, which can.
 
+## Alpine Linux
+
+The service, worker, idle and Wasm clients pass on Bun 1.5.0 and Node.js 26.15.1 in their Alpine images for arm64 and x64, over FFI, as an addon and as Wasm, read 2026-12-28. The x64 images ran emulated. No check repeats this. Deno publishes no build for musl.
+
 ## Windows
 
 The C, service, worker, idle, Wasm and Blood clients pass on Windows 10 x64 with Bun 1.5.0, Node.js 26.15.1 and Deno 2.9.9, read 2026-12-28. The service ran over FFI, as an addon and with both Wasm targets. The library was a debug build for `x86_64-pc-windows-gnu`, made on a Mac. No check repeats this, so run the clients there again before a release. Unknown are a build for `x86_64-pc-windows-msvc`, Windows on ARM and frame times.
@@ -62,15 +66,19 @@ One Rust service answers all three languages. [check-java](../scripts/check-java
 |---|---|
 | JVM on macOS arm64 | Java 8, 11, 16, 17 and 21 to 25 through JNI and JNA, `java.lang.foreign` from 22 on, JNI with `-Xcheck:jni`. Kotlin on all of these but 21 |
 | JVM on Linux arm64 and x64, the second emulated | Java 17 and 25 as on macOS, and started by Rust, in [check-linux](../scripts/check-linux.ts) |
+| JVM on 32-bit Linux, ARM and x86, both emulated | Java 21 and 25, Java through JNI and JNA, Kotlin through JNI. `java.lang.foreign` refuses there before it loads the library. The unit tests of the Rust crate pass too. No check repeats this |
+| JVM on Alpine Linux | Java 25 on arm64 through all three routes and 17 on emulated x64 through JNI and JNA, Kotlin through JNI. No check repeats this |
 | JVM on Windows 10 x64 | Java 17, 21 and 25, Java and Kotlin through JNI and JNA, `java.lang.foreign` on 25, JNI with `-Xcheck:jni`. The library was built for `x86_64-pc-windows-gnu`. No check repeats this |
 | Android emulators, arm64 | Versions 6, 7, 11, 12, 16 and 17, and 17 with memory pages of 16 KB. Java through JNI and JNA, Kotlin through JNI. Each as compiled and shrunk with R8 |
 | Android emulators, x86-64 and 32-bit x86 | Versions 6 and 15 on x86-64 and 6 on 32-bit. Java through JNI and JNA, Kotlin through JNI. Each as compiled and shrunk with R8 |
 | Android 17 phone, arm64 | Java through JNI and JNA, Kotlin through JNI, as compiled and shrunk |
 | Java inside a Rust program | Java 11, 16, 17 and 21 to 25 on macOS arm64, and 17, 21 and 25 on Windows 10 x64 |
 
-Not run: Android on 32-bit ARM, a library built with MSVC, Windows on ARM, and virtual threads on Android 17, whose own class fails when started this way. The archive is compiled for Java 8.
+Not run: Android itself on 32-bit ARM, a library built with MSVC, Windows on ARM, and virtual threads on Android 17, whose own class fails when started this way. The archive is compiled for Java 8.
 
-**Changing how Java passes an address or a length? Run `check:android` on a 32-bit x86 emulator too.** An address sent as a `long` shifts every later argument there, and every 64-bit run passes. A Mac with Apple silicon cannot start one.
+Outside Gradle projects took it from [`pack:java`](../scripts/pack-java.ts) with one line each: Java and Kotlin on the JVM ran the clients, and an Android app built its release with R8, read 2026-12-28. Kotlin with the name meant for Java does not compile, because the coroutines are missing.
+
+**Changing how Java passes an address or a length? Run `check:android` on a 32-bit x86 emulator too.** An address sent as a `long` shifts every later argument there, and every 64-bit run passes. A Mac with Apple silicon cannot start one, but its containers run Java for `linux/386` and `linux/arm/v7`.
 
 **A fault of Java on Windows.** Java 22 to 27 can crash there after C called back through `java.lang.foreign` ([JDK-8394484](https://bugs.openjdk.org/browse/JDK-8394484), fixed in Java 28). [Rust makes room on the stack first](../rust/crates/native-boundary/src/calls/stack.rs), so services are safe: none of 84 runs on Java 22, 25 and 27 crashed, and 24 of 30 did without it, read 2026-12-28. Your own C functions bound with it need the same.
 
