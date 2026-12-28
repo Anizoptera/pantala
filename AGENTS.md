@@ -11,6 +11,7 @@ Read the [HLD](HLD.md) first. It alone says what this library is for. Every othe
 | Add an option, export, layer, check or document | Name the goal in the HLD it serves and what a caller loses without it. Neither ⇒ do not add it. Search for the code that already does the job and fix that. |
 | Remove something | Judge it by the HLD, NEVER by its number of users. Name the removal and its loss to the maintainer. |
 | Design or change how calls, builds or ownership work | Read [how it works](docs/boundary.md). Change the shared part, never one host's copy of a rule. |
+| Bind Rust to another language than JavaScript, or claim what such a binding covers | Go through [every job in both directions](docs/other-languages.md#before-you-call-a-pair-covered). A job left out there is one a caller loses without a word. |
 | Judge readiness or claim coverage | Search every consumer again for what it binds, then compare with [what is covered](docs/compatibility.md#before-you-call-something-covered) and run that case on each host you name. |
 | Add a kind of value, route, owner, operation or way to end | Extend the law that owns it first ([value](scripts/every-value.mts), [lifetime](scripts/every-ending.mts), [choice](scripts/every-choice.mts)) and plant the defect it must catch. An example proves only the case somebody thought of. |
 | Add or keep a test | It must fail for a caller's loss no other test shows. Delete one that restates the code. |

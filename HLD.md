@@ -6,6 +6,7 @@ Own the reusable boundary between Rust and JavaScript in one place so improvemen
 - **Calls in both directions.** Cover the [full FFI capabilities](docs/compatibility.md#foreign-calls) of the supported runtimes. Prioritize Bun, then Node.js, then Deno.
 - **WebAssembly.** Support JavaScript calls into WebAssembly and WebAssembly calls back into JavaScript. Cover it on servers and explore it in browsers and on edge hosts.
 - **Blood.** Try to support native code written in [Blood](https://github.com/anomalyco/blood) as an experimental arm.
+- **Other languages.** Absorb the capabilities of [Diplomat](https://github.com/rust-diplomat/diplomat) for bindings to native code. Its ideas may also serve bindings between Rust and Blood in both directions, and between Rust and Kotlin, Java and others. Keep [what such bindings must cover](docs/other-languages.md) documented as the standing reference.
 
 WebAssembly and Blood are there mainly to stress the design. It must become more scalable, efficient and adaptive than one that survives only calls straight from Rust to TypeScript.
 
