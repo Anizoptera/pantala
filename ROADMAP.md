@@ -18,12 +18,6 @@ Deno blocks 10 to 14 ms to [construct a worker](docs/measurements.md#turns-of-ab
 
 The [comparison](docs/measurements.md#turns-of-about-2-ms) splits each gap into the caller's CPU and time spent waiting for a core. The first is ours to shorten. The second still counts as a miss, and leaving it out needs a maintainer ruling. Copying a plain list and a producer's own poll grow with the data, so the README sends large ones to typed arrays and streams. Splitting the capture loop regressed Bun FFI, and yielding inside it lets the caller change unread values.
 
-## Kotlin and Java
-
-Both work on macOS, Windows and Android, [as listed](docs/compatibility.md#kotlin-and-java). What a caller can still lose:
-
-- [ ] Run the Android check on an x86-64 image. It needs an x86-64 machine with 11 GB of free disk: the emulator grows its data to 6 GB whatever its settings say, beside the image. A Mac with Apple silicon cannot start one.
-
 ## First release
 
 Held until the maintainer names it. Apply the [coverage rules](docs/compatibility.md#before-you-call-something-covered) to the exact candidate. Package checks alone cannot establish consumer compatibility or [frame times](docs/measurements.md#turns-of-about-2-ms).

@@ -32,7 +32,9 @@ final class JnaCarrier extends Carrier {
 
   @Override
   public double call(int call, long request, int length, long reply, int capacity) {
-    return entry.invokeDouble(new Object[] {call, request, length, reply, capacity});
+    // JNA sends a long as 64 bits. On a 32-bit processor every later argument would then be misread.
+    Object[] arguments = {call, new Pointer(request), length, new Pointer(reply), capacity};
+    return entry.invokeDouble(arguments);
   }
 
   @Override
