@@ -22,7 +22,7 @@ The [comparison](docs/measurements.md#turns-of-about-2-ms) splits each gap into 
 
 Both work on macOS, Windows and Android, [as listed](docs/compatibility.md#kotlin-and-java). What a caller can still lose:
 
-- [ ] Run the Android check on an x86-64 image. It needs an x86-64 machine with 8 GB of free disk. A Mac with Apple silicon cannot start one.
+- [ ] Run the Android check on an x86-64 image. It needs an x86-64 machine with 11 GB of free disk: the emulator grows its data to 6 GB whatever its settings say, beside the image. A Mac with Apple silicon cannot start one.
 
 ## First release
 
