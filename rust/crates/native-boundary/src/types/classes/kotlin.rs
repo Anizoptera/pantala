@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, fmt::Write as _};
 
 use super::{
     Case, Class, Function, Holds, Inside, Kind, Part, Written, codec, comment, entry_note, flags,
-    java::comments_of, list, place, quoted, record_parts, tuple,
+    list, place, quoted, record_parts, tuple,
 };
 use crate::types::{service::Service, tree::Tagging};
 
@@ -467,7 +467,7 @@ fn methods(functions: &[&Function<'_>], on: Option<&str>) -> (String, String) {
             ("", format!("service.call({given})"))
         };
         out.push('\n');
-        out += &comments_of(method.docs.as_deref());
+        out += &comment(&method.docs.join("\n"), "  ");
         let _ = write!(
             out,
             "  {suspend}fun {}({}): {returns} {{\n    {}{}\n  }}\n",
@@ -526,7 +526,7 @@ class {object} private constructor(library: nativeboundary.Library, id: Int) :
     }
     let functions = of(None);
     let (constants, methods) = methods(&functions, None);
-    let docs = comments_of(service.docs.as_deref()).replace("\n  ", "\n");
+    let docs = comment(&service.docs.join("\n"), "");
     written.add(
         name,
         "kt",
@@ -540,7 +540,7 @@ class {object} private constructor(library: nativeboundary.Library, id: Int) :
 {constants}  }}
 }}\n",
             imports(&functions),
-            docs.trim_start(),
+            docs,
             quoted(service.name),
             quoted(service.symbol),
             service.types,

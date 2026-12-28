@@ -780,6 +780,9 @@ pub fn escape(text: impl AsRef<str>) -> String {
     for c in text.as_ref().chars() {
         match c {
             '"' | '\\' => out.extend(['\\', c]),
+            // Java reads `\u000a` as a real line break, even inside a text.
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
             // JavaScript also ends a line at the last two.
             c if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') => {
                 out.push_str(&format!("\\u{:04x}", u32::from(c)));
@@ -1385,7 +1388,9 @@ impl TS for Dummy {
 /// This work is deferred to runtime, allowing expressions in `#[doc]`, e.g `#[doc = file!()]`.
 #[doc(hidden)]
 pub fn format_docs(docs: &[&str]) -> String {
-    match docs {
+    // A path such as `src/**/*.rs` would end the comment in its middle.
+    let docs: Vec<_> = docs.iter().map(|doc| doc.replace("*/", "*\\/")).collect();
+    match &*docs {
         // No docs
         [] => String::new(),
 

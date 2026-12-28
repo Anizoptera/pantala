@@ -8,6 +8,7 @@ use std::{
 use super::{
     Config, Direction, ExportError, TS, escape,
     export::{self, Beside, NOTE, Needs, Reachable, bind_imports},
+    format_docs,
 };
 
 /// What the exporter asks of a Rust type.
@@ -178,8 +179,8 @@ pub struct Method {
     pub on: Option<&'static str>,
     /// Whether it returns a promise.
     pub later: bool,
-    /// Its doc comment, already formatted.
-    pub docs: Option<String>,
+    /// The lines of its doc comment.
+    pub docs: Vec<&'static str>,
     /// Name, type and whether a caller can leave it out.
     pub arguments: &'static [(&'static str, Shape, bool)],
     /// What it returns, or the `Ok` side.
@@ -226,7 +227,7 @@ impl Method {
     }
 
     fn print(&self, into: &Config, from: &Config, out: &mut String) -> Result<(), ExportError> {
-        out.push_str(self.docs.as_deref().unwrap_or_default());
+        out.push_str(&format_docs(&self.docs));
         let mut arguments: Vec<_> = self
             .arguments
             .iter()
@@ -259,8 +260,8 @@ pub struct Service {
     pub name: &'static str,
     /// The interface.
     pub type_name: &'static str,
-    /// The module's doc comment, already formatted.
-    pub docs: Option<String>,
+    /// The lines of the module's doc comment.
+    pub docs: Vec<&'static str>,
     /// The C symbol, which changes with every signature.
     pub symbol: &'static str,
     /// The same change in the names Java looks for.
@@ -395,7 +396,7 @@ impl Service {
         writeln!(
             out,
             "\n{}export type {} = {{",
-            self.docs.as_deref().unwrap_or_default(),
+            format_docs(&self.docs),
             self.type_name
         )?;
         for method in self.methods.iter().filter(|m| m.on.is_none()) {

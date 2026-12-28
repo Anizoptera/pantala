@@ -546,7 +546,7 @@ fn methods(
             )
         };
         out.push('\n');
-        out += &comments_of(method.docs.as_deref());
+        out += &comment(&method.docs.join("\n"), "  ");
         let _ = write!(
             out,
             "  public {returns} {name}({}) {{\n    {body}\n  }}\n",
@@ -554,12 +554,6 @@ fn methods(
         );
     }
     out
-}
-
-/// These were made for TypeScript, which has the same comments.
-pub(super) fn comments_of(docs: Option<&str>) -> String {
-    let lines = docs.unwrap_or_default().lines();
-    lines.map(|line| format!("  {line}\n")).collect()
 }
 
 pub(super) fn print(
@@ -609,7 +603,7 @@ public final class {object} extends nativeboundary.RustObject {{
             ),
         );
     }
-    let docs = comments_of(service.docs.as_deref()).replace("\n  ", "\n");
+    let docs = comment(&service.docs.join("\n"), "");
     written.add(
         name,
         "java",
@@ -626,7 +620,7 @@ public final class {object} extends nativeboundary.RustObject {{
     service = library.service(TABLE);
   }}
 {}}}\n",
-            docs.trim_start(),
+            docs,
             quoted(service.name),
             quoted(service.symbol),
             service.types,

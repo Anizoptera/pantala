@@ -221,7 +221,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
             const SERVICE: &'static ::core::primitive::str = #constant;
         })
     });
-    let docs = docs(&krate, attrs);
+    let docs = docs(attrs);
     let test = format_ident!("export_service_{}", service);
 
     Ok(quote! {
@@ -592,7 +592,7 @@ fn one_call(
         form.push_str(", endsItself: true");
     }
     let name = method_name(ident);
-    let docs = docs(krate, function.attrs);
+    let docs = docs(function.attrs);
     let on = match function.on {
         None => quote!(::core::option::Option::None),
         Some(on) => {
@@ -883,12 +883,10 @@ fn shape(krate: &TokenStream, ty: &Type, wire: &Wire, types: &mut Vec<Type>) -> 
     }
 }
 
-fn docs(krate: &TokenStream, attrs: &[syn::Attribute]) -> TokenStream {
+/// Each language has its own way to break out of a comment, so its printer gets the plain lines.
+fn docs(attrs: &[syn::Attribute]) -> TokenStream {
     let docs = extract_docs(attrs);
-    if docs.is_empty() {
-        return quote!(::core::option::Option::None);
-    }
-    quote!(::core::option::Option::Some(#krate::types::format_docs(&[#(#docs),*])))
+    quote!(::std::vec![#(#docs),*])
 }
 
 /// The type to decode for an argument, and whether the function wants a reference to it.

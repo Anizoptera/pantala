@@ -38,6 +38,17 @@ pub struct Forms {
     unsigned: (u8, u16, u32, u64),
     clashes: Vec<Clash>,
     words_of_languages: Reserved,
+    sizes: Vec<Size>,
+}
+
+// Comments cross into every language, and ordinary paths end or break them there.
+
+/// Only their case differs. Used in `src/**/*.rs` and C:\users.
+#[derive(Debug, PartialEq, Serialize, Deserialize, TS)]
+pub enum Size {
+    /// As in `src/**/*.rs` and C:\users.
+    Kb,
+    KB,
 }
 
 /// Variants with names that already mean something where they stand.
@@ -50,7 +61,7 @@ pub enum Clash {
     Codec,
 }
 
-/// The same for fields.
+/// The same for fields, as in `src/**/*.rs` and C:\users.
 #[derive(Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct Reserved {
     class: u8,
@@ -59,8 +70,13 @@ pub struct Reserved {
     value: u8,
     fields: u8,
     r#in: Option<u8>,
+    /// As in `src/**/*.rs` and C:\users.
     #[serde(rename = "with-dash and space")]
     dash: u8,
+    #[serde(rename = "$")]
+    no_letters: u8,
+    #[serde(rename = "two\r\nlines")]
+    two_lines: u8,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -166,6 +182,7 @@ pub struct Metres(f64);
 #[derive(Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct Unit;
 
+/// Every form, as in `src/**/*.rs` and C:\users.
 #[native_boundary::calls::export]
 #[allow(clippy::inherent_to_string)]
 pub mod every_form {
@@ -173,6 +190,7 @@ pub mod every_form {
 
     use super::*;
 
+    /// As in `src/**/*.rs` and C:\users.
     pub fn all_forms() -> Forms {
         let corner = |x, y| Corner { x, y };
         let branch = |name: &str| Branch {
@@ -253,7 +271,10 @@ pub mod every_form {
                 fields: 4,
                 r#in: None,
                 dash: 5,
+                no_letters: 6,
+                two_lines: 7,
             },
+            sizes: vec![Size::Kb, Size::KB],
         }
     }
 

@@ -404,6 +404,8 @@ impl Classes<'_> {
         self.owners.insert(name.clone(), id);
         let outer = self.current.replace(id);
         let named = &self.types.side(direction).types[&id];
+        let mut taken = HashSet::new();
+        let mut constant = |own: &str| unique(constant(own), &mut taken);
         let holds = match &named.body {
             Body::Record { fields, .. } => {
                 let into = match &self.types.into.types[&id].body {
@@ -436,6 +438,7 @@ impl Classes<'_> {
                         cases.push(self.case(
                             variant,
                             into,
+                            constant(&variant.own),
                             *tagging == Tagging::Untagged,
                             direction,
                         ));
@@ -454,7 +457,14 @@ impl Classes<'_> {
         self.found.insert(name, class);
     }
 
-    fn case(&mut self, variant: &Variant, into: &Variant, untagged: bool, d: Direction) -> Case {
+    fn case(
+        &mut self,
+        variant: &Variant,
+        into: &Variant,
+        constant: String,
+        untagged: bool,
+        d: Direction,
+    ) -> Case {
         let inside = match (&variant.content, &into.content) {
             (Content::Nothing, _) => Inside::Nothing,
             (Content::One(form), _) => Inside::One(self.kind(form, d)),
@@ -466,7 +476,7 @@ impl Classes<'_> {
         };
         Case {
             class: free(&variant.own, &BUILT_IN),
-            constant: constant(&variant.own),
+            constant,
             wire: variant.name.clone(),
             docs: variant.docs.clone(),
             untagged: untagged || variant.untagged,
@@ -506,10 +516,7 @@ impl Classes<'_> {
         for (field, into) in fields.iter().zip(into) {
             let (form, maybe) = nullable(field);
             let kind = self.kind(form, direction);
-            let mut ident = camel(&field.name);
-            while !taken.insert(ident.clone()) {
-                ident.push('_');
-            }
+            let ident = unique(camel(&field.name), &mut taken);
             parts.push(Part {
                 wire: field.name.clone(),
                 ident,
@@ -614,12 +621,20 @@ fn free(name: &str, taken: &[&str]) -> String {
     }
 }
 
+/// Rust tells `Kb` from `KB`, and both give the same constant.
+fn unique(mut name: String, taken: &mut HashSet<String>) -> String {
+    while !taken.insert(name.clone()) {
+        name.push('_');
+    }
+    name
+}
+
 /// A Java or Kotlin name from one serde wrote.
 fn camel(name: &str) -> String {
     let mut out = String::new();
     let mut raise = false;
     for c in name.chars() {
-        if !c.is_alphanumeric() {
+        if !(c.is_alphabetic() || c.is_ascii_digit()) {
             raise = !out.is_empty();
         } else if raise {
             out.extend(c.to_uppercase());
@@ -634,7 +649,11 @@ fn camel(name: &str) -> String {
     if name.chars().all(|c| !c.is_lowercase()) {
         out = out.to_lowercase();
     }
-    if out.chars().next().is_none_or(char::is_numeric) {
+    // No letters at all, as in `$`. Java took `_` for itself.
+    if out.is_empty() {
+        out.push_str("value");
+    }
+    if out.starts_with(|c: char| c.is_ascii_digit()) {
         out.insert(0, '_');
     }
     out
@@ -660,7 +679,12 @@ fn comment(docs: &str, indent: &str) -> String {
     if docs.is_empty() {
         return String::new();
     }
-    let docs = docs.replace("*/", "*&#47;");
+    // A path such as `src/**/*.rs` ends a comment, and in Kotlin it also opens another one inside.
+    // Java looks for `\uXXXX` in comments too, so it refuses to compile one about `C:\users`.
+    let docs = docs
+        .replace("*/", "*&#47;")
+        .replace("/*", "/&#42;")
+        .replace("\\u", "&#92;u");
     let lines: Vec<_> = docs
         .lines()
         .map(|line| line.strip_prefix(' ').unwrap_or(line))
