@@ -169,11 +169,17 @@ export function wasmCallsBinding<T extends object>(
     failure: undefined,
     call: (slot: number, length: number) => running?.(slot, length),
   } as const;
+  const now = {
+    parameters: [],
+    result: "f64",
+    failure: 0,
+    call: () => performance.now(),
+  } as const;
   const modules = partsOf(table);
   return moduleBinding(
     source,
     Object.fromEntries(modules.map(({ symbol }) => [symbol, signature])),
-    { native_boundary: { invoke } },
+    { native_boundary: { invoke, now } },
     (exports, instance) => {
       const { memory } = instance;
       if (!memory) throw explained("The module does not export its memory.");

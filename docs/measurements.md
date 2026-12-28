@@ -107,6 +107,15 @@ About half of the second row is the host loading the library. Subtract the frame
 
 The caller's CPU fell from 9–21 to 2–5 µs. On a quiet machine the first row was 9–17 µs and the second 1–3. Eight such calls at once gained nothing, 8–15 µs either way.
 
+**Rows from a stream.** 10,000 small records read with `for await`, µs of the caller's CPU per row. Medians of nine runs on the same busy machine:
+
+| | Bun FFI | Bun addon | Bun Wasm | Node FFI | Node addon | Node Wasm | Deno FFI | Deno addon | Deno Wasm |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 64 rows a read, one on Wasm | 0.75 | 0.97 | 3.97 | 1.21 | 1.34 | 4.69 | 1.52 | 1.53 | 5.33 |
+| [Growing reads](boundary.md#work-that-takes-time) | 0.31 | 0.32 | 0.67 | 0.58 | 0.51 | 0.66 | 0.53 | 0.46 | 0.58 |
+
+Reads above 1,024 rows gained nothing more. Part of the gain is that an item which already arrived no longer runs an async function.
+
 **On WebAssembly** a poll runs to its end on the caller's thread. Packing a large list across polls took the longest gap for two replies from 4.1 to 2.4 ms on Bun and from 5.1 to 2.5 on Node. Rows the function builds in one go stay one block of 4 to 5 ms for 10,000. Only a stream helps there.
 
 ## What the hosts do
@@ -114,7 +123,7 @@ The caller's CPU fell from 9–21 to 2–5 µs. On a quiet machine the first row
 **Loading**
 
 - A failed open can have run code. A library without a requested symbol ran its initializer on all three hosts before the error. This is why a build that was entered ends the search.
-- Deno's permission can be revoked while an opened function still works, and a second Node-API open succeeds even then. The grant is therefore asked on every use.
+- Deno's permission can be revoked while an opened function still works, and a second Node-API open succeeds even then. The grant is therefore asked on every use, for about 0.55 µs. A status object kept from an earlier question costs less but misses `revoke({ name: "ffi" })` when the grant named a file.
 - Node permits native loading without permission to read the file, so a missing file cannot always be found first.
 - `process.getBuiltinModule("node:ffi")` returns an object even when FFI is denied. The first operation fails, not the lookup.
 

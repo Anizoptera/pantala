@@ -495,7 +495,7 @@ async function checkLater(service: TextSearch, route: string) {
     break;
   }
   const made = service.counted()[0]!;
-  assert(made >= 1 && made <= (route === "Wasm" ? 1 : 64), `${route} made ${made} on one pull`);
+  assert(made >= 1 && made <= 64, `${route} made ${made} on one pull`);
   // What Rust made before it failed still arrives.
   const failing = count(2000);
   all.length = 0;
@@ -1067,7 +1067,7 @@ for (const binding of [
   while (made()[0]! - before < 2 * room + 1) await turn();
   await stalled.return!();
   await running(1);
-  // One read takes 64 at most. Behind it only the producer's own room can fill, in both streams.
+  // The first read takes 64 at most. Behind it only the producer's own room can fill, in both streams.
   assert(made()[0]! - before <= 64 + 2 * room, "The producer ran ahead of its reader.");
   // The whole service closes while one reader stalls, one waits and one has just asked.
   const left = second.value.makeNumbers(1e6, room);

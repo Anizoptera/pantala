@@ -24,6 +24,11 @@ export function stream(
     open = false;
     source.close();
   }
+  function pop(): IteratorResult<unknown, undefined> {
+    const value = ready[at];
+    ready[at++] = undefined;
+    return { done: false, value };
+  }
   async function take(release?: () => void): Promise<IteratorResult<unknown, undefined>> {
     try {
       // Only a new poll passes through the port's delivery budget. A batch or
@@ -58,9 +63,7 @@ export function stream(
         }
         return { done: true, value: undefined };
       }
-      const value = ready[at];
-      ready[at++] = undefined;
-      return { done: false, value };
+      return pop();
     } finally {
       // The settled promise owns the delivered item. An idle iterator must not pin
       // its last chunk (or a native handle) until the caller asks for another one.
@@ -71,6 +74,8 @@ export function stream(
   return {
     // Reserve in request order. Waiting for the previous poll first loses reads on service close.
     next: () => {
+      // Most items already arrived. An async function costs more than handing one over.
+      if (open && !reading && at < ready.length && !turnSpent(false)) return Promise.resolve(pop());
       const release = open ? holdRead() : undefined;
       const pull = () => take(release);
       reading++;

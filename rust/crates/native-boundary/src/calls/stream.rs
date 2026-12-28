@@ -6,7 +6,10 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     pin::Pin,
     slice,
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
     task::{Context, Poll},
 };
 
@@ -16,11 +19,17 @@ type Source<T> = Pin<Box<dyn futures_core::Stream<Item = T> + Send>>;
 
 /// Return this from an exported function and JavaScript reads it with `for await`.
 ///
-/// A pending read polls the source for up to 64 ready values on native hosts and one on Wasm.
-/// A separate producer must bound its own backlog.
+/// A read polls the source for up to 64 ready values, and for more while the reader takes them all.
+/// Whoever leaves the loop early has caused at most about as many unread values as it read. A
+/// separate producer must bound its own backlog.
 /// Leaving the loop drops the stream at its next `.await`. After a panic, or a value JavaScript
-/// cannot hold, the values before it still arrive. The loop then throws.
-pub struct Stream<T>(Mutex<Rest<T>>);
+/// cannot hold, the values before it still arrive. The loop then throws. On Wasm a panic ends the
+/// module, and the values of that read are lost with it.
+pub struct Stream<T> {
+    rest: Mutex<Rest<T>>,
+    /// How many values the next read may take. JavaScript never reads twice at once.
+    batch: AtomicUsize,
+}
 
 /// What JavaScript has not read yet.
 enum Rest<T> {
@@ -30,13 +39,20 @@ enum Rest<T> {
     Nothing,
 }
 
-/// A crossing costs more than most values.
-const MOST: usize = 64;
+/// A crossing costs more than most values. Reads of 1,024 take half the time of reads of 64, and
+/// longer ones gained nothing.
+const FIRST: usize = 64;
+const MOST: usize = 1024;
+/// JavaScript parses one reply in one go, so large values must not travel in long batches.
+const LARGE: usize = 64 * 1024;
 
 impl<T> Stream<T> {
     /// Any stream, such as one from the `futures` or `tokio-stream` crate.
     pub fn new(source: impl futures_core::Stream<Item = T> + Send + 'static) -> Self {
-        Self(Mutex::new(Rest::Values(Box::pin(source))))
+        Self {
+            rest: Mutex::new(Rest::Values(Box::pin(source))),
+            batch: AtomicUsize::new(FIRST),
+        }
     }
 
     /// Each read calls `Iterator::next` on the native pool or supplied executor.
@@ -55,7 +71,8 @@ impl<T> Stream<T> {
         reply: &mut Reply<'static>,
         write: impl Fn(&mut Reply<'static>, &[T]) -> Result<(), Failure>,
     ) -> Result<Outcome, Failure> {
-        let values = self.batch(most).await?;
+        let limit = self.batch.load(Ordering::Relaxed);
+        let values = self.batch(most.min(limit)).await?;
         if values.is_empty() {
             reply.json(None, &())?;
             return Ok(Outcome::Error);
@@ -74,11 +91,16 @@ impl<T> Stream<T> {
             write(&values[..good])?;
             *self.rest() = Rest::Failure(failure);
         }
+        if reply.length > LARGE {
+            self.batch.store((limit / 2).max(FIRST), Ordering::Relaxed);
+        } else if values.len() == limit {
+            self.batch.store((2 * limit).min(MOST), Ordering::Relaxed);
+        }
         Ok(Outcome::Value)
     }
 
     fn rest(&self) -> MutexGuard<'_, Rest<T>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.rest.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The values that are ready. Waits for the first one. Empty after the last.
@@ -94,7 +116,7 @@ impl<T> Stream<T> {
                 Rest::Nothing => return Poll::Ready(Ok(Vec::new())),
             };
             let mut values = Vec::new();
-            while values.len() < most.min(MOST) {
+            while values.len() < most {
                 match contained(|| Ok(source.as_mut().poll_next(context))) {
                     Ok(Poll::Ready(Some(value))) => values.push(value),
                     Ok(Poll::Ready(None)) => return Poll::Ready(Ok(values)),
@@ -140,7 +162,10 @@ impl<I: Iterator> futures_core::Stream for Values<I> {
 }
 
 /// How long a batch may collect.
-struct Clock(#[cfg(not(target_family = "wasm"))] std::time::Instant);
+struct Clock(
+    #[cfg(not(target_family = "wasm"))] std::time::Instant,
+    #[cfg(target_family = "wasm")] f64,
+);
 
 #[cfg(not(target_family = "wasm"))]
 impl Clock {
@@ -153,14 +178,21 @@ impl Clock {
     }
 }
 
-// This build imports no clock. Yield after one item rather than delaying the JS thread.
+// `Instant` has no clock here, so JavaScript lends its own. The poll holds up the event loop.
 #[cfg(target_family = "wasm")]
 impl Clock {
     fn start() -> Self {
-        Self()
+        Self(now())
     }
 
     fn is_over(&self) -> bool {
-        true
+        now() - self.0 > 1.0
     }
+}
+
+#[cfg(target_family = "wasm")]
+#[link(wasm_import_module = "native_boundary")]
+unsafe extern "C" {
+    /// Milliseconds.
+    safe fn now() -> f64;
 }
