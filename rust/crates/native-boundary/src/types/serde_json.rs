@@ -18,6 +18,6 @@ pub enum TsJsonValue {
     Null(()),
 }
 
-impl_shadow!(as TsJsonValue: impl TS for serde_json::Value);
+impl_shadow!(as TsJsonValue, holding (|_| super::tree::Form::Json): impl TS for serde_json::Value);
 impl_primitives!(serde_json::Number => "number");
 impl_shadow!(as HashMap<K, V>: impl<K: TS, V: TS> TS for serde_json::Map<K, V>);

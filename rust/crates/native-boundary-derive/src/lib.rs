@@ -28,6 +28,8 @@ mod deps;
 mod export;
 mod fingerprint;
 mod optional;
+#[cfg(feature = "java")]
+mod tree;
 mod types;
 mod values;
 
@@ -78,7 +80,13 @@ impl DerivedTS {
         self
     }
 
-    fn into_impl(mut self, rust_ty: Ident, generics: Generics, shape: u64) -> TokenStream {
+    fn into_impl(
+        mut self,
+        rust_ty: Ident,
+        generics: Generics,
+        shape: u64,
+        describe: Option<TokenStream>,
+    ) -> TokenStream {
         let export = self
             .export
             .then(|| self.generate_export_test(&rust_ty, &generics));
@@ -152,6 +160,7 @@ impl DerivedTS {
                 #inline
                 #generics_fn
                 #output_path_fn
+                #describe
 
                 fn visit_dependencies(v: &mut impl #crate_rename::TypeVisitor)
                 where
@@ -616,6 +625,8 @@ pub fn export(
 fn entry(input: proc_macro::TokenStream) -> Result<TokenStream> {
     let input = syn::parse::<Item>(input)?;
     let shape = Fingerprint::of_type(&input);
+    #[cfg(feature = "java")]
+    let described = input.clone();
     let ([legacy, into_rust, from_rust], ident, generics) = match input {
         Item::Struct(s) => {
             let shape = |direction| types::struct_def(&s, direction);
@@ -638,7 +649,19 @@ fn entry(input: proc_macro::TokenStream) -> Result<TokenStream> {
         _ => syn_err!(input.span(); "unsupported item"),
     };
 
-    Ok(legacy
-        .by_direction(into_rust, from_rust)
-        .into_impl(ident, generics, shape))
+    let joined = legacy.by_direction(into_rust, from_rust);
+    #[cfg(not(feature = "java"))]
+    let describe = None;
+    #[cfg(feature = "java")]
+    let describe = Some(tree::describe(
+        &joined.crate_rename,
+        &generics,
+        &joined.concrete,
+        |direction| match &described {
+            Item::Struct(s) => tree::of_struct(s, direction),
+            Item::Enum(e) => tree::of_enum(e, direction),
+            _ => unreachable!("everything else was refused above"),
+        },
+    )?);
+    Ok(joined.into_impl(ident, generics, shape, describe))
 }

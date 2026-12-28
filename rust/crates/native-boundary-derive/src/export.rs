@@ -213,6 +213,10 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
     } else {
         format!("nb_{service}_{:016x}", fingerprint.0)
     };
+    // Java finds a native method by the name of its class. This one needs no escapes. Each service has
+    // a package of its own, because two Java modules cannot share one.
+    let java_name = format!("{:016x}", fingerprint.0);
+    let java = format!("Java_nativeboundary_s{java_name}_Entry");
     let type_name = Inflection::Pascal.apply(&service);
     let constant = Inflection::Camel.apply(&service);
     let classes: Vec<_> = objects.iter().map(ToString::to_string).collect();
@@ -282,6 +286,8 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                 }
             };
 
+            #krate::__java_methods!(__SERVED, #java);
+
             #[cfg(test)]
             #[test]
             fn #test() {
@@ -290,6 +296,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                     type_name: #type_name,
                     docs: #docs,
                     symbol: #symbol,
+                    java: #java_name,
                     types: (__SERVED.types)(),
                     stateless: #stateless,
                     limit: #limit,
@@ -608,6 +615,15 @@ fn one_call(
             quote!((#name, #shape, #optional))
         })
         .collect();
+    let letter = match answers(&value) {
+        Wire::Object => 'o',
+        Wire::Stream(_) => 's',
+        Wire::Nothing => '0',
+        Wire::Text => 't',
+        Wire::Array(_) => 'a',
+        Wire::Single(_) => 'n',
+        Wire::Function | Wire::List | Wire::Json => 'j',
+    };
     let value = shape(krate, &static_references(&value), &answers(&value), types);
     let error = match error {
         None => quote!(::core::option::Option::None),
@@ -616,6 +632,17 @@ fn one_call(
             quote!(::core::option::Option::Some(#shape))
         }
     };
+    let letters: String = (arguments.iter().enumerate())
+        .map(|(index, argument)| match argument.wire {
+            _ if index == 0 && function.on.is_some() => 'o',
+            Wire::Array(_) => 'a',
+            Wire::Single(_) => 'n',
+            Wire::Text => 't',
+            Wire::Function => 'f',
+            _ => 'j',
+        })
+        .collect();
+    let ends_itself = cancellation.is_some();
     let method = quote!(#krate::calls::Method {
         name: #name,
         on: #on,
@@ -625,6 +652,9 @@ fn one_call(
         value: #value,
         error: #error,
         form: #form,
+        takes: #letters,
+        returns: #letter,
+        ends_itself: #ends_itself,
     });
     Ok((arm, method))
 }

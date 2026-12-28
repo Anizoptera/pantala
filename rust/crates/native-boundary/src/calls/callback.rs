@@ -25,7 +25,7 @@ pub struct CallbackFailed(String);
 
 impl fmt::Display for CallbackFailed {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "the JavaScript function failed: {}", self.0)
+        write!(f, "the passed function failed: {}", self.0)
     }
 }
 
@@ -78,7 +78,7 @@ impl<'de, Arguments, Value> Deserialize<'de> for Callback<Arguments, Value> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         // JSON carries only the number of the function.
         let slot = u32::deserialize(deserializer)?;
-        let port = held::reading_port("a JavaScript function")?;
+        let port = held::reading_port("a passed function")?;
         Ok(Self {
             slot,
             port,

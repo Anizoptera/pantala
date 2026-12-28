@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 #[path = "service/bridge_shapes.rs"]
 pub mod bridge_shapes;
 
+#[path = "service/forms.rs"]
+pub mod forms;
+
 #[path = "service/life_cycles.rs"]
 pub mod life_cycles;
 
@@ -436,6 +439,7 @@ pub fn call_text_search(
         eager_source::serve_call,
         few_places::serve_call,
         bridge_shapes::shapes::serve_call,
+        forms::every_form::serve_call,
         life_cycles::life_cycles::serve_call,
         life_cycles::labels::serve_call,
     ]

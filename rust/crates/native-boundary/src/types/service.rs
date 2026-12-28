@@ -21,6 +21,9 @@ pub struct RustType {
     reach: fn(&mut Reachable<'_>),
     /// Finds what cannot cross as JSON.
     beside: fn(&mut Beside),
+    /// Says what it holds, for other languages.
+    #[cfg(feature = "java")]
+    pub(super) describe: fn(&mut super::tree::Describer) -> super::tree::Form,
 }
 
 /// One value at the edge of a call.
@@ -56,6 +59,8 @@ impl Shape {
             needs: |v| export::visit_reference::<T>(v),
             reach: |v| export::visit_reference::<T>(v),
             beside: |v| export::visit_reference::<T>(v),
+            #[cfg(feature = "java")]
+            describe: T::describe,
         })
     }
 
@@ -65,7 +70,26 @@ impl Shape {
         needs: |_| {},
         reach: |_| {},
         beside: |_| {},
+        #[cfg(feature = "java")]
+        describe: |_| super::tree::Form::Nothing,
     });
+
+    /// Call `visit` with the description of every type in it.
+    #[cfg(feature = "java")]
+    pub(super) fn each(
+        self,
+        visit: &mut impl FnMut(fn(&mut super::tree::Describer) -> super::tree::Form),
+    ) {
+        match self {
+            Self::Type(ty) => visit(ty.describe),
+            Self::Array(_) | Self::Object { .. } => {}
+            Self::Stream(item) => item.each(visit),
+            Self::Function { arguments, value } => {
+                arguments.iter().for_each(|shape| shape.each(visit));
+                value.each(visit);
+            }
+        }
+    }
 
     /// Add the types that cross in `wanted` when this value crosses in `direction`.
     fn collect(
@@ -164,9 +188,23 @@ pub struct Method {
     pub error: Option<Shape>,
     /// How the runtime encodes this call, as the fields of a `CallForm`.
     pub form: &'static str,
+    /// The same for other languages, one letter for each argument. The object with this method is
+    /// the first.
+    pub takes: &'static str,
+    /// One letter for the answer.
+    pub returns: char,
+    /// Whether it cleans up after a cancellation and then still answers.
+    pub ends_itself: bool,
 }
 
 impl Method {
+    /// Every value of a call.
+    #[cfg(feature = "java")]
+    pub(super) fn shapes(&self) -> impl Iterator<Item = Shape> {
+        let arguments = self.arguments.iter().map(|(_, shape, _)| *shape);
+        arguments.chain([self.value]).chain(self.error)
+    }
+
     /// Whether it leaves something with Rust, so the service needs a port.
     fn outlives_its_call(&self) -> bool {
         let argument = |a: &(_, Shape, _)| {
@@ -225,6 +263,8 @@ pub struct Service {
     pub docs: Option<String>,
     /// The C symbol, which changes with every signature.
     pub symbol: &'static str,
+    /// The same change in the names Java looks for.
+    pub java: &'static str,
     /// Changes with every field of every type in the signatures.
     pub types: f64,
     /// Whether every call can go to another copy of the code.
@@ -329,7 +369,10 @@ impl Service {
         )?;
 
         let text = export::format_source(&path, self.print(&into, &from, &imports)?)?;
-        export::publish(rendered, vec![(path, text)])
+        export::publish(rendered, vec![(path, text)])?;
+        #[cfg(feature = "java")]
+        super::classes::export(self)?;
+        Ok(())
     }
 
     fn print(

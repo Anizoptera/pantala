@@ -45,8 +45,10 @@ pub struct Port {
     /// under the lock, but whoever watches them does not take it.
     watched: AtomicBool,
     answers: AtomicU32,
-    /// Synchronous callbacks can only run here.
-    home: ThreadId,
+    /// The thread whose end closes the port and which alone runs synchronous callbacks. Java calls
+    /// from any thread and closes the port itself, so there is none. It also has whole numbers of
+    /// 64 bits.
+    home: Option<ThreadId>,
 }
 
 #[derive(Default)]
@@ -252,9 +254,10 @@ fn address(request: &[u8]) -> Result<usize, Failure> {
 }
 
 /// Open a port and return its number. The request holds the address of its signal, or zero where
-/// the host waits instead.
+/// the host waits instead. Another byte of one means that every thread of the host may use it.
 pub(super) fn open(request: &[u8]) -> Result<u32, Failure> {
     super::loaded::keep();
+    let home = (request.get(8) != Some(&1)).then(|| thread::current().id());
     let port = Port {
         state: Mutex::new(State {
             // SAFETY: the TypeScript runtime passes a callback of this type and keeps it alive
@@ -267,7 +270,7 @@ pub(super) fn open(request: &[u8]) -> Result<u32, Failure> {
         ready: Condvar::new(),
         watched: AtomicBool::new(false),
         answers: AtomicU32::new(0),
-        home: thread::current().id(),
+        home,
     };
     let mut ports = ports();
     if ports.open.len() + 1 >= 1 << PORT_BITS {
@@ -281,7 +284,9 @@ pub(super) fn open(request: &[u8]) -> Result<u32, Failure> {
     };
     ports.open.insert(id, Arc::new(port));
     drop(ports);
-    OWNED.with_borrow_mut(|owned| owned.0.push(id));
+    if home.is_some() {
+        OWNED.with_borrow_mut(|owned| owned.0.push(id));
+    }
     Ok(id)
 }
 
@@ -404,6 +409,11 @@ impl Port {
             signal();
         }
         state.wake_waiter(&self.ready);
+    }
+
+    /// Whether the host would round an integer above 2^53.
+    pub(super) fn rounds(&self) -> bool {
+        self.home.is_some()
     }
 
     pub(super) fn connect(&self, request: &[u8]) -> Result<(), Failure> {
@@ -584,7 +594,10 @@ impl Port {
     /// Run a JavaScript function now, inside the call that received it.
     pub(super) fn call_now(&self, slot: u32, arguments: Reply<'static>) -> Answer {
         let invoke = unpoisoned(&self.state).invoke;
-        let Some(invoke) = invoke.filter(|_| self.home == thread::current().id()) else {
+        let Some(invoke) = invoke.filter(|_| {
+            // Without a home the host itself knows whether it can run code on this thread.
+            self.home.is_none_or(|home| home == thread::current().id())
+        }) else {
             return Err(
                 "this thread cannot run JavaScript. Use `request` in an async function".into(),
             );
@@ -595,7 +608,7 @@ impl Port {
         invoke(slot, length);
         ANSWERED
             .take()
-            .unwrap_or_else(|| Err("JavaScript gave no answer".into()))
+            .unwrap_or_else(|| Err("the passed function gave no answer".into()))
     }
 
     /// Ask JavaScript to run a function and wait for its answer without blocking a thread.

@@ -17,6 +17,8 @@ types = ["dep:native-boundary-derive", "dep:serde_core"]
 # Functions JavaScript can call, with their TypeScript. Needs std.
 # Without exact parsing serde_json changes the last digit of about one fraction in ten.
 calls = ["types", "dep:serde_json", "serde_json/float_roundtrip", "dep:futures-core"]
+# Kotlin and Java: their generated code and the native methods they call.
+java = ["calls", "dep:jni-sys", "native-boundary-derive/java"]
 # Cargo merges features across a build, so neither of these may change a declaration's meaning.
 format = ["types", "dep:dprint-plugin-typescript"]
 no-serde-warnings = ["native-boundary-derive?/no-serde-warnings"]
@@ -56,6 +58,7 @@ futures-core = { version = "0.3", default-features = false, optional = true }
 heapless = { version = "0.9", optional = true }
 indexmap = { version = "2", optional = true }
 jiff = { version = "1", optional = true }
+jni-sys = { version = "0.4", optional = true }
 nonempty = { version = "0.12", optional = true }
 ordered-float = { version = "5", optional = true }
 semver = { version = "1", optional = true }

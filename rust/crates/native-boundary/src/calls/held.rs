@@ -114,6 +114,11 @@ impl<T: Integer> TS for BigInt<T> {
     const CROSSING: Crossing = Crossing::BigInt;
     const SHAPE: u64 = shape_of("BigInt") ^ T::SHAPE;
 
+    #[cfg(feature = "java")]
+    fn describe(_: &mut crate::types::tree::Describer) -> crate::types::tree::Form {
+        crate::types::tree::Form::Big
+    }
+
     fn name(_: &Config) -> String {
         "bigint".to_owned()
     }
@@ -148,6 +153,11 @@ impl TS for Bytes {
     const CROSSING: Crossing = Crossing::Bytes;
     const SHAPE: u64 = shape_of("Bytes");
 
+    #[cfg(feature = "java")]
+    fn describe(_: &mut crate::types::tree::Describer) -> crate::types::tree::Form {
+        crate::types::tree::Form::Bytes
+    }
+
     fn name(_: &Config) -> String {
         "Uint8Array".to_owned()
     }
@@ -162,6 +172,11 @@ impl<T: Object> TS for Held<T> {
     type OptionInnerType = Self;
     const CROSSING: Crossing = Crossing::Object;
     const SHAPE: u64 = shape_of(T::CLASS);
+
+    #[cfg(feature = "java")]
+    fn describe(_: &mut crate::types::tree::Describer) -> crate::types::tree::Form {
+        crate::types::tree::Form::Object(T::CLASS)
+    }
 
     fn name(cfg: &Config) -> String {
         cfg.local_name(T::CLASS.to_owned(), Self::output_path)

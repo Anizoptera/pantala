@@ -71,7 +71,10 @@ fn unknown_type(crate_rename: &Path, reason: &str) -> (proc_macro2::TokenStream,
 
 /// The field a `#[serde(transparent)]` struct is written as. The legacy declaration keeps the
 /// object `ts-rs` prints.
-fn transparent_field<'a>(attr: &StructAttr, fields: &'a Fields) -> Result<Option<&'a Field>> {
+pub(crate) fn transparent_field<'a>(
+    attr: &StructAttr,
+    fields: &'a Fields,
+) -> Result<Option<&'a Field>> {
     if attr.direction.is_none() || !attr.transparent {
         return Ok(None);
     }

@@ -85,9 +85,79 @@ mod pool;
 mod port;
 mod stream;
 
+#[cfg(feature = "java")]
+#[doc(hidden)]
+pub mod java;
 #[cfg(any(target_family = "wasm", test))]
 #[doc(hidden)]
 pub mod list;
+
+/// The native methods of the Java class that stands for one service. They exist only with the
+/// feature, which the code around the macro cannot see.
+#[cfg(feature = "java")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __java_methods {
+    ($served:ident, $class:literal) => {
+        const _: () = {
+            use $crate::calls::java::{JNIEnv, jclass, jdouble, jint, jlong, jobject};
+
+            #[allow(unsafe_code)]
+            #[unsafe(export_name = concat!($class, "_call"))]
+            unsafe extern "system" fn call(
+                _: *mut JNIEnv,
+                _: jobject,
+                call: jint,
+                request: jlong,
+                request_length: jint,
+                reply: jlong,
+                capacity: jint,
+            ) -> jdouble {
+                // SAFETY: only the Java runtime calls this, with buffers it owns.
+                unsafe {
+                    $crate::calls::answer(
+                        call.cast_unsigned(),
+                        request as *const _,
+                        request_length.cast_unsigned(),
+                        reply as *mut _,
+                        capacity.cast_unsigned(),
+                        &$served,
+                    )
+                }
+            }
+
+            #[allow(unsafe_code)]
+            #[unsafe(export_name = concat!($class, "_address"))]
+            unsafe extern "system" fn address(
+                env: *mut JNIEnv,
+                _: jobject,
+                buffer: jobject,
+            ) -> jlong {
+                // SAFETY: the machine passes what it promises.
+                unsafe { $crate::calls::java::address(env, buffer) }
+            }
+
+            #[allow(unsafe_code)]
+            #[unsafe(export_name = concat!($class, "_invoker"))]
+            unsafe extern "system" fn invoker(
+                env: *mut JNIEnv,
+                _: jobject,
+                class: jclass,
+            ) -> jlong {
+                // SAFETY: the machine passes what it promises.
+                unsafe { $crate::calls::java::invoker(env, class) }
+            }
+        };
+    };
+}
+
+/// Nothing without the feature.
+#[cfg(not(feature = "java"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __java_methods {
+    ($($ignored:tt)*) => {};
+}
 
 /// The low bits of the first argument name a function or one of the requests below. The rest name
 /// the port, or zero for a call that needs none.
@@ -243,10 +313,11 @@ impl Reply<'_> {
         port: Option<&Arc<Port>>,
         value: &(impl Serialize + ?Sized),
     ) -> Result<(), Failure> {
+        let rounds = port.is_none_or(|port| port.rounds());
         let (written, beside) = held::writing(port, || {
             value.serialize(WithOddNumbers(&mut serde_json::Serializer::with_formatter(
                 &mut *self,
-                SafeIntegers,
+                SafeIntegers { rounds },
             )))
         });
         written.map_err(|error| Failure {
@@ -351,8 +422,10 @@ impl io::Write for Reply<'_> {
     }
 }
 
-/// JavaScript would silently round a larger integer, so refuse to write one.
-struct SafeIntegers;
+/// JavaScript would silently round a larger integer, so refuse to write one for it.
+struct SafeIntegers {
+    rounds: bool,
+}
 
 const MAX_SAFE: u128 = (1 << 53) - 1;
 
@@ -375,7 +448,9 @@ macro_rules! check_integers {
             {
                 return writer.write_all(marker.as_bytes());
             }
-            exact(magnitude)?;
+            if self.rounds {
+                exact(magnitude)?;
+            }
             CompactFormatter.$method(writer, value)
         })*
     };

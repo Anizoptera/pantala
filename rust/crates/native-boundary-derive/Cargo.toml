@@ -11,6 +11,8 @@ license-file = "../../../LICENSE"
 proc-macro = true
 
 [features]
+# Describe each type as data as well. JavaScript needs no such description.
+java = []
 no-serde-warnings = []
 
 [dependencies]

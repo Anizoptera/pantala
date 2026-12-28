@@ -37,6 +37,8 @@ pub use crate::types::{export::ExportError, values::WireValues};
 mod astrolabe;
 #[cfg(feature = "chrono-impl")]
 mod chrono;
+#[cfg(feature = "java")]
+mod classes;
 #[cfg(feature = "either-impl")]
 mod either;
 mod export;
@@ -50,6 +52,9 @@ mod serde_json;
 pub(crate) mod service;
 #[cfg(feature = "tokio-impl")]
 mod tokio;
+#[cfg(feature = "java")]
+#[doc(hidden)]
+pub mod tree;
 mod values;
 
 /// A type which can be represented in TypeScript.
@@ -356,6 +361,17 @@ pub trait TS {
     where
         Self: 'static,
     {
+    }
+
+    /// What this type holds, for languages other than TypeScript. A handwritten implementation is
+    /// taken at its word: what its TypeScript says, where that is simple enough.
+    #[cfg(feature = "java")]
+    #[doc(hidden)]
+    fn describe(_: &mut tree::Describer) -> tree::Form
+    where
+        Self: 'static,
+    {
+        tree::Form::stated(&Self::name(&Config::default()))
     }
 
     /// Resolves all dependencies of this type recursively.
@@ -797,6 +813,10 @@ macro_rules! impl_primitives {
             const SHAPE: u64 = $crate::types::shape_of(stringify!($ty));
             fn name(_: &$crate::types::Config) -> String { String::from($l) }
             fn inline(cfg: &$crate::types::Config) -> String { <Self as $crate::types::TS>::name(cfg) }
+            #[cfg(feature = "java")]
+            fn describe(_: &mut $crate::types::tree::Describer) -> $crate::types::tree::Form {
+                $crate::types::tree::Form::of(stringify!($ty), $l)
+            }
         }
     )*)* };
 }
@@ -810,6 +830,10 @@ macro_rules! impl_large_integers {
             const SHAPE: u64 = $crate::types::shape_of(stringify!($ty));
             fn name(cfg: &$crate::types::Config) -> String { cfg.large_int_type.clone() }
             fn inline(cfg: &$crate::types::Config) -> String { <Self as $crate::types::TS>::name(cfg) }
+            #[cfg(feature = "java")]
+            fn describe(_: &mut $crate::types::tree::Describer) -> $crate::types::tree::Form {
+                $crate::types::tree::Form::of(stringify!($ty), "")
+            }
         }
     )* };
 }
@@ -837,6 +861,13 @@ macro_rules! impl_tuples {
                 )*
             }
             fn inline_flattened(_: &$crate::types::Config) -> String { panic!("tuple cannot be flattened") }
+            #[cfg(feature = "java")]
+            fn describe(d: &mut $crate::types::tree::Describer) -> $crate::types::tree::Form
+            where
+                Self: 'static,
+            {
+                $crate::types::tree::Form::Tuple(vec![$(<$i as $crate::types::TS>::describe(d)),*])
+            }
             fn decl(_: &$crate::types::Config) -> String { panic!("tuple cannot be declared") }
             fn decl_concrete(_: &$crate::types::Config) -> String { panic!("tuple cannot be declared") }
         }
@@ -872,6 +903,13 @@ macro_rules! impl_wrapper {
                 <T as $crate::types::TS>::visit_generics(v);
                 v.visit::<T>();
             }
+            #[cfg(feature = "java")]
+            fn describe(d: &mut $crate::types::tree::Describer) -> $crate::types::tree::Form
+            where
+                Self: 'static,
+            {
+                <T as $crate::types::TS>::describe(d)
+            }
             fn decl(_: &$crate::types::Config) -> String { panic!("wrapper type cannot be declared") }
             fn decl_concrete(_: &$crate::types::Config) -> String { panic!("wrapper type cannot be declared") }
         }
@@ -881,6 +919,9 @@ macro_rules! impl_wrapper {
 // implement TS for the $shadow, deferring to the impl $s
 macro_rules! impl_shadow {
     (as $s:ty: $($impl:tt)*) => {
+        $crate::types::impl_shadow!(as $s, holding (|d| <$s as $crate::types::TS>::describe(d)): $($impl)*);
+    };
+    (as $s:ty, holding ($describe:expr): $($impl:tt)*) => {
         $($impl)* {
             type WithoutGenerics = <$s as $crate::types::TS>::WithoutGenerics;
             type OptionInnerType = <$s as $crate::types::TS>::OptionInnerType;
@@ -901,6 +942,14 @@ macro_rules! impl_shadow {
             {
                 <$s as $crate::types::TS>::visit_generics(v);
             }
+            #[cfg(feature = "java")]
+            fn describe(d: &mut $crate::types::tree::Describer) -> $crate::types::tree::Form
+            where
+                Self: 'static,
+            {
+                let describe: fn(&mut $crate::types::tree::Describer) -> $crate::types::tree::Form = $describe;
+                describe(d)
+            }
             fn decl(cfg: &$crate::types::Config) -> String { <$s as $crate::types::TS>::decl(cfg) }
             fn decl_concrete(cfg: &$crate::types::Config) -> String { <$s as $crate::types::TS>::decl_concrete(cfg) }
             fn output_path() -> Option<std::path::PathBuf> { <$s as $crate::types::TS>::output_path() }
@@ -913,6 +962,14 @@ impl<T: TS> TS for Option<T> {
     type OptionInnerType = T;
     const IS_OPTION: bool = true;
     const SHAPE: u64 = shape_of("Option");
+
+    #[cfg(feature = "java")]
+    fn describe(d: &mut tree::Describer) -> tree::Form
+    where
+        Self: 'static,
+    {
+        tree::Form::Option(Box::new(T::describe(d)))
+    }
 
     fn name(cfg: &Config) -> String {
         format!("{} | null", T::name(cfg))
@@ -942,6 +999,14 @@ impl<T: TS, E: TS> TS for Result<T, E> {
     type WithoutGenerics = Result<Dummy, Dummy>;
     type OptionInnerType = Self;
     const SHAPE: u64 = shape_of("Result");
+
+    #[cfg(feature = "java")]
+    fn describe(d: &mut tree::Describer) -> tree::Form
+    where
+        Self: 'static,
+    {
+        tree::Form::Outcome(Box::new(T::describe(d)), Box::new(E::describe(d)))
+    }
 
     fn name(cfg: &Config) -> String {
         format!("{{ Ok : {} }} | {{ Err : {} }}", T::name(cfg), E::name(cfg))
@@ -979,6 +1044,14 @@ impl<T: TS> TS for Vec<T> {
     type OptionInnerType = Self;
     const SHAPE: u64 = shape_of("Vec");
 
+    #[cfg(feature = "java")]
+    fn describe(d: &mut tree::Describer) -> tree::Form
+    where
+        Self: 'static,
+    {
+        tree::Form::List(Box::new(T::describe(d)))
+    }
+
     fn ident(_: &Config) -> String {
         "Array".to_owned()
     }
@@ -1011,6 +1084,14 @@ impl<T: TS, const N: usize> TS for [T; N] {
     type WithoutGenerics = [Dummy; N];
     type OptionInnerType = Self;
     const SHAPE: u64 = shape_of("array").wrapping_add(N as u64);
+
+    #[cfg(feature = "java")]
+    fn describe(d: &mut tree::Describer) -> tree::Form
+    where
+        Self: 'static,
+    {
+        tree::Form::List(Box::new(T::describe(d)))
+    }
 
     fn name(cfg: &Config) -> String {
         if N > cfg.array_tuple_limit() {
@@ -1063,6 +1144,14 @@ impl<K: TS, V: TS, H> TS for HashMap<K, V, H> {
     type OptionInnerType = Self;
     const SHAPE: u64 = shape_of("HashMap");
 
+    #[cfg(feature = "java")]
+    fn describe(d: &mut tree::Describer) -> tree::Form
+    where
+        Self: 'static,
+    {
+        tree::Form::Map(Box::new(K::describe(d)), Box::new(V::describe(d)))
+    }
+
     fn ident(_: &Config) -> String {
         panic!()
     }
@@ -1114,6 +1203,35 @@ impl<I: TS> TS for Range<I> {
     type WithoutGenerics = Range<Dummy>;
     type OptionInnerType = Self;
     const SHAPE: u64 = shape_of("Range");
+
+    fn ident(_: &Config) -> String {
+        "Range".to_owned()
+    }
+
+    #[cfg(feature = "java")]
+    fn describe(d: &mut tree::Describer) -> tree::Form
+    where
+        Self: 'static,
+    {
+        d.define::<Self>(
+            String::new(),
+            |d| vec![I::describe(d)],
+            |d| {
+                let end = |name: &str, form| tree::Field {
+                    name: name.to_owned(),
+                    docs: String::new(),
+                    form,
+                    optional: false,
+                    flat: false,
+                };
+                let form = I::describe(d);
+                tree::Body::Record {
+                    tag: None,
+                    fields: vec![end("start", form.clone()), end("end", form)],
+                }
+            },
+        )
+    }
 
     fn name(cfg: &Config) -> String {
         let name = I::name(cfg);
