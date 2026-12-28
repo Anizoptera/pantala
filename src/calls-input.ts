@@ -1,6 +1,7 @@
 import type { ArrayForm, CallForm } from "./binding";
 import type { Lane } from "./calls-lanes";
 import { arrayKind, byteSpan, elementCount, tag } from "./brands";
+import { ANSWERED, NAMES } from "./calls-numbers";
 import { ownField } from "./own-field";
 
 // Ordinary requests and replies fit without an allocation. Larger ones get their own buffer.
@@ -372,8 +373,6 @@ export function encode(
 // Rust uses zero for a direct callback and a question ID for an async one.
 // Reserve the ID and status up front to avoid copying the payload to prepend them.
 const CALLBACK_HEADER = 5;
-/** Beside the status: the numbers of objects follow, and how many. */
-const NAMES = 4;
 function callbackReply(
   id: number,
   status: "answer" | "failure",
@@ -382,7 +381,7 @@ function callbackReply(
 ): Request {
   // Wasm lends a view at an offset inside the instance's memory.
   new DataView(reply.buffer, reply.byteOffset).setUint32(0, id, true);
-  reply[4] = status === "answer" ? 1 : 0;
+  reply[4] = status === "answer" ? ANSWERED : 0;
   // The shared lane already holds the bytes. Passing its view as an
   // owned request would make Wasm copy the reply onto itself.
   return written === undefined

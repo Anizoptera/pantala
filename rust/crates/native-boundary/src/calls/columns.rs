@@ -13,8 +13,8 @@ use serde_core::ser::{
     self, Impossible, Serialize, SerializeSeq, SerializeStruct, SerializeTuple, Serializer,
 };
 
-/// The first byte of columns. No JSON starts with it.
-const COLUMNS: usize = 1;
+use super::wire::{ABSENT, COLUMNS, LISTS, NOTHING, NULL, NUMBERS, RECORDS, TEXTS, TRUTHS};
+
 /// JavaScript spends longer on setting up columns than on parsing a shorter list.
 const FEWEST_RECORDS: usize = 8;
 /// The same for bare values. JSON has no names to repeat there, so it stays ahead for longer.
@@ -60,7 +60,7 @@ pub fn write(value: &(impl Serialize + ?Sized)) -> Result<Vec<u8>, NoColumns> {
 
 fn encode(whole: &Column) -> Result<Vec<u8>, NoColumns> {
     let mut out = Vec::new();
-    words(&mut out, [COLUMNS, 0])?;
+    words(&mut out, [COLUMNS.into(), 0])?;
     whole.write(&mut out)?;
     Ok(out)
 }
@@ -101,9 +101,9 @@ pub(super) async fn write_list<T: Serialize>(values: &mut [T]) -> Result<Vec<u8>
 #[derive(Clone, Copy)]
 #[repr(u8)]
 enum Gap {
-    Null = 1,
+    Null = NULL,
     /// `skip_serializing_if` left the field out.
-    Absent = 2,
+    Absent = ABSENT,
 }
 
 #[derive(Default)]
@@ -156,14 +156,14 @@ impl Column {
             _ => String::new(),
         };
         let (kind, size) = match &self.values {
-            Values::Unknown => (0, 0),
-            Values::Numbers(_) => (1, 0),
-            Values::Truths(_) => (2, 0),
-            Values::Texts(_, text) => (3, text.len()),
-            Values::Records(..) => (4, keys.len()),
-            Values::Lists(..) => (5, 0),
+            Values::Unknown => (NOTHING, 0),
+            Values::Numbers(_) => (NUMBERS, 0),
+            Values::Truths(_) => (TRUTHS, 0),
+            Values::Texts(_, text) => (TEXTS, text.len()),
+            Values::Records(..) => (RECORDS, keys.len()),
+            Values::Lists(..) => (LISTS, 0),
         };
-        words(out, [kind, self.filled, self.gaps.len(), size])?;
+        words(out, [kind.into(), self.filled, self.gaps.len(), size])?;
         part(out, &self.gaps);
         match &self.values {
             Values::Unknown => {}

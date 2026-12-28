@@ -189,9 +189,9 @@ public final class Service {
     }
     int from = room == null ? reply.arrayOffset() + reply.position() : 0;
     byte[] bytes = room == null ? reply.array() : room.read(length);
-    if (outcome == Library.ERROR) return (T) Outcome.error(read(call.error, bytes, from, length));
+    if (outcome == Numbers.ERROR) return (T) Outcome.error(read(call.error, bytes, from, length));
     String reason = new String(bytes, from, length, Names.UTF_8);
-    if (outcome == Library.REFUSED) throw CallFailed.refused(call.name + " did not run: " + reason);
+    if (outcome == Numbers.REFUSED) throw CallFailed.refused(call.name + " did not run: " + reason);
     throw new CallFailed(
         call.name + " ran, but its answer is lost: " + reason, Effect.UNCERTAIN, null);
   }
@@ -370,7 +370,7 @@ public final class Service {
         String reason = Library.text(room);
         throw new CallFailed(
             call.name + " did not run: " + reason,
-            outcome == Library.REFUSED ? Effect.NONE : Effect.UNCERTAIN,
+            outcome == Numbers.REFUSED ? Effect.NONE : Effect.UNCERTAIN,
             null);
       }
       int number = (int) (long) room.reply.getDouble(0);

@@ -34,7 +34,9 @@ When a fallback copies borrowed memory, check what the callee sees through overl
 
 **Text.** Bun stores a joined text in pieces and `TextEncoder.encode` is then up to 25 times slower, so the pieces are joined first. Deno decodes text of up to 1 MB 2 to 7 times faster when it may replace damage, so only an answer holding U+FFFD is decoded strictly as well.
 
-**Only one version is spoken.** The library and each runtime carry the number of the protocol and compare it while opening. Fingerprints cannot replace that: the Rust crate writes both the library and the table, so the two agree even beside an older npm package or jar, which would then misread bytes in silence. Raise the number with the protocol instead of supporting both sides of a change. A test in `calls.rs` ties it to the bytes of columns and to the codes of native hosts. It cannot see a change in JSON with something beside it, in the code that only WebAssembly uses, or in what a generated table means.
+**Only one version is spoken.** The library and each runtime carry the number of the protocol and compare it while opening. Fingerprints cannot replace that: the Rust crate writes both the library and the table, so the two agree even beside an older npm package or jar, which would then misread bytes in silence. Raise the number with the protocol instead of supporting both sides of a change.
+
+**Every number with a meaning on both sides stands once, in `calls/wire.rs`.** `cargo test` writes the lists of the TypeScript and Java runtimes from it and fails when one was out of date, so commit what it wrote and build the runtimes again. Never type such a number in a runtime: a wrong one can cost nothing but speed, and then no call fails. A second test ties the protocol to these numbers and to the bytes of columns. It cannot see a change in JSON with something beside it or in what a generated table means.
 
 ## Choosing a build
 

@@ -1,33 +1,11 @@
 // What JavaScript and Rust agreed on. The other half is calls.rs.
+import { CALL_BITS } from "./calls-numbers";
 
-/** Raise this with the number in `calls.rs`, which says when and why. */
-export const PROTOCOL = 11;
+export * from "./calls-numbers";
 
-// The low bits of the first argument name a function or one of these requests. The rest name the
-// port. See calls.rs.
-const CALL_BITS = 12;
 export const portCall = (port: number, operation: number) =>
   ((port << CALL_BITS) | operation) >>> 0;
 export const operationOf = (call: number) => call & ((1 << CALL_BITS) - 1);
-export const COLLECT = 0xfff;
-export const RESERVE = 0xffe;
-export const OPEN_PORT = 0xffd;
-export const CLOSE_PORT = 0xffc;
-export const NEXT_EVENT = 0xffb;
-export const CANCEL = 0xffa;
-export const RELEASE_OBJECT = 0xff9;
-export const ANSWER = 0xff8;
-export const CONNECT = 0xff7;
-export const TYPES = 0xff6;
-// What the reply bytes are, in the two low bits of the returned number.
-export const ERROR = 1;
-/** Nothing ran. Above it, the answer was lost after the function ran. */
-export const REFUSED = 2;
-// The first byte of an event. One is an ordinary answer.
-export const ASKED = 2;
-export const STOPPED = 3;
-/** Beside the status of an answer: reply with the next event, and wait a moment for it. */
-export const STAY = 2;
 /** What Deno calls the entry it may wait in. */
 export const WAIT = "wait";
 

@@ -72,6 +72,12 @@ use odd_numbers::WithOddNumbers;
 #[doc(hidden)]
 pub use port::Port;
 pub use stream::Stream;
+#[cfg(target_family = "wasm")]
+use wire::RESERVE;
+use wire::{
+    ANSWER, ANSWERED, BESIDE, CALL_BITS, CANCEL, CLOSE_PORT, COLLECT, CONNECT, NAMES, NEXT_EVENT,
+    OPEN_PORT, PROTOCOL, RELEASE_OBJECT, STAY, TYPES,
+};
 
 mod callback;
 mod cancellation;
@@ -86,6 +92,7 @@ mod port;
 #[cfg(windows)]
 mod stack;
 mod stream;
+mod wire;
 
 #[cfg(feature = "java")]
 pub mod java;
@@ -168,50 +175,17 @@ macro_rules! __java_methods {
     ($($ignored:tt)*) => {};
 }
 
-/// Raise this when the meaning of the bytes or of a generated table changes, together with the same
-/// number in `calls-wire.ts` and `Library.java`. Fingerprints alone cannot protect a caller here: Rust
-/// writes both the library and the table, so they agree even beside an older npm package or jar. The
-/// library therefore says its number when it is opened, and the runtime expects its own.
-const PROTOCOL: u32 = 11;
-
-/// The low bits of the first argument name a function or one of the requests below. The rest name
-/// the port, or zero for a call that needs none.
-const CALL_BITS: u32 = 32 - port::PORT_BITS;
-/// The reply that did not fit.
-const COLLECT: u32 = 0xfff;
-/// Room in a WebAssembly module's own memory. The request length names the size and the capacity
-/// picks the buffer.
-#[cfg(target_family = "wasm")]
-const RESERVE: u32 = 0xffe;
-const OPEN_PORT: u32 = 0xffd;
-const CLOSE_PORT: u32 = 0xffc;
-/// The next event. A request byte of one waits until there is one and leaves it in the queue.
-const NEXT_EVENT: u32 = 0xffb;
-/// Stop a later answer. Replies with whether its function had started.
-const CANCEL: u32 = 0xffa;
-const RELEASE_OBJECT: u32 = 0xff9;
-/// What a JavaScript function answered: the question's number or zero for the innermost direct call,
-/// one byte for success, then JSON or the message it threw.
-const ANSWER: u32 = 0xff8;
-/// The address that runs a JavaScript function on this thread. Sent before the first direct call
-/// can happen, because a host can demand more permission for creating it.
-const CONNECT: u32 = 0xff7;
-/// Which types this library was compiled with, plus the protocol it speaks. Returns the number itself,
-/// not a reply.
-const TYPES: u32 = 0xff6;
-/// Every number from here up is a request.
-const FIRST_REQUEST: u32 = TYPES;
-
 /// What the reply bytes are. Two low bits of the returned number, below the length.
 #[derive(Clone, Copy)]
 #[doc(hidden)]
+#[repr(u8)]
 pub enum Outcome {
     /// The function's value.
     Value = 0,
     /// The `Err` the function returned.
-    Error = 1,
+    Error = wire::ERROR,
     /// A message. The function never started.
-    Refused = 2,
+    Refused = wire::REFUSED,
     /// A message. The function started, but its answer is lost.
     Lost = 3,
 }
@@ -270,9 +244,6 @@ struct Settled {
     bytes: Vec<u8>,
     given: Given,
 }
-
-/// The first byte of JSON with objects and bytes beside it. No JSON and no columns start with it.
-const BESIDE: u8 = 2;
 
 impl Reply<'static> {
     /// A reply that waits for JavaScript to fetch it.
@@ -580,8 +551,8 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
             let (status, bytes) = rest
                 .split_first()
                 .ok_or_else(|| refused("the answer is incomplete"))?;
-            let answer = if status & 1 == 1 {
-                let (names, json) = if status & port::NAMES == 0 {
+            let answer = if status & ANSWERED != 0 {
+                let (names, json) = if status & NAMES == 0 {
                     (&[][..], bytes)
                 } else {
                     bytes
@@ -603,7 +574,7 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
             match (question, port) {
                 (0, _) => port::ANSWERED.set(Some(answer)),
                 (question, Some(port)) => {
-                    let stays = status & port::STAY != 0;
+                    let stays = status & STAY != 0;
                     port.answered(question, answer, stays);
                     if stays {
                         port.next(reply);
@@ -769,7 +740,7 @@ pub unsafe fn answer(
     // A panic must not unwind into the host. State it left behind belongs to the producer.
     let result = catch_unwind(AssertUnwindSafe(|| {
         drop(HELD.take());
-        if call >= FIRST_REQUEST {
+        if call >= TYPES {
             return serve(call, id, request, &mut reply);
         }
         let port = if id == 0 { None } else { port::find(id) };
@@ -922,70 +893,6 @@ mod tests {
 
     fn named<T: TS + 'static>() -> f64 {
         fingerprint(|found| found.visit::<T>())
-    }
-
-    #[derive(serde::Serialize)]
-    struct Everything {
-        number: f64,
-        truth: bool,
-        text: Option<&'static str>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        list: Option<Vec<u8>>,
-    }
-
-    /// Whoever changes these bytes in every language at once passes every other test, and an older
-    /// runtime then misreads them. JSON with bytes beside it holds a random number and is not here.
-    #[test]
-    fn other_bytes_need_another_protocol() {
-        let mut said = Vec::new();
-        for number in [
-            CALL_BITS,
-            COLLECT,
-            OPEN_PORT,
-            CLOSE_PORT,
-            NEXT_EVENT,
-            CANCEL,
-            RELEASE_OBJECT,
-            ANSWER,
-            CONNECT,
-            TYPES,
-        ] {
-            said.extend(number.to_le_bytes());
-        }
-        said.extend(
-            [
-                Outcome::Value,
-                Outcome::Error,
-                Outcome::Refused,
-                Outcome::Lost,
-            ]
-            .map(|o| o as u8),
-        );
-        said.extend([
-            port::DONE,
-            port::ASKED,
-            port::STOPPED,
-            port::STAY,
-            port::NAMES,
-            BESIDE,
-        ]);
-        let rows: Vec<_> = (0..8_u8)
-            .map(|row| Everything {
-                number: f64::from(row) / 2.0,
-                truth: row % 2 == 0,
-                text: (row != 3).then_some("é"),
-                list: (row != 5).then(|| vec![row; 2]),
-            })
-            .collect();
-        said.extend(columns::write(&rows).expect("rows have columns"));
-        let sum = said.iter().fold(0xcbf2_9ce4_8422_2325_u64, |sum, byte| {
-            (sum ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3)
-        });
-        assert_eq!(
-            (PROTOCOL, sum),
-            (11, 7_157_784_835_582_214_252),
-            "The bytes on the wire changed. Raise PROTOCOL here, in calls-wire.ts and in Library.java, then record both numbers"
-        );
     }
 
     #[test]

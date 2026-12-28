@@ -109,7 +109,7 @@ public abstract class ValueReader {
 
   static ValueReader of(byte[] reply, int from, int end, Library library) {
     ValueReader reader =
-        from < end && reply[from] == ColumnReader.COLUMNS
+        from < end && reply[from] == Numbers.COLUMNS
             ? new ColumnReader(reply, from, end)
             : new JsonReader(reply, from, end);
     reader.library = library;

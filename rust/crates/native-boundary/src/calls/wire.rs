@@ -1,0 +1,192 @@
+//! Every number that means something on the other side. The clients get theirs from this list: a test
+//! writes `src/calls-numbers.ts` and `java/src/nativeboundary/Numbers.java`.
+
+macro_rules! numbers {
+    ($(
+        $(#[doc = $doc:literal])*
+        $(#[cfg_attr($($condition:tt)*)])?
+        $name:ident: $type:ty = $value:literal;
+    )*) => {
+        $(
+            $(#[doc = $doc])*
+            $(#[cfg_attr($($condition)*)])?
+            pub(super) const $name: $type = $value;
+        )*
+
+        /// The comment, the name, the number as written and its value.
+        #[cfg(test)]
+        const NUMBERS_SAID: &[(&[&str], &str, &str, u32)] =
+            &[$((&[$($doc),*], stringify!($name), stringify!($value), $value)),*];
+    };
+}
+
+numbers! {
+    /// Raise this when the meaning of the bytes or of a generated table changes. Fingerprints alone
+    /// cannot protect a caller here: Rust writes both the library and the table, so they agree even
+    /// beside an older npm package or jar. The library therefore says its number when it is opened,
+    /// and the runtime expects its own.
+    PROTOCOL: u32 = 11;
+
+    /// The low bits of the first argument name a function or one of the requests below. The rest name
+    /// the port, or zero for a call that needs none.
+    CALL_BITS: u32 = 12;
+    /// Request: the reply that did not fit.
+    COLLECT: u32 = 0xfff;
+    /// Request: room in a WebAssembly module's own memory. The request length names the size and the
+    /// capacity picks the buffer.
+    #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
+    RESERVE: u32 = 0xffe;
+    /// Request: a port for objects, later answers and questions.
+    OPEN_PORT: u32 = 0xffd;
+    /// Request: drop everything the port keeps.
+    CLOSE_PORT: u32 = 0xffc;
+    /// Request: the next event. A first byte of one waits until there is one and leaves it in the queue.
+    NEXT_EVENT: u32 = 0xffb;
+    /// Request: stop a later answer. Replies with whether its function had started.
+    CANCEL: u32 = 0xffa;
+    /// Request: drop one object.
+    RELEASE_OBJECT: u32 = 0xff9;
+    /// Request: what a function of the caller answered. The question's number or zero for the
+    /// innermost direct call, one byte of status, then JSON or the message it threw.
+    ANSWER: u32 = 0xff8;
+    /// Request: take the address that runs a function of the caller on this thread. Sent before the
+    /// first direct call can happen, because a host can demand more permission for creating it.
+    CONNECT: u32 = 0xff7;
+    /// Request: which types this library was compiled with, plus the protocol it speaks. Returns the
+    /// number itself, not a reply. Every number from here up is a request.
+    TYPES: u32 = 0xff6;
+
+    /// Outcome, in the two low bits of the returned number: the `Err` the function returned. Zero is
+    /// its value.
+    ERROR: u8 = 1;
+    /// Outcome: a message, and nothing ran. Above it, the answer was lost after the function ran.
+    REFUSED: u8 = 2;
+
+    /// First byte of an event: a later answer.
+    DONE: u8 = 1;
+    /// First byte of an event: a question to a function of the caller.
+    ASKED: u8 = 2;
+    /// First byte of an event: cancelled work has ended.
+    STOPPED: u8 = 3;
+
+    /// Status of an answer: the function returned. Without it, it threw.
+    ANSWERED: u8 = 1;
+    /// Beside the status of an answer: reply with the next event, and wait a moment for it.
+    STAY: u8 = 2;
+    /// Beside the status of an answer: how many objects it names and their numbers follow.
+    NAMES: u8 = 4;
+
+    /// First byte of columns. No JSON starts with it.
+    COLUMNS: u8 = 1;
+    /// First byte of JSON with objects and bytes beside it. No JSON and no columns start with it.
+    BESIDE: u8 = 2;
+    /// Kind of a column: no row has a value.
+    NOTHING: u8 = 0;
+    /// Kind of a column.
+    NUMBERS: u8 = 1;
+    /// Kind of a column.
+    TRUTHS: u8 = 2;
+    /// Kind of a column.
+    TEXTS: u8 = 3;
+    /// Kind of a column.
+    RECORDS: u8 = 4;
+    /// Kind of a column.
+    LISTS: u8 = 5;
+    /// Why a row has no value.
+    NULL: u8 = 1;
+    /// Why a row has no value: `skip_serializing_if` left the field out.
+    ABSENT: u8 = 2;
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, path::Path};
+
+    use super::{super::columns, NUMBERS_SAID, PROTOCOL};
+
+    /// A client with a wrong number can lose answers, or only speed, without an error.
+    #[test]
+    fn clients_have_these_numbers() {
+        let list = |indent: &str, declare: &str| {
+            let mut all = String::new();
+            for (comment, name, number, _) in NUMBERS_SAID {
+                all += &match comment {
+                    [line] => format!("{indent}/**{line} */\n"),
+                    lines => format!(
+                        "{indent}/**\n{}{indent} */\n",
+                        lines
+                            .iter()
+                            .map(|line| format!("{indent} *{line}\n"))
+                            .collect::<String>()
+                    ),
+                };
+                all += &format!("{indent}{declare} {name} = {number};\n");
+            }
+            all
+        };
+        let from = "// Written by `cargo test` from calls/wire.rs. Change the numbers there.\n";
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let mut changed = Vec::new();
+        for (file, text) in [
+            (
+                "src/calls-numbers.ts",
+                format!("{from}\n{}", list("", "export const")),
+            ),
+            (
+                "java/src/nativeboundary/Numbers.java",
+                format!(
+                    "{from}package nativeboundary;\n\nfinal class Numbers {{\n{}\n  private Numbers() {{}}\n}}\n",
+                    list("  ", "static final int")
+                ),
+            ),
+        ] {
+            let path = root.join(file);
+            if fs::read_to_string(&path).ok().as_ref() != Some(&text) {
+                fs::write(&path, text).unwrap();
+                changed.push(file);
+            }
+        }
+        assert!(
+            changed.is_empty(),
+            "{changed:?} had other numbers and are written anew. Build the clients again and commit both files"
+        );
+    }
+
+    #[derive(serde::Serialize)]
+    struct Everything {
+        number: f64,
+        truth: bool,
+        text: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        list: Option<Vec<u8>>,
+    }
+
+    /// Whoever changes these bytes in every language at once passes every other test, and an older
+    /// runtime then misreads them. JSON with bytes beside it holds a random number and is not here.
+    #[test]
+    fn other_bytes_need_another_protocol() {
+        let mut said = Vec::new();
+        for (_, name, _, number) in NUMBERS_SAID {
+            if *name != "PROTOCOL" {
+                said.extend(number.to_le_bytes());
+            }
+        }
+        let rows: Vec<_> = (0..8_u8)
+            .map(|row| Everything {
+                number: f64::from(row) / 2.0,
+                truth: row % 2 == 0,
+                text: (row != 3).then_some("é"),
+                list: (row != 5).then(|| vec![row; 2]),
+            })
+            .collect();
+        said.extend(columns::write(&rows).expect("rows have columns"));
+        let sum = said.iter().fold(0xcbf2_9ce4_8422_2325_u64, |sum, byte| {
+            (sum ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3)
+        });
+        assert_eq!(
+            (PROTOCOL, sum),
+            (11, 3_329_039_757_514_128_514),
+            "The bytes on the wire changed. Raise PROTOCOL, then record both numbers here"
+        );
+    }
+}

@@ -91,7 +91,7 @@ final class Lending {
       Object value;
       try {
         room.reply(length);
-        lending.carrier.call(Library.COLLECT, room.requestAddress, 0, room.replyAddress, room.capacity);
+        lending.carrier.call(Numbers.COLLECT, room.requestAddress, 0, room.replyAddress, room.capacity);
         byte[] bytes = room.read(length);
         value = lent.function.run(lent.read(ValueReader.of(bytes, 0, length, lending.library)));
         lending.answer(room, 0, lent.value, value);
@@ -152,10 +152,6 @@ final class Lending {
     lent.function.start(read, answer);
   }
 
-  private static final int ANSWERED = 1;
-  /** The numbers of objects follow, and how many. */
-  private static final int NAMES = 4;
-
   /** Rust takes hold of the objects as the answer arrives, because it reads the answer later. */
   private void answer(Room room, int question, Codec<Object> codec, Object value) {
     ValueWriter writer = room.writer;
@@ -166,13 +162,13 @@ final class Lending {
       int named = writer.uses.size();
       int head = 5 + (named == 0 ? 0 : 4 + 4 * named);
       ByteBuffer request = room.request(Math.addExact(head, writer.framed()));
-      request.putInt(question).put((byte) (named == 0 ? ANSWERED : ANSWERED | NAMES));
+      request.putInt(question).put((byte) (named == 0 ? Numbers.ANSWERED : Numbers.ANSWERED | Numbers.NAMES));
       if (named != 0) {
         request.putInt(named);
         for (RustObject.Hold use : writer.uses) request.putInt(use.id);
       }
       writer.frame(request);
-      library.send(carrier, room, Library.ANSWER, request.position());
+      library.send(carrier, room, Numbers.ANSWER, request.position());
     } finally {
       writer.giveUses();
     }

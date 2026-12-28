@@ -8,8 +8,7 @@ import java.util.Arrays;
  * out. A list that starts with a secret number stands for something JSON has no word for.
  */
 final class JsonReader extends ValueReader {
-  /** The first byte of JSON with something beside it, and the length of what precedes the JSON. */
-  private static final byte BESIDE = 2;
+  /** What precedes JSON with something beside it. */
   private static final int HEADER = 16;
 
   private final byte[] json;
@@ -29,7 +28,7 @@ final class JsonReader extends ValueReader {
   JsonReader(byte[] reply, int from, int end) {
     json = reply;
     last = end;
-    packed = from < end && reply[from] == BESIDE;
+    packed = from < end && reply[from] == Numbers.BESIDE;
     if (packed) {
       at = from + HEADER;
       this.end = at + word(reply, from + 4);

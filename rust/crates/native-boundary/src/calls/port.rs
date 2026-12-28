@@ -16,7 +16,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{Cancellation, Failure, Outcome, Reply, Settled, held::Given, pool, refused};
+use super::{
+    Cancellation, Failure, Outcome, Reply, Settled,
+    held::Given,
+    pool, refused,
+    wire::{ASKED, CALL_BITS, DONE, STOPPED},
+};
 
 #[cfg(test)]
 mod tests;
@@ -174,15 +179,6 @@ pub(super) type NamedObject = (u32, Arc<dyn Any + Send + Sync>);
 /// The answer of a JavaScript function, or the message it threw.
 pub(super) type Answer = Result<Returned, String>;
 
-/// First byte of an event.
-pub(super) const DONE: u8 = 1;
-pub(super) const ASKED: u8 = 2;
-pub(super) const STOPPED: u8 = 3;
-/// Beside the status of an answer: JavaScript takes the next event with it.
-pub(super) const STAY: u8 = 2;
-/// Beside the status of an answer: the numbers of its objects follow, and how many.
-pub(super) const NAMES: u8 = 4;
-
 /// What JavaScript learns when it cancels a call.
 pub(super) struct Stopped {
     /// Whether the function may have taken effect.
@@ -245,7 +241,7 @@ thread_local!(static OWNED: RefCell<Owned> = RefCell::default());
 const LOOK_UP: Duration = Duration::from_millis(250);
 
 /// Port numbers share a `u32` with the call number.
-pub(super) const PORT_BITS: u32 = 20;
+const PORT_BITS: u32 = 32 - CALL_BITS;
 
 fn address(request: &[u8]) -> Result<usize, Failure> {
     let bytes = request.first_chunk::<8>();

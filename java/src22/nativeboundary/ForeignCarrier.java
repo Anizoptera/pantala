@@ -26,6 +26,9 @@ final class ForeignCarrier extends Carrier {
   private final MethodHandle entry;
 
   ForeignCarrier(String file, String symbol) {
+    // The signature passes addresses as 64-bit numbers. JNA passes them at the width of the machine.
+    if (ValueLayout.ADDRESS.byteSize() != 8)
+      throw new UnsatisfiedLinkError("java.lang.foreign is used on 64-bit machines only");
     // Rust threads run code of the library until the program ends, so it stays loaded.
     MemorySegment address =
         SymbolLookup.libraryLookup(file, Arena.global())

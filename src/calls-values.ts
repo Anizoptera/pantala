@@ -1,19 +1,20 @@
 // Turns the columns of calls/columns.rs into the values JSON would have given.
+import {
+  ABSENT,
+  BESIDE,
+  COLUMNS,
+  LISTS,
+  NOTHING,
+  NULL,
+  NUMBERS,
+  RECORDS,
+  TEXTS,
+  TRUTHS,
+} from "./calls-numbers";
 import { ownField } from "./own-field";
 
-/** The first byte of columns. No JSON starts with it. */
-const COLUMNS = 1;
-/** The first byte of JSON with something beside it, and the length of what precedes the JSON. */
-const BESIDE = 2;
+/** What precedes JSON with something beside it. */
 const HEADER = 16;
-const NUMBERS = 1;
-const TRUTHS = 2;
-const TEXTS = 3;
-const RECORDS = 4;
-const LISTS = 5;
-/** Why a row has no value. */
-const NULL = 1;
-const ABSENT = 2;
 
 // A leading BOM is data. Replacement decoding would turn damage into an
 // apparently valid field name or value that the producer never sent.
@@ -180,7 +181,7 @@ export function* readColumns(bytes: Uint8Array): Steps<unknown> {
         }
         return yield* splitColumn(cells, lengths);
       }
-      case 0:
+      case NOTHING:
         if (filled) invalidReply();
         return [];
       default:

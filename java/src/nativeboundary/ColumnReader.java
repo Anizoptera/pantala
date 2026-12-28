@@ -1,5 +1,7 @@
 package nativeboundary;
 
+import static nativeboundary.Numbers.*;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -9,17 +11,6 @@ import java.util.List;
  * order, so each column only remembers how far it was read.
  */
 final class ColumnReader extends ValueReader {
-  /** The first byte of columns. No JSON starts with it. */
-  static final byte COLUMNS = 1;
-  private static final int NUMBERS = 1;
-  private static final int TRUTHS = 2;
-  private static final int TEXTS = 3;
-  private static final int RECORDS = 4;
-  private static final int LISTS = 5;
-  /** Why a row has no value. */
-  private static final int NULL = 1;
-  private static final int ABSENT = 2;
-
   private final byte[] reply;
   private int from;
   private final int end;
@@ -97,7 +88,7 @@ final class ColumnReader extends ValueReader {
       if (filled != column.filled) throw invalid();
     }
     switch (column.kind) {
-      case 0:
+      case NOTHING:
         if (column.filled != 0) throw invalid();
         break;
       case NUMBERS:

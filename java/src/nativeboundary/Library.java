@@ -1,5 +1,7 @@
 package nativeboundary;
 
+import static nativeboundary.Numbers.*;
+
 import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -20,27 +22,6 @@ import java.util.concurrent.locks.ReentrantLock;
  * may use it. Close it to let Rust drop everything it keeps for this program.
  */
 public final class Library implements AutoCloseable {
-  /** Raise this with the number in calls.rs, which says when and why. */
-  private static final int PROTOCOL = 11;
-  // What Java and Rust agreed on. The other half is calls.rs. The low bits of the first argument
-  // name a function or one of these requests, and the rest name the port.
-  private static final int CALL_BITS = 12;
-  static final int COLLECT = 0xfff;
-  private static final int OPEN_PORT = 0xffd;
-  private static final int CLOSE_PORT = 0xffc;
-  private static final int NEXT_EVENT = 0xffb;
-  private static final int CANCEL = 0xffa;
-  private static final int RELEASE_OBJECT = 0xff9;
-  static final int ANSWER = 0xff8;
-  private static final int CONNECT = 0xff7;
-  private static final int TYPES = 0xff6;
-  // What the reply bytes are, in the two low bits of the returned number.
-  static final int ERROR = 1;
-  /** Nothing ran. Above it, the answer was lost after the function ran. */
-  static final int REFUSED = 2;
-  /** The first byte of an event. One is an ordinary answer. */
-  private static final byte ASKED = 2;
-  private static final byte STOPPED = 3;
   /** Larger answers are read away from the thread that brings them. */
   private static final int LARGE = 16_384;
 
