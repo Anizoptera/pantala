@@ -27,6 +27,19 @@ import { shapes } from "./shapes.ts";
 
 const deno = "Deno" in globalThis;
 const node = !deno && !("Bun" in globalThis);
+const windows = process.platform === "win32";
+
+/** What a native build answers. A Wasm build says "wasm" or nothing. */
+export const family = windows ? "windows" : "unix";
+
+/** Windows keeps the file of a loaded library until the process ends. */
+function remove(file: string) {
+  try {
+    rmSync(file, { force: true });
+  } catch (error) {
+    if (!windows) throw error;
+  }
+}
 
 const states = ["left out", "missing", "broken", "good"] as const;
 type State = (typeof states)[number];
@@ -127,7 +140,7 @@ function checkEveryChange(files: Files, seed: number) {
   try {
     for (let step = 0; step < 30; step++) {
       const build = moves[draw(moves.length)]!;
-      if (draw(3) === 0) {
+      if (draw(3) === 0 && !(windows && loaded && build === "native")) {
         here[build] = !here[build];
         if (build === "native") {
           if (here.native) copyFileSync(files.native, copy);
@@ -148,7 +161,7 @@ function checkEveryChange(files: Files, seed: number) {
         );
         continue;
       }
-      const native = words.build() === "unix";
+      const native = words.build() === family;
       assert(native ? loaded || here.native : !loaded && (module || here.wasm), said);
       // Only a library that was missing before may be passed over now.
       assert(native || missed || !here.native, said);
@@ -159,7 +172,7 @@ function checkEveryChange(files: Files, seed: number) {
       if (draw(4) === 0) assert.throws(() => words.countWords("stop"), said);
     }
   } finally {
-    if (here.native) rmSync(copy);
+    if (here.native) remove(copy);
   }
 }
 
@@ -211,7 +224,7 @@ export async function checkEveryChoice(
       assert.equal(await other.value.longestWord("ccc d"), "ccc");
       other.value.close();
     } finally {
-      for (const path of [link, first, second]) rmSync(path, { force: true });
+      for (const path of [link, first, second]) remove(path);
     }
   }
   // A supplier can consume a one-shot resource. Only a later public call
@@ -277,7 +290,7 @@ export async function checkEveryChoice(
     }
     await checkEveryCombination(files, withheld);
   } finally {
-    if (addon) rmSync(noAddon);
+    if (addon) remove(noAddon);
   }
   if (!withheld.length) for (let seed = 1; seed <= 20; seed++) checkEveryChange(files, seed);
 }

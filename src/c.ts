@@ -124,7 +124,8 @@ export type CFunction = {
   /** Run on another thread and return a promise. The buffers belong to C until it settles. */
   readonly later?: true;
   /**
-   * Give back `{ value, errno }`. It is 0 if C reported no error. Only Bun can read it safely. Any
+   * Give back `{ value, errno }`. It is 0 if C reported no error. On Windows this is the code that
+   * `GetLastError` gives. Only Bun can read it safely. Any
    * other host needs a Rust function around the call.
    */
   readonly errno?: true;
@@ -526,9 +527,7 @@ export function cLibrary<const D extends CDeclarations>(
         "Export a Rust function around " +
           name +
           " that returns errno too. " +
-          (later
-            ? "A later call cannot give it."
-            : "Only Bun on Linux and macOS can read it here."),
+          (later ? "A later call cannot give it." : "Only Bun can read it here."),
       );
     const prepared = prepare(args);
     if (later && prepared.types.some((type) => isCallback(type) && !type.keep))

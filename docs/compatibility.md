@@ -26,11 +26,17 @@ Compare `cLibrary` with [Bun](https://bun.com/docs/runtime/ffi), [Node.js](https
 | Memory | Variables, copies, live views, addresses, text the caller frees |
 | Calls | On this thread or another one, with extra arguments after `...` |
 | Callbacks | During the call, kept until close or until the caller gives one up, or from any thread. `null` for none |
-| Errors | `errno` with the answer of the same call, on Bun |
+| Errors | `errno`, or `GetLastError` on Windows, with the answer of the same call, on Bun |
 
-What a host refuses is in the [README's table](../README.md#call-a-c-library). The routine Linux check uses glibc. The [C client](../scripts/c-client.mts) passed on Bun in Alpine images for arm64 and x64, read 2026-12-28. **Nothing has run on Windows.** The Rust side compiles for `x86_64-pc-windows-gnu` and no more is known. A Rust function around the C call works everywhere, because the Rust compiler knows the target.
+What a host refuses is in the [README's table](../README.md#call-a-c-library). The routine Linux check uses glibc. The [C client](../scripts/c-client.mts) passed on Bun in Alpine images for arm64 and x64, read 2026-12-28. A Rust function around the C call works everywhere, because the Rust compiler knows the target.
 
 Nothing can check a C declaration against the library. For Rust use a generated service, which can.
+
+## Windows
+
+The C, service, worker, idle, Wasm and Blood clients pass on Windows 10 x64 with Bun 1.5.0, Node.js 26.15.1 and Deno 2.9.9, read 2026-12-28. The service ran over FFI, as an addon and with both Wasm targets. The library was a debug build for `x86_64-pc-windows-gnu`, made on a Mac. No check repeats this, so run the clients there again before a release. Unknown are a build for `x86_64-pc-windows-msvc`, Windows on ARM and frame times.
+
+For the `gnu` target napi-rs looks for a `libnode.dll` in `LIBNODE_PATH` while building. An empty one is enough, because the addon finds the functions of its host when it loads.
 
 ## WebAssembly
 
@@ -82,9 +88,9 @@ A reference shows what callers need. It never makes its interface a requirement.
 | Unions and arrays behind a struct (Koffi) | One `struct` per member over the same bytes. The array is the rest of the buffer | The caller already knows which member holds. By value a union needs a Rust function. | [`halve`, `append`](../scripts/c-client.mts) |
 | Text the caller frees (Koffi disposable types) | Declare the result as `pointer`, read it with `copyMemory`, then call its `free` | Only the library knows which function frees it. A returned `cstring` is never freed. | [`strdup`](../scripts/c-client.mts) |
 | Prototype text, load flags and x86 calling conventions (Koffi) | Typed declarations. The runtime opens the library its own way | TypeScript derives each method from the declaration. The conventions differ only on 32-bit x86, which none of the three hosts offers. | nothing to run |
-| UTF-16 text (Koffi `str16`) | For a little-endian terminated input use `bytes` with `Buffer.from(text + "\0", "utf16le")` | Counts are in units. C stops at the first zero. `copyMemory` reads returned text and its owner frees it. Windows is untested. | nothing to run |
+| UTF-16 text (Koffi `str16`) | For a little-endian terminated input use `bytes` with `Buffer.from(text + "\0", "utf16le")` | Counts are in units. C stops at the first zero. `copyMemory` reads returned text and its owner frees it. `GetModuleFileNameW`, `GetCommandLineW` and `SetEnvironmentVariableW` kept accents on Windows. | nothing to run |
 | Variadic C functions (Koffi) | One declaration per list of extra arguments, `"..."` before them. For floats export a Rust function around the call | On x64 C wants the number of floats in a register, and no runtime promises to set it. The Rust compiler does. | [`gather`](../scripts/c-client.mts), `printNumbers` |
-| `errno` beside the answer (node-ffi-rs) or from a second call (Koffi) | `errno: true` on Bun. Elsewhere a Rust function around the call that returns both | A second call read a wrong one 6 times in 400,000 on Bun 1.5.0, and never on Node 26.15.1 or Deno 2.9.9 (macOS arm64). Only capture on the calling thread before intervening work preserves the pair. | `accessError`, [`closeFile`](../scripts/c-client.mts) |
+| `errno` beside the answer (node-ffi-rs) or from a second call (Koffi) | `errno: true` on Bun. Elsewhere a Rust function around the call that returns both | A second call read a wrong one 6 times in 400,000 on Bun 1.5.0, and never on Node 26.15.1 or Deno 2.9.9 (macOS arm64). `GetLastError` was wrong 2 times in 200,000 on Bun, once on Node and never on Deno (Windows x64). Only capture on the calling thread before intervening work preserves the pair. | `accessError`, [`closeFile`](../scripts/c-client.mts) |
 | An object that borrows from another ([Diplomat](https://github.com/rust-diplomat/diplomat/blob/20f6243e/book/src/lifetimes.md)) | The child owns a `Held` of its parent | JavaScript has no lifetimes. The parent lives as long as the child, whichever is closed first. | `openRemote` |
 | Events that Rust sends to every listener (Tauri Specta) | A `Stream` per listener, fed from a channel | Each reader has its own pace and ends on its own. | `make_numbers` |
 | WASI files and threads (napi-rs through [emnapi](https://github.com/toyobayashi/emnapi)) | Refused inside the module, call by call | A browser has no files, and threads need shared memory, which a page only gets with special headers. Open one instance per worker, or use the native build. | `machine` |

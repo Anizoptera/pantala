@@ -17,6 +17,7 @@ process.exitCode = 1;
 
 const [file] = process.argv.slice(2);
 assert(file);
+const platform: string = process.platform;
 const host =
   "Deno" in globalThis ? "deno" : typeof process.versions.bun === "string" ? "bun" : "node";
 async function open<T extends object>(binding: Parameters<typeof openService<T>>[0]) {
@@ -452,9 +453,13 @@ if (host === "bun") {
 
 // The system finds its own library by name.
 const libc = await open(
-  cLibrary(process.platform === "darwin" ? "libSystem.B.dylib" : "libc.so.6", {
+  cLibrary({ darwin: "libSystem.B.dylib", win32: "msvcrt.dll" }[platform] ?? "libc.so.6", {
     strlen: { args: ["cstring"], returns: "usize" },
-    strdup: { args: ["cstring"], returns: "pointer" },
+    strdup: {
+      symbol: platform === "win32" ? "_strdup" : "strdup",
+      args: ["cstring"],
+      returns: "pointer",
+    },
     lengthAt: { symbol: "strlen", args: ["pointer"], returns: "usize" },
     free: { args: ["pointer"], returns: "void" },
     qsort: {
@@ -641,6 +646,29 @@ if (host === "bun") {
   for (const stored of new Float64Array([7, 2 ** 32 - 1]))
     assert.deepEqual(echo.echo_u32(stored), { value: stored, errno: 0 });
   echo.close();
+  // The error code of Windows belongs to its system calls. Something may read it in between.
+  if (platform === "win32") {
+    const release = { symbol: "CloseHandle", args: ["pointer"], returns: "i32" } as const;
+    const kernel = await open(
+      cLibrary("kernel32.dll", {
+        closeHandle: { ...release, errno: true },
+        openEvent: {
+          symbol: "CreateEventW",
+          args: ["pointer", "i32", "i32", "pointer"],
+          returns: "pointer",
+        },
+      }),
+    );
+    for (let i = 0; i < 20_000; i++)
+      assert.deepEqual(kernel.closeHandle(0x7ffffff0n), { value: 0, errno: 6 });
+    assert.deepEqual(kernel.closeHandle(kernel.openEvent(null, 0, 0, null)), {
+      value: 1,
+      errno: 0,
+    });
+    kernel.close();
+  }
+}
+if (host === "bun" && platform !== "win32") {
   const reporting = await open(cLibrary(system, { closeFile: failing, openFile: opening }));
   for (let i = 0; i < 20_000; i++) {
     assert.deepEqual(reporting.closeFile(-1), { value: -1, errno: 9 });
@@ -651,7 +679,8 @@ if (host === "bun") {
   assert.equal(real.errno, 0);
   assert.deepEqual(reporting.closeFile(real.value), { value: 0, errno: 0 });
   reporting.close();
-} else assert.throws(() => cLibrary(system, { closeFile: failing }), /Rust function/);
+} else if (host !== "bun")
+  assert.throws(() => cLibrary(system, { closeFile: failing }), /Rust function/);
 
 // A missing symbol fails while opening, and a closed library answers nothing.
 const missing = await openService(cLibrary(file, { absent: { args: [], returns: "void" } }));

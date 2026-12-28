@@ -36,7 +36,7 @@ import { documentTools } from "./documentTools.ts";
 // @ts-ignore The import exists only there.
 import type { DocumentTools } from "./documentTools.ts";
 import { checkBridgeShapes } from "./bridge-shapes-client.mts";
-import { checkEveryChoice } from "./every-choice.mts";
+import { checkEveryChoice, family } from "./every-choice.mts";
 import { checkEveryEnding } from "./every-ending.mts";
 // @ts-ignore The import exists only there.
 import { lifeCycles } from "./lifeCycles.ts";
@@ -978,9 +978,10 @@ if (addonFile) {
   const answers = await Promise.all(
     Array.from({ length: 3000 }, (_, at) => accessError(paths[at % 3]!)),
   );
-  // 0, ENOENT and ENOTDIR.
+  // Success, no such file, and a file where a folder is needed, which Windows calls a missing path.
+  const codes = [0, 2, process.platform === "win32" ? 3 : 20];
   for (const [at, answer] of answers.entries())
-    assert.deepEqual(answer, { ok: true, value: [0, 2, 20][at % 3] });
+    assert.deepEqual(answer, { ok: true, value: codes[at % 3] });
   opened.value.close();
 }
 
@@ -1283,7 +1284,7 @@ async function routeOf(binding: Parameters<typeof openService>[0]) {
     wordTools,
     offerBuilds(wordTools, { native: file, wasm: readModule }),
   );
-  assert.equal(either.build(), "unix");
+  assert.equal(either.build(), family);
   assert.throws(() => offerBuilds(wordTools, {}), TypeError);
   // Unreadable bytes fail this open and name the file. Deno can refuse before it looks.
   const unread = await openService(
@@ -1300,7 +1301,7 @@ if (!scoped) await checkEveryChoice(file, moduleFile, addonFile);
   const words = nativeCalls(file, wordTools);
   const module = wasmCalls(moduleBytes, wordTools);
   const tools = statelessService(wordTools, prefer(words, module));
-  assert.equal(tools.build(), "unix");
+  assert.equal(tools.build(), family);
   assert.equal(await tools.longestWord("a bbb cc"), "bbb");
   // A clean native refusal permits Wasm. A trap requires a fresh instance on the next call.
   const portable = statelessService(wordTools, nativeCalls(file + ".missing", wordTools), module);
@@ -1356,7 +1357,7 @@ if (!scoped) await checkEveryChoice(file, moduleFile, addonFile);
     await assert.rejects(document.value.nextLine(), { effect: "none", message: /permission/i });
     await assert.rejects(chunks.next(), { effect: "none", message: /permission/i });
     held.value.close();
-    assert.notEqual(tools.build(), "unix");
+    assert.notEqual(tools.build(), family);
     assert.equal(await tools.longestWord("a bbb cc"), "bbb");
   }
 }

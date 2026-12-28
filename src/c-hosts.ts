@@ -91,13 +91,11 @@ function bunHost(): Host {
       }) as unknown as RawFunction;
     },
     // A runtime can change errno between two calls, so one compiled function calls and reads.
-    ...(process.platform !== "win32" && {
-      withErrno(address, wanted) {
-        const saved = new Int32Array(1);
-        const enter = compiled(ffi, address, wanted, saved);
-        return [enter, () => saved[0]!];
-      },
-    }),
+    withErrno(address, wanted) {
+      const saved = new Int32Array(1);
+      const enter = compiled(ffi, address, wanted, saved);
+      return [enter, () => saved[0]!];
+    },
     callback(_, { args, returns, anyThread }, run) {
       const callback = new ffi.JSCallback(run, {
         ...bunSignature({ args, returns }),
@@ -163,14 +161,25 @@ function halvesFit({ args, returns }: RawSignature): boolean {
   });
 }
 
-/** Where C keeps errno for the calling thread. */
-function errnoPlace({ dlopen }: typeof import("bun:ffi")) {
-  const apple = process.platform === "darwin";
-  const type = { args: [], returns: "ptr" } as const;
-  const { symbols } = apple
-    ? dlopen("/usr/lib/libSystem.B.dylib", { __error: type })
-    : dlopen("libc.so.6", { __errno_location: type });
-  return (Object.values(symbols)[0] as unknown as { ptr: number }).ptr;
+/**
+ * C that clears the error code of the calling thread, and C that reads it. On Windows that is the code
+ * of the system, as in the standard library of Rust. The C library there keeps an errno of its own.
+ */
+function errnoOf({ dlopen }: typeof import("bun:ffi")): readonly [clear: string, read: string] {
+  const find = (file: string, name: string) => {
+    const symbols: object = dlopen(file, { [name]: { args: [], returns: "ptr" } }).symbols;
+    return (Object.values(symbols)[0] as { ptr: number }).ptr + "ull";
+  };
+  if (process.platform === "win32")
+    return [
+      "((void (*)(int))" + find("kernel32.dll", "SetLastError") + ")(0); ",
+      "((int (*)(void))" + find("kernel32.dll", "GetLastError") + ")()",
+    ];
+  const place =
+    process.platform === "darwin"
+      ? find("/usr/lib/libSystem.B.dylib", "__error")
+      : find("libc.so.6", "__errno_location");
+  return ["int *place = ((int *(*)(void))" + place + ")(); *place = 0; ", "*place"];
 }
 
 /**
@@ -259,10 +268,10 @@ function compiled(
   if (saved) {
     // Its own memory no longer moves once something has asked for the buffer.
     void saved.buffer;
-    source += "int *place = ((int *(*)(void))" + errnoPlace(ffi) + "ull)(); *place = 0; ";
+    const [clear, read] = errnoOf(ffi);
     // On x64 this compiler cuts an address written as a constant to 32 bits.
-    source += "int *saved = (int *)" + ffi.ptr(saved) + "ull; ";
-    after = "*saved = *place; ";
+    source += "int *saved = (int *)" + ffi.ptr(saved) + "ull; " + clear;
+    after = "*saved = " + read + "; ";
   }
   if (answerHalves) {
     // The function also left a float behind. Only its register tells which one.
@@ -337,25 +346,28 @@ type CallsByAddress = DynamicLibrary & {
 function nodeHost(): Host {
   const ffi = nodeFfi();
   if (!ffi) throw new Error("Start Node with FFI enabled.");
+  // Calling by address belongs to no library. Any open one can do it: the process itself, which
+  // Windows does not offer, or a library that every Windows process has loaded.
   let own: CallsByAddress | undefined;
+  const anyLibrary = (): CallsByAddress =>
+    (own ??= new ffi.DynamicLibrary(process.platform === "win32" ? "kernel32.dll" : null));
   return {
     signature: nodeSignature,
     dataAddress: ({ node }, symbol) => (node as DynamicLibrary).getSymbol(symbol),
     at(address, wanted) {
-      // Calling by address belongs to no library, so ask through the process itself.
-      own ??= new ffi.DynamicLibrary(null) as CallsByAddress;
-      if (!own.toFunction)
+      const library = anyLibrary();
+      if (!library.toFunction)
         throw new Error(
           "This Node version cannot call a function by its address. Update Node or call an exported function.",
         );
-      return own.toFunction(address, nodeSignature(wanted));
+      return library.toFunction(address, nodeSignature(wanted));
     },
     callback(opened, { args, returns, anyThread }, run) {
       if (anyThread)
         throw new Error(
           "Node runs a callback only on the thread that made it. Use a Rust service.",
         );
-      const library = opened?.node ?? (own ??= new ffi.DynamicLibrary(null));
+      const library = opened?.node ?? anyLibrary();
       const address = library.registerCallback(nodeSignature({ args, returns }), run as never);
       return { address, close: () => library.unregisterCallback(address) };
     },
