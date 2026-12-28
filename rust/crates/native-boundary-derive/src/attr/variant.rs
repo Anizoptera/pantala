@@ -1,10 +1,12 @@
-use syn::{Attribute, Expr, Fields, Ident, Result, Type, Variant};
+use syn::{Attribute, Expr, Fields, Ident, Result, Type, Variant, ext::IdentExt};
 
-use super::{Attr, Direction, Serde, parse_assign_expr, parse_sides, skip_value, unknown_shape};
+use super::{
+    Attr, Direction, EnumAttr, Serde, parse_assign_expr, parse_sides, skip_value, unknown_shape,
+};
 use crate::{
     attr::{Inflection, parse_assign_from_str, parse_assign_inflection, parse_assign_str},
     optional::{Optional, parse_optional},
-    utils::parse_attrs,
+    utils::{make_string_literal, parse_attrs},
 };
 
 #[derive(Default)]
@@ -32,6 +34,16 @@ pub struct VariantAttr {
 }
 
 impl VariantAttr {
+    /// The name of this variant in JSON.
+    pub fn name(&self, among: &EnumAttr, ident: &Ident) -> Expr {
+        let own = ident.unraw().to_string();
+        match (&self.rename, &among.rename_all) {
+            (Some(name), _) => name.clone(),
+            (None, Some(rule)) => make_string_literal(&rule.apply(&own), ident.span()),
+            (None, None) => make_string_literal(&own, ident.span()),
+        }
+    }
+
     pub fn from_attrs(attrs: &[Attribute], direction: Option<Direction>) -> Result<Self> {
         let mut result = parse_attrs::<Self>(attrs)?;
         if !result.skip {

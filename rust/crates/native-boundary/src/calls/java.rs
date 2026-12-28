@@ -9,7 +9,28 @@
 use std::{cell::RefCell, ffi::c_void, ptr::null_mut, sync::OnceLock};
 
 use jni_sys::{JNI_OK, JNI_VERSION_1_6, JavaVM, jmethodID, jvalue};
+#[doc(hidden)]
 pub use jni_sys::{JNIEnv, jclass, jdouble, jint, jlong, jobject};
+
+// Android starts Java itself, and WebAssembly has none.
+#[cfg(any(windows, all(unix, not(target_os = "android"))))]
+mod machine;
+#[cfg(any(windows, all(unix, not(target_os = "android"))))]
+pub use machine::Machine;
+
+/// One service of this program, for [`Machine::start`]. Every exported module holds its own as
+/// `JAVA`.
+pub struct Natives {
+    #[doc(hidden)]
+    pub class: &'static str,
+    #[doc(hidden)]
+    pub call:
+        unsafe extern "system" fn(*mut JNIEnv, jobject, jint, jlong, jint, jlong, jint) -> jdouble,
+    #[doc(hidden)]
+    pub address: unsafe extern "system" fn(*mut JNIEnv, jobject, jobject) -> jlong,
+    #[doc(hidden)]
+    pub invoker: unsafe extern "system" fn(*mut JNIEnv, jobject, jclass) -> jlong,
+}
 
 /// The Java method that runs a function a caller passed to Rust.
 struct Functions {
@@ -26,6 +47,7 @@ unsafe impl Sync for Functions {}
 
 static FUNCTIONS: OnceLock<Functions> = OnceLock::new();
 
+#[doc(hidden)]
 /// The address of a direct buffer, or zero if this machine does not reveal it.
 ///
 /// # Safety
@@ -35,6 +57,7 @@ pub unsafe fn address(env: *mut JNIEnv, buffer: jobject) -> jlong {
     unsafe { ((**env).v1_6.GetDirectBufferAddress)(env, buffer) as jlong }
 }
 
+#[doc(hidden)]
 /// The address to connect a port with, so that Rust can run `static void invoke(int, int)` of
 /// `class`. Zero if the class has no such method. The class comes from Java, because a native
 /// thread would search for it in the wrong class loader.
@@ -77,25 +100,37 @@ impl Drop for Attached {
 
 thread_local!(static ATTACHED: RefCell<Option<Attached>> = const { RefCell::new(None) });
 
-/// Runs on whatever thread called the function. One of Rust stays attached until it ends, because
-/// attaching takes far longer than a call.
+/// Java on this thread, or nothing once it ended. A thread of Rust stays attached until it ends,
+/// because attaching takes far longer than a call.
+///
+/// # Safety
+/// The machine was started in this process.
+unsafe fn environment(vm: *mut JavaVM) -> Option<*mut JNIEnv> {
+    let mut env: *mut c_void = null_mut();
+    // SAFETY: the caller promised the machine.
+    unsafe {
+        if ((**vm).v1_2.GetEnv)(vm, &raw mut env, JNI_VERSION_1_6) != JNI_OK {
+            // As a daemon, so that it never keeps the program from ending.
+            if ((**vm).v1_4.AttachCurrentThreadAsDaemon)(vm, &raw mut env, null_mut()) != JNI_OK {
+                return None;
+            }
+            // A thread that is ending has no place for this any more, and detaches at once.
+            let _ = ATTACHED.try_with(|attached| attached.replace(Some(Attached(vm))));
+        }
+    }
+    Some(env.cast())
+}
+
+/// Runs on whatever thread called the function.
 extern "C" fn invoke(slot: u32, length: u32) {
     let Some(functions) = FUNCTIONS.get() else {
         return;
     };
     // SAFETY: the machine is alive while its code is on this stack, and both arguments are ints.
     unsafe {
-        let mut env: *mut c_void = null_mut();
-        let vm = functions.vm;
-        if ((**vm).v1_2.GetEnv)(vm, &raw mut env, JNI_VERSION_1_6) != JNI_OK {
-            // As a daemon, so that it never keeps the program from ending.
-            if ((**vm).v1_4.AttachCurrentThreadAsDaemon)(vm, &raw mut env, null_mut()) != JNI_OK {
-                return;
-            }
-            // A thread that is ending has no place for this any more, and detaches at once.
-            let _ = ATTACHED.try_with(|attached| attached.replace(Some(Attached(vm))));
-        }
-        let env: *mut JNIEnv = env.cast();
+        let Some(env) = environment(functions.vm) else {
+            return;
+        };
         let arguments = [
             jvalue {
                 i: slot.cast_signed(),

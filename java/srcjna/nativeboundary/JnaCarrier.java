@@ -1,0 +1,47 @@
+package nativeboundary;
+
+import com.sun.jna.Callback;
+import com.sun.jna.CallbackReference;
+import com.sun.jna.Function;
+import com.sun.jna.Native;
+import com.sun.jna.NativeLibrary;
+import com.sun.jna.Pointer;
+import java.nio.ByteBuffer;
+
+/** JNA, for a library without native methods for Java on a machine without java.lang.foreign. */
+final class JnaCarrier extends Carrier {
+  /** What Rust calls. */
+  public interface Invoke extends Callback {
+    void invoke(int slot, int length);
+  }
+
+  /** JNA frees the C function with this object, and Rust may call it as long as the program runs. */
+  private static final Invoke INVOKE =
+      new Invoke() {
+        @Override
+        public void invoke(int slot, int length) {
+          Functions.invoke(slot, length);
+        }
+      };
+
+  private final Function entry;
+
+  JnaCarrier(String file, String symbol) {
+    entry = NativeLibrary.getInstance(file).getFunction(symbol);
+  }
+
+  @Override
+  public double call(int call, long request, int length, long reply, int capacity) {
+    return entry.invokeDouble(new Object[] {call, request, length, reply, capacity});
+  }
+
+  @Override
+  public long address(ByteBuffer direct) {
+    return Pointer.nativeValue(Native.getDirectBufferPointer(direct));
+  }
+
+  @Override
+  public long invoker(Class<?> functions) {
+    return Pointer.nativeValue(CallbackReference.getFunctionPointer(INVOKE));
+  }
+}

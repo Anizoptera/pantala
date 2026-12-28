@@ -565,7 +565,7 @@ class Entry private constructor() : nativeboundary.Carrier() {{
   /** Java finds native methods only for the class loader that loaded the library. */
   object Loader : nativeboundary.Carrier.Entry {{
     override fun load(file: String?, name: String?): nativeboundary.Carrier {{
-      if (file == null) System.loadLibrary(name!!) else System.load(file)
+      if (file != null) System.load(file) else if (name != null) System.loadLibrary(name)
       return Entry()
     }}
   }}

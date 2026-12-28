@@ -20,22 +20,10 @@ The [comparison](docs/measurements.md#turns-of-about-2-ms) splits each gap into 
 
 ## Kotlin and Java
 
-Goal: a Kotlin or Java program calls a generated service, and Rust calls back, on the JVM and on Android, over every way that exists there: `java.lang.foreign`, JNI and JNA. One Rust source serves JavaScript and Java. [What a binding must cover](docs/other-languages.md) is the acceptance list.
+Both work on macOS and on Android emulators, [as listed](docs/compatibility.md#kotlin-and-java). What a caller can still lose:
 
-Data structures, each built once:
-
-- **`Shape` as a tree.** Today a Rust type can only print itself as TypeScript. It has to describe itself once (record, enum with its serde tagging, list, map, option, number with its width, object, stream, function), and each language prints from that. A printer never reads the text of another language.
-- **`Port` without a home thread.** Its owner says when it closes and which threads may run a callback. JavaScript keeps the rule it has: one thread, and closed with it. A Java service is used from any thread and outlives the one that opened it.
-- **One carrier interface in Java:** call number, request bytes, reply room, answer length. `java.lang.foreign`, JNI and JNA each implement only this. Queue, objects, cancelling and errors sit above it and exist once.
-
-Tasks, in this order:
-
-- [ ] Run one real service through all three carriers: Java 17, 21 and 25 on macOS, and Android from the oldest to the newest image at hand. Compare copying with borrowing, and calls from many threads. The results decide the automatic order of carriers and what a caller may choose.
-- [ ] Give the port its two owners, and let JNI reach every service without a list written by hand. A library built from other source is refused before anything runs.
-- [ ] Write the Java runtime: carriers, reading and writing of values including columns and what stands beside JSON, objects closed early or by the collector, later answers, cancelling, streams, functions passed to Rust. No dependency unless the carrier is JNA.
-- [ ] Describe types as a tree and print Kotlin from it, then Java. Keep the TypeScript output byte for byte.
-- [ ] Let Rust start the call: from a Rust program that holds a JVM, and from native code on Android.
-- [ ] Run every row of the acceptance list in both directions on the JVM and on Android, failures included, and add the same laws for values and endings that JavaScript has.
+- [ ] Run the clients on Windows x64 with a library built there. A register read wrongly returns a wrong value without an error, and neither macOS nor Linux can show it for Windows.
+- [ ] Run the Android check on a real phone whose owner allows it, and on an x86-64 image. This machine cannot start one.
 
 ## First release
 

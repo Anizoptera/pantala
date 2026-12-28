@@ -90,6 +90,12 @@ crate-type = ["cdylib"]
 test = true
 required-features = ["calls", "chrono-impl", "serde-json-impl"]
 
+# A program that starts Java itself.
+[[example]]
+name = "java_program"
+test = true
+required-features = ["java"]
+
 [[test]]
 name = "types"
 path = "tests/types/main.rs"

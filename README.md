@@ -1,8 +1,9 @@
 # native-boundary
 
-One typed boundary between Rust and JavaScript:
+One typed boundary between Rust and JavaScript, Kotlin or Java:
 
 - [Call Rust functions](#call-rust-from-javascript) from Bun, Node.js and Deno with one attribute, and from [browsers and Cloudflare Workers](#in-a-browser-or-a-cloudflare-worker) through WebAssembly.
+- [Call the same functions from Kotlin and Java](#call-rust-from-kotlin-or-java), on the JVM and on Android, or [start Java from Rust](#start-java-from-rust).
 - [Generate TypeScript from Rust types](#generate-typescript-from-rust), in place of `ts-rs`.
 - [Call any C library](#call-a-c-library), a [Blood library](#call-a-blood-library-experimental) or a [WebAssembly module](#bind-a-wasm-module) by declaring what it exports.
 
@@ -176,6 +177,65 @@ await files.import(["a", "b"], async (done) => show(done), stop.signal);
 - **Workers.** Each worker opens the library for itself. When one ends without closing, Rust drops its objects and cancels its calls as its thread leaves. Work that never awaits runs to its end without holding the worker. Node may need a quarter of a second to end it. Rust statics are shared by all threads of the process, so keep state per caller in an object.
 - **Node permissions.** Synchronous services can keep Rust objects without worker access. A table containing a promise or stream read needs worker access for the entire service, including joined modules. Without it the binding skips that build before loading. Finish calls and close owned services before dropping access. After FFI revocation an idle cached service can exit, but Node can deny explicit native cleanup.
 - **WebAssembly.** This build polls futures on the JS thread. A signal cannot interrupt a running poll.
+
+## Call Rust from Kotlin or Java
+
+The same module serves Java 8 and newer and Android 6 and newer. Enable the `java` feature and name a folder for each language you want. `cargo test` then writes the classes beside the TypeScript:
+
+```sh
+NATIVE_BOUNDARY_KOTLIN=app/generated NATIVE_BOUNDARY_PACKAGE=text cargo test   # or NATIVE_BOUNDARY_JAVA
+```
+
+Build the crate as a `cdylib`, and add `native-boundary.jar` from [`pack:java`](#local-use) to the project.
+
+```kotlin
+Library.named("textlib").use { library ->                  // or Library.at("/abs/libtextlib.so")
+  val search = TextSearch(library)
+  val found = search.findLines(Query("needle", limit = 10), document)
+  if (found.ok) found.value else found.error               // a Rust Result
+  search.count(document)                                   // an async fn is a suspend fun
+  search.open(document).use { it.lines().flow().collect(::println) }
+}
+```
+
+```java
+try (Library library = Library.named("textlib")) {
+  TextSearch search = new TextSearch(library);
+  Outcome<List<String>, SearchError> found = search.findLines(new Query("needle", 10L), document);
+  Later<Long> size = search.count(document); // join(), whenDone(..), cancel(true) or a CompletableFuture
+}
+```
+
+- **Any thread may call,** and one library serves all of them. Open it once and keep it.
+- **Failures** throw `CallFailed` with the same `effect` as in JavaScript. An exception in a function you passed comes back as its cause.
+- **Objects and streams** are `AutoCloseable`. The collector closes a forgotten one, but only when it runs.
+- **A function you pass** works until the Rust function ends. Rust may keep one by staying in an `async fn`, and call it from any of its threads.
+- **Coroutines.** `suspend` functions and `flow()` need `kotlinx-coroutines-core`. Cancelling the coroutine cancels the call and waits until Rust has let go.
+
+There are three ways into the library, tried in this order. `library.through(Route.JNA)` picks one.
+
+| Route | Where | Needs |
+|---|---|---|
+| `JNI` | Everywhere, and the fastest | Nothing |
+| `FOREIGN` (`java.lang.foreign`) | Java 22 and newer | `--enable-native-access` to avoid a warning |
+| `JNA` | Everywhere | The `net.java.dev.jna:jna` library, on Android as `@aar` |
+
+The archive brings its own rules for R8 and ProGuard.
+
+**What crosses differently.** `i8` and `i16` are `Byte` and `Short`. `u8`, `u16` and `i32` are `Int`, `u32` and the 64-bit types are `Long`, and `calls::BigInt` is a `BigInteger`. A lone 64-bit number above 2^53 is refused, while one inside a record or list is exact. A `u64` from 2^63 on needs `calls::BigInt`. A generic type becomes one class per filling, such as `AroundCorner`. A type that Rust reads and writes with different fields becomes `Query` and `QueryInput`. A name Java already uses gets a `_`. Give each set of services a package of its own.
+
+### Start Java from Rust
+
+A Rust program can run Java 9 or newer inside itself. Java passes in a function, and Rust calls it from any thread:
+
+```rust
+use native_boundary::calls::java::Machine;
+
+let java = Machine::start(java_home, &["-Djava.class.path=app.jar"], &[phrase_book::JAVA])?;
+java.main("app.Main", &[])?; // there: new PhraseBook(Library.inProgram()).translateWith(text -> ..)
+```
+
+[The example](rust/crates/native-boundary/examples/java_program.rs) shows both halves. A process can start Java only once. On Android Java always runs first, so load the library there and pass the function in.
 
 ## Call a C library
 
@@ -384,9 +444,9 @@ A method you supply can run several exports. If one refuses its arguments after 
 
 ## Local use
 
-Run `bun run pack:local` with an absolute output directory. Install the archive or unpack it unchanged as a file dependency. This keeps build tools and Git hooks out of the consumer. Rebuild any bundle that embeds the loader. Updating the dependency leaves the old code in that bundle.
+Run `bun run pack:local` with an absolute output directory. Install the archive or unpack it unchanged as a file dependency. This keeps build tools and Git hooks out of the consumer. Rebuild any bundle that embeds the loader. Updating the dependency leaves the old code in that bundle. For Kotlin and Java, `bun run pack:java <folder>` writes `native-boundary.jar`. It needs a Java below 22, one from 22 on, and `kotlinc`.
 
-`bun run check` covers the source and the Rust tests. `bun run check:installed` compiles and runs outside clients against the packed archive on Bun, Node.js, Deno, the installed browsers and `workerd`. It needs the pinned toolchains and a C compiler, and prints what it could not run. `bun run check:linux` does the same on Linux for ARM and x64, and needs Docker.
+`bun run check` covers the source and the Rust tests. `bun run check:installed` compiles and runs outside clients against the packed archive on Bun, Node.js, Deno, the installed browsers and `workerd`. It needs the pinned toolchains and a C compiler, and prints what it could not run. `bun run check:linux` does the same on Linux for ARM and x64, and needs Docker. `bun run check:java` runs Java and Kotlin clients on every Java it finds, and `bun run check:android` runs them on every running emulator, also shrunk with R8.
 
 ## License
 

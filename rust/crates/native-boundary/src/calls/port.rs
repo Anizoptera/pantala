@@ -593,7 +593,13 @@ impl Port {
 
     /// Run a JavaScript function now, inside the call that received it.
     pub(super) fn call_now(&self, slot: u32, arguments: Reply<'static>) -> Answer {
-        let invoke = unpoisoned(&self.state).invoke;
+        let (invoke, closed) = {
+            let state = unpoisoned(&self.state);
+            (state.invoke, state.closed)
+        };
+        if closed {
+            return Err("the service is closed".into());
+        }
         let Some(invoke) = invoke.filter(|_| {
             // Without a home the host itself knows whether it can run code on this thread.
             self.home.is_none_or(|home| home == thread::current().id())

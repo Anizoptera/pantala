@@ -8,11 +8,12 @@ One Rust attribute describes a service. Everything else is derived from it.
 
 | Part | Job | Code |
 |---|---|---|
-| Declaration | `#[calls::export]` reads the functions of a module and emits one C symbol, a TypeScript interface and a table of calls | `native-boundary-derive`, `src/types/service.rs` |
+| Declaration | `#[calls::export]` reads the functions of a module and emits one C symbol, a TypeScript interface and a table of calls. For Kotlin and Java it prints classes from [a tree of the types](#kotlin-and-java) | `native-boundary-derive`, `src/types/service.rs`, `types/tree.rs`, `types/classes.rs` |
 | Crossing | One native signature for every service: request bytes in, reply bytes out. Numbers, truth values, text and lists of numbers cross as memory, the rest as JSON, large answers as columns | `src/calls.rs`, `calls/numbers.rs`, `calls/columns.rs`, and `calls-input.ts`, `calls-values.ts` |
 | Port | Whatever outlives one call: objects, later answers, streams and questions to JavaScript. One opened service has one port | `calls/port.rs`, `calls-port.ts` |
 | Host | How bytes and wake-ups move on Bun FFI, Node FFI, Deno FFI, Node-API and WebAssembly | `calls-hosts.ts`, `calls-lanes.ts`, `native.ts`, `wasm.ts` |
 | Opening | Which build answers, and who releases it | `acquire.ts`, `first-use.ts`, `ownership.ts` |
+| Kotlin and Java | The same crossing, port and errors, with threads | `java/src`, `java/kotlin`, `calls/java.rs` |
 | Libraries we did not write | Declared C functions and Blood | `c.ts`, `c-hosts.ts`, `layout.ts`, `blood.ts` |
 
 All hosts share the crossing, the port protocol, the queue and the errors. A host adds only how it calls and how it is woken. A rule fixed once is therefore fixed on every route.
@@ -100,6 +101,18 @@ A loader's own error can name private paths. It stays in `error.causes`, and the
 
 Apply the shared turn budget to stream reads that can settle without another poll. Returning an iterator must cancel the poll immediately. The promises already queued behind it can otherwise occupy the whole thread even after Rust has stopped.
 
+## Kotlin and Java
+
+Only `Carrier` knows how a call reaches Rust: a number, a request, room for the reply and its length. JNI, `java.lang.foreign` and JNA each implement that and nothing else, so a rule about values, objects or endings exists once.
+
+- **Memory.** Requests and replies lie outside the collector's reach and each thread keeps its own. Copying Java arrays through JNI cost [several times a small call](measurements.md#ways-into-rust-from-java), and lending them, or a call marked critical on Android, stops the collector until Rust returns. A reply that does not fit is collected before the thread does anything else, because a virtual thread can wake up on another native thread.
+- **Port.** It has no home thread. The library closes it once the last admitted call has left, so any thread may call and close.
+- **JNI names** hold the fingerprint of the service. A library built from other source fails to link, and nobody lists the services. A Rust program that starts Java registers them itself, because Java looks for names only in libraries it loaded.
+- **Types.** The tree says what JSON holds: records, choices with serde's tagging, lists and widths. TypeScript keeps its own printer, because it prints generic types and what the author wrote in `ts(type)`, while a reader in Java needs each filling with its fields. Both ask the same functions for serde's rules.
+- **One Java object per Rust object.** Two would close one number twice.
+- **Shrinking.** R8 moves classes to other packages. Whatever is found by name needs a rule in `java/META-INF` and may not rely on sharing a package. Only the shrunk run of `check:android` can show it.
+- **A Rust thread that calls Java** stays attached until it ends, as a daemon. Attaching takes far longer than a call, and Android ends the program if a thread ends attached.
+
 ## Refuse, never guess
 
 Print the checked fields and list elements from an owned copy. Printing the original would read getters twice and could send what was never checked. A `Map` or `NaN` in JSON is refused. Missing fields are omitted and missing list elements mean `null`.
@@ -115,5 +128,7 @@ Use these checks for the cases their drivers generate:
 - [Each value](../scripts/every-value.mts) arrives as itself or is refused. The kinds of value come from the host's own list of classes.
 - [Lifetimes](../scripts/every-ending.mts) exercise sequences of calls and endings. Add a direct race test when a sequence needs to stop inside a call.
 - [Build choices](../scripts/every-choice.mts) check availability and order for a stateless word service and require a callback answer without FFI. The [service client](../scripts/service-client.mts) checks a joined service under a file grant.
+
+[Kotlin and Java](../java) have the same two laws in their clients: drawn values that must come back equal, and threads that call, cancel and close in random order.
 
 Add a kind of value, a route, an owner or a way to end to the law first and plant the defect it must catch. The other [clients](../scripts) hold what a law cannot derive: permissions, workers, browsers and foreign libraries. They run against the packed archive in an outside folder, because an import inside the repository hides packaging errors.

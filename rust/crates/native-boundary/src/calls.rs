@@ -86,20 +86,20 @@ mod port;
 mod stream;
 
 #[cfg(feature = "java")]
-#[doc(hidden)]
 pub mod java;
 #[cfg(any(target_family = "wasm", test))]
 #[doc(hidden)]
 pub mod list;
 
-/// The native methods of the Java class that stands for one service. They exist only with the
+/// The native methods of the Java class that stands for one service, and all of them as `JAVA`. They exist only with the
 /// feature, which the code around the macro cannot see.
 #[cfg(feature = "java")]
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __java_methods {
     ($served:ident, $class:literal) => {
-        const _: () = {
+        /// This service for a Rust program that starts Java itself.
+        pub const JAVA: &$crate::calls::java::Natives = {
             use $crate::calls::java::{JNIEnv, jclass, jdouble, jint, jlong, jobject};
 
             #[allow(unsafe_code)]
@@ -146,6 +146,13 @@ macro_rules! __java_methods {
             ) -> jlong {
                 // SAFETY: the machine passes what it promises.
                 unsafe { $crate::calls::java::invoker(env, class) }
+            }
+
+            &$crate::calls::java::Natives {
+                class: $class,
+                call,
+                address,
+                invoker,
             }
         };
     };
@@ -434,7 +441,7 @@ fn exact(magnitude: u128) -> io::Result<()> {
         return Ok(());
     }
     Err(io::Error::other(format!(
-        "the integer {magnitude} is too large for a JavaScript number. Return it as a calls::BigInt"
+        "the integer {magnitude} is above 2^53 and would be rounded. Return it as a calls::BigInt"
     )))
 }
 

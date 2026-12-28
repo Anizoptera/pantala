@@ -32,8 +32,9 @@ impl fmt::Display for CallbackFailed {
 impl Error for CallbackFailed {}
 
 impl<Arguments: Serialize, Value: DeserializeOwned> Callback<Arguments, Value> {
-    /// Run the function now and return its answer. Only for exported functions that are not
-    /// `async`, because JavaScript runs on their thread alone.
+    /// Run the function now and return its answer. JavaScript runs on one thread alone, so there
+    /// only exported functions that are not `async` can use this. Java runs it on any thread, also
+    /// on one of Rust, for as long as the exported function goes on.
     ///
     /// # Errors
     /// Fails when the function throws, returns a promise or answers with another type.

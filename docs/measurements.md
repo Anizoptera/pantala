@@ -32,6 +32,21 @@ As JSON the number took 0.20, 0.35 and 0.29 on Bun, 0.57, 0.45 and 0.37 on Node 
 
 **Never choose a route by input size alone.** WebAssembly won only up to about 1,000 bytes and by at most 0.9 µs, while the same work ran up to 21 times slower there. A small input can start long work.
 
+## Ways into Rust from Java
+
+This decides the order JNI, `java.lang.foreign`, JNA, and that JNI passes addresses of native memory instead of Java arrays. ns per call with the answer checked: an addition, 100 bytes of text, a record as JSON, 64 KB, and the addition on four threads at once. The machine was busy, so read only the large differences. A program of its own measured this before the runtime existed, and no check repeats it.
+
+| Route | Java 17 | Java 25 | Android 6 | Android 17 |
+|---|---|---|---|---|
+| **JNI, native memory** | 23, 43, 394, 5,655, 26 | 31, 45, 313, 5,689, 24 | 149, 160, 477, 7,214, 604 | 64, 212, 405, 16,037, 168 |
+| JNI, arrays copied | 110, 129, 417, 6,036, 176 | 108, 129, 409, 5,925, 117 | 170, 194, 597, 29,385, 250 | 40, 129, 1,144, 74,189, 57 |
+| JNI, arrays lent | 205, 188, 486, 3,758, 171 | 167, 204, 522, 3,676, 170 | 230, 261, 564, 5,150, 2,575 | not measured |
+| `java.lang.foreign` | absent | 45, 56, 334, 3,319, 37 | absent | absent |
+| JNA, direct mapping | 244, 294, 674, 7,664, 394 | 318, 374, 818, 13,092, 535 | absent | 394, 502, 946, 11,203, 316 |
+| JNA, function object | 4,580, 2,447, 2,660, 10,653, 2,511 | 4,796, 5,336, 5,365, 17,809, 3,531 | 2,507, 2,145, 3,442, 11,255, 7,767 | not measured |
+
+`@FastNative` and `@CriticalNative` gained nothing beyond the noise on Android and hold the collector up for the whole call.
+
 ## How answers cross
 
 **Records as columns.** One call that returns `Vec<Record>`, from Rust rows to finished objects. Medians in µs, JSON → columns.

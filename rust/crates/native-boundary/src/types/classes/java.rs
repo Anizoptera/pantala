@@ -649,8 +649,8 @@ public final class Entry extends nativeboundary.Carrier {{
   public static final class Loader implements nativeboundary.Carrier.Entry {{
     @Override
     public nativeboundary.Carrier load(String file, String name) {{
-      if (file == null) System.loadLibrary(name);
-      else System.load(file);
+      if (file != null) System.load(file);
+      else if (name != null) System.loadLibrary(name);
       return new nativeboundary.{package}.Entry();
     }}
   }}

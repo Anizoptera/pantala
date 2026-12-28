@@ -52,6 +52,25 @@ Experimental. The [installed check](../scripts/check-installed.ts) builds [a C f
 
 With [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25) on macOS arm64, the header for [crash.blood](../scripts/crash.blood) matched the client declarations, including the mutable byte pointer, `size_t` length and `uint64_t` crash index. Both the native library and the `wasm32-unknown-unknown` build passed the clients on Bun, Node and Deno with the [packed runtime from `08d34c3`](measurements.md#consumer-trials). Keep the capped Wasm fixture. An uncapped build can grow memory and hide missed reuse.
 
+## Kotlin and Java
+
+One Rust service answers all three languages. [check-java](../scripts/check-java.ts) and [check-android](../scripts/check-android.ts) run the same clients through every route a machine has.
+
+| | Ran with every check passing, read 2026-12-28 |
+|---|---|
+| JVM on macOS arm64 | Java 17, 21 and 25 through JNI and JNA, `java.lang.foreign` on 25, Kotlin through all three, JNI with `-Xcheck:jni` |
+| Android emulators, arm64 | Versions 6, 7, 11, 12, 16 and 17, and 17 with memory pages of 16 KB. Java through JNI and JNA, Kotlin through JNI. Each as compiled and shrunk with R8 |
+| Java inside a Rust program | Java 17, 21 and 25 on macOS arm64 |
+
+Not run: Java on Linux and Windows, Android on x86-64 and 32-bit processors, a real phone, Java 8 to 16, `java.lang.foreign` on Java 22 to 24, and virtual threads on Android 17, whose own class fails when started this way. The archive is compiled for Java 8.
+
+These are refused, or arrive in another form:
+
+- A lone 64-bit integer above 2^53, and a `u64` from 2^63 on outside `BigInt`. A lone `f32` that is not finite.
+- A tuple of more than four values is a `List`.
+- A type described with `#[ts(type = "..")]` in words other than TypeScript's basic ones is an `Object` that holds JSON.
+- `Result<(), E>` is `Outcome<Void, E>`.
+
 ## Other bridges
 
 A reference shows what callers need. It never makes its interface a requirement. Each row is a place where a value or a job looks different here, with the reason. The examples in [`bridge_shapes.rs`](../rust/crates/native-boundary/examples/service/bridge_shapes.rs) are ported from napi-rs `04bac5f9`, wasm-bindgen `8b1d0ff`, UniFFI `3c41e07` and Neon `bb9d461`, and [their client](../scripts/bridge-shapes-client.mts) runs them on every host. What a project offers was checked for every row against passages of its manual or source, as of 2026-12-27 ([napi-rs site](https://github.com/napi-rs/website/tree/de755f6b), [Koffi](https://koffi.dev), [Specta](https://github.com/specta-rs/specta/tree/ae17d0a1), [ffi-rs](https://github.com/zhangyuang/node-ffi-rs/tree/d93e1748)). Speed is not compared. Changing a row? Open the passage that shows it for each project you name: a search hit proves only that the word occurs.
@@ -97,7 +116,7 @@ A reference shows what callers need. It never makes its interface a requirement.
 | Events that Rust sends to every listener (Tauri Specta) | A `Stream` per listener, fed from a channel | Each reader has its own pace and ends on its own. | `make_numbers` |
 | WASI files and threads (napi-rs through [emnapi](https://github.com/toyobayashi/emnapi)) | Refused inside the module, call by call | A browser has no files, and threads need shared memory, which a page only gets with special headers. Open one instance per worker, or use the native build. | `machine` |
 | Components for `wasm32-wasip2` ([jco](https://github.com/bytecodealliance/jco)) | Build the same crate for `wasm32-wasip1` | No JavaScript engine runs a component by itself. It has to be translated first. | nothing to run |
-| Bindings for other languages (Diplomat, UniFFI) | TypeScript only | [Kotlin and Java](../ROADMAP.md#kotlin-and-java) are being built. [What they must cover](other-languages.md) is listed job by job. | nothing to run |
+| Bindings for other languages (Diplomat, UniFFI) | [Kotlin and Java](#kotlin-and-java) | [What a pair must cover](other-languages.md) is listed job by job. Other languages have no generator. | `check:java`, `check:android` |
 | Schema formats (Specta) | TypeScript only | Outside the [HLD](../HLD.md). | nothing to run |
 | Symbols, `this`, property descriptors, evaluating code (napi-rs, Neon) | Refused | They name things of one JavaScript engine. A value crosses, never the engine. | nothing to run |
 

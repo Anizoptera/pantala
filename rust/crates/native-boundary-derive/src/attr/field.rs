@@ -5,8 +5,8 @@ use syn::{
 };
 
 use super::{
-    Attr, Direction, Serde, parse_assign_from_str, parse_assign_str, parse_optional_assign_str,
-    parse_sides, skip_value, unknown_shape,
+    Attr, Direction, Serde, StructAttr, parse_assign_from_str, parse_assign_str,
+    parse_optional_assign_str, parse_sides, skip_value, unknown_shape,
 };
 use crate::{
     optional::{Optional, parse_optional},
@@ -45,6 +45,15 @@ pub struct FieldAttr {
 }
 
 impl FieldAttr {
+    /// The name of this field in JSON. `own` is the one in Rust.
+    pub fn name(&self, among: &StructAttr, own: &str) -> String {
+        match (&self.rename, among.rename_all) {
+            (Some(name), _) => name.clone(),
+            (None, Some(rule)) => rule.apply(own),
+            (None, None) => own.to_owned(),
+        }
+    }
+
     pub fn from_field(field: &Field, direction: Option<Direction>) -> Result<Self> {
         let attrs = &field.attrs;
         let mut result = parse_attrs::<Self>(attrs)?;

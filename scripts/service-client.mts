@@ -39,6 +39,8 @@ import { checkBridgeShapes } from "./bridge-shapes-client.mts";
 import { checkEveryChoice, family } from "./every-choice.mts";
 import { checkEveryEnding } from "./every-ending.mts";
 // @ts-ignore The import exists only there.
+import { everyForm } from "./everyForm.ts";
+// @ts-ignore The import exists only there.
 import { lifeCycles } from "./lifeCycles.ts";
 
 // A host can end quietly while something is still awaited. Only the last line clears this.
@@ -1179,6 +1181,20 @@ for (const binding of [
 }
 
 await checkBridgeShapes(file, moduleBytes, addonFile, Boolean(scoped));
+// Every form serde can give a type goes out and comes back, and Rust compares.
+for (const binding of [
+  nativeCalls(file, everyForm),
+  ...(addonFile ? [addonCalls(addonFile, "callTextSearch", everyForm)] : []),
+  wasmCalls(moduleBytes, everyForm),
+]) {
+  const opened = await openService(binding);
+  assert(opened.ok);
+  const all = opened.value.allForms();
+  assert(opened.value.isAllForms(all));
+  assert(!opened.value.isAllForms({ ...all, letter: "x" }));
+  assert(await opened.value.areAllForms([all, all]));
+  opened.value.close();
+}
 await checkEveryEnding(nativeCalls(file, lifeCycles));
 if (addonFile) await checkEveryEnding(addonCalls(addonFile, "callTextSearch", lifeCycles));
 await checkEveryEnding(wasmCalls(moduleBytes, lifeCycles), 10);

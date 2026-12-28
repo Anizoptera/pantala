@@ -1,7 +1,9 @@
 //! Describes a type as data, for the languages whose code is not printed by `TS`.
 //!
-//! It walks the same attributes as [`types`](crate::types), so serde's rules are parsed once. A
-//! description says what JSON holds and leaves every word of another language out.
+//! Every serde rule lives in [`attr`](crate::attr), and both walks ask it. They stay two, because
+//! TypeScript keeps `Around<T>` generic and prints what the author wrote in `ts(type)`, while a
+//! reader in Java needs each filling with the fields in it. A description says what JSON holds and
+//! leaves every word of another language out.
 
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -185,11 +187,7 @@ fn fields_of(krate: &Path, attr: &StructAttr, fields: &Fields) -> Result<TokenSt
             && field_attr.unknown_shape(&attr.place(&own)).is_none();
         let form = if known { form_of(krate, &ty) } else { stated };
         let flat = field_attr.flatten;
-        let name = match (field_attr.rename, attr.rename_all) {
-            (Some(name), _) => name,
-            (None, Some(rename)) => rename.apply(&own),
-            (None, None) => own,
-        };
+        let name = field_attr.name(attr, &own);
         let docs = docs_of(&field_attr.docs);
         described.push(quote!(#krate::tree::Field {
             name: #name.to_owned(),
@@ -221,11 +219,7 @@ pub(crate) fn of_enum(s: &ItemEnum, direction: Direction) -> Result<TokenStream>
             continue;
         }
         let own = variant.ident.unraw().to_string();
-        let name: Expr = match (variant_attr.rename.clone(), &attr.rename_all) {
-            (Some(name), _) => name,
-            (None, Some(rename)) => make_string_literal(&rename.apply(&own), variant.ident.span()),
-            (None, None) => make_string_literal(&own, variant.ident.span()),
-        };
+        let name = variant_attr.name(&attr, &variant.ident);
         let name = quote!(::std::string::ToString::to_string(&#name));
         if matches!(attr.repr, Some(Repr::Int)) {
             let number = match &variant.discriminant {

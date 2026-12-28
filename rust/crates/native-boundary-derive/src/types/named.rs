@@ -142,6 +142,7 @@ fn format_field(
         return Ok(());
     }
 
+    let name = field_attr.name(attr, &field_name);
     let formatted_ty = unknown
         .map(|reason| quote!(#crate_rename::unknown_shape(#reason)))
         .or(field_attr.type_override.map(|t| quote!(#t)))
@@ -153,11 +154,6 @@ fn format_field(
             }
         });
 
-    let name = match (field_attr.rename, attr.rename_all) {
-        (Some(rn), _) => rn,
-        (None, Some(rn)) => rn.apply(&field_name),
-        (None, None) => field_name,
-    };
     let valid_name = raw_name_to_ts_field(crate_rename, &name);
 
     // Start every doc string with a newline, because when other characters are in front, it is not "understood" by VSCode

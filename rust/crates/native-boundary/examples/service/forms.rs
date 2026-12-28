@@ -289,7 +289,7 @@ pub mod every_form {
 #[cfg(feature = "java")]
 #[native_boundary::calls::export]
 pub mod wide_forms {
-    use native_boundary::types::TS;
+    use native_boundary::{calls::Callback, types::TS};
     use serde::{Deserialize, Serialize};
 
     #[derive(Serialize, Deserialize, TS)]
@@ -314,5 +314,16 @@ pub mod wide_forms {
             && wide.unsigned == i64::MAX as u64
             && wide.large == i128::MIN
             && wide.larger == [0, u128::MAX]
+    }
+
+    /// Rust starts these calls, on a thread that Java has never seen.
+    pub async fn ring(bell: Callback<(u32,), u32>, times: u32) -> Result<u32, String> {
+        let ringing = std::thread::spawn(move || {
+            (0..times).try_fold(0, |sum, turn| Ok(sum + bell.call((turn,))?))
+        });
+        ringing
+            .join()
+            .map_err(|_| "the thread failed")?
+            .map_err(|failed: native_boundary::calls::CallbackFailed| failed.to_string())
     }
 }

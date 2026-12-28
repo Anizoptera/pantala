@@ -107,16 +107,7 @@ fn format_variant(
     }
 
     let untagged_variant = variant_attr.untagged;
-    let ts_name = match (variant_attr.rename.clone(), &enum_attr.rename_all) {
-        (Some(rn), _) => rn,
-        (None, None) => {
-            make_string_literal(&variant.ident.unraw().to_string(), variant.ident.span())
-        }
-        (None, Some(rn)) => make_string_literal(
-            &rn.apply(&variant.ident.unraw().to_string()),
-            variant.ident.span(),
-        ),
-    };
+    let ts_name = variant_attr.name(enum_attr, &variant.ident);
 
     // From here on the name only appears between quotes.
     let ts_name: Expr = parse_quote!(#crate_rename::escape(format!("{}", #ts_name)));
