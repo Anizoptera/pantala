@@ -97,7 +97,7 @@ A reference shows what callers need. It never makes its interface a requirement.
 | Events that Rust sends to every listener (Tauri Specta) | A `Stream` per listener, fed from a channel | Each reader has its own pace and ends on its own. | `make_numbers` |
 | WASI files and threads (napi-rs through [emnapi](https://github.com/toyobayashi/emnapi)) | Refused inside the module, call by call | A browser has no files, and threads need shared memory, which a page only gets with special headers. Open one instance per worker, or use the native build. | `machine` |
 | Components for `wasm32-wasip2` ([jco](https://github.com/bytecodealliance/jco)) | Build the same crate for `wasm32-wasip1` | No JavaScript engine runs a component by itself. It has to be translated first. | nothing to run |
-| Bindings for other languages (Diplomat, UniFFI) | TypeScript only | The [HLD](../HLD.md) names them as a possible direction. [What they must cover](other-languages.md) is listed job by job. | nothing to run |
+| Bindings for other languages (Diplomat, UniFFI) | TypeScript only | [Kotlin and Java](../ROADMAP.md#kotlin-and-java) are being built. [What they must cover](other-languages.md) is listed job by job. | nothing to run |
 | Schema formats (Specta) | TypeScript only | Outside the [HLD](../HLD.md). | nothing to run |
 | Symbols, `this`, property descriptors, evaluating code (napi-rs, Neon) | Refused | They name things of one JavaScript engine. A value crosses, never the engine. | nothing to run |
 

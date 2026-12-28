@@ -1,6 +1,6 @@
 # Bindings between other languages
 
-Check any binding between Rust and another language against this page, so that no job a caller needs is missed. The [HLD](../HLD.md) names Rust with Blood, in both directions, and Rust with Kotlin, Java and others as a possible direction.
+Check any binding between Rust and another language against this page, so that no job a caller needs is missed. The [HLD](../HLD.md) requires Rust with Kotlin and Java, on the JVM and on Android. It names Rust with Blood, in both directions, and with others as a possible direction.
 
 The list of jobs comes from [Diplomat at `20f6243e`](https://github.com/rust-diplomat/diplomat/tree/20f6243e), read from its code on 2026-12-28. It generates bindings to one Rust library for many languages. It shows what callers need and never prescribes an interface.
 
@@ -107,7 +107,7 @@ Both ran on macOS arm64 with Java 25, Kotlin and [Blood 0.0.25](https://github.c
 - **Long lists of records can arrive [as columns](boundary.md#the-parts)** instead of JSON, and objects, bytes and big integers stand beside the JSON. Another language needs a reader for both forms. None exists.
 - **The table of calls is written in TypeScript,** and error messages speak of JavaScript.
 
-open: which design to generate from. Proposal: start from the single entry, because it already does the jobs that Diplomat leaves out. Add C functions of their own only for calls where a measurement shows that JSON costs too much.
+Generate from the single entry, because it already does the jobs that Diplomat leaves out. Add C functions of their own only for calls where a measurement shows that JSON costs too much.
 
 ## Every job in each direction
 
@@ -158,7 +158,7 @@ Diplomat plans a Java generator and has none. Its Kotlin generator is experiment
 - **Threads.** The generator declares every passed trait safe to use from any thread. Nothing checks the Kotlin object behind it.
 - **Do not copy** [reading a list of texts](https://github.com/rust-diplomat/diplomat/blob/20f6243e/tool/templates/kotlin/init.kt.jinja#L516-L536): it counts from 0 to the length inclusive and reads one entry past the end. Making an iterator also takes its first item at once.
 
-Open: whether Android has to be served. It lacks `java.lang.foreign`, so only JNA or JNI reach Rust there. Apps on Android already do this through UniFFI, which uses JNA, and through JNI written by hand.
+Android lacks `java.lang.foreign`, so only JNA or JNI reach Rust there. Apps on Android already do this through UniFFI, which uses JNA, and through JNI written by hand.
 
 ## Before you call a pair covered
 
