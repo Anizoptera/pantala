@@ -32,8 +32,8 @@ assert(result.ok);
 assert(result.value.started_here(), "Another thread ran the initializer, or it ran twice");
 result.value.close();
 
-// Where a synchronous open is quick too, the system examines nothing.
-if (blocked > 50) {
+// Only macOS examines a file, and not on every machine. A slow open elsewhere proves nothing.
+if (process.platform === "darwin" && blocked > 50) {
   assert(responsive > total / 2, `Only ${responsive} of ${total} ms left to the caller`);
   const stop = new AbortController();
   setTimeout(() => stop.abort(), 5);
