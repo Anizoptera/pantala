@@ -31,6 +31,7 @@ import nativeboundary.RustStream;
  *   <li>No more run at once than the limit allows, even while cancelled ones still compute.
  *   <li>Once the caller closed what it got, Rust holds nothing, even while the library stays open.
  *   <li>What Rust was given is there when it looks, even if the caller closed it right after.
+ *   <li>A call has ended once its answer is here. Closing the library then drops the rest at once.
  * </ol>
  */
 final class Endings {
@@ -58,6 +59,18 @@ final class Endings {
       round.library.close();
     }
     threads.shutdown();
+    // Threads decide who comes first, so a call that ends too late shows in few of them.
+    for (int round = 0; round < 300; round++) {
+      Library library = Client.open();
+      LifeCycles service = new LifeCycles(library);
+      Object held =
+          round % 2 == 0
+              ? service.work(LAST.incrementAndGet(), 0, thing -> 1).join()
+              : service.things(9).read().join();
+      library.close();
+      List<Long> left = watch.left();
+      require(left.get(1) == 0, "round " + round + ": a closed library kept part of " + held);
+    }
   }
 
   private static final class Round {

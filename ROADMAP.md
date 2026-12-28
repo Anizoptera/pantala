@@ -23,7 +23,7 @@ The [comparison](docs/measurements.md#turns-of-about-2-ms) splits each gap into 
 Both work on macOS, Windows and Android, [as listed](docs/compatibility.md#kotlin-and-java). What a caller can still lose:
 
 - [ ] Open `java.lang.foreign` on Windows. It is refused there because Java crashed in the `threads` job of the [client](java/check/check/Client.java) when Rust called functions back. Find the cause or a Java version without it. Done when that job passes 30 times in a row with the refusal in [`ForeignCarrier`](java/src22/nativeboundary/ForeignCarrier.java) removed.
-- [ ] Run the Android check on an x86-64 image. A Mac with Apple silicon cannot start one.
+- [ ] Run the Android check on an x86-64 image. It needs an x86-64 machine with 8 GB of free disk. A Mac with Apple silicon cannot start one.
 
 ## First release
 
