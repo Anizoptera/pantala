@@ -418,13 +418,14 @@ fn on_tokio(work: std::pin::Pin<Box<dyn Future<Output = ()> + Send>>) {
 #[cfg(not(target_family = "wasm"))]
 #[napi_derive::napi]
 pub fn call_text_search(
-    symbol: String,
+    service: f64,
     call: u32,
     request: &[u8],
+    length: u32,
     mut reply: napi::bindgen_prelude::BufferSlice<'_>,
 ) -> f64 {
-    let serve = |module: fn(&str, u32, &[u8], &mut [u8]) -> f64| {
-        let answer = module(&symbol, call, request, &mut reply);
+    let serve = |module: fn(f64, u32, &[u8], u32, &mut [u8]) -> f64| {
+        let answer = module(service, call, request, length, &mut reply);
         (!answer.is_nan()).then_some(answer)
     };
     [

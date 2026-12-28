@@ -5,7 +5,7 @@ import { entryOf, nativeLane, wasmLanes } from "./calls-lanes";
 import { addonPort, nativePort, wasmPort } from "./calls-port";
 import { addonWait, denoSignature } from "./calls-deno";
 import type { PortHooks } from "./calls-port";
-import { checkedEntry, partsOf } from "./calls-tables";
+import { checkedEntry, partsOf, serviceNumber } from "./calls-tables";
 import { WAIT } from "./calls-wire";
 import type { Entry } from "./calls-wire";
 import { explained } from "./explained";
@@ -123,15 +123,16 @@ export function addonCallsBinding<T extends object>(
     const forward = (exports as Record<string, unknown>)[serve];
     if (typeof forward !== "function") throw explained("Missing " + serve + " in the addon.", file);
     const entries = modules.map((part): Entry => {
+      const service = serviceNumber(part.symbol);
       return (call, request, length, reply, capacity) => {
         // Only a WebAssembly caller passes numbers.
-        const from = request as Uint8Array;
         const to = reply as Uint8Array;
-        // The addon infers both lengths from the views. Only trim spare capacity.
+        // The addon infers the capacity from the view.
         return forward(
-          part.symbol,
+          service,
           call,
-          from.length === length ? from : from.subarray(0, length),
+          request,
+          length,
           to.length === capacity ? to : to.subarray(0, capacity),
         ) as number;
       };
@@ -144,7 +145,7 @@ export function addonCallsBinding<T extends object>(
         addonPort(
           hooks,
           entry,
-          listen ? { file, serve, symbol } : undefined,
+          listen ? { file, serve, symbol, service: serviceNumber(symbol) } : undefined,
           "Deno" in globalThis
             ? (...args) => (host.ownsExports() ? addonWait(...args) : undefined)
             : undefined,
@@ -180,17 +181,17 @@ export function wasmCallsBinding<T extends object>(
     source,
     Object.fromEntries(modules.map(({ symbol }) => [symbol, signature])),
     { native_boundary: { invoke, now } },
-    (exports, instance) => {
+    (_, instance, exports, guard) => {
       const { memory } = instance;
       if (!memory) throw explained("The module does not export its memory.");
       const entries = modules.map(({ symbol }) => entryOf(exports, symbol));
       const raw = checkedEntry(table, entries, 0);
       let own: PortHooks["invoke"] | undefined;
-      const entry: Entry = (...args) => {
+      const entry: Entry = (call, from, length, to, capacity) => {
         const outer = running;
         running = own;
         try {
-          return raw(...args);
+          return guard(() => raw(call, from, length, to, capacity));
         } finally {
           running = outer;
         }

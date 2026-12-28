@@ -2,7 +2,16 @@ import type { CallForm, CallTable } from "./binding";
 import { callerWithdrawal } from "./acquire";
 import { isNativeError, isPromise } from "./brands";
 import { ProducerFailure, asError, callFailure, cancelled, replyFailure } from "./calls-failures";
-import { ARRAYS, ROOM, callbackAnswer, callbackFailure, encode, printing } from "./calls-input";
+import {
+  ARRAYS,
+  ROOM,
+  callbackAnswer,
+  callbackFailure,
+  encode,
+  encodeSingles,
+  printing,
+  takesSingles,
+} from "./calls-input";
 import type { Request } from "./calls-input";
 import type { Lane, LaneOwner } from "./calls-lanes";
 import { nextTurn, turnSpent } from "./calls-port";
@@ -11,7 +20,7 @@ import { inputBudget, moduleQueue } from "./calls-queue";
 import { stream } from "./calls-stream";
 import type { Source } from "./calls-stream";
 import { isClass, partsOf } from "./calls-tables";
-import { decoder, discardUnread, isColumns, readColumns, readValue } from "./calls-values";
+import { decode, discardUnread, isColumns, readColumns, readValue, singleIn } from "./calls-values";
 import {
   ANSWER,
   ASKED,
@@ -42,9 +51,11 @@ const emptyReply = new Uint8Array(0);
 type Part = {
   reserve: ReturnType<typeof moduleQueue> | undefined;
   input: ReturnType<typeof inputBudget>;
-  /** The calls of each class. Those of the module itself have no class. */
-  classes: Map<string, [CallForm, number, Part][]>;
+  classes: Classes;
 };
+type Member = [CallForm, number, Part];
+/** The calls of each class. Those of the module itself have no class. */
+type Classes = Map<string, { members: Member[]; hold?: (id: number) => object }>;
 
 type Pending = {
   form: CallForm;
@@ -102,8 +113,8 @@ function success(form: CallForm, value: unknown) {
 }
 
 function submissionId(outcome: number, bytes: Uint8Array) {
-  if (outcome >= REFUSED) throw new ProducerFailure(decoder.decode(bytes));
-  return Number(decoder.decode(bytes));
+  if (outcome >= REFUSED) throw new ProducerFailure(decode(bytes));
+  return singleIn(bytes);
 }
 
 /** One opened service. The lanes and the port are the only things that differ between hosts. */
@@ -165,7 +176,7 @@ export function openService<T extends object>(
   /** Stands for this service while arguments are printed. */
   const service = { request: () => lane().request() };
   /** Which calls make up each class, by module and by class alone. */
-  const classes = new Map<string, [CallForm, number, Part][]>();
+  const classes: Classes = new Map();
   const parts = partsOf(table);
   const groups = parts.map(({ limit, inputLimit, first }, index) => {
     const exports: Record<string, unknown> = Object.create(null);
@@ -182,10 +193,10 @@ export function openService<T extends object>(
         exports[form.name] = method(form, number, part);
         continue;
       }
-      const methods = part.classes.get(on) ?? [];
-      methods.push([form, number, part]);
-      part.classes.set(on, methods);
-      if (isClass(form.on)) classes.set(on, methods);
+      const known = part.classes.get(on) ?? { members: [] };
+      known.members.push([form, number, part]);
+      part.classes.set(on, known);
+      if (isClass(on)) classes.set(on, known);
     }
     return Object.freeze(exports);
   });
@@ -206,8 +217,7 @@ export function openService<T extends object>(
     if (packed === 0) return emptyReply;
     const outcome = packed % 4;
     const reply = current.reply((packed - outcome) / 4);
-    if (outcome)
-      throw callFailure(decoder.decode(reply), outcome === REFUSED ? "none" : "uncertain");
+    if (outcome) throw callFailure(decode(reply), outcome === REFUSED ? "none" : "uncertain");
     return reply;
   }
 
@@ -231,7 +241,7 @@ export function openService<T extends object>(
   }
 
   function settle(form: CallForm, outcome: number, bytes: Uint8Array, part: Part): unknown {
-    if (outcome >= REFUSED) throw new ProducerFailure(decoder.decode(bytes));
+    if (outcome >= REFUSED) throw new ProducerFailure(decode(bytes));
     if (outcome === ERROR) return { ok: false, error: readValue(bytes, wrapAny) };
     return success(form, read(form, bytes, part));
   }
@@ -241,16 +251,21 @@ export function openService<T extends object>(
       case "nothing":
         return undefined;
       case "text":
-        return decoder.decode(bytes);
+        return decode(bytes);
       case "json":
         return readValue(bytes, wrapAny);
+      case "number":
+        return singleIn(bytes);
+      case "boolean":
+        return singleIn(bytes) !== 0;
       case "object": {
-        const id = JSON.parse(decoder.decode(bytes)) as number | null;
-        return id === null ? null : wrap(form.object, id, part.classes);
+        const id = singleIn(bytes);
+        // Rust answered None.
+        return id === 0 ? null : wrap(form.object, id, part.classes);
       }
       case "stream":
         return stream(
-          wrap(form.object, JSON.parse(decoder.decode(bytes)) as number, part.classes) as Source,
+          wrap(form.object, singleIn(bytes), part.classes) as Source,
           holdRead,
           requireOpen,
         );
@@ -282,31 +297,64 @@ export function openService<T extends object>(
   /** An object from anywhere in an answer. Its class can belong to any joined module. */
   const wrapAny = (type: string, id: number) => wrap(type, id, classes);
 
-  function wrap(type = "", id: number, from: typeof classes) {
+  function wrap(type = "", id: number, from: Classes) {
+    let known = from.get(type);
+    // JavaScript can only hold and close an object without methods.
+    if (!known) from.set(type, (known = { members: [] }));
+    return (known.hold ??= classOf(type, known.members))(id);
+  }
+
+  /**
+   * Its methods are getters on one prototype, so an object costs the same whatever it can do. Twenty
+   * functions of its own cost each object seven times as long to make. A getter binds its method on
+   * first use, because a method taken off an object still belongs to it and keeps it alive.
+   */
+  function classOf(type: string, members: Member[]) {
     const registry = (forgotten ??= new FinalizationRegistry(releaseObject));
-    let open = true;
-    const object: Record<string, unknown> = Object.create(closedByUsing);
-    function identify() {
-      if (!open) throw callFailure("This " + type + " is closed.", "none");
-      // Its number names something else there.
-      if (printing && printing !== service)
-        throw callFailure("This " + type + " belongs to another opened service.", "none");
-      return id;
+    class Kept {
+      #id: number | undefined;
+      #methods: Function[] | undefined;
+      constructor(id: number) {
+        this.#id = id;
+        registry.register(this, id, this);
+        Object.freeze(this);
+      }
+      static identify(object: Kept) {
+        const id = object.#id;
+        if (id === undefined) throw callFailure("This " + type + " is closed.", "none");
+        // Its number names something else there.
+        if (printing && printing !== service)
+          throw callFailure("This " + type + " belongs to another opened service.", "none");
+        return id;
+      }
+      static close(object: Kept) {
+        const id = object.#id;
+        if (id === undefined) return;
+        object.#id = undefined;
+        registry.unregister(object);
+        releaseObject(id);
+      }
+      static bound(object: Kept, at: number, bind: (object: Kept) => Function) {
+        return ((object.#methods ??= [])[at] ??= bind(object));
+      }
     }
-    function close() {
-      if (!open) return;
-      open = false;
-      registry.unregister(object);
-      releaseObject(id);
-    }
-    for (const [form, number, part] of from.get(type) ?? [])
-      object[form.name] = method(form, number, part, identify);
-    object.close = close;
+    const { prototype } = Kept;
+    Reflect.deleteProperty(prototype, "constructor");
+    Object.setPrototypeOf(prototype, closedByUsing);
+    // Getters do not show when somebody prints an object.
+    Object.defineProperty(prototype, Symbol.toStringTag, { value: type });
+    const offer = (name: string, at: number, bind: (object: Kept) => Function) =>
+      Object.defineProperty(prototype, name, {
+        get(this: Kept) {
+          return Kept.bound(this, at, bind);
+        },
+      });
+    for (const [at, [form, number, part]] of members.entries())
+      offer(form.name, at, (object) => method(form, number, part, () => Kept.identify(object)));
+    offer("close", members.length, (object) => () => Kept.close(object));
     // Lets the object stand in an argument list.
-    Object.defineProperty(object, "toJSON", { value: identify });
-    Object.freeze(object);
-    registry.register(object, id, object);
-    return object;
+    offer("toJSON", members.length + 1, (object) => () => Kept.identify(object));
+    return (id: number) => new Kept(id);
   }
 
   // Only calls lending functions need slots. One service owns the registry
@@ -344,14 +392,72 @@ export function openService<T extends object>(
     }
   }
 
+  /**
+   * A call that answers at once. Many of these functions run for a few nanoseconds, so all of it
+   * stands in one frame: split over three it took half as long again.
+   */
+  function directMethod(form: CallForm, number: number, part: Part, identify?: () => number) {
+    const { name, returns } = form;
+    const lends = form.takes.includes("function");
+    const singles = takesSingles(form);
+    return (...args: unknown[]) => {
+      requireOpen();
+      const object = identify?.();
+      const current = lane();
+      const outer = thrown;
+      thrown = undefined;
+      let entered = false;
+      let slots: number[] | undefined;
+      accepted++;
+      depth++;
+      try {
+        if (lends) slots = lend(form, args);
+        const { length, bytes } = singles
+          ? encodeSingles(service, form, args, object, current)
+          : encode(service, form, args, object, current);
+        if (!singles) {
+          // A getter can have closed the object or stopped the module.
+          requireRunning();
+          identify?.();
+        }
+        requireAccess(authorize);
+        entered = true;
+        const packed = current.enter(portCall(port, number), length, bytes);
+        rethrow(name);
+        const outcome = packed & 3;
+        try {
+          if (outcome === 0) {
+            // These need no view of the reply, which would take as long as the call.
+            if (returns === "nothing") return success(form, undefined);
+            if (returns === "number") return success(form, current.answer());
+            if (returns === "boolean") return success(form, current.answer() !== 0);
+          }
+          return settle(form, outcome, current.reply((packed - outcome) / 4), part);
+        } catch (cause) {
+          throw replyFailure(name, outcome, cause);
+        }
+      } catch (error) {
+        throw withEffect(error, entered ? "uncertain" : "none");
+      } finally {
+        depth--;
+        // A trap ends every enclosing call, even if JS catches it and
+        // returns a value. Release its cause with the outermost frame.
+        if (!depth || !stopped()) thrown = outer;
+        reclaim(slots);
+        ended();
+      }
+    };
+  }
+
   function method(form: CallForm, number: number, part: Part, identify?: () => number) {
+    if (!form.later) return directMethod(form, number, part, identify);
     // Only the private stream source has already passed admission in the iterator's next().
     const poll = form.on !== undefined && !isClass(form.on);
     /** Every call that gets past this has to reach `ended`. */
     function letIn(signal?: Withdrawal) {
       if (!poll) requireOpen();
-      // `call` asks again before it enters. A later call can wait long for that, so refuse it now.
-      if (form.later) requireAccess(authorize);
+      // `submit` asks again before it enters. A call can wait long for that, so refuse it now.
+      requireAccess(authorize);
       stillWanted(signal);
       accepted++;
     }
@@ -364,9 +470,9 @@ export function openService<T extends object>(
       if (signal?.aborted) throw cancelled(form, false, signal.reason);
       return identify?.();
     }
-    const call = <Result>(
+    const write = takesSingles(form) ? encodeSingles : encode;
+    const submit = (
       args: unknown[],
-      use: (outcome: number, bytes: Uint8Array) => Result,
       prepared?: Request,
       signal?: Withdrawal,
       admission?: Admission,
@@ -379,8 +485,7 @@ export function openService<T extends object>(
       depth++;
       try {
         const { length, bytes } =
-          prepared ??
-          encode(service, form, args, object, () => current.request(), admission?.check);
+          prepared ?? write(service, form, args, object, current, admission?.check);
         if (!prepared) {
           stillWanted(signal);
           admission?.take(length);
@@ -390,13 +495,13 @@ export function openService<T extends object>(
         requireAccess(authorize);
         // A direct call needs only the port. Start delivery after validation
         // so refusal still means no effect and leaves direct methods usable.
-        if (form.later) host?.ensureListener?.(port);
+        host?.ensureListener?.(port);
         entered = true;
         const packed = current.enter(portCall(port, number), length, bytes);
         rethrow(form.name);
         const outcome = packed % 4;
         try {
-          return use(outcome, current.reply((packed - outcome) / 4));
+          return submissionId(outcome, current.reply((packed - outcome) / 4));
         } catch (cause) {
           throw replyFailure(form.name, outcome, cause);
         }
@@ -409,21 +514,6 @@ export function openService<T extends object>(
         if (!depth || !stopped()) thrown = outer;
       }
     };
-    if (!form.later) {
-      const directReply = (outcome: number, bytes: Uint8Array) =>
-        settle(form, outcome, bytes, part);
-      return (...args: unknown[]) => {
-        letIn();
-        let slots: number[] | undefined;
-        try {
-          slots = lend(form, args);
-          return call(args, directReply);
-        } finally {
-          reclaim(slots);
-          ended();
-        }
-      };
-    }
     const position = form.takes.length;
     const reserve = form.unlimited ? undefined : part.reserve;
     // Reject instead of throwing, so a caller handles every failure in one place.
@@ -481,7 +571,7 @@ export function openService<T extends object>(
         turn = reserve?.(signal);
         let prepared: Request | undefined;
         if (turn?.ready) {
-          prepared = encode(service, form, args, identify?.(), undefined, admission?.check);
+          prepared = write(service, form, args, identify?.(), undefined, admission?.check);
           admission?.take(prepared.length);
           // A small subview may keep a much larger caller buffer alive.
           args.length = 0;
@@ -490,10 +580,10 @@ export function openService<T extends object>(
           if (leaving.size) stayAwake();
           await turn.ready;
         }
-        id = call(args, submissionId, prepared, signal, admission);
+        id = submit(args, prepared, signal, admission);
       } catch (error) {
         end();
-        // `call` spoke for itself. Everything before it only prepares.
+        // `submit` spoke for itself. Everything before it only prepares.
         throw withEffect(error, "none");
       }
       return new Promise((resolve, reject) => {
@@ -756,7 +846,7 @@ export function openService<T extends object>(
   if (table.port) {
     host = makePort({ drain, expectsSignal, invoke, interrupt });
     try {
-      port = JSON.parse(decoder.decode(request(OPEN_PORT, address(host.signal))));
+      port = JSON.parse(decode(request(OPEN_PORT, address(host.signal))));
     } catch (error) {
       return rollBack(error, shut);
     }

@@ -12,7 +12,7 @@ use crate::{attr::Inflection, fingerprint::Fingerprint, utils::extract_docs};
 
 /// Raise this when the meaning of the bytes changes. It is part of every fingerprint, so old
 /// JavaScript refuses a new library instead of misreading it.
-const PROTOCOL: &str = "8";
+const PROTOCOL: &str = "9";
 
 fn method_name(function: &Ident) -> String {
     Inflection::Camel.apply(&function.unraw().to_string())
@@ -40,6 +40,9 @@ enum Wire {
     Text,
     /// Numbers of this type, as the memory of a typed array.
     Array(Ident),
+    /// One number or boolean, by its name in TypeScript. It crosses as the eight bytes JavaScript
+    /// keeps it in.
+    Single(&'static str),
     /// Other values in a list. Flat records cross as columns when Rust answers.
     List,
     Json,
@@ -201,8 +204,11 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
         }
     }
     // Two services of one library can have the same signatures, so the name still counts.
+    fingerprint.add(&service);
+    // JavaScript reads the same 52 bits out of the symbol. Making a string of the whole symbol for
+    // every call took an addon a tenth of a small one.
+    let number = (fingerprint.0 & 0xf_ffff_ffff_ffff) as f64;
     let symbol = if withhold {
-        fingerprint.add(&service);
         format!("nb_{:016x}", fingerprint.0)
     } else {
         format!("nb_{service}_{:016x}", fingerprint.0)
@@ -228,12 +234,13 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
             /// `NaN` means its caller was generated from other source, so nothing ran.
             #[allow(dead_code)]
             pub fn serve_call(
-                symbol: &::core::primitive::str,
+                service: ::core::primitive::f64,
                 call: ::core::primitive::u32,
                 request: &[::core::primitive::u8],
+                length: ::core::primitive::u32,
                 reply: &mut [::core::primitive::u8],
             ) -> ::core::primitive::f64 {
-                #krate::calls::carried(symbol == #symbol, call, request, reply, &__SERVED)
+                #krate::calls::carried(service == #number, call, request, length, reply, &__SERVED)
             }
 
             static __SERVED: #krate::calls::Served = #krate::calls::Served {
@@ -332,15 +339,15 @@ fn read_stream(
     };
     let arm = quote!(#number => {
         let owner = #krate::calls::port(port)?;
-        let (stream,): (::core::primitive::u32,) = #krate::calls::arguments(port, request)?;
-        let stream = owner.object::<#krate::calls::Stream<#item>>(stream)?;
+        let [stream] = #krate::calls::singles(request)?;
+        let stream = owner.object::<#krate::calls::Stream<#item>>(#krate::calls::single(stream)?)?;
         let port = owner.clone();
         let id = owner.start(#spawn, ::core::option::Option::None, async move {
             let mut reply = #krate::calls::Reply::detached();
             let result = stream.read(#most, &mut reply, |reply, values| #write).await;
             (result, reply)
         });
-        reply.json(::core::option::Option::None, &id)?;
+        reply.single(id)?;
         ::core::result::Result::Ok(#krate::calls::Outcome::Value)
     });
     let form = format!(
@@ -436,6 +443,17 @@ fn one_call(
     if let (Some(_), None) = (function.on, sig.receiver()) {
         syn_err_spanned!(&sig.ident; "Move this function out of the `impl`, or remove `pub`. JavaScript reaches a type only through its objects");
     }
+    // Without JSON a small call takes a third of the time. Beside other kinds the text exists anyway.
+    let singles = arguments.iter().enumerate().all(|(index, argument)| {
+        matches!(argument.wire, Wire::Single(_)) || index == 0 && function.on.is_some()
+    });
+    if !singles {
+        for argument in &mut arguments {
+            if matches!(argument.wire, Wire::Single(_)) {
+                argument.wire = Wire::Json;
+            }
+        }
+    }
     // TypeScript allows an omitted argument only when every later one can be omitted too.
     for argument in arguments.iter_mut().rev() {
         argument.optional = is_named(&argument.owned, "Option");
@@ -444,7 +462,7 @@ fn one_call(
         }
     }
 
-    let (capture, decode, mut passed) = inputs(krate, &arguments, sig.asyncness.is_some());
+    let (capture, decode, mut passed) = inputs(krate, &arguments, singles, sig.asyncness.is_some());
     let mut told = quote!(::core::option::Option::None);
     if let Some(position) = cancellation {
         passed.insert(position, quote!(cancellation));
@@ -519,7 +537,7 @@ fn one_call(
                 .await;
                 (result, answer)
             });
-            reply.json(::core::option::Option::None, &id)?;
+            reply.single(id)?;
             ::core::result::Result::Ok(#krate::calls::Outcome::Value)
         })
     } else {
@@ -532,6 +550,7 @@ fn one_call(
         Wire::Nothing => "nothing".to_owned(),
         Wire::Text => "text".to_owned(),
         Wire::Array(element) => element.to_string(),
+        Wire::Single(kind) => kind.to_owned(),
         Wire::Function | Wire::List | Wire::Json => "json".to_owned(),
     };
     let takes: Vec<_> = arguments
@@ -540,6 +559,7 @@ fn one_call(
         .skip(usize::from(function.on.is_some()))
         .map(|argument| match &argument.wire {
             Wire::Array(element) => format!("\"{element}\""),
+            Wire::Single(kind) => format!("\"{kind}\""),
             // Only a lone string crosses without quotes around it.
             Wire::Text => "\"text\"".to_owned(),
             Wire::Function => "\"function\"".to_owned(),
@@ -612,6 +632,7 @@ fn one_call(
 fn inputs(
     krate: &TokenStream,
     arguments: &[Argument],
+    singles: bool,
     later: bool,
 ) -> (TokenStream, TokenStream, Vec<TokenStream>) {
     // A delayed call must own the input before returning to JS. For a
@@ -654,13 +675,24 @@ fn inputs(
             }
         })
         .collect();
-    let decode = decode(krate, arguments);
+    let decode = decode(krate, arguments, singles);
     let borrow = later.then(|| quote!(let request = &*request;));
     (bytes, quote!(#borrow #decode), passed)
 }
 
 /// The statements that bind every argument.
-fn decode(krate: &TokenStream, arguments: &[Argument]) -> TokenStream {
+fn decode(krate: &TokenStream, arguments: &[Argument], singles: bool) -> TokenStream {
+    if singles && !arguments.is_empty() {
+        let names = arguments.iter().map(|argument| &argument.bound);
+        let read = arguments.iter().map(|argument| {
+            let (name, ty) = (&argument.bound, &argument.owned);
+            if matches!(argument.wire, Wire::Object) {
+                return quote!(let #name = #krate::calls::port(port)?.object::<#ty>(#krate::calls::single(#name)?)?;);
+            }
+            quote!(let #name: #ty = #krate::calls::single(#name)?;)
+        });
+        return quote!(let [#(#names),*] = #krate::calls::singles(request)?; #(#read)*);
+    }
     if let [only] = arguments {
         let name = &only.bound;
         match &only.wire {
@@ -726,17 +758,19 @@ fn write(krate: &TokenStream, wire: &Wire, always: bool, later: bool) -> TokenSt
     match wire {
         Wire::Stream(_) => write(krate, &Wire::Object, true, later),
         Wire::Object if always => {
-            quote!(let id = reply.keep(port, value)?; reply.json(port, &id)?;)
+            quote!(let id = reply.keep(port, value)?; reply.single(id)?;)
         }
+        // No object has the number zero.
         Wire::Object => quote! {
             let id = match value {
-                ::core::option::Option::Some(object) => ::core::option::Option::Some(reply.keep(port, object)?),
-                ::core::option::Option::None => ::core::option::Option::None,
+                ::core::option::Option::Some(object) => reply.keep(port, object)?,
+                ::core::option::Option::None => 0,
             };
-            reply.json(port, &id)?;
+            reply.single(id)?;
         },
         Wire::Function => quote!(reply.json(port, &value)?;),
         Wire::Nothing => quote!(let () = value;),
+        Wire::Single(_) => quote!(reply.single(value)?;),
         Wire::Text => quote!(reply.bytes(value.as_bytes());),
         Wire::Array(_) => quote!(reply.bytes(#krate::calls::memory(&value));),
         Wire::List => {
@@ -815,7 +849,7 @@ fn shape(krate: &TokenStream, ty: &Type, wire: &Wire, types: &mut Vec<Type>) -> 
                 value: &#answer,
             })
         }
-        Wire::Text | Wire::List | Wire::Json => {
+        Wire::Text | Wire::Single(_) | Wire::List | Wire::Json => {
             if !types.contains(ty) {
                 types.push(ty.clone());
             }
@@ -867,12 +901,19 @@ fn wire(ty: &Type) -> Wire {
             _ => Wire::Json,
         },
         ty if is_named(ty, "String") => Wire::Text,
+        ty if is_named(ty, "bool") => Wire::Single("boolean"),
+        ty if SINGLES.iter().any(|name| is_named(ty, name)) => Wire::Single("number"),
         ty => match &*type_arguments(ty, "Vec") {
             [only] => array_of(only),
             _ => Wire::Json,
         },
     }
 }
+
+/// The numbers of `calls::Single`.
+const SINGLES: [&str; 11] = [
+    "u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64", "usize", "isize", "f64",
+];
 
 /// How a list of these crosses. 64-bit integers stay JSON, because their arrays hold `bigint`.
 fn array_of(element: &Type) -> Wire {

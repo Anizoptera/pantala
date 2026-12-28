@@ -173,6 +173,8 @@ pub struct Reading {
 
 #[calls::export]
 pub mod shapes {
+    use std::sync::atomic::{AtomicI64, Ordering};
+
     use native_boundary::calls::{BigInt, Bytes, Callback, Stream};
 
     use super::*;
@@ -284,6 +286,57 @@ pub mod shapes {
     /// NaN, both infinities, -0 and 0.1 in turn.
     pub fn odd_number(which: usize) -> f64 {
         [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -0.0, 0.1][which % 5]
+    }
+
+    // Nothing but numbers and booleans, so each crosses as its own eight bytes.
+    pub fn same_number(value: f64) -> f64 {
+        value
+    }
+
+    pub fn same_signed(value: i64) -> i64 {
+        value
+    }
+
+    pub fn same_natural(value: u64) -> u64 {
+        value
+    }
+
+    pub fn same_byte(value: u8) -> u8 {
+        value
+    }
+
+    pub fn same_truth(value: bool) -> bool {
+        value
+    }
+
+    /// `f32` crosses as text, so its shortest digits arrive.
+    pub fn same_short(value: f32) -> f32 {
+        value
+    }
+
+    pub struct Tally(AtomicI64);
+
+    pub fn tally(start: i32) -> Tally {
+        Tally(i64::from(start).into())
+    }
+
+    impl Tally {
+        pub fn total(&self) -> i64 {
+            self.0.load(Ordering::Relaxed)
+        }
+
+        pub fn subtract(&self, amount: u32, from_zero: bool) -> Result<i64, String> {
+            if amount == 0 {
+                return Err("nothing to subtract".to_owned());
+            }
+            let left = if from_zero { 0 } else { self.total() } - i64::from(amount);
+            self.0.store(left, Ordering::Relaxed);
+            Ok(left)
+        }
+
+        pub async fn is_above(&self, limit: f64) -> bool {
+            self.total() as f64 > limit
+        }
     }
 
     /// A long list crosses as columns and a short one as JSON.

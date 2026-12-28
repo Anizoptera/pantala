@@ -6,17 +6,21 @@ The studies behind older decisions, their programs and their raw tables are in t
 
 ## Which build to try first
 
-The [documented order](../README.md#call-rust-from-javascript) follows from what each build can do. This table decided only that Node tries the addon first. µs per call, the fastest of 1,495 short samples, so it says nothing about typical latency.
+The [documented order](../README.md#call-rust-from-javascript) follows from what each build can do. This table decided only that Node tries the addon first. µs per call, the fastest of 400 short samples from four processes, so it says nothing about typical latency.
 
-| Call | Bun: FFI, addon, Wasm | Node: FFI, addon, Wasm | Deno: FFI, Wasm |
+| Call | Bun: FFI, addon, Wasm | Node: FFI, addon, Wasm | Deno: FFI, addon, Wasm |
 |---|---|---|---|
-| a number | 0.38, 0.63, 0.67 | 1.17, 0.83, 0.96 | 1.46, 0.83 |
-| 10 characters, both ways | 0.21, 0.40, 0.26 | 0.58, 0.47, 0.32 | 1.42, 0.79 |
-| 100,000 characters, both ways | 113, 114, 170 | 87, 89, 106 | 88, 151 |
-| 100 bytes in | 0.23, 0.40, 0.30 | 0.58, 0.48, 0.35 | 0.95, 0.37 |
-| 10,000 bytes, both ways | 1.3, 1.6, 3.8 | 1.8, 1.6, 3.7 | 2.2, 4.6 |
-| 1,000,000 bytes in | 14, 14, 165 | 14, 14, 297 | 15, 309 |
-| 1,000 records out | 238, 240, 261 | 276, 275, 327 | 278, 351 |
+| a number, both ways | 0.04, 0.16, 0.07 | 0.34, 0.16, 0.09 | 0.64, 0.74, 0.08 |
+| a method with no bytes | 0.22, 0.34, 0.26 | 0.58, 0.39, 0.35 | 0.92, 1.02, 0.36 |
+| an object, made and closed | 0.36, 0.60, 0.49 | 1.12, 0.73, 0.67 | 1.21, 1.39, 0.68 |
+| 10 characters, both ways | 0.14, 0.25, 0.17 | 0.50, 0.31, 0.24 | 0.83, 0.96, 0.26 |
+| 100,000 characters, both ways | 75, 75, 127 | 83, 83, 101 | 84, 83, 160 |
+| 100 bytes in | 0.10, 0.21, 0.16 | 0.40, 0.21, 0.19 | 0.71, 0.82, 0.18 |
+| 10,000 bytes, both ways | 1.0, 1.2, 3.4 | 1.6, 1.3, 3.5 | 1.9, 2.0, 4.3 |
+| 1,000,000 bytes in | 13, 13, 158 | 14, 13, 296 | 14, 14, 295 |
+| 1,000 records out | 248, 245, 272 | 260, 264, 321 | 259, 263, 336 |
+
+As JSON the number took 0.20, 0.35 and 0.29 on Bun, 0.57, 0.45 and 0.37 on Node and 0.98, 1.23 and 0.50 on Deno in the same run. Crossing from JavaScript to Rust and back with nothing around it takes 8, 85 and 7 ns on Bun and 250, 90 and 7 on Node. About 0.55 µs of each native call on Deno is the [question for the grant](#what-the-hosts-do).
 
 **Never choose a route by input size alone.** WebAssembly won only up to about 1,000 bytes and by at most 0.9 µs, while the same work ran up to 21 times slower there. A small input can start long work.
 

@@ -119,7 +119,75 @@ function drawn(count: number) {
   return { numbers, texts };
 }
 
+/** Functions that take only numbers and booleans. Each value crosses alone, without JSON around it. */
+async function checkSingles(service: Shapes) {
+  const tally = service.tally(-3);
+  const kinds = everyKind().filter(([, value]) => typeof value !== "number");
+  for (const [kind, value] of [...kinds, ["missing", undefined], ["null", null], ["text", "1"]])
+    for (const [way, send] of [
+      ["number", service.sameNumber],
+      ["byte", service.sameByte],
+      ["boolean", service.sameTruth],
+      ["method", (given: never) => tally.subtract(1, given)],
+      ["later", tally.isAbove],
+    ] as [string, (value: never) => unknown][])
+      await assert.rejects(async () => send(value as never), { effect: "none" }, `${kind}, ${way}`);
+  for (const wrong of [1, 0, Number.NaN])
+    assert.throws(() => service.sameTruth(wrong as never), { effect: "none" });
+  for (const wrong of [true, Number.NaN, Infinity, -Infinity])
+    assert.throws(() => service.sameNumber(wrong as never), { effect: "none" });
+  assert.deepEqual([service.sameTruth(true), service.sameTruth(false)], [true, false]);
+  // @ts-expect-error one too many
+  assert.throws(() => service.sameNumber(1, 2), { effect: "none", message: /takes 1 arguments/ });
+  assert.equal(service.sameShort(0.1), 0.1);
+
+  const { numbers } = drawn(2_000);
+  const edges = [
+    0,
+    -0,
+    0.5,
+    127,
+    128,
+    255,
+    256,
+    2 ** 31,
+    2 ** 32,
+    2 ** 53,
+    2 ** 63,
+    2 ** 64,
+    5e-324,
+  ];
+  const near = edges.flatMap((edge) => [edge, edge - 1, edge + 1, edge * (1 - 2 ** -53)]);
+  for (const number of [...near, ...near.map((edge) => -edge), Number.MAX_VALUE, ...numbers]) {
+    assert(Object.is(service.sameNumber(number), number), String(number));
+    // Judge an integer without the arithmetic that converts it.
+    for (const [send, least, most] of [
+      [service.sameByte, 0n, 255n],
+      [service.sameSigned, -(2n ** 63n), 2n ** 63n - 1n],
+      [service.sameNatural, 0n, 2n ** 64n - 1n],
+    ] as const) {
+      const whole = Number.isInteger(number) ? BigInt(number) : undefined;
+      const told = `${number} as ${least} to ${most}`;
+      if (whole === undefined || whole < least || whole > most)
+        assert.throws(() => send(number), { effect: "none" }, told);
+      // Rust took it, but JavaScript could not tell its answer from the number beside it.
+      else if (!Number.isSafeInteger(number))
+        assert.throws(() => send(number), { effect: "uncertain" }, told);
+      // No integer has a negative zero.
+      else assert.equal(send(number), number + 0, told);
+    }
+  }
+  assert.equal(tally.total(), -3);
+  assert.deepEqual(tally.subtract(4, false), { ok: true, value: -7 });
+  assert.deepEqual(tally.subtract(4, true), { ok: true, value: -4 });
+  assert.deepEqual(tally.subtract(0, true), { ok: false, error: "nothing to subtract" });
+  assert.deepEqual([await tally.isAbove(-4.5), await tally.isAbove(-4)], [true, false]);
+  tally.close();
+  assert.throws(() => tally.total(), { effect: "none", message: /closed/ });
+}
+
 export async function checkEveryValue(service: Shapes, direct: boolean) {
+  await checkSingles(service);
   const bytes = new Uint8Array(1);
   const ways: Way[] = [
     ["argument", (value) => service.sameJson(value)],

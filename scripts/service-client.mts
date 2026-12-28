@@ -651,6 +651,27 @@ for (const recover of [false, true]) {
   service.close();
 }
 
+// A function that calls itself through Wasm runs out of stack, sometimes inside our own import. The
+// service then works on or says that it stopped. Hiding that failure made every later function answer
+// as if it had said no. The stack ends at a chance place, so try several depths.
+for (let depth = 0; depth < 16; depth++) {
+  const opened = await openService(wasm);
+  assert(opened.ok);
+  const document = opened.value.openDocument("a");
+  assert(document.ok);
+  const deeper = (n: number): boolean =>
+    n ? deeper(n - 1) : document.value.keepLines(() => deeper(depth)).length > 0;
+  assert.throws(() => deeper(0));
+  let kept: string[] | undefined;
+  try {
+    kept = document.value.keepLines(() => true);
+  } catch (error) {
+    assert.match((error as Error).message, /stopped/);
+  }
+  if (kept) assert.deepEqual(kept, ["a"]);
+  opened.value.close();
+}
+
 // Charge a slow caller to the same turn as a second port it wakes. The
 // deliberate stall models user work. Only event order decides the test.
 {
@@ -1183,8 +1204,8 @@ for (const build of [
     [value.half(4), value.half(3), await value.halfLater(4)],
     [{ ok: true, value: 2 }, { ok: false, error: "three" }, 2],
   );
-  // @ts-expect-error a string is no number
-  assert.throws(() => value.half("1"), { effect: "none", message: /: the arguments do not fit$/ });
+  // Only Rust can refuse this one, and its reason names a type.
+  assert.throws(() => value.half(1.5), { effect: "none", message: /: the arguments do not fit$/ });
   const lost = { effect: "uncertain", message: /: the function failed$/ };
   if (opened.route === "Wasm") {
     await assert.rejects(value.halfLater(1), { effect: "uncertain", message: /was interrupted/ });

@@ -22,6 +22,9 @@ export function partsOf({ parts, symbol, types, limit, inputLimit }: RawTable) {
   return modules;
 }
 
+/** How an addon tells its services apart: the last 52 bits of the symbol. */
+export const serviceNumber = (symbol: string) => Number("0x" + symbol.slice(-13));
+
 /** Streams have a class of their own, which no other module can name. */
 export const isClass = (on: string | undefined) => on !== undefined && !on.endsWith("()");
 

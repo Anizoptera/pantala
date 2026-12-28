@@ -1,9 +1,11 @@
 import type { ArrayForm, CallForm } from "./binding";
+import type { Lane } from "./calls-lanes";
 import { arrayKind, byteSpan, elementCount, tag } from "./brands";
 
 // Ordinary requests and replies fit without an allocation. Larger ones get their own buffer.
 export const ROOM = 16_384;
 const encoder = new TextEncoder();
+const NOTHING = new Uint8Array(0);
 
 export const ARRAYS = {
   u8: Uint8Array,
@@ -240,55 +242,95 @@ function print(service: object, value: unknown, beside?: Beside): string | undef
 /** A finished request. Without `bytes` it lies in the shared room. */
 export type Request = { length: number; bytes?: Uint8Array | undefined };
 
+function requireCount({ name, takes }: CallForm, args: unknown[]) {
+  if (args.length > takes.length)
+    throw new TypeError(name + " takes " + takes.length + " arguments, not " + args.length + ".");
+}
+
+/** Without a value the empty request says it all, whatever the function takes. */
+export const takesSingles = ({ takes }: CallForm) =>
+  takes.every((crosses) => crosses === "number" || crosses === "boolean");
+
+/** Runs no code of the caller, unlike everything that reads an object. */
+export function encodeSingles(
+  _service: object,
+  form: CallForm,
+  args: unknown[],
+  object: number | undefined,
+  share?: Lane,
+): Request {
+  requireCount(form, args);
+  const { name, takes } = form;
+  const first = object === undefined ? 0 : 1;
+  const length = 8 * (first + takes.length);
+  const bytes = share ? undefined : new Uint8Array(length);
+  const values = share ? share.fields() : new DataView(bytes!.buffer);
+  if (object !== undefined) values.setFloat64(0, object, true);
+  for (let index = 0; index < takes.length; index++) {
+    const value = args[index];
+    const kind = takes[index];
+    if (typeof value !== kind || (kind === "number" && !Number.isFinite(value)))
+      throw new TypeError(
+        `${name} did not run: argument ${index + 1} is ${typeof value === "number" ? value : typeof value}, not a ${kind === "number" ? "finite number" : kind}.`,
+      );
+    values.setFloat64(8 * (first + index), Number(value), true);
+  }
+  return { length, bytes };
+}
+
 export function encode(
   service: object,
   form: CallForm,
   args: unknown[],
   object: number | undefined,
   // Only an immediate call has a lane. A queued request must own every byte.
-  share?: () => Uint8Array,
+  share?: Lane,
   // Refuses numbers that cannot fit before copying them.
   fits?: (bytes: number) => void,
 ): Request {
   const { takes } = form;
-  if (args.length > takes.length)
-    throw new TypeError(
-      form.name + " takes " + takes.length + " arguments, not " + args.length + ".",
-    );
+  requireCount(form, args);
+  if (takes[0] === "text") {
+    const only = args[0];
+    // The encoder would replace half of a surrogate pair without a word.
+    if (typeof only !== "string" || !only.isWellFormed())
+      throw new TypeError("Pass a well-formed string to " + form.name + ".");
+    if (share && only.length * 3 <= ROOM)
+      return { length: encoder.encodeInto(only, share.request()).written };
+    // Bun keeps a joined text in pieces and `encode` then takes up to 25 times longer, every time.
+    // `encodeInto` joins them, even into nothing. Merely reading a character would be optimized away.
+    encoder.encodeInto(only, NOTHING);
+    const bytes = encoder.encode(only);
+    return { length: bytes.length, bytes };
+  }
   let text = "";
   let beside: Beside | undefined;
   const arrays: Uint8Array[] = [];
   let arraySize = 0;
-  if (takes[0] === "text") {
-    const [only] = args;
-    // The encoder would replace half of a surrogate pair without a word.
-    if (typeof only !== "string" || /\p{Surrogate}/u.test(only))
-      throw new TypeError("Pass a well-formed string to " + form.name + ".");
-    text = only;
-  } else {
-    const json: unknown[] = object === undefined ? [] : [object];
-    // A composite request copies its views into the frame before yielding.
-    const lifetime = share || takes.length > 1 || object !== undefined ? "borrow" : "snapshot";
-    for (const [index, crosses] of takes.entries()) {
-      // A missing argument becomes null, which Rust reads as None or refuses.
-      // A function has become its number by now.
-      if (crosses === "json" || crosses === "function") json.push(args[index]);
-      else if (crosses !== "text") {
-        const bytes = arrayBytes(form.name, crosses, args[index], lifetime, fits);
-        arrays.push(bytes);
-        arraySize += aligned(bytes.length);
-      }
+  const json: unknown[] = object === undefined ? [] : [object];
+  // A composite request copies its views into the frame before yielding.
+  const lifetime = share || takes.length > 1 || object !== undefined ? "borrow" : "snapshot";
+  for (const [index, crosses] of takes.entries()) {
+    // A missing argument becomes null, which Rust reads as None or refuses.
+    // A function has become its number by now.
+    if (crosses === "json" || crosses === "function") json.push(args[index]);
+    else {
+      // Text and single values stand beside no other kind.
+      const kind = crosses as ArrayForm;
+      const bytes = arrayBytes(form.name, kind, args[index], lifetime, fits);
+      arrays.push(bytes);
+      arraySize += aligned(bytes.length);
     }
-    if (json.length) {
-      if (form.packs) beside = { parts: [], length: 0 };
-      text = print(service, json, beside) ?? "";
-      if (!beside?.parts.length) beside = undefined;
-    }
+  }
+  if (json.length) {
+    if (form.packs) beside = { parts: [], length: 0 };
+    text = print(service, json, beside) ?? "";
+    if (!beside?.parts.length) beside = undefined;
   }
   const [array] = arrays;
   if (!array) {
     if (!beside && share && text.length * 3 <= ROOM)
-      return { length: encoder.encodeInto(text, share()).written };
+      return { length: encoder.encodeInto(text, share.request()).written };
     const bytes = framed(text, beside);
     return { length: bytes.length, bytes };
   }
@@ -302,7 +344,7 @@ export function encode(
   // retain the worst-case UTF-8 capacity for its entire wait.
   const frame = beside || (!share && text) ? framed(text, beside, prefix) : undefined;
   const room = prefix + 3 * text.length;
-  const shared = !frame && share && room <= ROOM ? share() : undefined;
+  const shared = !frame && share && room <= ROOM ? share.request() : undefined;
   const target = frame ?? shared ?? new Uint8Array(room);
   for (const [index, part] of arrays.entries()) {
     for (let byte = 0; byte < 4; byte++) target[4 * index + byte] = part.length >>> (8 * byte);

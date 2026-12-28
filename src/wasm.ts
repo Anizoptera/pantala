@@ -89,7 +89,14 @@ export function moduleBinding(
   given: WasmSource | (() => WasmSource),
   required: Record<string, WasmSignature>,
   imports: WasmImports,
-  project: (methods: unknown, instance: WasmInstance) => object,
+  // The last two are for a caller whose arguments cannot be wrong. Every call must go through
+  // `guard`, or a failed import stays hidden and all later ones answer with their failure value.
+  project: (
+    methods: unknown,
+    instance: WasmInstance,
+    bare: WebAssembly.Instance["exports"],
+    guard: <T>(operation: () => T) => T,
+  ) => object,
   { memory: needsMemory = false, later = false } = {},
 ) {
   // A function waits until this route is needed. Most opens never get here.
@@ -208,7 +215,7 @@ export function moduleBinding(
     const opening: WasmInstance & { readonly exports: object } = {
       memory: instance.exports.memory as WasmInstance["memory"],
       get exports() {
-        return project(methods, opening);
+        return project(methods, opening, instance.exports, invoke);
       },
     };
     return opening;

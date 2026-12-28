@@ -152,9 +152,20 @@ export type ArrayForm = "u8" | "i8" | "u16" | "i16" | "u32" | "i32" | "f32" | "f
 
 export type CallForm = {
   readonly name: string;
-  /** How each argument crosses. A lone string is bare text. */
-  readonly takes: readonly ("text" | "json" | "function" | ArrayForm)[];
-  readonly returns: "nothing" | "text" | "json" | "object" | "stream" | ArrayForm;
+  /**
+   * How each argument crosses. A lone string is bare text. Numbers and booleans are named only
+   * where nothing else stands beside them. Then each crosses as eight bytes, the object first.
+   */
+  readonly takes: readonly ("text" | "json" | "function" | "number" | "boolean" | ArrayForm)[];
+  readonly returns:
+    | "nothing"
+    | "text"
+    | "json"
+    | "object"
+    | "stream"
+    | "number"
+    | "boolean"
+    | ArrayForm;
   /** Whether the answer is a result object. */
   readonly fails: boolean;
   /** The class that has this method. */

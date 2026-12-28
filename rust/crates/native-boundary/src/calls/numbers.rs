@@ -1,8 +1,8 @@
-//! Numbers that cross as the memory of a typed array instead of as text.
+//! Numbers that cross as memory instead of as text: typed arrays, and single numbers and booleans.
 
 use std::{borrow::Cow, slice};
 
-use super::{Failure, refused};
+use super::{Failure, exact, refused};
 
 mod sealed {
     pub trait Sealed {}
@@ -55,9 +55,93 @@ pub fn memory<T: Number>(values: &[T]) -> &[u8] {
     unsafe { slice::from_raw_parts(values.as_ptr().cast(), size_of_val(values)) }
 }
 
+/// A number or boolean that crosses as the eight bytes JavaScript keeps it in. `f32` is missing on
+/// purpose: its 0.1 would arrive as 0.10000000149011612, while JSON gives JavaScript 0.1.
+pub trait Single: Sized {
+    /// `None` where the value would change.
+    fn from_double(double: f64) -> Option<Self>;
+    /// Fails for an integer JavaScript would round.
+    fn into_double(self) -> Result<f64, String>;
+}
+
+macro_rules! whole_singles {
+    ($($ty:ty),*) => {
+        $(impl Single for $ty {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss)]
+            fn from_double(double: f64) -> Option<Self> {
+                let whole = double as Self;
+                // The cast stops at the largest integer, and for 64 bits that rounds up to the
+                // first number that does not fit.
+                (whole as f64 == double && double < Self::MAX as f64 + 1.0).then_some(whole)
+            }
+
+            #[allow(clippy::cast_lossless, clippy::cast_precision_loss)]
+            fn into_double(self) -> Result<f64, String> {
+                exact((self as i128).unsigned_abs()).map_err(|error| error.to_string())?;
+                Ok(self as f64)
+            }
+        })*
+    };
+}
+whole_singles!(u8, i8, u16, i16, u32, i32, u64, i64, usize, isize);
+
+impl Single for f64 {
+    fn from_double(double: f64) -> Option<Self> {
+        Some(double)
+    }
+
+    fn into_double(self) -> Result<f64, String> {
+        Ok(self)
+    }
+}
+
+impl Single for bool {
+    fn from_double(double: f64) -> Option<Self> {
+        Some(double != 0.0)
+    }
+
+    fn into_double(self) -> Result<f64, String> {
+        Ok(self.into())
+    }
+}
+
+/// The arguments of a function that takes nothing but [`Single`] values.
+pub fn singles<const COUNT: usize>(request: &[u8]) -> Result<[f64; COUNT], Failure> {
+    match request.as_chunks::<8>() {
+        (chunks, []) if chunks.len() == COUNT => {
+            Ok(std::array::from_fn(|at| f64::from_le_bytes(chunks[at])))
+        }
+        _ => Err(refused("the request has another length")),
+    }
+}
+
+/// One of them, or a refusal before the function runs.
+pub fn single<T: Single>(double: f64) -> Result<T, Failure> {
+    T::from_double(double).ok_or_else(|| {
+        let wanted = std::any::type_name::<T>();
+        refused(format!("invalid value: {double}, expected {wanted}"))
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Cow, memory, numbers};
+    use super::{Cow, Single, memory, numbers};
+
+    #[test]
+    fn an_integer_arrives_exactly_or_not_at_all() {
+        let (two_63, two_64) = (2_f64.powi(63), 2_f64.powi(64));
+        assert_eq!(u64::from_double(two_64), None);
+        assert_eq!(u64::from_double(two_63), Some(1 << 63));
+        assert_eq!(i64::from_double(two_63), None);
+        assert_eq!(i64::from_double(-two_63), Some(i64::MIN));
+        assert_eq!(u8::from_double(255.0), Some(255));
+        for wrong in [256.0, -1.0, 0.5, f64::NAN, f64::INFINITY] {
+            assert_eq!(u8::from_double(wrong), None, "{wrong}");
+        }
+        assert!((1_u64 << 53).into_double().is_err());
+        assert!(((1_u64 << 53) - 1).into_double().is_ok());
+        assert!(i64::MIN.into_double().is_err());
+    }
 
     #[test]
     fn numbers_survive_any_address() {

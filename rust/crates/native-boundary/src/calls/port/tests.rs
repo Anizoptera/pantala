@@ -16,7 +16,7 @@ fn only_a_collected_handle_belongs_to_the_caller() {
     let id = open(&[0; 8]).map_err(|e| e.reason).unwrap();
     let port = find(id).unwrap();
     for collected in [false, true] {
-        let call = |op, out: &mut [u8]| carried(true, op, &[], out, &service);
+        let call = |op, out: &mut [u8]| carried(true, op, &[], 0, out, &service);
         assert_eq!(call(id << CALL_BITS, &mut []), 16.0);
         let mut bytes = [0; 4];
         if collected {

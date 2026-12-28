@@ -9,7 +9,7 @@ One Rust attribute describes a service. Everything else is derived from it.
 | Part | Job | Code |
 |---|---|---|
 | Declaration | `#[calls::export]` reads the functions of a module and emits one C symbol, a TypeScript interface and a table of calls | `native-boundary-derive`, `src/types/service.rs` |
-| Crossing | One native signature for every service: request bytes in, reply bytes out. Text and lists of numbers cross as memory, the rest as JSON, large answers as columns | `src/calls.rs`, `calls/numbers.rs`, `calls/columns.rs`, and `calls-input.ts`, `calls-values.ts` |
+| Crossing | One native signature for every service: request bytes in, reply bytes out. Numbers, truth values, text and lists of numbers cross as memory, the rest as JSON, large answers as columns | `src/calls.rs`, `calls/numbers.rs`, `calls/columns.rs`, and `calls-input.ts`, `calls-values.ts` |
 | Port | Whatever outlives one call: objects, later answers, streams and questions to JavaScript. One opened service has one port | `calls/port.rs`, `calls-port.ts` |
 | Host | How bytes and wake-ups move on Bun FFI, Node FFI, Deno FFI, Node-API and WebAssembly | `calls-hosts.ts`, `calls-lanes.ts`, `native.ts`, `wasm.ts` |
 | Opening | Which build answers, and who releases it | `acquire.ts`, `first-use.ts`, `ownership.ts` |
@@ -22,6 +22,14 @@ When a fallback copies borrowed memory, check what the callee sees through overl
 **Blood memory.** Native calls borrow views. Wasm must preserve their overlap during the call and through copy-back. A call owns each connected range of borrowed bytes once. Each argument refers to its offset in that range. Separate disjoint ranges so a gap never lends unrelated caller data. The instance owns the allocator. A trap there makes further use unsafe even if the requested function never began.
 
 **One signature for every service** is why the hosts need no table per function and why WebAssembly runs the same code. The symbol carries a fingerprint of all signatures, and the library answers one of all types inside them. A build from other source is refused while opening. That check comes before any call, because a changed field deep inside a type leaves every signature the same.
+
+**Single values.** A number costs far less to pass than to print. If a function takes only numbers and truth values, each crosses as an `f64` of eight bytes, and so does an answer of one. This holds for the number of an object, a stream or a later call too. Registers would save another 5 to 15 ns and need a second native signature on every host. `f32` stays JSON, because widening turns 0.1 into 0.10000000149011612. A 64-bit integer that an `f64` cannot hold is refused on either side.
+
+**The direct path is flat.** It runs in one frame without rest arguments, closures or views cut to size, since each costs more than the whole native call. Rust gets the full request buffer and its length. An addon gets the low 52 bits of the fingerprint as a number, because reading a text through Node-API takes longer than the call. A Wasm call skips the check of its arguments but never the guard around its imports. Without that guard a failed import, such as a stack overflow in a callback, makes later callbacks answer as if they had said no.
+
+**An object costs the same whatever it can do.** Its methods are getters on one prototype that bind on first use. A bound method keeps the object alive when it is taken off.
+
+**Text.** Bun stores a joined text in pieces and `TextEncoder.encode` is then up to 25 times slower, so the pieces are joined first. Deno decodes text of up to 1 MB 2 to 7 times faster when it may replace damage, so only an answer holding U+FFFD is decoded strictly as well.
 
 **Only one version is spoken.** Each fingerprint includes the number of the protocol, so a library and a runtime that differ in it never meet. Change the number with the protocol instead of supporting both sides of a change.
 

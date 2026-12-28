@@ -16,22 +16,33 @@ const ABSENT = 2;
 
 // A leading BOM is data. Replacement decoding would turn damage into an
 // apparently valid field name or value that the producer never sent.
-export const decoder = new TextDecoder("utf-8", { ignoreBOM: true, fatal: true });
+const strict = new TextDecoder("utf-8", { ignoreBOM: true, fatal: true });
+// Deno decodes 2 to 7 times faster when it may put U+FFFD for damage. Only text that holds one,
+// real or put there, then needs the strict answer. The other hosts gain nothing from this.
+const lenient = "Deno" in globalThis ? new TextDecoder("utf-8", { ignoreBOM: true }) : undefined;
+export function decode(bytes: Uint8Array): string {
+  const text = lenient?.decode(bytes);
+  return text === undefined || text.includes("\ufffd") ? strict.decode(bytes) : text;
+}
 const aligned = (length: number) => Math.ceil(length / 8) * 8;
+
+/** A number, a boolean or the number of an object, a stream or a later call. */
+export const singleIn = ({ buffer, byteOffset }: Uint8Array) =>
+  new DataView(buffer, byteOffset, 8).getFloat64(0, true);
 
 function invalidReply(): never {
   throw new RangeError("Invalid native reply layout.");
 }
 
 // Only decoded, never published values enter here. JSON cannot supply a
-// callable own property, so a field named "close" cannot impersonate a handle.
+// function, so a field named "close" cannot impersonate a handle.
 // Reuse the abandoned batch as the work list. Byte views have no children.
 export function discardUnread(batch: unknown[], at: number) {
   const failures: unknown[] = [];
   for (; at < batch.length; at++) {
     const item = batch[at];
     if (!item || typeof item !== "object" || ArrayBuffer.isView(item)) continue;
-    if ("close" in item && Object.hasOwn(item, "close") && typeof item.close === "function") {
+    if ("close" in item && typeof item.close === "function") {
       try {
         item.close();
       } catch (error) {
@@ -54,7 +65,7 @@ function readBeside(bytes: Uint8Array, wrap: Wrap): unknown {
   const header = new DataView(bytes.buffer, bytes.byteOffset, HEADER);
   const end = HEADER + header.getUint32(4, true);
   const secret = header.getFloat64(8, true);
-  return JSON.parse(decoder.decode(bytes.subarray(HEADER, end)), (_, value: unknown) => {
+  return JSON.parse(decode(bytes.subarray(HEADER, end)), (_, value: unknown) => {
     if (!Array.isArray(value) || value[0] !== secret) return value;
     const [, first, second] = value as [number, number | string, number | string];
     // The digits of a big integer, or a number JSON has no word for.
@@ -79,7 +90,7 @@ export const isColumns = (bytes: Uint8Array) => bytes[0] === COLUMNS;
 
 export function readValue(bytes: Uint8Array, wrap: Wrap): unknown {
   if (bytes[0] === BESIDE) return readBeside(bytes, wrap);
-  if (!isColumns(bytes)) return JSON.parse(decoder.decode(bytes));
+  if (!isColumns(bytes)) return JSON.parse(decode(bytes));
   const steps = readColumns(bytes);
   for (;;) {
     const step = steps.next();
@@ -104,7 +115,7 @@ export function* readColumns(bytes: Uint8Array): Steps<unknown> {
     at = next;
     return view;
   }
-  const text = (length: number) => decoder.decode(part(Uint8Array, length, 1));
+  const text = (length: number) => decode(part(Uint8Array, length, 1));
 
   function* column(): Steps<Column> {
     const [kind, filled, rows, size] = part(Uint32Array, 4, 4) as ArrayLike<number> as [

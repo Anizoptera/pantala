@@ -67,7 +67,7 @@ use held::Given;
 pub use held::Object;
 pub use held::{BigInt, Bytes, Held};
 #[doc(hidden)]
-pub use numbers::{memory, numbers};
+pub use numbers::{Single, memory, numbers, single, singles};
 use odd_numbers::WithOddNumbers;
 #[doc(hidden)]
 pub use port::Port;
@@ -273,6 +273,16 @@ impl Reply<'_> {
         object: impl Any + Send + Sync,
     ) -> Result<u32, Failure> {
         Ok(self.given.keep(self::port(port)?, Arc::new(object)))
+    }
+
+    /// Write a single number or boolean.
+    pub fn single(&mut self, value: impl Single) -> Result<(), Failure> {
+        let double = value.into_double().map_err(|reason| Failure {
+            outcome: Outcome::Lost,
+            reason,
+        })?;
+        self.bytes(&double.to_le_bytes());
+        Ok(())
     }
 
     fn written(&self) -> &[u8] {
@@ -673,10 +683,13 @@ pub fn carried(
     same_source: bool,
     call: u32,
     request: &[u8],
+    length: u32,
     reply: &mut [u8],
     served: &Served,
 ) -> f64 {
-    let (Ok(length), Ok(capacity)) = (u32::try_from(request.len()), u32::try_from(reply.len()))
+    // JavaScript passes its whole buffer. Cutting a view to size takes longer than a small function.
+    let (Some(request), Ok(capacity)) =
+        (request.get(..length as usize), u32::try_from(reply.len()))
     else {
         return f64::NAN;
     };

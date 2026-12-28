@@ -9,6 +9,10 @@ import type { ServiceState } from "./ownership";
 export interface Lane {
   /** Fill this with a request of at most ROOM bytes and enter without passing one. */
   request(): Uint8Array;
+  /** The same memory for single values. Making a view takes longer than many functions run. */
+  fields(): DataView;
+  /** The first value of the last reply. */
+  answer(): number;
   enter(call: number, length: number, request?: Uint8Array): number;
   /** The reply. Valid until the next call. */
   reply(length: number): Uint8Array;
@@ -30,6 +34,8 @@ export function entryOf(exports: unknown, symbol: string) {
 export function nativeLane(entry: Entry): Lane {
   const request = new Uint8Array(ROOM);
   const room = new Uint8Array(ROOM);
+  const fields = new DataView(request.buffer);
+  const answers = new DataView(room.buffer);
   function collect(length: number) {
     // Callback arguments are consumed before reentry. Their depth already
     // owns a room, with a real address even for an empty argument tuple.
@@ -39,6 +45,8 @@ export function nativeLane(entry: Entry): Lane {
   }
   return {
     request: () => request,
+    fields: () => fields,
+    answer: () => answers.getFloat64(0, true),
     enter: (call, length, own) => entry(call, length && own ? own : request, length, room, ROOM),
     reply: (length) => (length <= ROOM ? room.subarray(0, length) : collect(length)),
     collect,
@@ -50,11 +58,11 @@ export function wasmLanes(entry: Entry, memory: { readonly buffer: ArrayBuffer }
   const view = (start: number, length: number) => new Uint8Array(memory.buffer, start, length);
   return (depth: number, owner: LaneOwner): Lane => {
     // Reserve and collect also enter Rust. A trap in any lane retires the whole instance.
-    const invoke: Entry = (...args) => {
+    const invoke: Entry = (call, from, length, to, capacity) => {
       if (owner.phase === "stopped")
         throw callFailure("The module stopped during an earlier call. Open a new service.", "none");
       try {
-        return entry(...args);
+        return entry(call, from, length, to, capacity);
       } catch (trap) {
         owner.interrupt(trap);
         throw trap;
@@ -63,6 +71,8 @@ export function wasmLanes(entry: Entry, memory: { readonly buffer: ArrayBuffer }
     const reserve = (which: number, size: number) => invoke(RESERVE, 0, size, 0, which);
     let request = reserve(2 * depth, ROOM);
     let reply = reserve(2 * depth + 1, ROOM);
+    let fields: DataView | undefined;
+    let answers: DataView | undefined;
     const run = (call: number, start: number, length: number) =>
       invoke(call | 0, start | 0, length, reply | 0, ROOM);
     function collect(length: number) {
@@ -78,6 +88,16 @@ export function wasmLanes(entry: Entry, memory: { readonly buffer: ArrayBuffer }
     }
     return {
       request: () => view(request, ROOM),
+      fields() {
+        if (fields?.buffer !== memory.buffer || fields.byteOffset !== request)
+          fields = new DataView(memory.buffer, request, ROOM);
+        return fields;
+      },
+      answer() {
+        if (answers?.buffer !== memory.buffer || answers.byteOffset !== reply)
+          answers = new DataView(memory.buffer, reply, ROOM);
+        return answers.getFloat64(0, true);
+      },
       enter(call, length, own) {
         if (!own) return run(call, request, length);
         const start = length > ROOM ? reserve(2 * depth, length) : request;

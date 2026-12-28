@@ -7,7 +7,7 @@ const encoder = new TextEncoder();
 export function cSpan(name: string, value: unknown, text: boolean) {
   if (value === null) return null;
   if (text) {
-    if (typeof value !== "string" || /\p{Surrogate}|\0/u.test(value))
+    if (typeof value !== "string" || !value.isWellFormed() || value.includes("\0"))
       throw new TypeError(
         "Pass " + name + " a well-formed string without a zero character or null.",
       );

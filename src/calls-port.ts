@@ -160,7 +160,7 @@ if (identity !== workerData.identity) throw new Error("The native library change
 // The waiter reports readiness only. The owning thread reads the event.
 const waiter = (enter: string) => `
 const { parentPort, workerData } = process.getBuiltinModule("node:worker_threads");
-const { file, serve, symbol, call } = workerData;
+const { file, serve, symbol, service, call } = workerData;
 // Node ends a worker only between two steps of its JavaScript, and first ends the workers it started.
 // So a wait below another worker returns now and then. The process itself has an exit event.
 const wait = new Uint8Array([1, workerData.nested ? 1 : 0]);
@@ -202,9 +202,9 @@ const enter = () => fn(call, wait, wait.length, reply, reply.length);`);
 const addonWaiter = waiter(`
 const addon = { exports: {} };
 process.dlopen(addon, file);
-const identity = addon.exports[serve](symbol, workerData.identify, wait, reply);
+const identity = addon.exports[serve](service, workerData.identify, wait, 0, reply);
 ${checkOwner}
-const enter = () => addon.exports[serve](symbol, call, wait, reply);`);
+const enter = () => addon.exports[serve](service, call, wait, wait.length, reply);`);
 
 const atExit = new Map<Worker, () => void>();
 // Wait commands carry only a boolean. The host retains all reply storage.
@@ -249,7 +249,7 @@ function nodePort(
 export function addonPort(
   hooks: PortHooks,
   entry: Entry,
-  library: { file: string; serve: string; symbol: string } | undefined,
+  library: { file: string; serve: string; symbol: string; service: number } | undefined,
   wait?: typeof addonWait,
 ): PortHost {
   let listener: PortHost | undefined;
