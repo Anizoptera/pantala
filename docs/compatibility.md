@@ -11,6 +11,8 @@ Two things go further:
 - **Direction.** Rust often reads less strictly than it writes. `Direction::IntoRust` and `Direction::FromRust` describe each side for itself. Generated services always use them.
 - **Values.** `WireValues` runs the type's real `Serialize` for the list, so a hand-written one cannot disagree with it.
 
+The derive cannot read a type of another crate, so the library states what that looks like in JSON. [sent-values](../rust/crates/sent-values/src/lib.rs) sends a real value of each and lets the TypeScript compiler compare it with the statement. Add every new one there, because a test that repeats the statement passes when the statement is wrong.
+
 A derive sees the item it stands on, never a separate `impl Serialize`. Where a field names a conversion the derive cannot read, the export fails and asks for the type. A hand-written implementation of the whole type cannot be noticed at all: describe it with `#[ts(as = "..")]`.
 
 Serde attributes always count here, whatever features another crate enables. Cargo merges features across a build, so a feature that changes a declaration's meaning would let one crate rename another's fields.

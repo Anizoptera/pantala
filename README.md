@@ -363,6 +363,7 @@ Carrier::ALL;                                 // [Carrier::PlanMd, Carrier::Todo
 | A type that cannot be exported leaves the tree half written. | Nothing is written until the whole tree is rendered. Unchanged files are not touched. |
 | A quote or backslash in a renamed variant or field prints broken TypeScript. | It is escaped. |
 | One Serde attribute it does not know, such as `deserialize_with`, cancels every attribute in the same `#[serde(..)]` list. | The others still count. |
+| BSON's `ObjectId` is a `string`, `PhantomData<T>` a `T`, and a `sync::Weak<T>` is never null. | They are what Serde writes: `{ $oid: string }`, `null` and `T \| null`. |
 | `rename(serialize = "a", deserialize = "b")` is ignored. | The name Rust writes is used, or [either one by direction](#declare-each-direction). |
 
 The first line of each file differs too, so update any check that looks for the old banner. Files of deleted types stay on disk until you remove them. Check the dependency versions behind each feature. For example, `jiff-impl` targets Jiff 1 (`ZonedDateTime`) and `bson-uuid-impl` targets BSON 3. Cargo treats a type from a different major release as a different type.

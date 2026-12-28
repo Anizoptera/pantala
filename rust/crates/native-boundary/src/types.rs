@@ -35,6 +35,8 @@ pub use crate::types::{export::ExportError, values::WireValues};
 
 #[cfg(feature = "astrolabe-impl")]
 mod astrolabe;
+#[cfg(feature = "bson-uuid-impl")]
+mod bson;
 #[cfg(feature = "chrono-impl")]
 mod chrono;
 #[cfg(feature = "java")]
@@ -1276,8 +1278,9 @@ impl_wrapper!(impl<T: TS> TS for std::cell::Cell<T>);
 impl_wrapper!(impl<T: TS> TS for std::cell::RefCell<T>);
 impl_wrapper!(impl<T: TS> TS for std::sync::Mutex<T>);
 impl_wrapper!(impl<T: TS> TS for std::sync::RwLock<T>);
-impl_wrapper!(impl<T: TS + ?Sized> TS for std::sync::Weak<T>);
-impl_wrapper!(impl<T: TS> TS for std::marker::PhantomData<T>);
+// Once the value is gone, Serde writes null.
+impl_shadow!(as Option<std::sync::Arc<T>>: impl<T: TS + ?Sized> TS for std::sync::Weak<T>);
+impl_shadow!(as (): impl<T: ?Sized> TS for std::marker::PhantomData<T>);
 
 impl_tuples!(T1, T2, T3, T4, T5, T6, T7, T8, T9, T10);
 
@@ -1298,12 +1301,6 @@ impl_primitives! { ordered_float::OrderedFloat<f32> => "number" }
 
 #[cfg(feature = "ordered-float-impl")]
 impl_primitives! { ordered_float::OrderedFloat<f64> => "number" }
-
-#[cfg(feature = "bson-uuid-impl")]
-impl_primitives! { bson::oid::ObjectId => "string" }
-
-#[cfg(feature = "bson-uuid-impl")]
-impl_primitives! { bson::Uuid => "string" }
 
 #[cfg(feature = "indexmap-impl")]
 impl_shadow!(as Vec<T>: impl<T: TS> TS for indexmap::IndexSet<T>);

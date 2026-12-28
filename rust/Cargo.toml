@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/native-boundary", "crates/native-boundary-derive"]
+members = ["crates/native-boundary", "crates/native-boundary-derive", "crates/sent-values"]
 
 [workspace.package]
 edition = "2024"

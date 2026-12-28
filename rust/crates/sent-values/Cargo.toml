@@ -1,0 +1,51 @@
+[package]
+name = "sent-values"
+version = "0.0.0"
+description = "Lets the TypeScript compiler compare what Serde writes for types of other crates with what native-boundary declares."
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# These stand apart from the library so that its examples for phones and WebAssembly do not build
+# every crate here with Serde.
+[dev-dependencies]
+native-boundary = { path = "../native-boundary", features = [
+  "arrayvec-impl",
+  "astrolabe-impl",
+  "bigdecimal-impl",
+  "bson-uuid-impl",
+  "bytes-impl",
+  "chrono-impl",
+  "either-impl",
+  "heapless-impl",
+  "indexmap-impl",
+  "jiff-impl",
+  "nonempty-impl",
+  "ordered-float-impl",
+  "semver-impl",
+  "serde-json-impl",
+  "smol_str-impl",
+  "url-impl",
+  "uuid-impl",
+] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+arrayvec = { version = "0.7", features = ["serde"] }
+astrolabe = { version = "0.5", features = ["serde"] }
+bigdecimal = { version = "0.4", features = ["serde"] }
+bson = { version = "3", features = ["serde"] }
+bytes = { version = "1", features = ["serde"] }
+chrono = { version = "0.4", default-features = false, features = ["serde", "clock"] }
+either = { version = "1", features = ["serde"] }
+heapless = { version = "0.9", features = ["serde"] }
+indexmap = { version = "2", features = ["serde"] }
+jiff = { version = "1", features = ["serde"] }
+nonempty = { version = "0.12", features = ["serialize"] }
+ordered-float = { version = "5", features = ["serde"] }
+semver = { version = "1", features = ["serde"] }
+smol_str = { version = "0.3", features = ["serde"] }
+url = { version = "2", features = ["serde"] }
+uuid = { version = "1", features = ["serde"] }
+
+[lints]
+workspace = true
