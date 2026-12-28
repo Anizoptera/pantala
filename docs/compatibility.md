@@ -61,7 +61,7 @@ One Rust service answers all three languages. [check-java](../scripts/check-java
 | | Ran with every check passing, read 2026-12-28 |
 |---|---|
 | JVM on macOS arm64 | Java 17, 21 and 25 through JNI and JNA, `java.lang.foreign` on 25, Kotlin through all three, JNI with `-Xcheck:jni` |
-| JVM on Linux arm64 | Java 17 and 25 as on macOS, and started by Rust, in [check-linux](../scripts/check-linux.ts) |
+| JVM on Linux arm64 and x64, the second emulated | Java 17 and 25 as on macOS, and started by Rust, in [check-linux](../scripts/check-linux.ts) |
 | JVM on Windows 10 x64 | Java 17, 21 and 25, Java and Kotlin through JNI and JNA, JNI with `-Xcheck:jni`. The library was built for `x86_64-pc-windows-gnu`. No check repeats this |
 | Android emulators, arm64 | Versions 6, 7, 11, 12, 16 and 17, and 17 with memory pages of 16 KB. Java through JNI and JNA, Kotlin through JNI. Each as compiled and shrunk with R8 |
 | Android 17 phone, arm64 | Java through JNI and JNA, Kotlin through JNI, as compiled and shrunk |
