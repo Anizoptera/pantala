@@ -1,6 +1,6 @@
 // What JavaScript and Rust agreed on. The other half is calls.rs.
 
-/** Raise this with the number in `native-boundary-derive/src/export.rs`, which says when and why. */
+/** Raise this with the number in `calls.rs`, which says when and why. */
 export const PROTOCOL = 11;
 
 // The low bits of the first argument name a function or one of these requests. The rest name the

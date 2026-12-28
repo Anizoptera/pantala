@@ -175,9 +175,9 @@ pub(super) type NamedObject = (u32, Arc<dyn Any + Send + Sync>);
 pub(super) type Answer = Result<Returned, String>;
 
 /// First byte of an event.
-const DONE: u8 = 1;
-const ASKED: u8 = 2;
-const STOPPED: u8 = 3;
+pub(super) const DONE: u8 = 1;
+pub(super) const ASKED: u8 = 2;
+pub(super) const STOPPED: u8 = 3;
 /// Beside the status of an answer: JavaScript takes the next event with it.
 pub(super) const STAY: u8 = 2;
 /// Beside the status of an answer: the numbers of its objects follow, and how many.

@@ -10,12 +10,6 @@ use syn::{
 
 use crate::{attr::Inflection, fingerprint::Fingerprint, utils::extract_docs};
 
-/// Raise this when the meaning of the bytes or of a generated table changes, together with the same
-/// number in `calls-wire.ts` and `Library.java`. Fingerprints alone cannot protect a caller here: this
-/// crate writes both the library and the table, so they agree even beside an older npm package or jar.
-/// The library therefore says its number when it is opened, and the runtime expects its own.
-const PROTOCOL: u32 = 11;
-
 fn method_name(function: &Ident) -> String {
     Inflection::Camel.apply(&function.unraw().to_string())
 }
@@ -178,7 +172,6 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
     let spawn = quote!(#spawn, #withhold);
     let service = ident.unraw().to_string();
     let mut fingerprint = Fingerprint::new();
-    fingerprint.add(&PROTOCOL.to_string());
     let (mut arms, mut methods, mut reads) = (Vec::new(), Vec::new(), Vec::new());
     let mut names = HashSet::new();
     let mut types = Vec::new();
@@ -251,7 +244,6 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
 
             static __SERVED: #krate::calls::Served = #krate::calls::Served {
                 dispatch: __dispatch,
-                protocol: #PROTOCOL,
                 types: || #krate::calls::fingerprint(|v| {
                     #(#krate::types::TypeVisitor::visit::<#types>(v);)*
                 }),

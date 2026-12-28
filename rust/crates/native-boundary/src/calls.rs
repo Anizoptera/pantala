@@ -168,6 +168,12 @@ macro_rules! __java_methods {
     ($($ignored:tt)*) => {};
 }
 
+/// Raise this when the meaning of the bytes or of a generated table changes, together with the same
+/// number in `calls-wire.ts` and `Library.java`. Fingerprints alone cannot protect a caller here: Rust
+/// writes both the library and the table, so they agree even beside an older npm package or jar. The
+/// library therefore says its number when it is opened, and the runtime expects its own.
+const PROTOCOL: u32 = 11;
+
 /// The low bits of the first argument name a function or one of the requests below. The rest name
 /// the port, or zero for a call that needs none.
 const CALL_BITS: u32 = 32 - port::PORT_BITS;
@@ -657,8 +663,6 @@ thread_local! {
 #[doc(hidden)]
 pub struct Served {
     pub dispatch: Dispatch,
-    /// Which meaning of the bytes this library was built with.
-    pub protocol: u32,
     /// The [`fingerprint`] of every type in its signatures.
     pub types: fn() -> f64,
     /// Whether to keep the reasons of failures from JavaScript.
@@ -671,7 +675,8 @@ pub struct Served {
 #[doc(hidden)]
 pub fn fingerprint(visit: fn(&mut Fingerprint)) -> f64 {
     let mut found = Fingerprint {
-        hash: 0,
+        // A table written by a crate of another protocol describes calls differently.
+        hash: u64::from(PROTOCOL).wrapping_mul(0x9e37_79b9_7f4a_7c15),
         seen: HashSet::new(),
         direction: Direction::IntoRust,
     };
@@ -742,8 +747,7 @@ pub unsafe fn answer(
             return catch_unwind(|| port::fingerprint(id)).unwrap_or(f64::NAN);
         }
         // The caller adds its own protocol to the types it was generated with.
-        return catch_unwind(served.types)
-            .map_or(f64::NAN, |types| types + f64::from(served.protocol));
+        return catch_unwind(served.types).map_or(f64::NAN, |types| types + f64::from(PROTOCOL));
     }
     // SAFETY: the caller promised both spans. Uninitialized bytes are allowed in the reply.
     let (request, buffer) = unsafe {
@@ -847,7 +851,7 @@ fn reserve(size: usize, which: usize) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{TS, TypeVisitor, fingerprint};
+    use super::*;
 
     /// The same types with one change below `Page`.
     macro_rules! source {
@@ -918,6 +922,70 @@ mod tests {
 
     fn named<T: TS + 'static>() -> f64 {
         fingerprint(|found| found.visit::<T>())
+    }
+
+    #[derive(serde::Serialize)]
+    struct Everything {
+        number: f64,
+        truth: bool,
+        text: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        list: Option<Vec<u8>>,
+    }
+
+    /// Whoever changes these bytes in every language at once passes every other test, and an older
+    /// runtime then misreads them. JSON with bytes beside it holds a random number and is not here.
+    #[test]
+    fn other_bytes_need_another_protocol() {
+        let mut said = Vec::new();
+        for number in [
+            CALL_BITS,
+            COLLECT,
+            OPEN_PORT,
+            CLOSE_PORT,
+            NEXT_EVENT,
+            CANCEL,
+            RELEASE_OBJECT,
+            ANSWER,
+            CONNECT,
+            TYPES,
+        ] {
+            said.extend(number.to_le_bytes());
+        }
+        said.extend(
+            [
+                Outcome::Value,
+                Outcome::Error,
+                Outcome::Refused,
+                Outcome::Lost,
+            ]
+            .map(|o| o as u8),
+        );
+        said.extend([
+            port::DONE,
+            port::ASKED,
+            port::STOPPED,
+            port::STAY,
+            port::NAMES,
+            BESIDE,
+        ]);
+        let rows: Vec<_> = (0..8_u8)
+            .map(|row| Everything {
+                number: f64::from(row) / 2.0,
+                truth: row % 2 == 0,
+                text: (row != 3).then_some("é"),
+                list: (row != 5).then(|| vec![row; 2]),
+            })
+            .collect();
+        said.extend(columns::write(&rows).expect("rows have columns"));
+        let sum = said.iter().fold(0xcbf2_9ce4_8422_2325_u64, |sum, byte| {
+            (sum ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3)
+        });
+        assert_eq!(
+            (PROTOCOL, sum),
+            (11, 7_157_784_835_582_214_252),
+            "The bytes on the wire changed. Raise PROTOCOL here, in calls-wire.ts and in Library.java, then record both numbers"
+        );
     }
 
     #[test]

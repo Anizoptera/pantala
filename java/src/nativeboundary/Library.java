@@ -20,7 +20,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * may use it. Close it to let Rust drop everything it keeps for this program.
  */
 public final class Library implements AutoCloseable {
-  /** Raise this with the number in native-boundary-derive/src/export.rs, which says when and why. */
+  /** Raise this with the number in calls.rs, which says when and why. */
   private static final int PROTOCOL = 11;
   // What Java and Rust agreed on. The other half is calls.rs. The low bits of the first argument
   // name a function or one of these requests, and the rest name the port.
