@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // Registers, the C library and the loader differ from macOS, and a wrong register gives a wrong value
-// without an error. This runs the installed clients and the Rust tests of the last commit on Linux.
+// without an error. This runs the installed clients, those of Java and Kotlin, and the Rust tests of the last commit on Linux.
 const emulated = process.arch === "arm64" ? "amd64" : "arm64";
 const platforms = ["arm64", "amd64"];
 const [only] = process.argv.slice(2);
@@ -26,10 +26,21 @@ const versions = Object.fromEntries(
     .map((line) => line.split(" ")),
 );
 const rust = (Bun.TOML.parse(toolchain) as { toolchain: { channel: string } }).toolchain.channel;
+// Kotlin has no image of its own. This is the file its release page names.
+const kotlin = {
+  url: "https://github.com/JetBrains/kotlin/releases/download/v2.3.21/kotlin-compiler-2.3.21.zip",
+  sha256: "a8cfc1d62cd4d0de4d04f42575e40135bd620588c17d568a20eb9c7c259af14f",
+};
 const dockerfile = `
 FROM node:${versions["nodejs"]}-bookworm-slim AS node
 FROM denoland/deno:bin-${versions["deno"]} AS deno
 FROM oven/bun:${versions["bun"]}-slim AS bun
+FROM eclipse-temurin:17-jdk AS java17
+FROM eclipse-temurin:25-jdk AS java25
+FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS kotlin
+RUN apt-get update && apt-get install -y --no-install-recommends unzip
+ADD --checksum=sha256:${kotlin.sha256} ${kotlin.url} /kotlin.zip
+RUN unzip -q /kotlin.zip -d /
 FROM bun AS dependencies
 WORKDIR /deps
 COPY package.json bun.lock ./
@@ -51,6 +62,10 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/
 COPY --from=deno /deno /usr/local/bin/
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/
 RUN ln -s bun /usr/local/bin/bunx
+COPY --from=java17 opt/java/openjdk /root/.sdkman/candidates/java/17
+COPY --from=java25 opt/java/openjdk /root/.sdkman/candidates/java/25
+COPY --from=kotlin /kotlinc /kotlinc
+RUN ln -s /kotlinc/bin/kotlinc /usr/local/bin/
 
 FROM tools AS verify
 ARG TARGETARCH
@@ -100,6 +115,7 @@ elif [[ "$sources" != "$(< "$CARGO_HOME/sources")" ]]; then
   echo "$sources" > "$CARGO_HOME/sources"
 fi
 bun run check:installed
+JAVA_HOME=/root/.sdkman/candidates/java/25 bun run check:java
 cd rust && cargo test --locked -p native-boundary --features calls
 `;
 await Promise.all([

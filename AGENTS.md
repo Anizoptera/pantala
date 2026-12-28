@@ -25,7 +25,7 @@ Read the [HLD](HLD.md) first. It alone says what this library is for. Every othe
 - **A build is ruled out before it loads, or it ends the search.** Never retry after a library was entered.
 - **Refuse, never guess.** A value that cannot cross as itself throws before Rust runs. `effect: "none"` is a promise that nothing ran.
 - **No exception or panic crosses the boundary.** Keep `unsafe` inside the Rust `calls` module.
-- **Run `bun run check` alone and never pipe it.** Only its own exit status counts. Run `bun run check:installed` for anything that changes what is shipped.
+- **Run `bun run check` alone and never pipe it.** Only its own exit status counts. Run `bun run check:installed` for anything that changes what is shipped, and `bun run check:java` and `bun run check:android` for what reaches Kotlin and Java. A phone that is plugged in belongs to somebody: use emulators of your own.
 - **Run `bun run check:linux` after changing how values, structs or threads cross, and before any release.** A wrong register returns a wrong value without an error, and a Mac cannot show it. Leave the shared container engine running if it ran before you.
 - **A failed run is evidence.** Read the value or order that broke it. A delay or a passing retry proves nothing.
 - **Local checks include cleanup.** Target / warn / error in seconds for a unit case 0.3 / 1 / 5, fast lane 3 / 20 / 30, hook 1 / 10 / 20 and complete routine lane 30 / 240 / 300. Allow 8–15× headroom on shared CI. Keep benchmarks and release checks separate. Preserve detection and fidelity. Wait for the effect, use timeouts only to expose a freeze.

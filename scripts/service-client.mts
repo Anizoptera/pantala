@@ -1182,14 +1182,21 @@ for (const binding of [
 
 await checkBridgeShapes(file, moduleBytes, addonFile, Boolean(scoped));
 // Every form serde can give a type goes out and comes back, and Rust compares.
+const nativeForms = nativeCalls(file, everyForm);
 for (const binding of [
-  nativeCalls(file, everyForm),
+  nativeForms,
   ...(addonFile ? [addonCalls(addonFile, "callTextSearch", everyForm)] : []),
   wasmCalls(moduleBytes, everyForm),
 ]) {
   const opened = await openService(binding);
   assert(opened.ok);
   const all = opened.value.allForms();
+  // Built that way, serde_json cannot read a fraction inside a tagged or flattened form itself.
+  if (binding === nativeForms && file?.includes("service-exact")) {
+    assert.throws(() => opened.value.isAllForms(all), { effect: "none" });
+    opened.value.close();
+    continue;
+  }
   assert(opened.value.isAllForms(all));
   assert(!opened.value.isAllForms({ ...all, letter: "x" }));
   assert(await opened.value.areAllForms([all, all]));

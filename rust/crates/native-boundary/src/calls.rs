@@ -441,7 +441,7 @@ fn exact(magnitude: u128) -> io::Result<()> {
         return Ok(());
     }
     Err(io::Error::other(format!(
-        "the integer {magnitude} is above 2^53 and would be rounded. Return it as a calls::BigInt"
+        "the integer {magnitude} is too large for a number, which is exact up to 2^53. Return it as a calls::BigInt"
     )))
 }
 

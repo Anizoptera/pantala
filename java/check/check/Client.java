@@ -177,7 +177,7 @@ public final class Client {
     same(new String(many), search.reverse(new String(many)));
     same("A", shapes.upper("a"));
     fails(Effect.NONE, () -> shapes.upper("ab"));
-    same("a/b", shapes.joinPath("a", "b"));
+    same("a" + java.io.File.separator + "b", shapes.joinPath("a", "b"));
     same("a, b", shapes.join(list("a", "b"), ", "));
   }
 

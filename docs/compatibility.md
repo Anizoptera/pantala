@@ -15,6 +15,8 @@ A derive sees the item it stands on, never a separate `impl Serialize`. Where a 
 
 Serde attributes always count here, whatever features another crate enables. Cargo merges features across a build, so a feature that changes a declaration's meaning would let one crate rename another's fields.
 
+**Fractions with `serde_json/arbitrary_precision`.** If any crate in the build turns this on, serde_json refuses a fraction inside a flattened field and inside an enum that is internally tagged, untagged or has an untagged variant. Plain serde fails the same way. The call is refused before anything runs. Turn the feature off, or use an externally tagged enum.
+
 ## Foreign calls
 
 Compare `cLibrary` with [Bun](https://bun.com/docs/runtime/ffi), [Node.js](https://nodejs.org/api/ffi.html), [Deno](https://docs.deno.com/runtime/fundamentals/ffi/), [ffi-rs](https://github.com/zhangyuang/node-ffi-rs/tree/d93e174/tests) and [Koffi](https://koffi.dev/load). The [C client](../scripts/c-client.mts) checks the jobs below with host-specific exceptions. Count direct calls, compiler wrappers and refusals separately. A wrapper requires the caller to ship another binary.
