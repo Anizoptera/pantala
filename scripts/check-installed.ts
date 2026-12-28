@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { suffix } from "bun:ffi";
 import { name, version } from "../package.json";
+import { buildExample } from "./cargo-example";
 import { checkServerless } from "./check-serverless";
 import { together, withoutSurvivors } from "./together";
 
@@ -89,42 +90,23 @@ try {
     // Each host runs the service client with both Wasm targets below.
     // One Cargo call at a time, or each waits for the other's build lock.
     (async () => {
-      const example = [
-        "--locked",
-        "-p",
-        "native-boundary",
-        "--features",
-        "calls,chrono-impl,serde-json-impl",
-        "--example",
-        "service",
-      ];
-      await $`cd rust && cargo test ${example}`.quiet().env({
+      const cargo = ["--locked", "-p", "native-boundary"];
+      cargo.push("--features", "calls,chrono-impl,serde-json-impl");
+      await $`cd rust && cargo test ${cargo} --example service`.quiet().env({
         ...process.env,
         TS_RS_EXPORT_DIR: dir,
         TS_RS_IMPORT_EXTENSION: "js",
       });
-      const build = async (target: string[]) => {
-        const lines =
-          await $`cd rust && cargo rustc ${example} ${target} --message-format=json -- -C strip=symbols`
-            .quiet()
-            .text();
-        const file = lines
-          .split("\n")
-          .filter(Boolean)
-          .map((line) => JSON.parse(line) as { target?: { name: string }; filenames?: string[] })
-          .findLast((message) => message.target?.name === "service")?.filenames?.[0];
-        if (!file) throw new Error("Cargo built no service library.");
-        return file;
-      };
-      const native = await build([]);
-      await copyFile(native, service);
-      await copyFile(native, serviceAddon);
+      const build = (file: string, ...options: string[]) =>
+        buildExample("service", file, [...cargo, ...options]);
+      await build(service);
+      await copyFile(service, serviceAddon);
       // Another crate in the same build can turn these on, and then serde_json carries every number
       // and every object another way.
       const exact = "serde_json/arbitrary_precision,serde_json/preserve_order";
-      await copyFile(await build(["--features", exact]), serviceExact);
-      await copyFile(await build(["--target", "wasm32-unknown-unknown"]), serviceWasm);
-      await copyFile(await build(["--target", "wasm32-wasip1"]), serviceWasi);
+      await build(serviceExact, "--features", exact);
+      await build(serviceWasm, "--target", "wasm32-unknown-unknown");
+      await build(serviceWasi, "--target", "wasm32-wasip1");
       await checkDisclosure(dir, [service, serviceWasm, serviceWasi]);
     })(),
     Bun.write(

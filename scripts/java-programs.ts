@@ -3,6 +3,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { mkdir, readdir } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { buildExample } from "./cargo-example";
 
 // JNA is optional for callers, so nothing installs it for them. Only the checks need it.
 const JNA = "5.19.1";
@@ -164,27 +165,6 @@ export async function buildLibrary(
   await buildExample("service", file, options, env);
 }
 
-async function buildExample(
-  name: string,
-  file: string,
-  options: string[],
-  env: Record<string, string> = {},
-) {
-  const lines =
-    await $`cargo rustc ${options} --example ${name} --message-format=json -- -C strip=symbols`
-      .cwd("rust")
-      .env({ ...process.env, ...env })
-      .quiet()
-      .text();
-  const built = lines
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as { target?: { name: string }; filenames?: string[] })
-    .findLast((message) => message.target?.name === name)?.filenames?.[0];
-  if (!built) throw new Error(`Cargo built no ${name}.`);
-  await Bun.write(file, Bun.file(built));
-}
-
 /** The Rust program that starts Java, and the classes it runs. */
 export async function buildStarter(dir: string, jar: string) {
   const [generated, classes] = [join(dir, "hosted"), join(dir, "hosted-program")];
@@ -220,7 +200,6 @@ export async function buildStarter(dir: string, jar: string) {
     ),
     buildExample("java_program", program, cargo),
   ]);
-  await $`chmod +x ${program}`;
   return { program, classes };
 }
 
