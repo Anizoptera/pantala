@@ -443,8 +443,12 @@ public final class Service {
     private void finish(T value, CallFailed failure, boolean workEnded) {
       if (lending != null) lending.reclaim();
       if (workEnded) releaseWork();
-      later.end(value, failure);
-      service.library.leave(place);
+      try {
+        // Before its caller knows, who may close the library next and expects nothing to be left.
+        service.library.leave(place);
+      } finally {
+        later.end(value, failure);
+      }
     }
 
     /** Rust has dropped the work, so what it used is free. */

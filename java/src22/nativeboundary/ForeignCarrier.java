@@ -26,6 +26,16 @@ final class ForeignCarrier extends Carrier {
   private final MethodHandle entry;
 
   ForeignCarrier(String file, String symbol) {
+    // On Windows x64, Java 22, 24, 25, 26 and 27 end the program inside jvm.dll in most runs where
+    // many platform and then virtual threads pass functions to Rust. The same runs pass through JNI
+    // and JNA. Suspected: the way compiled Java is called back, since -Xint passes too. A small C
+    // program did not show it, so Rust is not ruled out. What else can bring it about is unknown, so
+    // this way stays shut for every call. Before opening it, run the threads job of the client there
+    // many times.
+    if (System.getProperty("os.name").startsWith("Windows"))
+      throw new UnsupportedOperationException(
+          "Java can crash on Windows when Rust calls a function through java.lang.foreign. Build the"
+              + " library with the feature java, or add JNA");
     // Rust threads run code of the library until the program ends, so it stays loaded.
     MemorySegment address =
         SymbolLookup.libraryLookup(file, Arena.global())

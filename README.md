@@ -217,7 +217,7 @@ There are three ways into the library, tried in this order. `library.through(Rou
 | Route | Where | Needs |
 |---|---|---|
 | `JNI` | Everywhere, and the fastest | Nothing |
-| `FOREIGN` (`java.lang.foreign`) | Java 22 and newer | `--enable-native-access` to avoid a warning |
+| `FOREIGN` (`java.lang.foreign`) | Java 22 and newer, [not on Windows](docs/compatibility.md#kotlin-and-java) | `--enable-native-access` to avoid a warning |
 | `JNA` | Everywhere | The `net.java.dev.jna:jna` library, on Android as `@aar` |
 
 The archive brings its own rules for R8 and ProGuard.

@@ -762,6 +762,17 @@ public final class Client {
     same(3, elsewhere.get().listRowsLater(3).join().size());
     shared.close();
     require(search.openDocuments() <= before, "a closed library kept a document");
+
+    // A call has ended once its answer is here, so nothing holds up a library closed after that.
+    for (int round = 0; round < 300; round++) {
+      Library brief = open();
+      TextSearch once = new TextSearch(brief);
+      Document held = once.openDocument("a").orThrow();
+      once.listRowsLater(1).join();
+      brief.close();
+      require(search.openDocuments() <= before, "a closed library kept a document after " + round + " rounds");
+      held.close();
+    }
   }
 
   // Threads.
@@ -840,6 +851,13 @@ public final class Client {
     jobs.put("closing", Client::closing);
     jobs.put("threads", Client::threads);
     jobs.put("endings", () -> Endings.check(library, 40));
+    if (route == Route.FOREIGN && System.getProperty("os.name").startsWith("Windows")) {
+      CallFailed shut = fails(Effect.NONE, () -> new WordTools(open()));
+      says("crash on Windows", shut.getSuppressed()[0]);
+      same(1L, new WordTools(open().through(Route.FOREIGN, Route.JNA)).countWords("one"));
+      System.out.println("PASSED " + route + ", which is refused here");
+      return;
+    }
     library = open();
     shapes = new Shapes(library);
     search = new TextSearch(library);
