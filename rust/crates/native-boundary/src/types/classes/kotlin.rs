@@ -3,8 +3,10 @@
 use std::{collections::BTreeMap, fmt::Write as _};
 
 use super::{
-    Case, Class, Function, Holds, Inside, Kind, Part, Written, codec, comment, entry_note, flags,
-    list, place, quoted, record_parts, tuple,
+    Case, Class, Function, Holds, Inside, Kind, Part, Written, entry_note,
+    words::{
+        Member, codec, comment, flags, list, only, places, quoted, record_parts, tagging, tuple,
+    },
 };
 use crate::types::{service::Service, tree::Tagging};
 
@@ -111,12 +113,6 @@ fn lazy(name: &str) -> String {
     )
 }
 
-struct Member {
-    name: String,
-    docs: String,
-    kind: Kind,
-}
-
 fn members(parts: &[Part]) -> Vec<Member> {
     let member = |part: &Part| Member {
         name: word(&part.ident),
@@ -124,15 +120,6 @@ fn members(parts: &[Part]) -> Vec<Member> {
         kind: part.kind.clone(),
     };
     parts.iter().map(member).collect()
-}
-
-fn places(kinds: &[Kind]) -> Vec<Member> {
-    let member = |(index, kind): (usize, &Kind)| Member {
-        name: place(index),
-        docs: String::new(),
-        kind: kind.clone(),
-    };
-    kinds.iter().enumerate().map(member).collect()
 }
 
 /// A class with these values. One without any is an object.
@@ -281,7 +268,7 @@ fn class(class: &Class) -> String {
             let wires = list(all, |(_, number)| format!("{number}L"));
             constants_enum(name, &docs, &constants, "numbered", &wires)
         }
-        Holds::Choice(tagging, cases) => choice(name, &docs, tagging, cases),
+        Holds::Choice(how, cases) => choice(name, &docs, how, cases),
     }
 }
 
@@ -297,7 +284,7 @@ fn constants_enum(name: &str, docs: &str, constants: &str, how: &str, wires: &st
     )
 }
 
-fn choice(name: &str, docs: &str, tagging: &Tagging, cases: &[Case]) -> String {
+fn choice(name: &str, docs: &str, how: &Tagging, cases: &[Case]) -> String {
     let mut classes = String::new();
     let base = format!(" : {name}");
     let variants = list(cases, |case| {
@@ -313,14 +300,7 @@ fn choice(name: &str, docs: &str, tagging: &Tagging, cases: &[Case]) -> String {
                     "\n      nativeboundary.ChoiceCodec.Variant.alone({wire}, {own}){tail}"
                 );
             }
-            Inside::One(kind) => {
-                let member = Member {
-                    name: "value".to_owned(),
-                    docs: String::new(),
-                    kind: kind.clone(),
-                };
-                (vec![member], wrapped(own, kind))
-            }
+            Inside::One(kind) => (vec![only(kind)], wrapped(own, kind)),
             Inside::Tuple(kinds) => {
                 let members = places(kinds);
                 let codecs = list(kinds, |kind| codec(kind, &lazy));
@@ -343,23 +323,12 @@ fn choice(name: &str, docs: &str, tagging: &Tagging, cases: &[Case]) -> String {
             "\n      nativeboundary.ChoiceCodec.Variant.with({wire}, {own}::class.java, {codec}){tail}"
         )
     });
-    let (how, first) = match tagging {
-        Tagging::External | Tagging::Untagged => ("external", String::new()),
-        Tagging::Internal { tag } => ("internal", quoted(tag)),
-        Tagging::Adjacent { tag, content } => {
-            ("adjacent", format!("{}, {}", quoted(tag), quoted(content)))
-        }
-    };
-    let comma = if first.is_empty() || cases.is_empty() {
-        ""
-    } else {
-        ","
-    };
+    let (how, first) = tagging(how, &variants);
     format!(
         "{docs}sealed interface {name} {{{classes}
   companion object {{
     @JvmField val CODEC: nativeboundary.Codec<{name}> =
-      nativeboundary.ChoiceCodec.{how}<{name}>({first}{comma}{variants})
+      nativeboundary.ChoiceCodec.{how}<{name}>({first}{variants})
   }}
 }}\n"
     )
