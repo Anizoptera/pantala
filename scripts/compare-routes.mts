@@ -11,6 +11,7 @@ import {
   offerBuilds,
   openService,
 } from "native-boundary/binding";
+import { cLibrary } from "native-boundary/c";
 import { textSearch, type TextSearch } from "./textSearch.ts";
 
 process.exitCode = 1;
@@ -31,6 +32,32 @@ function cpuMs() {
   const { user, system } = process.threadCpuUsage();
   return (user + system) / 1000;
 }
+// macOS counts how long the threads of a process were ready, running or not. Whatever their CPU time
+// leaves was spent waiting for a core, which no code in this process can shorten. Other threads
+// count too, so this is the most the caller can have waited.
+async function coreWaits() {
+  if (process.platform !== "darwin") return () => undefined;
+  const system = await openService(
+    cLibrary("/usr/lib/libSystem.B.dylib", {
+      proc_pid_rusage: { args: ["i32", "i32", "bytes"], returns: "i32" },
+      mach_timebase_info: { args: ["bytes"], returns: "i32" },
+    } as const),
+  );
+  if (!system.ok) throw system.error;
+  const { proc_pid_rusage, mach_timebase_info } = system.value;
+  const scale = new Uint32Array(2);
+  mach_timebase_info(new Uint8Array(scale.buffer));
+  const toMs = scale[0]! / scale[1]! / 1e6;
+  // rusage_info_v4: 16 bytes of identity, user and system time, then ready time at byte 288.
+  const usage = new BigUint64Array(37);
+  const bytes = new Uint8Array(usage.buffer);
+  return () => {
+    assert.equal(proc_pid_rusage(process.pid, 4, bytes), 0);
+    return Number(usage[36]! - usage[2]! - usage[3]!) * toMs;
+  };
+}
+// Bound after the first open, which it would otherwise warm up.
+let waitedMs: () => number | undefined = () => undefined;
 const host = "Deno" in globalThis ? "deno" : "Bun" in globalThis ? "bun" : "node";
 // A caller choosing Wasm knows it needs the file. Keep its I/O inside
 // opening, but leave the automatic route's unused fallback untouched.
@@ -62,18 +89,23 @@ async function measure<T>(job: string, start: (first: () => void) => Promise<T>)
     gapStart = 0,
     last: number,
     cpuAtGap = 0,
+    waited = waitedMs(),
+    waitAtGap: number | undefined,
     maxCpu = 0,
     cpu = cpuMs(),
     first: number | undefined;
   const tick = () => {
     const end = now();
     const used = cpuMs();
+    const waiting = waitedMs();
     maxCpu = Math.max(maxCpu, used - cpu);
     if (end - last > gap) {
       gapStart = last;
       gap = end - last;
       cpuAtGap = used - cpu;
+      if (waiting !== undefined) waitAtGap = waiting - waited!;
     }
+    waited = waiting;
     cpu = used;
     last = end;
   };
@@ -106,6 +138,7 @@ async function measure<T>(job: string, start: (first: () => void) => Promise<T>)
         gapStartEpochMs: performance.timeOrigin + gapStart,
         gap,
         cpuAtGap,
+        waitAtGap,
         maxCpu,
         level,
       }),
@@ -151,6 +184,7 @@ function direct(s: TextSearch) {
 // A file check can yield before synchronous loading and setup. Total
 // opening time alone cannot tell whether the host could serve another job.
 const { build, service } = await measure("open", () => open());
+waitedMs = await coreWaits();
 try {
   assert.deepEqual(
     await measure("first call", () => service.runningTotal([1, 2])),

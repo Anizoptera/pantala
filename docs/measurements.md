@@ -66,11 +66,25 @@ Indexing the first interior removal cost 1.123 ms for stride 1. Searching up to 
 
 ## Turns of about 2 ms
 
+**Where a gap goes.** `waitAtGap` in the [comparison](../scripts/compare-routes.mts) reads the time macOS counts a process as ready but without a core. Spinning for 300 ms beside three spinning processes per core gave 122 ms of CPU and 182 ms of waiting, and sleeping gave 0. The kernel updates it when a thread leaves its core, so it can miss or exceed the gap by a turn, and it includes the threads of the library.
+
+Run the package after `84b0079` for 13 rounds of all twelve routes in fresh processes, with the release example built without CoreFoundation. All 2,028 jobs answered correctly, and five missed 4 ms:
+
+| Job | Gap (ms) | Caller CPU | Waiting for a core |
+|---|---:|---:|---:|
+| Node FFI callbacks | 68.16 | 0.16 | 67.83 |
+| Bun FFI callbacks | 5.78 | 0.13 | 10.37 |
+| Node automatic first call | 5.17 | 0.07 | 22.91 |
+| Deno FFI plain input | 4.36 | 1.96 | none |
+| Node Wasm rows | 4.31 | 4.26 | 5.28 |
+
+The median of the most CPU in one turn stayed at or below 3.03 ms on every route and job. The large stalls recorded below had the same shape, little caller CPU in a long gap. This run explains its own, not theirs.
+
 With the packed JS from `33720b8` on macOS, run the route comparison once per fresh process on Bun, Node (512 MB old space) and Deno with warm files. Automatic, FFI, addon and Wasm returned the expected answers. Only opens missed 4 ms in this pass (Bun automatic 11.70 ms and addon 8.82 ms, Deno automatic 5.28 ms and addon 4.13 ms). Submitting a million plain numbers took 1.22–1.55 ms of caller CPU versus 0.08–0.16 ms typed. These ranges do not bound slow getters or scheduling.
 
 With two Bun Wasm comparisons overlapping Deno addon delivery under System Trace, the two-port gap was 2.01 ms. Single-port rows missed at 4.17 ms with 0.30 ms caller CPU. During a 3.84 ms `kevent` call the main thread spent 2.50 ms blocked and 1.33 ms runnable. This identifies the wait but cannot say when Rust had a reply ready. Open and first call gaps reached 15.75 and 7.64 ms.
 
-Supplying a shallow copy of the Deno addon exports forced the worker path. First submission took 13.77 ms and submission with a sibling took 11.74 ms. The callback gap peaked at 1.06 ms. Matching return values cannot establish that a wrapper uses the same native port.
+**Wrapped addons on Deno.** Wrap the exports of a loaded addon in another object and time the first delayed submission, three alternating pairs of fresh processes on macOS. Asking the system loader whether the file is loaded lets Deno wait without a worker: 31.80–33.14 ms before, 3.00–5.74 after. With a grant for the addon alone the worker remains. Six runs of the comparison there took 12 ms for each worker and at most 2.6 ms for every other job. An empty `node:worker_threads` worker took Deno 13.70–15.11 ms to construct and a second one 9.97–11.15, against 0.67 on Node and 1.51 on Bun. A Web Worker took 3.97–4.00 and 3.09–3.34. Exports of a file that is not loaded still take the worker, which refuses them.
 
 **Already loaded addons.** With the exact exports from `createRequire(file)(file)`, compare `1628495` and `33720b8` in three alternating pairs of fresh Deno processes on macOS. Use the same warm file and [route comparison](../scripts/compare-routes.mts). The latter archive is SHA-256 `a2302e367c54fe31e9ffd61fc6ba2dd55c35e77f22885efff5e1c4555850e614`. Median first submission fell from 12.47 to 1.00 ms and submission including a sibling from 11.76 to 0.59 ms. All ordered answers, cancellation and natural exits matched. The median peak callback gap rose from 1.12 to 1.30 ms. A wrapper cannot establish the same file identity.
 
