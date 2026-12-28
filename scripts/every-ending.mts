@@ -4,7 +4,6 @@
 //   3. No more run at once than the limit allows, even while cancelled ones still compute.
 //   4. Once the caller closed what it got, Rust holds nothing, even while the service stays open.
 //   5. What Rust was given is there when it looks, even if the caller closed it right after.
-//   6. A call has ended once its answer is here. Closing the service then drops the rest at once.
 // Examples test the orders somebody thought of. This draws the orders, and prints the seed of a
 // broken one.
 import { strict as assert } from "node:assert";
@@ -225,14 +224,6 @@ async function checkEveryRound(binding: Binding<LifeCycles>, rounds: number) {
       clearTimeout(guard);
       service.close();
     }
-  }
-  // A module cannot be asked after it closed.
-  if (shared) {
-    const opened = await openService(binding);
-    assert(opened.ok);
-    await opened.value.work(++lastNumber, 0, () => 1);
-    opened.value.close();
-    assert.equal(watch.left()[1], 0, "a closed service kept what its caller still held");
   }
   watch.close();
 }

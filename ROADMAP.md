@@ -22,7 +22,6 @@ The [comparison](docs/measurements.md#turns-of-about-2-ms) splits each gap into 
 
 Both work on macOS, Windows and Android, [as listed](docs/compatibility.md#kotlin-and-java). What a caller can still lose:
 
-- [ ] Open `java.lang.foreign` on Windows. It is refused there because Java crashed in the `threads` job of the [client](java/check/check/Client.java) when Rust called functions back. Find the cause or a Java version without it. Done when that job passes 30 times in a row with the refusal in [`ForeignCarrier`](java/src22/nativeboundary/ForeignCarrier.java) removed.
 - [ ] Run the Android check on an x86-64 image. It needs an x86-64 machine with 8 GB of free disk. A Mac with Apple silicon cannot start one.
 
 ## First release
@@ -30,6 +29,7 @@ Both work on macOS, Windows and Android, [as listed](docs/compatibility.md#kotli
 Held until the maintainer names it. Apply the [coverage rules](docs/compatibility.md#before-you-call-something-covered) to the exact candidate. Package checks alone cannot establish consumer compatibility or [frame times](docs/measurements.md#turns-of-about-2-ms).
 
 - [ ] Settle the package names. `@anizoptera/native-boundary` is chosen for now, and a nicer name may replace it before the release. Edits: package metadata and imports. Compile an outside client under the final names.
+- [ ] Decide how a Kotlin or Java project gets the archive. `pack:java` writes a bare jar, so nothing tells a build that `suspend` functions need `kotlinx-coroutines-core`, and no coordinates name it. Done when an outside Gradle project adds one line and compiles, on the JVM and for Android.
 - [ ] Run [the route comparison](docs/measurements.md#turns-of-about-2-ms) on the candidate, ten rounds or more. Keep gaps above 32 ms as errors even at low thread CPU. Shorten any turn above 4 ms of caller CPU that does not grow with the data, and trace any gap that neither figure covers. Preserve first progress, ordered rows and callbacks, their count and sum, both replies of two ports, one read per getter, immediate mutation, every prefix and natural exit.
 - [ ] Verify the exact candidate from an isolated registry in each permitted consumer. Exercise ordinary entry points and regenerate contracts with their own generators. The [isolated trials](docs/measurements.md#consumer-trials) do not prove adoption. Build everything it affects and rerun [`check:linux`](AGENTS.md#rules) and the [clients on Windows](docs/compatibility.md#windows) on that revision, there with an MSVC build of the library.
 - [ ] Publish on explicit instruction. The published files must match the verified candidate.

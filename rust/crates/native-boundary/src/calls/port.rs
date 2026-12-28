@@ -608,6 +608,10 @@ impl Port {
                 "this thread cannot run JavaScript. Use `request` in an async function".into(),
             );
         };
+        #[cfg(windows)]
+        if self.home.is_none() && !super::stack::make_room_for_java() {
+            return Err("this thread has too little stack left to run Java".into());
+        }
         let length = arguments.spilled.len() as u32;
         arguments.hold();
         ANSWERED.set(None);

@@ -23,7 +23,8 @@ import nativeboundary.Outcome;
 import nativeboundary.RustStream;
 
 /**
- * The laws of {@code scripts/every-ending.mts}, with threads instead of turns:
+ * The laws of {@code scripts/every-ending.mts}, with threads instead of turns. The last one matters
+ * only here, because another thread can still be ending a call whose answer has arrived:
  *
  * <ol>
  *   <li>Every call ends.

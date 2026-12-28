@@ -83,6 +83,8 @@ mod numbers;
 mod odd_numbers;
 mod pool;
 mod port;
+#[cfg(windows)]
+mod stack;
 mod stream;
 
 #[cfg(feature = "java")]

@@ -62,14 +62,14 @@ One Rust service answers all three languages. [check-java](../scripts/check-java
 |---|---|
 | JVM on macOS arm64 | Java 8, 11, 16, 17 and 21 to 25 through JNI and JNA, `java.lang.foreign` from 22 on, JNI with `-Xcheck:jni`. Kotlin on all of these but 21 |
 | JVM on Linux arm64 and x64, the second emulated | Java 17 and 25 as on macOS, and started by Rust, in [check-linux](../scripts/check-linux.ts) |
-| JVM on Windows 10 x64 | Java 17, 21 and 25, Java and Kotlin through JNI and JNA, JNI with `-Xcheck:jni`. The library was built for `x86_64-pc-windows-gnu`. No check repeats this |
+| JVM on Windows 10 x64 | Java 17, 21 and 25, Java and Kotlin through JNI and JNA, `java.lang.foreign` on 25, JNI with `-Xcheck:jni`. The library was built for `x86_64-pc-windows-gnu`. No check repeats this |
 | Android emulators, arm64 | Versions 6, 7, 11, 12, 16 and 17, and 17 with memory pages of 16 KB. Java through JNI and JNA, Kotlin through JNI. Each as compiled and shrunk with R8 |
 | Android 17 phone, arm64 | Java through JNI and JNA, Kotlin through JNI, as compiled and shrunk |
 | Java inside a Rust program | Java 11, 16, 17 and 21 to 25 on macOS arm64, and 17, 21 and 25 on Windows 10 x64 |
 
 Not run: Android on x86-64 and 32-bit processors, a library built with MSVC, Windows on ARM, and virtual threads on Android 17, whose own class fails when started this way. The archive is compiled for Java 8.
 
-**`java.lang.foreign` is refused on Windows.** Java 22, 24, 25, 26 and 27 ended the program inside `jvm.dll` in 26 of 30 runs in which many threads passed functions to Rust, read 2026-12-28. JNI and JNA pass the same runs. The cause is unknown. There a library needs the feature `java`, or the program needs JNA.
+**A fault of Java on Windows.** Java 22 to 27 can crash there after C called back through `java.lang.foreign` ([JDK-8394484](https://bugs.openjdk.org/browse/JDK-8394484), fixed in Java 28). [Rust makes room on the stack first](../rust/crates/native-boundary/src/calls/stack.rs), so services are safe: none of 84 runs on Java 22, 25 and 27 crashed, and 24 of 30 did without it, read 2026-12-28. Your own C functions bound with it need the same.
 
 These are refused, or arrive in another form:
 

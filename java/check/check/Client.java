@@ -840,13 +840,6 @@ public final class Client {
     jobs.put("closing", Client::closing);
     jobs.put("threads", Client::threads);
     jobs.put("endings", () -> Endings.check(library, 40));
-    if (route == Route.FOREIGN && System.getProperty("os.name").startsWith("Windows")) {
-      CallFailed shut = fails(Effect.NONE, () -> new WordTools(open()));
-      says("crash on Windows", shut.getSuppressed()[0]);
-      same(1L, new WordTools(open().through(Route.FOREIGN, Route.JNA)).countWords("one"));
-      System.out.println("PASSED " + route + ", which is refused here");
-      return;
-    }
     library = open();
     shapes = new Shapes(library);
     search = new TextSearch(library);
