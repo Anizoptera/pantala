@@ -91,6 +91,15 @@ Open the release service through the package before and after this change, three
 
 The promise takes as long as before, plus up to 13 ms to start the waiting thread. A file counts as new until it has been read more than a minute after it was placed: copying, cloning, compiling and unpacking all leave an access time no later than the change, a load moves it, and `codesign` reads the file 5 ms after writing it. A file read later than that but never loaded still blocks its first caller once.
 
+**What a used file costs.** The release example links CoreFoundation, because its type tests need `DateTime<Local>` and so the `clock` feature of `chrono`. Loading a one-function C library in a fresh process took 0.4–0.7 ms on Bun, and 5.0–12.5 ms once that library linked CoreFoundation. On Deno it took 1.0–5.4 and 5.1–13.7 ms. Node has the framework loaded already and showed no difference. Build the example without `clock` and time the first synchronous open in seven fresh processes, median in ms:
+
+| | Bun FFI | Bun addon | Node FFI | Node addon | Deno FFI | Deno addon |
+|---|---:|---:|---:|---:|---:|---:|
+| With CoreFoundation | 4.61 | 4.84 | 1.84 | 1.67 | 5.31 | 5.63 |
+| Without | 2.17 | 2.15 | 1.81 | 1.67 | 2.51 | 2.65 |
+
+About half of the second row is the host loading the library. Creating the binding adds 0.2–0.4 ms, the first direct call 0.3–0.4 ms and another binding of the same file 0.1–0.4 ms. An open over 4 ms on Bun or Deno in the route comparison therefore says nothing about this library until the framework is subtracted.
+
 Loading on a worker before binding on the caller changes where library constructors run. A separate addon with a constructor and registration counter printed one worker constructor and **two registrations** on each host. Do not warm a library by replaying initialization.
 
 **Worker ownership.** At `33720b8`, run the [worker client's](../scripts/worker-client.mts) two jobs with a fresh file per host and route. Measure the parent at construction, each 1 ms tick, ready, both replies and natural exit. All six pairs of answers matched. Peak gaps through exit stayed under 1.70 ms on Bun and Node. Deno construction alone took 18.99 ms for FFI and 13.81 ms for the addon. Subsequent intervals peaked at 2.38 ms. One run cannot bound scheduling delays.
