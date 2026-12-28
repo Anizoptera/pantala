@@ -2,7 +2,7 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use syn::{Fields, ItemEnum, Result, spanned::Spanned};
 
-use crate::attr::{EnumAttr, VariantAttr};
+use crate::attr::{ContainerAttr, EnumAttr, VariantAttr};
 
 /// `ALL` and the `WireValues` impl. The strings are not derived here: the trait runs the type's
 /// real `Serialize`, so renames and custom writers need no second interpretation.

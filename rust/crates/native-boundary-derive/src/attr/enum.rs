@@ -1,12 +1,11 @@
 use std::collections::HashMap;
 
-use syn::{
-    Attribute, Expr, Fields, Ident, ItemEnum, Path, Result, Type, WherePredicate, parse_quote,
-};
+use syn::{Attribute, Expr, Fields, Ident, ItemEnum, Path, Result, Type, WherePredicate};
 
 use super::{
-    Attr, ContainerAttr, Direction, Serde, parse_assign_expr, parse_assign_from_str, parse_bound,
-    parse_repr, parse_serde_bound, parse_sides, skip_value, unknown_shape,
+    Attr, ContainerAttr, Direction, Serde, impl_container_attr, parse_assign_expr,
+    parse_assign_from_str, parse_bound, parse_repr, parse_serde_bound, parse_sides, skip_value,
+    unknown_shape,
 };
 use crate::{
     attr::{Inflection, parse_assign_inflection, parse_assign_str, parse_concrete},
@@ -97,12 +96,6 @@ impl EnumAttr {
         result.docs = extract_docs(attrs);
 
         Ok(result)
-    }
-
-    pub fn crate_rename(&self) -> Path {
-        self.crate_rename
-            .clone()
-            .unwrap_or_else(|| parse_quote!(::native_boundary::types))
     }
 }
 
@@ -301,22 +294,16 @@ impl EnumAttr {
         if self.type_as.is_some() || self.type_override.is_some() {
             return None;
         }
-        let direction = self.direction?;
-        let attribute = match direction {
-            Direction::IntoRust => self.custom_reader,
-            Direction::FromRust => self.custom_writer,
-        }?;
-        Some(unknown_shape("The whole type", attribute, direction))
+        unknown_shape(
+            "The whole type",
+            self.direction,
+            self.custom_reader,
+            self.custom_writer,
+        )
     }
 }
 
-impl ContainerAttr for EnumAttr {
-    fn crate_rename(&self) -> Path {
-        self.crate_rename
-            .clone()
-            .unwrap_or_else(|| parse_quote!(::native_boundary::types))
-    }
-}
+impl_container_attr!(EnumAttr);
 
 impl_parse! {
     EnumAttr(input, out) {

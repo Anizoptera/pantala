@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 pub use r#enum::*;
 pub use field::*;
-use proc_macro2::TokenTree;
+use proc_macro2::{TokenStream, TokenTree};
 use quote::quote;
 pub use r#struct::*;
 use syn::{
@@ -12,6 +12,9 @@ use syn::{
     token::Paren,
 };
 pub use variant::*;
+
+use crate::DerivedTS;
+
 mod r#enum;
 mod field;
 mod r#struct;
@@ -43,9 +46,49 @@ pub(super) trait Attr: Default {
     fn assert_validity(&self, item: &Self::Item) -> Result<()>;
 }
 
+/// What `StructAttr` and `EnumAttr` share.
 pub(super) trait ContainerAttr: Attr {
     fn crate_rename(&self) -> Path;
+
+    /// A declaration with everything the attributes say. It needs nothing else, is no enum and
+    /// cannot be flattened, so the caller sets the fields where its type differs.
+    fn declare(&self, ts_name: Expr, inline: TokenStream) -> DerivedTS;
 }
+
+macro_rules! impl_container_attr {
+    ($i:ident) => {
+        impl ContainerAttr for $i {
+            fn crate_rename(&self) -> syn::Path {
+                self.crate_rename
+                    .clone()
+                    .unwrap_or_else(|| syn::parse_quote!(::native_boundary::types))
+            }
+
+            fn declare(
+                &self,
+                ts_name: syn::Expr,
+                inline: proc_macro2::TokenStream,
+            ) -> crate::DerivedTS {
+                let crate_rename = self.crate_rename();
+                crate::DerivedTS {
+                    crate_rename: crate_rename.clone(),
+                    ts_name,
+                    docs: self.docs.clone(),
+                    inline,
+                    inline_flattened: None,
+                    dependencies: crate::deps::Dependencies::new(crate_rename),
+                    concrete: self.concrete.clone(),
+                    bound: self.bound.clone(),
+                    ts_enum: None,
+                    is_enum: quote::quote!(false),
+                    export: self.export,
+                    export_to: self.export_to.clone(),
+                }
+            }
+        }
+    };
+}
+use impl_container_attr;
 
 #[derive(Default)]
 pub(super) struct Serde<T>(pub T)
@@ -174,15 +217,21 @@ fn skip_value(input: ParseStream) -> Result<()> {
     Ok(())
 }
 
-/// Why a declaration cannot say what crosses here, and how to state it.
-pub fn unknown_shape(place: &str, attribute: &str, direction: Direction) -> String {
-    let (crosses, side, fact) = match direction {
-        Direction::IntoRust => ("reads", "deserialize", "accepts"),
-        Direction::FromRust => ("writes", "serialize", "writes"),
+/// Why a declaration cannot say what crosses here, and how to state it. `reader` and `writer` are
+/// the attributes that swap the value for another one.
+pub fn unknown_shape(
+    place: &str,
+    direction: Option<Direction>,
+    reader: Option<&str>,
+    writer: Option<&str>,
+) -> Option<String> {
+    let (attribute, crosses, side, fact) = match direction? {
+        Direction::IntoRust => (reader?, "reads", "deserialize", "accepts"),
+        Direction::FromRust => (writer?, "writes", "serialize", "writes"),
     };
-    format!(
+    Some(format!(
         "{place} {crosses} through `{attribute}`, which hides the JSON from the derive. State what Rust {fact} with `#[ts(type({side} = \"..\"))]` or `#[ts(as({side} = \"..\"))]`"
-    )
+    ))
 }
 
 fn parse_assign_expr(input: ParseStream) -> Result<Expr> {

@@ -98,12 +98,12 @@ impl FieldAttr {
         if self.type_as.is_some() || self.type_override.is_some() {
             return None;
         }
-        let direction = self.direction?;
-        let attribute = match direction {
-            Direction::IntoRust => self.custom_reader,
-            Direction::FromRust => self.custom_writer,
-        }?;
-        Some(unknown_shape(place, attribute, direction))
+        unknown_shape(
+            place,
+            self.direction,
+            self.custom_reader,
+            self.custom_writer,
+        )
     }
 
     pub fn type_as(&self, original_type: &Type) -> Type {

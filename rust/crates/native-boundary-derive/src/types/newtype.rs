@@ -12,50 +12,22 @@ pub(crate) fn newtype(attr: &StructAttr, ts_name: Expr, inner: &Field) -> Result
     let field_attr = FieldAttr::from_field(inner, attr.direction)?;
     field_attr.assert_validity(inner)?;
 
-    let crate_rename = attr.crate_rename();
-
     if field_attr.skip {
         return Ok(super::unit::null(attr, ts_name));
     }
 
+    let crate_rename = attr.crate_rename();
     let inner_ty = field_attr.type_as(&inner.ty);
-
     let mut dependencies = Dependencies::new(crate_rename.clone());
-
-    let unknown = field_attr.unknown_shape(&attr.place("0"));
-    if let Some(reason) = &unknown {
-        dependencies.unknown_shape(reason);
-    }
-
-    match (&field_attr.type_override, field_attr.inline) {
-        (Some(_), _) => (),
-        (None, true) => dependencies.append_from(&inner_ty),
-        (None, false) => dependencies.push(&inner_ty),
-    };
-
-    let inline_def = match field_attr.type_override {
-        None if unknown.is_some() => quote!(#crate_rename::unknown_shape(#unknown)),
-        Some(ref o) => quote!(#o.to_owned()),
-        None if field_attr.inline => quote!(<#inner_ty as #crate_rename::TS>::inline(cfg)),
-        None => quote!(<#inner_ty as #crate_rename::TS>::name(cfg)),
-    };
+    let inline = super::field_type(attr, &field_attr, "0", &inner_ty, &mut dependencies);
 
     Ok(DerivedTS {
-        crate_rename: crate_rename.clone(),
-        inline: inline_def,
-        inline_flattened: None,
-        docs: attr.docs.clone(),
         dependencies,
-        export: attr.export,
-        export_to: attr.export_to.clone(),
-        ts_name,
-        concrete: attr.concrete.clone(),
-        bound: attr.bound.clone(),
-        ts_enum: None,
         is_enum: if field_attr.type_override.is_none() {
             quote!(<#inner_ty as #crate_rename::TS>::IS_ENUM)
         } else {
             quote!(false)
         },
+        ..attr.declare(ts_name, inline)
     })
 }

@@ -1,5 +1,6 @@
+use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Expr, Field, Fields, ItemStruct, Path, Result, ext::IdentExt};
+use syn::{Expr, Field, Fields, ItemStruct, Path, Result, Type, ext::IdentExt};
 
 use crate::{
     DerivedTS,
@@ -10,9 +11,8 @@ use crate::{
 mod r#enum;
 mod named;
 mod newtype;
+mod stated;
 mod tuple;
-mod type_as;
-mod type_override;
 mod unit;
 
 pub(crate) use r#enum::r#enum_def;
@@ -33,10 +33,15 @@ fn type_def(attr: &StructAttr, ts_name: Expr, fields: &Fields) -> Result<Derived
     attr.assert_validity(fields)?;
 
     if let Some(attr_type_override) = &attr.type_override {
-        return type_override::type_override_struct(attr, ts_name, attr_type_override);
+        return Ok(stated::type_override(
+            attr,
+            ts_name,
+            attr_type_override,
+            false,
+        ));
     }
     if let Some(attr_type_as) = &attr.type_as {
-        return type_as::type_as_struct(attr, ts_name, attr_type_as);
+        return Ok(stated::type_as(attr, ts_name, attr_type_as));
     }
 
     if let Some(reason) = attr.unknown_shape() {
@@ -63,10 +68,38 @@ fn type_def(attr: &StructAttr, ts_name: Expr, fields: &Fields) -> Result<Derived
 }
 
 /// What a type prints when its attributes hide the JSON. Exporting it reports the reason.
-fn unknown_type(crate_rename: &Path, reason: &str) -> (proc_macro2::TokenStream, Dependencies) {
+fn unknown_type(crate_rename: &Path, reason: &str) -> (TokenStream, Dependencies) {
     let mut dependencies = Dependencies::new(crate_rename.clone());
     dependencies.unknown_shape(reason);
     (quote!(#crate_rename::unknown_shape(#reason)), dependencies)
+}
+
+/// Print the type of one field and note what it needs. `place` names the field in a message.
+fn field_type(
+    attr: &StructAttr,
+    field_attr: &FieldAttr,
+    place: &str,
+    ty: &Type,
+    dependencies: &mut Dependencies,
+) -> TokenStream {
+    let krate = attr.crate_rename();
+    if let Some(text) = &field_attr.type_override {
+        return quote!(#text.to_owned());
+    }
+    let unknown = field_attr.unknown_shape(&attr.place(place));
+    if let Some(reason) = &unknown {
+        dependencies.unknown_shape(reason);
+    }
+    if field_attr.inline || field_attr.flatten {
+        dependencies.append_from(ty);
+    } else {
+        dependencies.push(ty);
+    }
+    match unknown {
+        Some(reason) => quote!(#krate::unknown_shape(#reason)),
+        None if field_attr.inline => quote!(<#ty as #krate::TS>::inline(cfg)),
+        None => quote!(<#ty as #krate::TS>::name(cfg)),
+    }
 }
 
 /// The field a `#[serde(transparent)]` struct is written as. The legacy declaration keeps the

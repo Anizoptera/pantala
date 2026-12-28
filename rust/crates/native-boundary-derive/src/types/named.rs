@@ -1,6 +1,6 @@
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Expr, Field, FieldsNamed, Path, Result, Type, parse_quote, spanned::Spanned};
+use syn::{Expr, Field, FieldsNamed, Path, Result};
 
 use crate::{
     DerivedTS,
@@ -58,20 +58,11 @@ pub(crate) fn named(attr: &StructAttr, ts_name: Expr, fields: &FieldsNamed) -> R
     };
 
     Ok(DerivedTS {
-        crate_rename,
+        inline_flattened: Some(quote!(#inline_flattened.replace(" } & { ", " "))),
+        dependencies,
         // the `replace` combines `{ ... } & { ... }` into just one `{ ... }`. Not necessary, but it
         // results in simpler type definitions.
-        inline: quote!(#inline.replace(" } & { ", " ")),
-        inline_flattened: Some(quote!(#inline_flattened.replace(" } & { ", " "))),
-        docs: attr.docs.clone(),
-        dependencies,
-        export: attr.export,
-        export_to: attr.export_to.clone(),
-        ts_name,
-        concrete: attr.concrete.clone(),
-        bound: attr.bound.clone(),
-        ts_enum: None,
-        is_enum: quote!(false),
+        ..attr.declare(ts_name, quote!(#inline.replace(" } & { ", " ")))
     })
 }
 
@@ -102,40 +93,10 @@ fn format_field(
     }
 
     let field_name = to_ts_ident(field.ident.as_ref().unwrap());
-    let unknown = field_attr.unknown_shape(&attr.place(&field_name));
-    if let Some(reason) = &unknown {
-        dependencies.unknown_shape(reason);
-    }
-    let ty = field_attr.type_as(&field.ty);
-
-    let (is_optional, ty): (Expr, Type) = match attr.direction {
-        None => crate::optional::apply(
-            crate_rename,
-            attr.optional_fields,
-            &ty,
-            &field_attr,
-            field.span(),
-        ),
-        Some(direction) => {
-            let (optional, ty) = crate::optional::in_direction(
-                direction,
-                &field.ty,
-                ty,
-                &field_attr,
-                attr.has_default,
-            );
-            (parse_quote!(#optional), ty)
-        }
-    };
+    let (is_optional, ty) = crate::optional::of_field(attr, field, &field_attr);
     let optional_annotation = quote!(if #is_optional { "?" } else { "" });
 
-    if field_attr.type_override.is_none() {
-        if field_attr.inline || field_attr.flatten {
-            dependencies.append_from(&ty);
-        } else {
-            dependencies.push(&ty);
-        }
-    }
+    let formatted_ty = super::field_type(attr, &field_attr, &field_name, &ty, dependencies);
 
     if field_attr.flatten {
         flattened_fields.push(quote!(<#ty as #crate_rename::TS>::inline_flattened(cfg)));
@@ -143,17 +104,6 @@ fn format_field(
     }
 
     let name = field_attr.name(attr, &field_name);
-    let formatted_ty = unknown
-        .map(|reason| quote!(#crate_rename::unknown_shape(#reason)))
-        .or(field_attr.type_override.map(|t| quote!(#t)))
-        .unwrap_or_else(|| {
-            if field_attr.inline {
-                quote!(<#ty as #crate_rename::TS>::inline(cfg))
-            } else {
-                quote!(<#ty as #crate_rename::TS>::name(cfg))
-            }
-        });
-
     let valid_name = raw_name_to_ts_field(crate_rename, &name);
 
     // Start every doc string with a newline, because when other characters are in front, it is not "understood" by VSCode

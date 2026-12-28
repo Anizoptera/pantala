@@ -1,10 +1,10 @@
 use proc_macro2::Span;
 use syn::{
-    Error, Expr, GenericArgument, Ident, Path, PathArguments, Token, Type, ext::IdentExt,
-    parse::ParseStream, parse_quote, parse_quote_spanned,
+    Error, Expr, Field, GenericArgument, Ident, Path, PathArguments, Token, Type, ext::IdentExt,
+    parse::ParseStream, parse_quote, parse_quote_spanned, spanned::Spanned,
 };
 
-use crate::attr::{Direction, FieldAttr};
+use crate::attr::{ContainerAttr, Direction, FieldAttr, StructAttr};
 
 /// Indicates whether the field is marked with `#[ts(optional)]`.
 /// `#[ts(optional)]` turns an `t: Option<T>` into `t?: T`, while
@@ -52,6 +52,22 @@ pub fn parse_optional(input: ParseStream) -> syn::Result<Optional> {
     Ok(optional)
 }
 
+/// Whether a field can be missing, as a Rust expression, and its type while present.
+pub fn of_field(attr: &StructAttr, field: &Field, field_attr: &FieldAttr) -> (Expr, Type) {
+    let ty = field_attr.type_as(&field.ty);
+    let Some(direction) = attr.direction else {
+        return apply(
+            &attr.crate_rename(),
+            attr.optional_fields,
+            &ty,
+            field_attr,
+            field.span(),
+        );
+    };
+    let (optional, ty) = in_direction(direction, &field.ty, ty, field_attr, attr.has_default);
+    (parse_quote!(#optional), ty)
+}
+
 /// Given a field, return a tuple `(is_optional, type)`.  
 ///
 /// `is_optional`:  
@@ -62,7 +78,7 @@ pub fn parse_optional(input: ParseStream) -> syn::Result<Optional> {
 /// This will be either  
 /// - the unmodified type of the field (no optional or `#[ts(optional = nullable)]`) or  
 /// - if the field is an `Option<T>`, its inner type `T´ (`#[ts(optional)]`)
-pub fn apply(
+fn apply(
     crate_rename: &Path,
     for_struct: Optional,
     field_ty: &Type,

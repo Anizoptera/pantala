@@ -4,9 +4,11 @@ use syn::{Expr, Fields, ItemEnum, Variant, ext::IdentExt, parse_quote};
 
 use crate::{
     DerivedTS,
-    attr::{Attr, Direction, EnumAttr, FieldAttr, Repr, StructAttr, Tagged, VariantAttr},
+    attr::{
+        Attr, ContainerAttr, Direction, EnumAttr, FieldAttr, Repr, StructAttr, Tagged, VariantAttr,
+    },
     deps::Dependencies,
-    types::{self, type_as, type_override},
+    types::{self, stated},
     utils::make_string_literal,
 };
 
@@ -23,21 +25,26 @@ pub(crate) fn r#enum_def(s: &ItemEnum, direction: Option<Direction>) -> syn::Res
     };
 
     if let Some(attr_type_override) = &enum_attr.type_override {
-        return type_override::type_override_enum(&enum_attr, name, attr_type_override);
+        return Ok(stated::type_override(
+            &enum_attr,
+            name,
+            attr_type_override,
+            true,
+        ));
     }
 
     if let Some(attr_type_as) = &enum_attr.type_as {
-        return type_as::type_as_enum(&enum_attr, name, attr_type_as);
+        return Ok(stated::type_as(&enum_attr, name, attr_type_as));
     }
 
     if let Some(reason) = enum_attr.unknown_shape() {
-        let mut derived = empty_enum(name, enum_attr);
+        let mut derived = empty_enum(name, &enum_attr);
         (derived.inline, derived.dependencies) = types::unknown_type(&crate_rename, &reason);
         return Ok(derived);
     }
 
     if s.variants.is_empty() {
-        return Ok(empty_enum(name, enum_attr));
+        return Ok(empty_enum(name, &enum_attr));
     }
 
     let mut formatted_variants = Vec::new();
@@ -54,7 +61,7 @@ pub(crate) fn r#enum_def(s: &ItemEnum, direction: Option<Direction>) -> syn::Res
 
     // Every variant can be skipped in one direction.
     if formatted_variants.is_empty() {
-        return Ok(empty_enum(name, enum_attr));
+        return Ok(empty_enum(name, &enum_attr));
     }
 
     let separator = match enum_attr.repr {
@@ -62,21 +69,15 @@ pub(crate) fn r#enum_def(s: &ItemEnum, direction: Option<Direction>) -> syn::Res
         None => " | ",
     };
 
+    let inline = quote!([#(#formatted_variants),*].join(#separator));
     Ok(DerivedTS {
-        crate_rename,
-        inline: quote!([#(#formatted_variants),*].join(#separator)),
         inline_flattened: enum_attr.repr.is_none().then_some(quote!(
             format!("({})", [#(#formatted_variants),*].join(" | "))
         )),
         dependencies,
-        docs: enum_attr.docs,
-        export: enum_attr.export,
-        export_to: enum_attr.export_to,
-        ts_name: name,
-        concrete: enum_attr.concrete,
-        bound: enum_attr.bound,
         ts_enum: enum_attr.repr,
         is_enum: quote!(true),
+        ..enum_attr.declare(name, inline)
     })
 }
 
@@ -233,20 +234,9 @@ fn format_variant(
 }
 
 // bindings for an empty enum (`never` in TS)
-fn empty_enum(ts_name: Expr, enum_attr: EnumAttr) -> DerivedTS {
-    let crate_rename = enum_attr.crate_rename();
+fn empty_enum(ts_name: Expr, enum_attr: &EnumAttr) -> DerivedTS {
     DerivedTS {
-        crate_rename: crate_rename.clone(),
-        inline: quote!("never".to_owned()),
-        docs: enum_attr.docs,
-        inline_flattened: None,
-        dependencies: Dependencies::new(crate_rename),
-        export: enum_attr.export,
-        export_to: enum_attr.export_to,
-        ts_name,
-        concrete: enum_attr.concrete,
-        bound: enum_attr.bound,
         ts_enum: enum_attr.repr,
-        is_enum: quote!(false),
+        ..enum_attr.declare(ts_name, quote!("never".to_owned()))
     }
 }

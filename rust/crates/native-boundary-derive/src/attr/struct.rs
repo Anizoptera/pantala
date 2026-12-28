@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
-use syn::{Attribute, Expr, Fields, Ident, Path, Result, Type, WherePredicate, parse_quote};
+use syn::{Attribute, Expr, Fields, Ident, Path, Result, Type, WherePredicate};
 
 use super::{
-    Attr, ContainerAttr, Direction, Serde, Tagged, parse_assign_expr, parse_assign_from_str,
-    parse_assign_inflection, parse_bound, parse_concrete, parse_serde_bound, parse_sides,
-    skip_value, unknown_shape,
+    Attr, ContainerAttr, Direction, Serde, Tagged, impl_container_attr, parse_assign_expr,
+    parse_assign_from_str, parse_assign_inflection, parse_bound, parse_concrete, parse_serde_bound,
+    parse_sides, skip_value, unknown_shape,
 };
 use crate::{
     attr::{EnumAttr, Inflection, VariantAttr, parse_assign_str},
@@ -198,22 +198,16 @@ impl StructAttr {
         if self.type_as.is_some() || self.type_override.is_some() {
             return None;
         }
-        let direction = self.direction?;
-        let attribute = match direction {
-            Direction::IntoRust => self.custom_reader,
-            Direction::FromRust => self.custom_writer,
-        }?;
-        Some(unknown_shape("The whole type", attribute, direction))
+        unknown_shape(
+            "The whole type",
+            self.direction,
+            self.custom_reader,
+            self.custom_writer,
+        )
     }
 }
 
-impl ContainerAttr for StructAttr {
-    fn crate_rename(&self) -> Path {
-        self.crate_rename
-            .clone()
-            .unwrap_or_else(|| parse_quote!(::native_boundary::types))
-    }
-}
+impl_container_attr!(StructAttr);
 
 impl_parse! {
     StructAttr(input, out) {
