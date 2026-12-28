@@ -90,7 +90,7 @@ export async function buildRuntime(dir: string) {
   const classes = join(dir, "runtime");
   const newer = join(classes, "META-INF/versions/22");
   await mkdir(newer, { recursive: true });
-  const old = ["-Xlint:all,-options", "-Werror", "--release", "8"];
+  const old = ["-Xlint:all,-options", "-Werror", "-encoding", "UTF-8", "--release", "8"];
   await run(oldest, "javac", old, "-d", classes, files("java/src", ".java"));
   const [{ coroutines }, jnaJar] = await Promise.all([kotlin(), jna("jar")]);
   await Promise.all([
@@ -107,7 +107,18 @@ export async function buildRuntime(dir: string) {
     run(
       newest,
       "javac",
-      ["-Xlint:all,-restricted", "-Werror", "--release", "22", "-cp", classes, "-d", newer],
+      [
+        "-Xlint:all,-restricted",
+        "-Werror",
+        "-encoding",
+        "UTF-8",
+        "--release",
+        "22",
+        "-cp",
+        classes,
+        "-d",
+        newer,
+      ],
       files("java/src22", ".java"),
     ),
     kotlinc([
@@ -193,7 +204,18 @@ export async function buildStarter(dir: string, jar: string) {
     run(
       oldest,
       "javac",
-      ["-Xlint:all,-options", "-Werror", "--release", "8", "-cp", jar, "-d", classes],
+      [
+        "-Xlint:all,-options",
+        "-Werror",
+        "-encoding",
+        "UTF-8",
+        "--release",
+        "8",
+        "-cp",
+        jar,
+        "-d",
+        classes,
+      ],
       [...files(generated, ".java"), ...files("java/check-program", ".java")],
     ),
     buildExample("java_program", program, cargo),
@@ -222,7 +244,18 @@ export async function buildPrograms(dir: string, jar: string) {
     run(
       oldest,
       "javac",
-      ["-Xlint:all,-options", "-Werror", "--release", "8", "-cp", jar, "-d", forJava],
+      [
+        "-Xlint:all,-options",
+        "-Werror",
+        "-encoding",
+        "UTF-8",
+        "--release",
+        "8",
+        "-cp",
+        jar,
+        "-d",
+        forJava,
+      ],
       [...files(java, ".java"), ...files("java/check", ".java")],
     ),
     kotlinc([
