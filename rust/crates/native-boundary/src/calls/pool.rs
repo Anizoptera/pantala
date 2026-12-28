@@ -302,7 +302,7 @@ pub(super) fn run_one() -> bool {
     false
 }
 
-// Older clients and final shutdown have no way to request a continuation.
+// Nobody polls after the last port closed.
 #[cfg(target_family = "wasm")]
 pub(super) fn run_all() {
     while run_one() {}

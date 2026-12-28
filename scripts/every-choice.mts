@@ -14,7 +14,6 @@ import { dirname } from "node:path";
 import { createRequire } from "node:module";
 import {
   addonCalls,
-  joinCalls,
   nativeCalls,
   offerBuilds,
   openService,
@@ -237,29 +236,6 @@ export async function checkEveryChoice(
   assert(nestedRefused, "A nested call must not start another search.");
   assert.equal(reader.countWords("one two"), 2);
   assert.equal(reads, 2);
-  // A checked fingerprint must keep its original meaning through selection,
-  // joining and dispatch. A changed reply type can silently turn 2 into "2".
-  const source = structuredClone(wordTools);
-  const count = source.calls.find(({ name }) => name === "countWords");
-  assert(count);
-  const joined = joinCalls({ words: source });
-  Reflect.set(count, "returns", "text");
-  // A joined declaration is itself shared across builds. Altering it between
-  // offers must not change the meaning of the same checked fingerprint.
-  const method = joined.calls.find(({ name }) => name === "countWords")!;
-  Reflect.set(method, "returns", "text");
-  Reflect.set(method.takes, "length", 0);
-  Reflect.set(joined.parts![0]!, "first", 1);
-  const choice = offerBuilds(joined, { wasm: () => readFileSync(wasm) });
-  Reflect.set(joined.calls, "length", 0);
-  const selected = await openService(choice);
-  assert(selected.ok);
-  try {
-    Reflect.set(count.takes, "length", 0);
-    assert.equal(selected.value.words.countWords("one two"), 2);
-  } finally {
-    selected.value.close();
-  }
   // Loading an addon succeeds even when the job will fail. Exercise delivery with FFI
   // withheld by the host and with FFI omitted by the application.
   if (addon || withheld.includes("FFI")) {

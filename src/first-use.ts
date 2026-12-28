@@ -10,7 +10,7 @@ type Libc = {
   close(file: number): number;
 };
 
-export const LIBC = "/usr/lib/libSystem.B.dylib";
+const LIBC = "/usr/lib/libSystem.B.dylib";
 const MMAP = ["u64", "u64", "i32", "i32", "i32", "i64"];
 // Any address, one page, readable and executable, private to this process. The kernel can refuse
 // the page for its missing signature, but only after the examination.

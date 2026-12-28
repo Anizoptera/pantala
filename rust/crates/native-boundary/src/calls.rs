@@ -442,18 +442,12 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
                     reply.bytes(b"0");
                 }
             } else {
-                // Mode 2 accepts a continuation when a poll produced no event.
-                // Mode 0 clients would mistake it for an answer with a missing header.
                 #[cfg(target_family = "wasm")]
-                let more = if request.first() == Some(&2) {
-                    pool::run_one()
-                } else {
-                    pool::run_all();
-                    false
-                };
+                let more = pool::run_one();
                 if port.next(reply) {
                     return Ok(Outcome::Value);
                 }
+                // One byte asks JavaScript to poll again.
                 #[cfg(target_family = "wasm")]
                 if more {
                     reply.bytes(&[0]);
@@ -462,18 +456,8 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
         }
         CANCEL => {
             let (call, rest) = number()?;
-            let receipts = match rest {
-                [1, 1, ..] => port::Receipts::All,
-                [1, ..] => port::Receipts::Started,
-                _ => port::Receipts::None,
-            };
-            let stop = self::port(port.as_ref())?.cancel(call, receipts);
-            reply.bytes(match stop {
-                port::Stop::NeverStarted => b"false",
-                port::Stop::Discarding => b"discarding",
-                port::Stop::Started => b"true",
-                port::Stop::StillRunning => b"later",
-            });
+            let stopped = self::port(port.as_ref())?.cancel(call, rest.first() == Some(&1));
+            reply.bytes(&[stopped.started.into(), stopped.runs_on.into()]);
         }
         // Closing twice, or after the service, changes nothing.
         RELEASE_OBJECT => {
@@ -641,19 +625,10 @@ pub unsafe fn answer(
         ..Reply::detached()
     };
     if call == COLLECT {
-        // A short destination cannot take ownership. Dropping an abandoned
-        // object can run producer code, including a panicking destructor.
-        return catch_unwind(AssertUnwindSafe(|| {
-            let Some(pending) = HELD.take() else {
-                return 0.0;
-            };
-            let length = pending.length;
-            if length <= reply.buffer.len() {
-                pending.collect(&mut reply);
-            }
-            length as f64
-        }))
-        .unwrap_or(f64::NAN);
+        if let Some(held) = HELD.take() {
+            held.collect(&mut reply);
+        }
+        return reply.length as f64;
     }
     // A panic must not unwind into the host. State it left behind belongs to the producer.
     let result = catch_unwind(AssertUnwindSafe(|| {

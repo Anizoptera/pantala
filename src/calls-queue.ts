@@ -14,18 +14,16 @@ type Waiter = Turn & {
 const OVERHEAD = 1024;
 
 /**
- * Charge one unfinished call as its encoded size becomes known. A getter can start
- * another call mid-conversion, so checking available space without reserving it lets
- * both spend the same bytes. Only the sole reservation may exceed the budget.
+ * Bounds the memory of calls that have not ended. Whoever starts them faster than Rust finishes
+ * would otherwise fill the memory of the process, copy by copy.
  */
 export function inputBudget(most = 256 * 1024 * 1024) {
   let held = 0;
   return {
-    resize(previous: number | undefined, bytes: number) {
-      const others = held - (previous === undefined ? 0 : previous + OVERHEAD);
-      if (others && others + bytes + OVERHEAD > most) return false;
-      held = others + bytes + OVERHEAD;
-      return true;
+    /** A call alone may bring any amount, or it could never run. */
+    fits: (bytes: number) => !held || held + bytes + OVERHEAD <= most,
+    take(bytes: number) {
+      held += bytes + OVERHEAD;
     },
     give(bytes: number) {
       held -= bytes + OVERHEAD;

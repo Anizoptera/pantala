@@ -25,7 +25,6 @@ import {
   RELEASE_OBJECT,
   STOPPED,
   address,
-  cancellationReply,
   encodedId,
   portCall,
 } from "./calls-wire";
@@ -53,6 +52,13 @@ type Pending = {
   reject(reason: unknown): void;
   /** Free what lived as long as the call. Its place stays taken while its work `runsOn`. */
   finish(runsOn?: boolean): void;
+};
+
+/** How a call that outlives its submission pays for the memory of its arguments. */
+type Admission = {
+  /** Throws when this much more would not fit. */
+  check(bytes: number): void;
+  take(bytes: number): void;
 };
 
 // A caller may keep an unanswered promise forever. Its reactions may retain this
@@ -362,7 +368,7 @@ export function openService<T extends object>(
       use: (outcome: number, bytes: Uint8Array) => Result,
       prepared?: Request,
       signal?: Withdrawal,
-      admit?: (bytes: number) => void,
+      admission?: Admission,
     ) => {
       const object = stillWanted(signal);
       const outer = thrown;
@@ -372,10 +378,11 @@ export function openService<T extends object>(
       depth++;
       try {
         const { length, bytes } =
-          prepared ?? encode(service, form, args, object, () => current.request(), admit);
+          prepared ??
+          encode(service, form, args, object, () => current.request(), admission?.check);
         if (!prepared) {
           stillWanted(signal);
-          admit?.(length);
+          admission?.take(length);
         }
         // Queuing and caller getters can both revoke access after admission. Cleanup and
         // collection of earlier calls still belong to this port even if new work is denied.
@@ -435,18 +442,24 @@ export function openService<T extends object>(
       let slots: number[] | undefined;
       let turn: ReturnType<NonNullable<typeof reserve>> | undefined;
       let holds: number | undefined;
-      // Charge known storage before copying, then settle the exact wire length at dispatch.
-      const admit = (bytes: number) => {
-        // A reader that cannot read on would never make room.
-        if (form.unlimited) return;
-        if (!part.input.resize(holds, bytes))
-          throw callFailure(
-            form.name +
-              " did not run: the arguments of calls that have not ended fill the inputLimit. Await some of them first.",
-            "none",
-          );
-        holds = bytes;
-      };
+      // A stream reader that cannot read on would never make room.
+      const admission: Admission | undefined = form.unlimited
+        ? undefined
+        : {
+            check(bytes) {
+              if (!part.input.fits(bytes))
+                throw callFailure(
+                  form.name +
+                    " did not run: the arguments of calls that have not ended fill the inputLimit. Await some of them first.",
+                  "none",
+                );
+            },
+            take(bytes) {
+              admission!.check(bytes);
+              part.input.take(bytes);
+              holds = bytes;
+            },
+          };
       const releaseWork = () => {
         if (holds !== undefined) part.input.give(holds);
         turn?.release();
@@ -463,13 +476,12 @@ export function openService<T extends object>(
         // Idle hosts need not wait for a stop. Collect any receipts before charging new work,
         // or a full budget could refuse the very call that would wake the host again.
         if (!awake && leaving.size) drain();
-        admit(0);
         slots = lend(form, args);
         turn = reserve?.(signal);
         let prepared: Request | undefined;
         if (turn?.ready) {
-          prepared = encode(service, form, args, identify?.(), undefined, admit);
-          admit(prepared.length);
+          prepared = encode(service, form, args, identify?.(), undefined, admission?.check);
+          admission?.take(prepared.length);
           // A small subview may keep a much larger caller buffer alive.
           args.length = 0;
           // A getter can queue us before the first listener exists. Only a
@@ -477,7 +489,7 @@ export function openService<T extends object>(
           if (leaving.size) stayAwake();
           await turn.ready;
         }
-        id = call(args, submissionId, prepared, signal, admit);
+        id = call(args, submissionId, prepared, signal, admission);
       } catch (error) {
         end();
         // `call` spoke for itself. Everything before it only prepares.
@@ -486,22 +498,22 @@ export function openService<T extends object>(
       return new Promise((resolve, reject) => {
         const abort = () => {
           if (pending.get(id) !== recipient) return;
-          let stop;
+          let started: number | undefined;
+          // Even a call that never ran can hold its input until its executor drops it.
+          let runsOn: number | undefined;
           try {
-            const reply = request(CANCEL, encodedId(id, holds !== undefined));
-            stop = cancellationReply(decoder.decode(reply));
+            [started, runsOn] = request(CANCEL, encodedId(id, holds !== undefined));
           } catch (cause) {
-            // Neither returning the place nor waiting for a receipt is safe.
-            // Stop admission before releasing any reservation.
-            interrupt(cause, recipient);
+            // Nobody knows whether the place is free, so nothing may use it.
+            interrupt(cause);
             return;
           } finally {
-            // Even a lost acknowledgement can leave a destructor queued on Wasm.
+            // A destructor can be waiting for its turn on Wasm.
             host?.poke?.();
           }
-          if (stop.started && form.endsItself) return;
-          recipient.finish(stop.awaitingDrop);
-          reject(cancelled(form, stop.started, signal?.reason));
+          if (started && form.endsItself) return;
+          recipient.finish(!!runsOn);
+          reject(cancelled(form, !!started, signal?.reason));
         };
         const recipient: Pending = {
           form,
@@ -528,9 +540,8 @@ export function openService<T extends object>(
 
   // Runs when Rust says its queue is no longer empty. It says so once and is silent until the queue
   // was emptied, so whoever stops early has to come back.
-  // Mode 2 accepts a one-byte continuation from Wasm. Older producers
-  // treat any non-wait request as an ordinary poll and return whole events.
-  const pollEvent = new Uint8Array([2]);
+  // Zero polls. One waits, which only a thread that stands in for a signal may do.
+  const pollEvent = new Uint8Array(1);
   // Keep the head of the queue until it is complete. A second event must
   // neither overtake this answer nor allocate another unfinished result.
   let reading: { id: number; steps: ReturnType<typeof readColumns> } | undefined;
@@ -592,7 +603,7 @@ export function openService<T extends object>(
     host?.await?.();
   }
 
-  function interrupt(cause: unknown, unconfirmed?: Pending) {
+  function interrupt(cause: unknown) {
     if (stopped()) return;
     // A direct trap can strand unrelated promises with no further wakeup.
     // Stop before handing back capacity. The last admission still owns shutdown.
@@ -602,13 +613,7 @@ export function openService<T extends object>(
     reading = undefined;
     if (idle && port) shut();
     for (const call of pending.values()) {
-      const message =
-        call === unconfirmed
-          ? " could not confirm cancellation. Do not retry."
-          : " was interrupted.";
-      const error = callFailure(call.form.name + message, "uncertain", { cause });
-      if (call === unconfirmed) error.name = "AbortError";
-      call.reject(error);
+      call.reject(callFailure(call.form.name + " was interrupted.", "uncertain", { cause }));
       call.finish();
     }
     for (const [id, give] of leaving) {

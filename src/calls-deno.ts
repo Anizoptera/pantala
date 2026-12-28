@@ -50,7 +50,6 @@ export function addonWait(
   identify: number,
   identity: number,
 ) {
-  if (!(identity < 0)) return; // A legacy type hash cannot identify a live port.
   const probe = { ...denoSignature, name: symbol, optional: true };
   const wait = { ...probe, nonblocking: true };
   const opened = library(file, { identify: probe, [WAIT]: wait }).acquire();

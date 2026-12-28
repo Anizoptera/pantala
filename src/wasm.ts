@@ -99,7 +99,6 @@ export function moduleBinding(
   let checking: Promise<string | undefined> | undefined;
   let refusal: string | undefined;
   const fields = capture(imports);
-  const memoryChecks: (() => boolean)[] = [];
   const exports = new Map<string, WasmSignature>();
   for (const [name, sig] of Object.entries(required)) exports.set(name, signature(sig));
   if (!exports.size || exports.has("close") || exports.has("then"))
@@ -125,22 +124,12 @@ export function moduleBinding(
   }
   function verify(module: WebAssembly.Module) {
     // A synchronous reader can finish while asynchronous compilation is pending.
-    if (!source) return ready();
-    refusal = verifySignatures(source, exports, fields, needsMemory, memoryChecks);
+    if (!source) return refusal;
+    refusal = verifySignatures(source, exports, fields, needsMemory);
     // A refused plan needs only its verdict on reuse, never the compiled code.
     if (!refusal) compiled = module;
     source = undefined;
-    return ready();
-  }
-
-  function ready() {
-    if (refusal) return refusal;
-    // A caller can grow a memory between opens. Once it fits it cannot
-    // shrink or change its maximum or sharing, so discard that check.
-    while (memoryChecks.length) {
-      if (!memoryChecks.at(-1)!()) return "incompatible Wasm memory";
-      memoryChecks.pop();
-    }
+    return refusal;
   }
 
   function instantiate() {
@@ -228,13 +217,11 @@ export function moduleBinding(
     later,
     check() {
       const unread = unverified();
-      return unread ? verify(new WebAssembly.Module(unread)) : ready();
+      return unread ? verify(new WebAssembly.Module(unread)) : refusal;
     },
     checkAsync() {
-      // Reuse even a rejected compilation without delaying its delivery
-      // behind withdrawal. Only a failed memory fit can change later.
       const unread = unverified();
-      if (!unread) return Promise.resolve(ready());
+      if (!unread) return Promise.resolve(refusal);
       return (checking ??= WebAssembly.compile(unread).then(verify));
     },
   });

@@ -28,38 +28,6 @@ const makeMemory = () => new WebAssembly.Memory({ initial: 1, maximum: 2 });
 const first = (memory: WebAssembly.Memory) => new Uint8Array(memory.buffer)[0];
 const answering = (call: () => number) => ({ ...next, failure: -1, call });
 
-// The module imports one to two pages without threads. Mismatches
-// must leave a viable alternative reachable without running start.
-{
-  const small = new WebAssembly.Memory({ initial: 0, maximum: 2 });
-  const other = makeMemory();
-  const build = (memory: WebAssembly.Memory) =>
-    wasmBinding(bytes, { next }, { env: { memory, answer: answering(() => 4) } });
-  const plan = prefer(
-    build(new WebAssembly.Memory({ initial: 1, maximum: 3 })),
-    build(new WebAssembly.Memory({ initial: 1, maximum: 2, shared: true })),
-    build(small),
-    build(other),
-  );
-  const fallback = await openService(plan);
-  assert(fallback.ok);
-  assert.deepEqual(
-    fallback.steps.map((step) => step.status),
-    ["blocked", "blocked", "blocked", "ready"],
-  );
-  assert.equal(first(other), 88);
-  fallback.value.close();
-  small.grow(1);
-  const cached = cachedBinding(plan)();
-  assert(cached.ok);
-  assert.equal(first(small), 88);
-  new Uint8Array(small.buffer)[0] = 0;
-  const grown = await openService(plan);
-  assert(grown.ok);
-  assert.equal(first(small), 88);
-  grown.value.close();
-}
-
 const compileFailed = (cause: unknown) => assert(cause instanceof WebAssembly.CompileError);
 
 // Another width under the same name is refused before the module writes its first byte.

@@ -83,17 +83,15 @@ impl Event {
         }
     }
 
-    // Both kinds of recipient draw from State::next_id. Never withdraw a
-    // stop receipt or an answer that reports the effects of cooperative cleanup.
-    fn removable(&self, id: u32) -> bool {
-        self.id() == id
-            && matches!(
-                self,
-                Self::Answer {
-                    required: false,
-                    ..
-                } | Self::Question { .. }
-            )
+    // Never withdraw a stop receipt or an answer that reports the effects of cooperative cleanup.
+    fn removable(&self) -> bool {
+        matches!(
+            self,
+            Self::Answer {
+                required: false,
+                ..
+            } | Self::Question { .. }
+        )
     }
 
     fn write(self, target: &mut Reply<'_>) {
@@ -160,21 +158,12 @@ const DONE: u8 = 1;
 const ASKED: u8 = 2;
 const STOPPED: u8 = 3;
 
-/// Older clients only understand a receipt for work that had started.
-pub(super) enum Receipts {
-    None,
-    Started,
-    All,
-}
-
 /// What JavaScript learns when it cancels a call.
-pub(super) enum Stop {
-    NeverStarted,
-    /// No effect, but the executor still holds the unpolled future.
-    Discarding,
-    Started,
-    /// It still runs. An event follows once it let go of everything.
-    StillRunning,
+pub(super) struct Stopped {
+    /// Whether the function may have taken effect.
+    pub(super) started: bool,
+    /// Whether its work still holds something. An event follows once it let go of everything.
+    pub(super) runs_on: bool,
 }
 
 /// Lives inside the work of one call. A cancelled promise rejects at once, but a function that is
@@ -273,8 +262,7 @@ pub(super) fn open(request: &[u8]) -> Result<u32, Failure> {
 
 // Addons hide function addresses. Bind a waiter to the live allocation
 // without disclosing its address or storing another ID. The registry's
-// random hash seed is local to this loaded copy. Negative values cannot
-// match an older library's unsigned type fingerprint.
+// random hash seed is local to this loaded copy.
 #[cfg(not(target_family = "wasm"))]
 pub(super) fn fingerprint(id: u32) -> f64 {
     use std::hash::BuildHasher;
@@ -283,7 +271,7 @@ pub(super) fn fingerprint(id: u32) -> f64 {
         return f64::NAN;
     };
     let hash = ports.open.hasher().hash_one(Arc::as_ptr(port));
-    -1.0 - (hash >> 11) as f64
+    (hash >> 11) as f64
 }
 
 pub(super) fn find(id: u32) -> Option<Arc<Port>> {
@@ -325,93 +313,37 @@ pub(super) fn close(id: u32) {
 
 #[derive(Default)]
 struct Events {
-    slots: VecDeque<Option<Event>>,
-    // Positions count from the start of this burst so draining never renumbers survivors.
-    indexed: Option<Box<Positions>>,
-}
-
-struct Positions {
-    head: usize,
-    by_id: HashMap<u32, usize>,
+    /// The numbers in order of arrival. One that was withdrawn stays until the queue passes it.
+    order: VecDeque<u32>,
+    waiting: HashMap<u32, Event>,
 }
 
 impl Events {
-    // Return whether to wake the reader. Compaction removes the last hole
-    // with the last live event, so an empty queue always has zero slots.
+    /// Returns whether the reader has to be woken.
     fn enqueue(&mut self, event: Event) -> bool {
-        if let Some(index) = &mut self.indexed {
-            index
-                .by_id
-                .insert(event.id(), index.head + self.slots.len());
+        if self.waiting.is_empty() {
+            self.order.clear();
         }
-        self.slots.push_back(Some(event));
-        self.slots.len() == 1
+        self.order.push_back(event.id());
+        self.waiting.insert(event.id(), event);
+        self.waiting.len() == 1
     }
 
     fn pop(&mut self) -> Option<Event> {
-        let Some(index) = &mut self.indexed else {
-            return self.slots.pop_front().flatten();
-        };
-        let event = loop {
-            let slot = self.slots.pop_front()?;
-            index.head += 1;
-            if let Some(event) = slot {
-                break event;
+        loop {
+            let id = self.order.pop_front()?;
+            if let Some(event) = self.waiting.remove(&id) {
+                return Some(event);
             }
-        };
-        index.by_id.remove(&event.id());
-        self.compact();
-        Some(event)
-    }
-
-    fn compact(&mut self) {
-        let Some(index) = &self.indexed else { return };
-        // Charge moves to holes. Rebuild only if another interior withdrawal needs it.
-        if index.by_id.len() <= self.slots.len() / 2 {
-            self.slots.retain(Option::is_some);
-            self.indexed = None;
         }
     }
 
     fn withdraw(&mut self, id: u32) -> Option<Event> {
-        let matches = |slot: &Option<Event>| slot.as_ref().is_some_and(|e| e.removable(id));
-        if self.indexed.is_none() {
-            // A surviving call can sit at either end for the entire burst.
-            // Bound the search and moves even when the backlog grows.
-            const EDGE: usize = 8;
-            let len = self.slots.len();
-            for offset in 0..len.div_ceil(2).min(EDGE) {
-                for at in [offset, len - 1 - offset] {
-                    if matches(&self.slots[at]) {
-                        return self.slots.remove(at).flatten();
-                    }
-                }
-            }
-            if len <= 2 * EDGE {
-                return None;
-            }
+        if self.waiting.get(&id)?.removable() {
+            self.waiting.remove(&id)
+        } else {
+            None
         }
-        let index = self.indexed.get_or_insert_with(|| {
-            Box::new(Positions {
-                head: 0,
-                by_id: self
-                    .slots
-                    .iter()
-                    .flatten()
-                    .enumerate()
-                    .map(|(i, e)| (e.id(), i))
-                    .collect(),
-            })
-        });
-        let at = *index.by_id.get(&id)? - index.head;
-        let slot = &mut self.slots[at];
-        if !matches(slot) {
-            return None;
-        }
-        index.by_id.remove(&id);
-        let removed = slot.take();
-        self.compact();
-        removed
     }
 }
 
@@ -540,19 +472,17 @@ impl Port {
         id
     }
 
-    /// Only a started cleanup still owes an answer. For other tasks record
-    /// the receipt before the executor can drop the last input and signal us.
-    pub(super) fn cancel(&self, id: u32, receipts: Receipts) -> Stop {
+    /// Only a started cleanup still owes an answer. For other tasks note that JavaScript wants a
+    /// receipt before the executor can drop the last input and signal us.
+    pub(super) fn cancel(&self, id: u32, receipt: bool) -> Stopped {
         use pool::CancellationAction::{Discard, Interrupt, RequestCleanup};
         let mut state = unpoisoned(&self.state);
         let action = state.tasks.get(&id).map(pool::Task::cancel);
-        let stop = match &action {
-            Some(Discard(_)) if matches!(receipts, Receipts::All) => Stop::Discarding,
-            Some(Discard(_)) => Stop::NeverStarted,
-            Some(Interrupt(_)) if !matches!(receipts, Receipts::None) => Stop::StillRunning,
-            Some(Interrupt(_) | RequestCleanup(_)) | None => Stop::Started,
+        let stopped = Stopped {
+            started: !matches!(action, Some(Discard(_))),
+            runs_on: receipt && matches!(action, Some(Discard(_) | Interrupt(_))),
         };
-        if matches!(stop, Stop::Discarding | Stop::StillRunning) {
+        if stopped.runs_on {
             state.leaving.insert(id);
         }
         // Nobody will read an answer that is already on its way.
@@ -571,7 +501,7 @@ impl Port {
         if let Some(action) = action {
             action.wake();
         }
-        stop
+        stopped
     }
 
     /// Give an object to JavaScript.

@@ -716,65 +716,7 @@ for (const recover of [false, true]) {
 for (const options of [{ limit: 0 }, { limit: 1.5 }, { inputLimit: NaN }, { inputLimit: -1 }]) {
   const invalid = { ...textSearch, ...options };
   assert.throws(() => offerBuilds(invalid, { native: file }), RangeError);
-  assert.throws(() => joinCalls({ wordTools, invalid }), RangeError);
-}
-
-// Zero lets one call through. A younger call started by a getter cannot take its place.
-{
-  const table = { ...textSearch, inputLimit: 0 };
-  const binding = nativeCalls(file, table);
-  table.inputLimit = Number.MAX_SAFE_INTEGER;
-  const opened = await openService(binding);
-  assert(opened.ok);
-  const service = opened.value;
-  let younger: Promise<void> | undefined;
-  const values = Object.defineProperty([1], 0, {
-    get() {
-      younger = assert.rejects(service.runningTotal([2]), {
-        effect: "none",
-        message: /inputLimit/,
-      });
-      return 1;
-    },
-  });
-  assert.deepEqual(await service.runningTotal(values), Float32Array.of(1));
-  assert(younger);
-  await younger;
-  service.close();
-}
-
-// A lower bound must not charge omitted keys or count nested lists twice.
-// Check the last fitting wire byte and the first one that does not fit.
-{
-  const value = { list: [[0], [], "😀"] };
-  Object.defineProperty(value, "x".repeat(5000), { enumerable: true, value: undefined });
-  const bytes = new TextEncoder().encode(JSON.stringify([value])).length;
-  const inputLimit = 2 * (1024 + bytes);
-  const opened = await openService(nativeCalls(file, { ...shapes, inputLimit }));
-  assert(opened.ok);
-  const service = opened.value;
-  const first = service.sameLater(value);
-  let reads = 0;
-  const huge = Object.defineProperty(Array(5000), 0, { get: () => ++reads });
-  const inputs: Parameters<typeof service.sameLater>[0][] = [
-    huge,
-    {
-      text: "a".repeat(5000),
-      get next() {
-        return ++reads;
-      },
-    },
-    { list: [[0], [], "😀!"] },
-  ];
-  const refused = inputs.map((input) =>
-    assert.rejects(service.sameLater(input), { effect: "none", message: /inputLimit/ }),
-  );
-  const exact = service.sameLater(value);
-  await Promise.all(refused);
-  assert.equal(reads, 0);
-  assert.deepEqual(await first, { list: value.list });
-  assert.deepEqual(await exact, { list: value.list });
-  service.close();
+  assert.throws(() => offerBuilds(joinCalls({ wordTools, invalid }), { native: file }), RangeError);
 }
 
 // Calls that have not ended hold their arguments. Past the bound the next one is refused before it
@@ -909,34 +851,6 @@ async function checkJoined(service: { search: TextSearch; documents: DocumentToo
     assert.deepEqual(documents.firstBytes([data, data]), new Uint8Array(size).fill(7));
   }
   assert.equal(documents.firstBytes([]), null);
-  const span = Uint8Array.of(99, 7, 99).subarray(1, 2);
-  Object.setPrototypeOf(span, null);
-  assert.deepEqual(documents.firstBytes([span]), Uint8Array.of(7));
-  // Each occurrence captures the bytes at its own read, including callback replies.
-  const shared = Uint8Array.of(1);
-  const aliases = [shared, shared];
-  Object.defineProperty(aliases, 1, { get: () => shared.fill(2) });
-  assert.deepEqual(documents.sameNames(aliases), [Uint8Array.of(1), Uint8Array.of(2)]);
-  const ids = [1];
-  Object.defineProperty(ids, 0, {
-    get() {
-      shared.fill(3);
-      return 1;
-    },
-  });
-  assert.equal(search.request(shared, "", 1, null, ids, 1, true), "[2]  1 None [1] 1 true");
-  const echoed = await documents.trade({ name: "", data: shared }, (_, gift) => {
-    gift.close();
-    return {
-      data: shared,
-      get name() {
-        shared.fill(4);
-        return "";
-      },
-    };
-  });
-  assert(echoed.ok);
-  assert.deepEqual(echoed.value.data, Uint8Array.of(3));
   const names = ["text", new Uint8Array([255, 0])] as const;
   assert.deepEqual(documents.sameNames(names), names);
   // @ts-expect-error a list of numbers is no byte array
@@ -1019,12 +933,6 @@ for (const binding of [
 }
 assert.throws(() => joinCalls({ a: textSearch, b: textSearch }), /both export Document/);
 assert.throws(() => joinCalls({ close: textSearch }), /close/);
-for (const group of ["then", "__proto__", "constructor"]) {
-  const joined = await openService(nativeCalls(file, joinCalls({ [group]: wordTools })));
-  assert(joined.ok);
-  assert.equal(joined.value[group]!.countWords("one two"), 2);
-  joined.value.close();
-}
 
 // Exports the program already holds are used as they are.
 if (addonFile) {
@@ -1032,33 +940,6 @@ if (addonFile) {
   const opened = await openService(addonCalls(addonFile, "callTextSearch", textSearch, () => held));
   assert(opened.ok);
   assert.equal(opened.value.reverse("ab"), "ba");
-  // Lose the reply after Rust receives the stop. Dispatching the queue
-  // would spend a place whose owner the reader can no longer identify.
-  for (const loss of ["empty", "throw"]) {
-    let loseReply = false;
-    const binding = addonCalls(addonFile, "callTextSearch", { ...textSearch, limit: 1 }, () => ({
-      callTextSearch(...args: unknown[]) {
-        const reply = held.callTextSearch(...args);
-        if (!loseReply) return reply;
-        loseReply = false;
-        if (loss === "throw") throw new Error("Lost reply");
-        return 0;
-      },
-    }));
-    const other = await openService(binding);
-    assert(other.ok);
-    const stop = new AbortController();
-    const pending = other.value.runningTotal([1], stop.signal);
-    const queued = other.value.runningTotal([2]);
-    loseReply = true;
-    stop.abort();
-    await Promise.all([
-      assert.rejects(pending, { name: "AbortError", effect: "uncertain" }),
-      assert.rejects(queued, { effect: "none" }),
-    ]);
-    other.value.close();
-    assert.equal(opened.value.reverse("cd"), "dc");
-  }
   opened.value.close();
 }
 

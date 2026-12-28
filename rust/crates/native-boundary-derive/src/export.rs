@@ -12,7 +12,7 @@ use crate::{attr::Inflection, fingerprint::Fingerprint, utils::extract_docs};
 
 /// Raise this when the meaning of the bytes changes. It is part of every fingerprint, so old
 /// JavaScript refuses a new library instead of misreading it.
-const PROTOCOL: &str = "7";
+const PROTOCOL: &str = "8";
 
 fn method_name(function: &Ident) -> String {
     Inflection::Camel.apply(&function.unraw().to_string())
@@ -701,19 +701,21 @@ fn decode(krate: &TokenStream, arguments: &[Argument]) -> TokenStream {
     let find = json
         .iter()
         .filter(|argument| matches!(argument.wire, Wire::Object))
-        .map(|Argument {
-                  bound: name, owned, ..
-              }| match optional_value(owned) {
-            Some(object) => quote! {
-                let #name = match #name {
-                    ::core::option::Option::Some(id) => ::core::option::Option::Some(
-                        #krate::calls::port(port)?.object::<#object>(id)?
-                    ),
-                    ::core::option::Option::None => ::core::option::Option::None,
-                };
+        .map(
+            |Argument {
+                 bound: name, owned, ..
+             }| match optional_value(owned) {
+                Some(object) => quote! {
+                    let #name = match #name {
+                        ::core::option::Option::Some(id) => ::core::option::Option::Some(
+                            #krate::calls::port(port)?.object::<#object>(id)?
+                        ),
+                        ::core::option::Option::None => ::core::option::Option::None,
+                    };
+                },
+                None => quote!(let #name = #krate::calls::port(port)?.object::<#owned>(#name)?;),
             },
-            None => quote!(let #name = #krate::calls::port(port)?.object::<#owned>(#name)?;),
-        });
+        );
     let read = (!json.is_empty()).then(
         || quote!(let (#(#names,)*): (#(#types,)*) = #krate::calls::arguments(port, request)?;),
     );

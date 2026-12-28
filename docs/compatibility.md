@@ -99,7 +99,7 @@ Check which code the caller actually loads before substituting the archive.
 
 | Caller | What a passing package check can miss |
 |---|---|
-| Service | A matching table can open an older binary that never sends a cancellation receipt. Check capacity after cancellation before the first poll. |
+| Service | A binary built before the runtime is refused. Rebuild it with the crate of the same revision and regenerate the joined tables, or the trial shows only the refusal. |
 | UUID bridge | Compare ID progression after a lost batch reply. A matching next value on the happy path says nothing about replay. Test its separate Wasm path independently. |
 | Terminal patch | Regenerate the driver and run both lab runtimes. Equal-length edits can change content without moving the cursor. |
 | Recovering parser | Compare bytes after an interrupted parse and the next parse. Only the application knows which pure operations can be repeated. |

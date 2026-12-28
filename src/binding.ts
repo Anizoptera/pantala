@@ -10,7 +10,7 @@ import {
 import { moduleBinding } from "./wasm";
 import { explained } from "./explained";
 import { addonCallsBinding, nativeCallsBinding, wasmCallsBinding } from "./calls-hosts";
-import { captureTable, joinedTable } from "./calls-tables";
+import { joinedTable } from "./calls-tables";
 import { exposeFresh, serviceState } from "./ownership";
 import { isPromise } from "./brands";
 
@@ -218,7 +218,7 @@ export function joinCalls<T extends Record<string, object>>(tables: {
 
 /** Offer a generated service from a Rust library through FFI. */
 export function nativeCalls<T extends object>(file: string, table: CallTable<T>): Binding<T> {
-  return nativeCallsBinding(file, captureTable(table));
+  return nativeCallsBinding(file, table);
 }
 
 /**
@@ -234,7 +234,7 @@ export function addonCalls<T extends object>(
   table: CallTable<T>,
   exportsInUse?: () => object,
 ): Binding<T> {
-  return addonCallsBinding(file, serve, captureTable(table), exportsInUse);
+  return addonCallsBinding(file, serve, table, exportsInUse);
 }
 
 /**
@@ -245,7 +245,7 @@ export function wasmCalls<T extends object>(
   source: WasmSource | (() => WasmSource),
   table: CallTable<T>,
 ): Binding<T> {
-  return wasmCallsBinding(source, captureTable(table));
+  return wasmCallsBinding(source, table);
 }
 
 /** The builds of one Rust library that you ship. Leave out the others, or pass `undefined`. */
@@ -269,10 +269,9 @@ export type ServiceBuilds = {
  * Use `prefer` for a different order.
  */
 export function offerBuilds<T extends object>(
-  declaration: CallTable<T>,
+  table: CallTable<T>,
   builds: ServiceBuilds,
 ): Binding<T> {
-  const table = captureTable(declaration);
   const { native, wasm, addon: offeredAddon } = builds;
   const offers: Binding<T>[] = [];
   // An opened service owns all its objects. Pick a build that can answer the whole table

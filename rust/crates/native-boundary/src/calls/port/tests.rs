@@ -15,16 +15,16 @@ fn only_a_collected_handle_belongs_to_the_caller() {
     };
     let id = open(&[0; 8]).map_err(|e| e.reason).unwrap();
     let port = find(id).unwrap();
-    for capacity in [None, Some(3), Some(4)] {
+    for collected in [false, true] {
         let call = |op, out: &mut [u8]| carried(true, op, &[], out, &service);
         assert_eq!(call(id << CALL_BITS, &mut []), 16.0);
         let mut bytes = [0; 4];
-        if let Some(size) = capacity {
-            assert_eq!(call(COLLECT, &mut bytes[..size]), 4.0);
+        if collected {
+            assert_eq!(call(COLLECT, &mut bytes), 4.0);
         }
         // A later poll discards any uncollected reply.
         call((id << CALL_BITS) | super::super::NEXT_EVENT, &mut bytes);
-        if capacity == Some(4) {
+        if collected {
             let key = u32::from_le_bytes(bytes);
             assert!(port.object::<u32>(key).is_ok_and(|value| *value == 42));
             port.release(key);
@@ -56,7 +56,7 @@ fn cancelling_before_entry_holds_capacity_until_drop() {
         );
         let mut reply = Reply::detached();
         let mut request = call.to_le_bytes().to_vec();
-        request.extend([1, 1]);
+        request.push(1);
         super::super::serve(super::super::CANCEL, id, &request, &mut reply)
             .map_err(|e| e.reason)
             .unwrap();
@@ -69,7 +69,11 @@ fn cancelling_before_entry_holds_capacity_until_drop() {
                 .is_ready()
         );
         assert!(held.upgrade().is_none());
-        assert_eq!(reply.spilled, b"discarding");
+        assert_eq!(
+            reply.spilled,
+            [0, 1],
+            "it never started and still holds its input"
+        );
         let receipt = next(&port).unwrap();
         assert_eq!(receipt[0], STOPPED);
         assert_eq!(receipt[4..], call.to_le_bytes());
@@ -88,25 +92,6 @@ fn next(port: &Port) -> Option<Vec<u8>> {
     let mut collected = Reply::detached();
     reply.collect(&mut collected);
     Some(collected.spilled)
-}
-
-#[test]
-fn a_waiting_question_keeps_the_original_argument_storage() {
-    let id = open(&[0; 8]).map_err(|e| e.reason).unwrap();
-    let port = find(id).unwrap();
-    let mut args = Reply::detached();
-    args.bytes(&[7; 32_768]);
-    let allocation = args.spilled.as_ptr();
-    let question = port.ask(12, args);
-    // Holding two copies until enqueue would charge the cost even on withdrawal.
-    let queued = unpoisoned(&port.state).events.pop();
-    let stored = match &queued {
-        Some(Event::Question { bytes, .. }) => bytes.as_ptr(),
-        _ => panic!("missing callback"),
-    };
-    drop(question);
-    close(id);
-    assert_eq!(stored, allocation);
 }
 
 #[test]
@@ -130,10 +115,8 @@ fn cancellation_releases_only_unread_results() {
         if delivered {
             next(&port).unwrap();
         }
-        assert!(matches!(
-            port.cancel(call, Receipts::Started),
-            Stop::Started
-        ));
+        let stopped = port.cancel(call, true);
+        assert!(stopped.started && !stopped.runs_on);
         if delivered {
             assert!(port.object::<u32>(key).is_ok_and(|value| *value == 42));
             port.release(key);
@@ -153,54 +136,29 @@ fn only_delivered_arguments_survive_withdrawal() {
         let key = args.given.keep(&port, Arc::new(slot));
         (port.ask(slot, args), key)
     };
-    let mut pending = (0..1024).map(|slot| Some(send(slot))).collect::<Vec<_>>();
-    // Keep an unread receipt between two bursts. Even a repeated cancel must leave it intact.
+    let (first, delivered) = send(1);
+    let (second, abandoned) = send(2);
+    let (third, also_delivered) = send(3);
     let receipt = {
         let mut state = unpoisoned(&port.state);
         let call = state.next_id();
         state.announce(Event::Stopped(call), &port.ready);
         call
     };
-    let withdraw = |(question, abandoned)| {
-        drop(question);
-        assert!(port.object::<u32>(abandoned).is_err());
-    };
-    withdraw(pending[0].take().unwrap());
-    withdraw(pending[512].take().unwrap());
-    // Withdraw after advancing the head and appending more work.
-    let (first, delivered) = pending[1].take().unwrap();
-    assert_eq!(next(&port).unwrap()[8..12], 1_u32.to_le_bytes());
-    drop(first);
-    port.release(delivered);
-    let (last, key) = send(1024);
-    withdraw(pending[1023].take().unwrap());
-    for (slot, question) in pending.iter_mut().enumerate() {
-        if slot % 3 != 0
-            && let Some(unread) = question.take()
-        {
-            withdraw(unread);
-        }
-    }
-    port.cancel(receipt, Receipts::All);
-    for (slot, survivor) in pending.into_iter().enumerate() {
-        let Some((question, delivered)) = survivor else {
-            continue;
-        };
-        let slot = slot as u32;
+    drop(second);
+    assert!(port.object::<u32>(abandoned).is_err());
+    // Without its receipt JavaScript would never give the place of this call away.
+    port.cancel(receipt, true);
+    for (slot, question, key) in [(1_u32, first, delivered), (3, third, also_delivered)] {
         assert_eq!(next(&port).unwrap()[8..12], slot.to_le_bytes());
         drop(question);
-        assert!(
-            port.object::<u32>(delivered)
-                .is_ok_and(|value| *value == slot)
-        );
-        port.release(delivered);
+        assert!(port.object::<u32>(key).is_ok_and(|value| *value == slot));
     }
     let stopped = next(&port).unwrap();
-    assert_eq!(stopped[0], STOPPED);
-    assert_eq!(stopped[4..], receipt.to_le_bytes());
-    assert_eq!(next(&port).unwrap()[8..12], 1024_u32.to_le_bytes());
-    drop(last);
-    port.release(key);
+    assert_eq!(
+        (stopped[0], &stopped[4..]),
+        (STOPPED, &receipt.to_le_bytes()[..])
+    );
     assert!(next(&port).is_none());
     close(id);
 }

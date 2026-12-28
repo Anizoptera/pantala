@@ -1,6 +1,6 @@
 import type { DynamicLibrary } from "node:ffi";
 import { rollBack } from "./release";
-import { LIBC, firstUse } from "./first-use";
+import { firstUse } from "./first-use";
 
 // Browsers load this file too and have none of these modules. Importing node:ffi at the top would
 // also break an addon-only build where FFI is disabled.
@@ -130,25 +130,6 @@ async function inspectFile(file: string) {
   }
 }
 
-// The system loader looks a file up without loading it. Deno grants that to a caller who may load
-// everything. Others can only compare the exports, which a wrapper hides.
-function isLoaded(file: string) {
-  if (process.platform === "win32") return false;
-  const apple = process.platform === "darwin";
-  const loader = library(
-    apple ? LIBC : "libc.so.6",
-    { dlopen: { parameters: ["buffer", "i32"], result: "pointer" } },
-    true,
-  );
-  if (!loader.authorize?.()) return false;
-  const { exports, release } = loader.acquire();
-  const { dlopen } = exports as { dlopen(path: Uint8Array, flags: number): object | null };
-  // RTLD_LAZY | RTLD_NOLOAD. An answer also keeps the library loaded, as its threads need anyway.
-  const found = dlopen(new TextEncoder().encode(file + "\0"), 1 | (apple ? 0x10 : 4));
-  release();
-  return found !== null;
-}
-
 function addonsAllowed() {
   // Node's permission scope is singular even though the CLI flag is plural.
   return !process.execArgv.includes("--no-addons") && permitted("addon");
@@ -161,12 +142,10 @@ export function addon(file: string, exportsInUse?: () => unknown) {
   return {
     ...access,
     authorize: access.authorize ?? addonsAllowed,
-    // A caller can supply exports from another file, and loading this one then runs its code. Once it
-    // is loaded, only the port fingerprint can confirm that the exports lead to it.
-    fileIsLoaded: () =>
-      !exportsInUse ||
-      nodeModule().createRequire(file).cache[file]?.exports === loaded?.exports ||
-      isLoaded(file),
+    // Exports supplied by the caller can come from another file or hide behind a wrapper, and
+    // loading this file then runs its code.
+    ownsExports: () =>
+      !exportsInUse || nodeModule().createRequire(file).cache[file]?.exports === loaded?.exports,
     acquire() {
       if (loaded) return loaded;
       if (exportsInUse) return (loaded = { exports: exportsInUse() });

@@ -9,65 +9,33 @@ type RawTable = Pick<
   "symbol" | "types" | "port" | "limit" | "inputLimit" | "calls" | "parts"
 >;
 
-/** The modules behind a table. */
-export const partsOf = ({ parts, symbol, types, limit, inputLimit }: RawTable) =>
-  parts ?? [{ name: "", symbol, types, limit, inputLimit, first: 0 }];
-
-// A zero concurrency limit queues even the first call forever. NaN makes every
-// byte comparison false. Reject both before loading, even for one member of a join.
-function checkedLimits<T extends { limit?: number | undefined; inputLimit?: number | undefined }>(
-  part: T,
-): T {
-  const { limit, inputLimit } = part;
-  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1))
-    throw new RangeError("Use a positive safe integer for limit, or omit it.");
-  if (inputLimit !== undefined && (!Number.isSafeInteger(inputLimit) || inputLimit < 0))
-    throw new RangeError("Use a nonnegative safe integer for inputLimit, or omit it.");
-  return part;
-}
-
-// Only our own joins contain detached, immutable data throughout. A caller's
-// frozen object can still have getters. Keep no join alive for the next build.
-const joined = /* @__PURE__ */ new WeakSet<object>();
-
-function copyCall(call: CallForm) {
-  // Read each property once even when a declaration has accessors.
-  const form = { ...call };
-  form.takes = [...form.takes];
-  return form;
-}
-
-// The fingerprint identifies argument positions and the reply decoder as
-// well as the method name. Keep the same description from choice to dispatch.
-export function captureTable<T extends object>(table: CallTable<T>): CallTable<T> {
-  if (joined.has(table)) return table;
-  const copy = checkedLimits({ ...table });
-  const calls = copy.calls.map(copyCall);
-  return copy.parts
-    ? { ...copy, calls, parts: copy.parts.map((part) => checkedLimits({ ...part })) }
-    : { ...copy, calls };
+/** The modules behind a table. Every host asks before it loads anything. */
+export function partsOf({ parts, symbol, types, limit, inputLimit }: RawTable) {
+  const modules = parts ?? [{ name: "", symbol, types, limit, inputLimit, first: 0 }];
+  for (const part of modules) {
+    // No place for the first call would leave it waiting forever, and NaN bounds nothing.
+    if (part.limit !== undefined && !(Number.isSafeInteger(part.limit) && part.limit > 0))
+      throw new RangeError("Use a positive safe integer for limit, or omit it.");
+    if (part.inputLimit !== undefined && !(part.inputLimit >= 0))
+      throw new RangeError("Use a number of bytes for inputLimit, or omit it.");
+  }
+  return modules;
 }
 
 /** Streams have a class of their own, which no other module can name. */
 export const isClass = (on: string | undefined) => on !== undefined && !on.endsWith("()");
 
 export function joinedTable(tables: Readonly<Record<string, RawTable>>) {
-  let port = false;
+  const entries = Object.entries(tables);
+  const [first] = entries;
+  if (!first) throw new TypeError("Join at least one table.");
   const calls: CallForm[] = [];
   const parts = [];
   const owners = new Map<string, string>();
-  for (const [name, declaration] of Object.entries(tables)) {
-    const table = checkedLimits({ ...declaration });
+  for (const [name, table] of entries) {
     if (name === "close") throw new TypeError("Rename this group. The service owns close.");
     if (table.parts) throw new TypeError("Join the tables inside " + name + " here instead.");
-    const { symbol, types, limit, inputLimit } = table;
-    parts.push(Object.freeze({ name, symbol, types, limit, inputLimit, first: calls.length }));
-    port ||= table.port;
-    for (const call of table.calls) {
-      const form = copyCall(call);
-      Object.freeze(form.takes);
-      calls.push(Object.freeze(form));
-      const { on } = form;
+    for (const { on } of table.calls) {
       if (on === undefined || !isClass(on)) continue;
       const owner = owners.get(on) ?? name;
       // An answer names only the class.
@@ -75,21 +43,15 @@ export function joinedTable(tables: Readonly<Record<string, RawTable>>) {
         throw new TypeError(owner + " and " + name + " both export " + on + ". Rename one.");
       owners.set(on, name);
     }
+    const { symbol, types, limit, inputLimit } = table;
+    parts.push({ name, symbol, types, limit, inputLimit, first: calls.length });
+    calls.push(...table.calls);
   }
-  const [first] = parts;
-  if (!first) throw new TypeError("Join at least one table.");
   if (calls.length >= TYPES)
     throw new TypeError("These tables hold " + calls.length + " calls. Join fewer.");
-  const { symbol, types } = first;
-  const result = Object.freeze({
-    symbol,
-    types,
-    port,
-    calls: Object.freeze(calls),
-    parts: Object.freeze(parts),
-  });
-  joined.add(result);
-  return result;
+  const port = entries.some(([, table]) => table.port);
+  const { symbol, types } = first[1];
+  return { symbol, types, port, calls, parts };
 }
 
 /**
@@ -111,8 +73,7 @@ export function checkedEntry(
       );
   const [only] = entries;
   if (only && entries.length === 1) return only;
-  // Snapshot each offset once. A later edit to the caller's table must
-  // never redirect a live call. The join groups consecutive call numbers.
+  // The join groups consecutive call numbers. Look each module up once.
   const shared = { entry: entries[0]!, first: 0 };
   let route = shared;
   let next = 1;

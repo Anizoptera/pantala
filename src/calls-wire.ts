@@ -26,23 +26,6 @@ export const STOPPED = 3;
 /** What Deno calls the entry it may wait in. */
 export const WAIT = "wait";
 
-// Effect and storage lifetime are independent. Even an unpolled
-// future can hold input until its executor reports the drop.
-export function cancellationReply(reply: string) {
-  switch (reply) {
-    case "false":
-      return { started: false, awaitingDrop: false };
-    case "discarding":
-      return { started: false, awaitingDrop: true };
-    case "true":
-      return { started: true, awaitingDrop: false };
-    case "later":
-      return { started: true, awaitingDrop: true };
-    default:
-      throw new Error("Invalid cancellation reply. Check the loaded build.");
-  }
-}
-
 export type Entry = (
   call: number,
   request: Uint8Array | number,
@@ -51,12 +34,11 @@ export type Entry = (
   capacity: number,
 ) => number;
 
-// The first flag requests a stop receipt for running work. The second
-// accepts one for queued work too. Older producers read only the first.
+/** The number, then whether a cancelled call reports the end of its work. */
 export function encodedId(id: number, followDrop = false) {
-  const bytes = new Uint8Array(followDrop ? 6 : 5);
+  const bytes = new Uint8Array(5);
   new DataView(bytes.buffer).setUint32(0, id, true);
-  if (followDrop) bytes.fill(1, 4);
+  bytes[4] = followDrop ? 1 : 0;
   return bytes;
 }
 

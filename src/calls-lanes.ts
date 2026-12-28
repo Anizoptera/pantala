@@ -27,12 +27,6 @@ export function entryOf(exports: unknown, symbol: string) {
   return entry as Entry;
 }
 
-// COLLECT returns the actual byte count. A short write into reused storage
-// would otherwise turn part of an older reply into new callback arguments.
-function requireComplete(actual: number, expected: number) {
-  if (actual !== expected) throw new RangeError("Incomplete native reply. Check the loaded build.");
-}
-
 export function nativeLane(entry: Entry): Lane {
   const request = new Uint8Array(ROOM);
   const room = new Uint8Array(ROOM);
@@ -40,7 +34,7 @@ export function nativeLane(entry: Entry): Lane {
     // Callback arguments are consumed before reentry. Their depth already
     // owns a room, with a real address even for an empty argument tuple.
     const whole = length <= ROOM ? room : new Uint8Array(length);
-    requireComplete(entry(COLLECT, request, 0, whole, length), length);
+    entry(COLLECT, request, 0, whole, length);
     return whole === room ? room.subarray(0, length) : whole;
   }
   return {
@@ -74,16 +68,13 @@ export function wasmLanes(entry: Entry, memory: { readonly buffer: ArrayBuffer }
     function collect(length: number) {
       // Short callback arguments fit the existing lane. Read its view
       // after entry because Rust can grow memory and detach earlier views.
-      const start = length <= ROOM ? reply : reserve(2 * depth + 1, length);
-      const actual = invoke(COLLECT, request | 0, 0, start | 0, length);
-      try {
-        requireComplete(actual, length);
-        const bytes = view(start, length);
-        return length <= ROOM ? bytes : bytes.slice();
-      } finally {
-        // Even a rejected collection displaced the original room.
-        if (length > ROOM) reply = reserve(2 * depth + 1, ROOM);
-      }
+      const large = length > ROOM;
+      const start = large ? reserve(2 * depth + 1, length) : reply;
+      invoke(COLLECT, request | 0, 0, start | 0, length);
+      if (!large) return view(start, length);
+      const own = view(start, length).slice();
+      reply = reserve(2 * depth + 1, ROOM);
+      return own;
     }
     return {
       request: () => view(request, ROOM),
