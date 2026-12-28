@@ -24,6 +24,8 @@ use crate::{
 #[macro_use]
 mod utils;
 mod attr;
+mod by_caller;
+mod crossing;
 mod deps;
 mod export;
 mod fingerprint;
@@ -601,6 +603,20 @@ pub fn typescript(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 pub fn wire_values(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     syn::parse::<syn::ItemEnum>(input)
         .and_then(|item| values::wire_values(&item))
+        .unwrap_or_else(|error| error.to_compile_error())
+        .into()
+}
+
+/// Lets the caller write the methods of a trait in its own language. An exported function takes such
+/// an object as `Arc<dyn Trait>`. See `native_boundary::calls`.
+#[proc_macro_attribute]
+pub fn implemented_by_caller(
+    options: proc_macro::TokenStream,
+    input: proc_macro::TokenStream,
+) -> proc_macro::TokenStream {
+    syn::parse::<syn::parse::Nothing>(options)
+        .and_then(|_| syn::parse::<syn::ItemTrait>(input))
+        .and_then(|item| by_caller::implemented_by_caller(&item))
         .unwrap_or_else(|error| error.to_compile_error())
         .into()
 }

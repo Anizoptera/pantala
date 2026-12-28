@@ -10,10 +10,12 @@ use std::{
 use super::{
     Direction, ExportError,
     export::{absolute, write_files},
-    service::{Method, Service, Shape},
+    service::{Method, Service},
+    shape::Shape,
     tree::{Body, Content, Describer, Field, Form, Tagging, Variant},
 };
 
+mod interface;
 mod java;
 mod kotlin;
 mod words;
@@ -76,6 +78,16 @@ pub(super) struct Part {
     pub flat: bool,
 }
 
+/// One function that Rust asks an object of the program for.
+pub(super) struct Wanted {
+    pub name: String,
+    pub docs: String,
+    pub later: bool,
+    /// Names and what they are.
+    pub arguments: Vec<(String, Kind)>,
+    pub answer: Kind,
+}
+
 pub(super) enum Inside {
     Nothing,
     One(Kind),
@@ -100,6 +112,8 @@ pub(super) enum Holds {
     Named(Vec<(String, String, String)>),
     Numbered(Vec<(String, i64)>),
     Choice(Tagging, Vec<Case>),
+    /// The program writes its functions.
+    Interface(Vec<Wanted>),
 }
 
 pub(super) struct Class {
@@ -552,12 +566,20 @@ impl Classes<'_> {
                     kept
                 }
             }
+            Shape::CallerObject {
+                interface,
+                optional,
+            } => {
+                let object = self.interface(interface, direction);
+                if optional {
+                    Kind::Maybe(Box::new(object))
+                } else {
+                    object
+                }
+            }
             Shape::Stream(item) => Kind::Stream(Box::new(self.shape(*item, direction))),
             Shape::Function { arguments, value } => {
-                let back = match direction {
-                    Direction::IntoRust => Direction::FromRust,
-                    Direction::FromRust => Direction::IntoRust,
-                };
+                let back = direction.reversed();
                 let arguments = arguments
                     .iter()
                     .map(|shape| self.shape(*shape, back))

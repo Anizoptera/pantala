@@ -6,170 +6,12 @@ use std::{
 };
 
 use super::{
-    Config, Direction, ExportError, TS, escape,
-    export::{self, Beside, NOTE, Needs, Reachable, bind_imports},
+    Config, Direction, ExportError, escape,
+    export::{self, NOTE, Needs, Reachable, bind_imports},
     format_docs,
+    interface::Interface,
+    shape::Shape,
 };
-
-/// What the exporter asks of a Rust type.
-#[derive(Clone, Copy)]
-pub struct RustType {
-    /// Prints a mention of the type.
-    name: fn(&Config) -> String,
-    /// Collects its imports.
-    needs: fn(&mut Needs<'_>),
-    /// Renders its declaration and the ones it needs.
-    reach: fn(&mut Reachable<'_>),
-    /// Finds what cannot cross as JSON.
-    beside: fn(&mut Beside),
-    /// Says what it holds, for other languages.
-    #[cfg(feature = "java")]
-    pub(super) describe: fn(&mut super::tree::Describer) -> super::tree::Form,
-}
-
-/// One value at the edge of a call.
-#[derive(Clone, Copy)]
-pub enum Shape {
-    /// A Rust type, with everything the exporter asks of it.
-    Type(RustType),
-    /// Numbers that cross as this typed array.
-    Array(&'static str),
-    /// An object of this service.
-    Object {
-        /// Its class.
-        name: &'static str,
-        /// Whether the function can return none.
-        nullable: bool,
-    },
-    /// An async iterator over these.
-    Stream(&'static Shape),
-    /// A JavaScript function. What it receives comes from Rust and what it returns goes back.
-    Function {
-        /// What Rust passes.
-        arguments: &'static [Shape],
-        /// What Rust reads.
-        value: &'static Shape,
-    },
-}
-
-impl Shape {
-    /// A type with its own TypeScript name.
-    pub const fn of<T: TS + 'static>() -> Self {
-        Self::Type(RustType {
-            name: T::name,
-            needs: |v| export::visit_reference::<T>(v),
-            reach: |v| export::visit_reference::<T>(v),
-            beside: |v| export::visit_reference::<T>(v),
-            #[cfg(feature = "java")]
-            describe: T::describe,
-        })
-    }
-
-    /// No answer.
-    pub const VOID: Self = Self::Type(RustType {
-        name: |_| "void".to_owned(),
-        needs: |_| {},
-        reach: |_| {},
-        beside: |_| {},
-        #[cfg(feature = "java")]
-        describe: |_| super::tree::Form::Nothing,
-    });
-
-    /// Call `visit` with the description of every type in it.
-    #[cfg(feature = "java")]
-    pub(super) fn each(
-        self,
-        visit: &mut impl FnMut(fn(&mut super::tree::Describer) -> super::tree::Form),
-    ) {
-        match self {
-            Self::Type(ty) => visit(ty.describe),
-            Self::Array(_) | Self::Object { .. } => {}
-            Self::Stream(item) => item.each(visit),
-            Self::Function { arguments, value } => {
-                arguments.iter().for_each(|shape| shape.each(visit));
-                value.each(visit);
-            }
-        }
-    }
-
-    /// Add the types that cross in `wanted` when this value crosses in `direction`.
-    fn collect(
-        self,
-        direction: Direction,
-        wanted: Direction,
-        needs: &mut Needs<'_>,
-        reachable: &mut Reachable<'_>,
-    ) {
-        match self {
-            Self::Type(ty) if direction == wanted => {
-                (ty.needs)(needs);
-                (ty.reach)(reachable);
-            }
-            Self::Type(_) | Self::Array(_) | Self::Object { .. } => {}
-            Self::Stream(item) => item.collect(direction, wanted, needs, reachable),
-            Self::Function { arguments, value } => {
-                let back = match direction {
-                    Direction::IntoRust => Direction::FromRust,
-                    Direction::FromRust => Direction::IntoRust,
-                };
-                for argument in arguments {
-                    argument.collect(back, wanted, needs, reachable);
-                }
-                value.collect(direction, wanted, needs, reachable);
-            }
-        }
-    }
-
-    /// Find what cannot cross as JSON when this value crosses in `direction`.
-    fn beside(self, direction: Direction) -> Beside {
-        let mut found = Beside::new(direction);
-        match self {
-            Self::Type(ty) => (ty.beside)(&mut found),
-            Self::Object { .. } => found.objects = true,
-            Self::Stream(item) => found = item.beside(direction),
-            // Its arguments and answers find their own way.
-            Self::Function { .. } | Self::Array(_) => {}
-        }
-        found
-    }
-
-    /// `here` prints what crosses this way and `back` what crosses the other way.
-    fn print(self, here: &Config, back: &Config, later: bool) -> String {
-        match self {
-            Self::Type(ty) => (ty.name)(here),
-            // A plain list of numbers is welcome too. One in place of bytes is nearly always a mistake.
-            Self::Array(name)
-                if name != "Uint8Array" && here.direction() == Some(Direction::IntoRust) =>
-            {
-                format!("{name} | ReadonlyArray<number>")
-            }
-            Self::Array(name) => name.to_owned(),
-            Self::Object { name, nullable } => {
-                format!("{name}{}", if nullable { " | null" } else { "" })
-            }
-            Self::Stream(item) => {
-                format!("AsyncIterableIterator<{}>", item.print(here, back, false))
-            }
-            Self::Function { arguments, value } => {
-                let arguments: Vec<_> = arguments
-                    .iter()
-                    .enumerate()
-                    .map(|(index, shape)| {
-                        format!("arg{}: {}", index + 1, shape.print(back, here, false))
-                    })
-                    .collect();
-                let value = value.print(here, back, false);
-                // Only an async function can wait for JavaScript.
-                let promise = if later {
-                    format!(" | Promise<{value}>")
-                } else {
-                    String::new()
-                };
-                format!("({}) => {value}{promise}", arguments.join(", "))
-            }
-        }
-    }
-}
 
 /// One exported function, in the order of its call number.
 pub struct Method {
@@ -180,7 +22,7 @@ pub struct Method {
     /// Whether it returns a promise.
     pub later: bool,
     /// The lines of its doc comment.
-    pub docs: Vec<&'static str>,
+    pub docs: &'static [&'static str],
     /// Name, type and whether a caller can leave it out.
     pub arguments: &'static [(&'static str, Shape, bool)],
     /// What it returns, or the `Ok` side.
@@ -209,7 +51,8 @@ impl Method {
     /// Whether it leaves something with Rust, so the service needs a port.
     fn outlives_its_call(&self) -> bool {
         let argument = |a: &(_, Shape, _)| {
-            matches!(a.1, Shape::Function { .. }) || a.1.beside(Direction::IntoRust).objects
+            matches!(a.1, Shape::Function { .. } | Shape::CallerObject { .. })
+                || a.1.beside(Direction::IntoRust).objects
         };
         let answer = |shape: Shape| shape.beside(Direction::FromRust).objects;
         self.later
@@ -226,8 +69,20 @@ impl Method {
         arguments.any(|a| a.1.beside(Direction::IntoRust).converted)
     }
 
+    /// The objects of the caller it takes, by their place.
+    fn interfaces(&self) -> impl Iterator<Item = (usize, &'static Interface, bool)> {
+        let arguments = self.arguments.iter().enumerate();
+        arguments.filter_map(|(place, (_, shape, _))| match shape {
+            Shape::CallerObject {
+                interface,
+                optional,
+            } => Some((place, *interface, *optional)),
+            _ => None,
+        })
+    }
+
     fn print(&self, into: &Config, from: &Config, out: &mut String) -> Result<(), ExportError> {
-        out.push_str(&format_docs(&self.docs));
+        out.push_str(&format_docs(self.docs));
         let mut arguments: Vec<_> = self
             .arguments
             .iter()
@@ -261,7 +116,7 @@ pub struct Service {
     /// The interface.
     pub type_name: &'static str,
     /// The lines of the module's doc comment.
-    pub docs: Vec<&'static str>,
+    pub docs: &'static [&'static str],
     /// The C symbol, which changes with every signature.
     pub symbol: &'static str,
     /// The same change in the names Java looks for.
@@ -340,9 +195,11 @@ impl Service {
         let path = export::absolute(cfg.out_dir().join(format!("{}.ts", self.name)))?;
         // Replies are what a caller handles most, so they keep the plain names.
         let own = [self.table_type(), self.type_name, self.name];
+        let interfaces = self.interfaces()?;
         let mut taken: HashSet<String> = own
             .iter()
             .chain(&self.classes)
+            .chain(interfaces.keys())
             .map(|name| (*name).to_owned())
             .collect();
         let mut claimed = taken.clone();
@@ -369,11 +226,34 @@ impl Service {
             "Input",
         )?;
 
-        let text = export::format_source(&path, self.print(&into, &from, &imports)?)?;
+        let text = export::format_source(&path, self.print(&into, &from, &imports, &interfaces)?)?;
         export::publish(rendered, vec![(path, text)])?;
         #[cfg(feature = "java")]
         super::classes::export(self)?;
         Ok(())
+    }
+
+    /// Every object of the caller by its name. Fails where the generated file would declare a name twice.
+    fn interfaces(&self) -> Result<BTreeMap<&'static str, &'static Interface>, ExportError> {
+        let twice = |name: &str| ExportError::UnknownShape {
+            ty: self.name,
+            reasons: vec![format!("Two things are called `{name}`. Rename one")],
+        };
+        // The module becomes a type too, so `mod reader` cannot hold a `Reader`.
+        let mut own = HashSet::from([self.table_type(), self.type_name]);
+        if let Some(class) = self.classes.iter().find(|class| !own.insert(class)) {
+            return Err(twice(class));
+        }
+        let mut found = BTreeMap::<_, &Interface>::new();
+        for (_, interface, _) in self.methods.iter().flat_map(Method::interfaces) {
+            let other = found.insert(interface.name, interface);
+            if other.is_some_and(|other| (other.id)() != (interface.id)())
+                || own.contains(interface.name)
+            {
+                return Err(twice(interface.name));
+            }
+        }
+        Ok(found)
     }
 
     fn print(
@@ -381,11 +261,15 @@ impl Service {
         into: &Config,
         from: &Config,
         imports: &BTreeMap<String, BTreeSet<String>>,
+        interfaces: &BTreeMap<&str, &Interface>,
     ) -> Result<String, ExportError> {
         let table = self.table_type();
         let mut out =
             format!("{NOTE}import type {{ {table} }} from \"native-boundary/binding\";\n");
         out.push_str(&export::print_imports(imports));
+        for interface in interfaces.values() {
+            out.push_str(&interface.declare(into, from));
+        }
         for class in &self.classes {
             writeln!(out, "\nexport type {class} = {{")?;
             for method in self.methods.iter().filter(|m| m.on == Some(*class)) {
@@ -396,7 +280,7 @@ impl Service {
         writeln!(
             out,
             "\n{}export type {} = {{",
-            format_docs(&self.docs),
+            format_docs(self.docs),
             self.type_name
         )?;
         for method in self.methods.iter().filter(|m| m.on.is_none()) {
@@ -420,12 +304,20 @@ impl Service {
             self.methods.iter().any(Method::outlives_its_call)
         )?;
         for method in &self.methods {
-            let packs = if method.packs() { ", packs: true" } else { "" };
-            writeln!(
-                out,
-                "{{ name: \"{}\", {}{packs} }},",
-                method.name, method.form
-            )?;
+            let mut form = method.form.to_owned();
+            if method.packs() {
+                form.push_str(", packs: true");
+            }
+            let interfaces = method.interfaces();
+            let interfaces: Vec<_> = interfaces
+                .map(|(place, interface, optional)| {
+                    format!("{place}: {}", interface.form(optional))
+                })
+                .collect();
+            if !interfaces.is_empty() {
+                form += &format!(", interfaces: {{ {} }}", interfaces.join(", "));
+            }
+            writeln!(out, "{{ name: \"{}\", {form} }},", method.name)?;
         }
         for form in &self.reads {
             writeln!(out, "{{ name: \"next\", {form} }},")?;

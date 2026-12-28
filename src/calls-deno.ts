@@ -1,3 +1,4 @@
+import { lookNowAndThen } from "./calls-port";
 import type { PortHooks, PortHost } from "./calls-port";
 import type { Entry } from "./calls-wire";
 import { NEXT_EVENT, WAIT, portCall } from "./calls-wire";
@@ -79,6 +80,7 @@ function denoWait(hooks: PortHooks, exports: unknown, release?: () => void): Por
   let reply: Uint8Array | undefined;
   let call = 0;
   let waiting = false;
+  const look = lookNowAndThen(hooks.drain);
   // The wait itself keeps Deno running. Cancelling ends it.
   async function wait() {
     let signalled: boolean;
@@ -108,6 +110,7 @@ function denoWait(hooks: PortHooks, exports: unknown, release?: () => void): Por
     },
     busy() {},
     idle() {},
+    watch: look,
     await() {
       if (!call || waiting || !hooks.expectsSignal()) return;
       // Answer reactions already queued by the drain can wake Rust.
@@ -116,6 +119,7 @@ function denoWait(hooks: PortHooks, exports: unknown, release?: () => void): Por
       queueMicrotask(wait);
     },
     close() {
+      look(false);
       call = 0;
       if (!waiting) release?.();
     },

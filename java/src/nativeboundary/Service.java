@@ -51,14 +51,16 @@ public final class Service {
     Room room = Room.take(carrier);
     Lending lending = null;
     boolean entered = false;
+    boolean ran = false;
     try {
       if (call.lends) {
         library.connect(carrier);
         lending = new Lending(library, carrier, call.name);
       }
       int length = encode(call, arguments, room, lending);
-      entered = true;
+      ran = entered = true;
       int outcome = library.exchange(carrier, room, call.number, length);
+      ran = outcome != Numbers.REFUSED;
       if (lending != null) lending.rethrow();
       ((Buffer) room.reply).limit(room.length);
       return decode(call, outcome, room.reply, room);
@@ -70,7 +72,7 @@ public final class Service {
           entered ? Effect.UNCERTAIN : Effect.NONE,
           failure);
     } finally {
-      if (lending != null) lending.reclaim();
+      if (lending != null) lending.reclaim(ran);
       room.writer.giveUses();
       room.give();
       library.leave(place);
@@ -441,7 +443,7 @@ public final class Service {
     }
 
     private void finish(T value, CallFailed failure, boolean workEnded) {
-      if (lending != null) lending.reclaim();
+      if (lending != null) lending.reclaim(failure == null || failure.effect != Effect.NONE);
       if (workEnded) releaseWork();
       try {
         // Before its caller knows, who may close the library next and expects nothing to be left.

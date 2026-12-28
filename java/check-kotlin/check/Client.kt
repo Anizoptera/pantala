@@ -1,6 +1,9 @@
 package check
 
 import demo.*
+import java.math.BigInteger
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.system.exitProcess
 import kotlinx.coroutines.*
@@ -117,6 +120,57 @@ private class Client(val library: Library) {
     same("new", titles["1"])
   }
 
+  suspend fun kept() {
+    val here = Thread.currentThread()
+    val stopped = CompletableDeferred<Unit>()
+    val titles = ConcurrentHashMap<BigInteger, Title>()
+    val shelf = object : Shelf {
+      override suspend fun load(id: BigInteger): Outcome<Title?, ShelfError> {
+        if (id == BigInteger.TEN) throw IllegalStateException("no luck")
+        if (titles.isEmpty()) return Outcome.ok(null)
+        // Rust asks for two and takes the first.
+        if (id == BigInteger.ONE)
+          try {
+            awaitCancellation()
+          } finally {
+            stopped.complete(Unit)
+          }
+        return Outcome.ok(titles[id])
+      }
+
+      override suspend fun store(id: BigInteger, title: Title): Outcome<Void?, ShelfError> {
+        delay(1)
+        if (titles.size == 1) return Outcome.error(ShelfError.Full(1))
+        titles[id] = title
+        return Outcome.ok(null)
+      }
+
+      override suspend fun opened(by: Bird) = by.use { same("robin", it.name()) }
+
+      override fun label() = if (Thread.currentThread() === here) "novels" else "elsewhere"
+    }
+    same(false, shapes.hasShelf(null))
+    val library = shapes.openLibrary(shelf).orThrow()
+    same(Outcome.ok("novels"), library.label())
+    val two = BigInteger.valueOf(2)
+    same(Outcome.ok(null), library.rename(two, "Emma"))
+    same(Outcome.error(ShelfError.Full(1)), library.rename(two, "Persuasion"))
+    same(true, (library.rename(BigInteger.TEN, "x").error as ShelfError.Broken).value.contains("no luck"))
+    same(Outcome.ok(null), library.welcome("robin"))
+    same("Emma", library.firstOfTwo().orThrow()?.text)
+    withTimeout(20_000) { stopped.await() }
+    library.close()
+
+    val heard = ConcurrentLinkedQueue<Long>()
+    val listener = object : Listener {
+      override suspend fun heard(number: Long) = heard.add(number) && number < 3
+    }
+    val radio = shapes.tune(listener, 1)
+    until("it heard enough") { !radio.isOn() }
+    same(listOf(0L, 1L, 2L, 3L), heard.toList())
+    radio.close()
+  }
+
   suspend fun cancelling() = coroutineScope {
     val tokio = TokioTools(library)
     val forever = launch { tokio.waitForever() }
@@ -204,6 +258,7 @@ fun main(arguments: Array<String>) {
       "functions" to { client.functions() },
       "later" to { client.later() },
       "lending" to { client.lending() },
+      "kept" to { client.kept() },
       "cancelling" to { client.cancelling() },
       "streams" to { client.streams() },
       "closing" to { client.closing() },

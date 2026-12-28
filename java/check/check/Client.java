@@ -837,6 +837,7 @@ public final class Client {
     jobs.put("places", Client::places);
     jobs.put("streams", Client::streams);
     jobs.put("functions", Client::functions);
+    jobs.put("kept", Kept::check);
     jobs.put("failures", Client::failures);
     jobs.put("closing", Client::closing);
     jobs.put("threads", Client::threads);

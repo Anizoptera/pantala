@@ -7,6 +7,8 @@ import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -92,5 +94,21 @@ public fun asked(scope: CoroutineScope, function: suspend (Array<Any?>) -> Any?)
         }
         // A cancelled scope never even starts it.
         .invokeOnCompletion { stopped -> if (stopped != null) answer.failure(stopped) }
+    }
+  }
+
+/**
+ * A function of an object that Rust keeps. No caller waits around it, so it runs on the executor of
+ * the library, and is cancelled once Rust no longer waits for it.
+ */
+public fun keptAsked(function: suspend (Array<Any?>) -> Any?): Passed =
+  object : Passed() {
+    override fun run(arguments: Array<Any?>): Any? =
+      throw IllegalStateException("Only an async function can wait for this one.")
+
+    override fun start(arguments: Array<Any?>, answer: Answer) {
+      val scope = CoroutineScope(answer.executor().asCoroutineDispatcher())
+      asked(scope, function).start(arguments, answer)
+      answer.onWithdrawn { scope.cancel() }
     }
   }

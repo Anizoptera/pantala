@@ -4,6 +4,7 @@ use std::{collections::BTreeMap, fmt::Write as _};
 
 use super::{
     Case, Class, Function, Holds, Inside, Kind, Part, Written, entry_note,
+    interface::in_kotlin,
     words::{
         Member, codec, comment, flags, list, only, places, quoted, record_parts, tagging, tuple,
     },
@@ -42,7 +43,7 @@ const KEYWORDS: [&str; 29] = [
     "_",
 ];
 
-fn word(name: &str) -> String {
+pub(super) fn word(name: &str) -> String {
     if KEYWORDS.contains(&name) {
         format!("`{name}`")
     } else {
@@ -50,7 +51,7 @@ fn word(name: &str) -> String {
     }
 }
 
-fn ty(kind: &Kind) -> String {
+pub(super) fn ty(kind: &Kind) -> String {
     match kind {
         Kind::Nothing => "Unit".to_owned(),
         Kind::Truth => "Boolean".to_owned(),
@@ -107,7 +108,7 @@ fn inside(kind: &Kind) -> String {
     }
 }
 
-fn lazy(name: &str) -> String {
+pub(super) fn lazy(name: &str) -> String {
     format!(
         "object : nativeboundary.Codecs.Later<{name}>() {{ override fun whole(): nativeboundary.Codec<{name}> = {name}.CODEC }}"
     )
@@ -189,7 +190,7 @@ fn data(name: &str, members: &[Member], base: &str, indent: &str, codec: Option<
     }
 }
 
-fn cast(index: &mut usize, kind: &Kind, from: &str) -> String {
+pub(super) fn cast(index: &mut usize, kind: &Kind, from: &str) -> String {
     *index += 1;
     match ty(kind).as_str() {
         "Any?" => format!("{from}[{}]", *index - 1),
@@ -269,6 +270,7 @@ fn class(class: &Class) -> String {
             constants_enum(name, &docs, &constants, "numbered", &wires)
         }
         Holds::Choice(how, cases) => choice(name, &docs, how, cases),
+        Holds::Interface(wanted) => in_kotlin(name, &docs, wanted),
     }
 }
 

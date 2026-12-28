@@ -1,6 +1,6 @@
 import type { CallForm, CallTable } from "./binding";
 import { callerWithdrawal } from "./acquire";
-import { isNativeError, isPromise } from "./brands";
+import { isNativeError } from "./brands";
 import { ProducerFailure, asError, callFailure, cancelled, replyFailure } from "./calls-failures";
 import {
   ARRAYS,
@@ -16,11 +16,13 @@ import type { Printer, Request } from "./calls-input";
 import type { Lane, LaneOwner } from "./calls-lanes";
 import { nextTurn, turnSpent } from "./calls-port";
 import type { PortHooks, PortHost } from "./calls-port";
+import { lending } from "./calls-lending";
+import type { Lent } from "./calls-lending";
 import { inputBudget, moduleQueue } from "./calls-queue";
 import { stream } from "./calls-stream";
 import type { Source } from "./calls-stream";
 import { isClass, partsOf } from "./calls-tables";
-import { decode, discardUnread, isColumns, readColumns, readValue, singleIn } from "./calls-values";
+import { decode, isColumns, readColumns, readValue, singleIn } from "./calls-values";
 import {
   ANSWER,
   ASKED,
@@ -28,12 +30,14 @@ import {
   CLOSE_PORT,
   CONNECT,
   ERROR,
+  FORGOTTEN,
   NEXT_EVENT,
   OPEN_PORT,
   REFUSED,
   RELEASE_OBJECT,
   STAY,
   STOPPED,
+  WITHDRAWN,
   address,
   encodedId,
   portCall,
@@ -62,8 +66,11 @@ type Pending = {
   part: Part;
   resolve(value: unknown): void;
   reject(reason: unknown): void;
-  /** Free what lived as long as the call. Its place stays taken while its work `runsOn`. */
-  finish(runsOn?: boolean): void;
+  /**
+   * Free what lived as long as the call. Its place stays taken while its work `runsOn`. Where it
+   * never `ran`, Rust holds no object of the caller either.
+   */
+  finish(runsOn?: boolean, ran?: boolean): void;
 };
 
 /** How a call that outlives its submission pays for the memory of its arguments. */
@@ -72,41 +79,6 @@ type Admission = {
   check(bytes: number): void;
   take(bytes: number): void;
 };
-
-// A caller may keep an unanswered promise forever. Its reactions may retain this
-// loan, but ending the call must sever both the caller function and the service.
-type CallbackLoan = {
-  active:
-    | {
-        run: (...args: unknown[]) => unknown;
-        service: Printer;
-        send: (question: number, reply: Request) => void;
-      }
-    | undefined;
-};
-
-// Throwing now and rejecting later both run user code when printed.
-// Withdrawal can happen before printing or inside the printer itself.
-function rejectQuestion(id: number, loan: CallbackLoan, error: unknown) {
-  if (!loan.active) return;
-  const reply = callbackFailure(id, error);
-  loan.active?.send(id, reply);
-}
-
-// Keep reactions outside openService so a pending promise cannot retain the port
-// or the native event buffer. A late value or rejection can itself run user code.
-async function answerLater(id: number, loan: CallbackLoan, result: unknown) {
-  let reply: Request;
-  try {
-    const value = await result;
-    if (!loan.active) return;
-    reply = callbackAnswer(id, loan.active.service, value);
-  } catch (error) {
-    return rejectQuestion(id, loan, error);
-  }
-  // Conversion can cancel its own call.
-  loan.active?.send(id, reply);
-}
 
 function success(form: CallForm, value: unknown) {
   return form.fails ? { ok: true, value } : value;
@@ -171,8 +143,6 @@ export function openService<T extends object>(
       host?.idle();
     }
   }
-  const functions = new Map<number, CallbackLoan>();
-  let lastFunction = 0;
   /** Stands for this service while arguments are printed. */
   const service: Printer = { request: () => lane().request() };
   /** Which calls make up each class, by module and by class alone. */
@@ -221,6 +191,12 @@ export function openService<T extends object>(
     return reply;
   }
 
+  /** Rust keeps objects of the caller and may ask them at any time. */
+  let keeping = false;
+  // Wasm runs no thread that could say that something waits.
+  function lookAfterwards() {
+    if (keeping) host?.poke?.();
+  }
   let connected = false;
   function connect(name: string) {
     if (connected || !host?.invoke) return;
@@ -239,6 +215,17 @@ export function openService<T extends object>(
     request(CONNECT, address(invoker));
     connected = true;
   }
+
+  const lent = lending(service, {
+    wrap: (type, id) => wrapAny(type, id),
+    send: sendDelayedAnswer,
+    connect,
+    listen: () => host?.ensureListener?.(port),
+    keep(keeps) {
+      keeping = keeps;
+      host?.watch?.(keeps);
+    },
+  });
 
   function settle(form: CallForm, outcome: number, bytes: Uint8Array, part: Part): unknown {
     if (outcome >= REFUSED) throw new ProducerFailure(decode(bytes));
@@ -305,7 +292,10 @@ export function openService<T extends object>(
   function releaseObject(id: number) {
     const user = busy.get(id);
     if (user) user.gone = true;
-    else letGo(RELEASE_OBJECT, encodedId(id));
+    else {
+      letGo(RELEASE_OBJECT, encodedId(id));
+      lookAfterwards();
+    }
   }
   /** Give something back. A module that stopped has nothing left to release. */
   function letGo(call: number, bytes: Uint8Array) {
@@ -380,48 +370,13 @@ export function openService<T extends object>(
     return (id: number) => new Kept(id);
   }
 
-  // Only calls lending functions need slots. One service owns the registry
-  // across reentrant calls, but each call releases only its own numbers.
-  function lend(form: CallForm, args: unknown[]) {
-    let slots: number[] | undefined;
-    for (const [index, crosses] of form.takes.entries()) {
-      if (crosses !== "function") continue;
-      const argument = args[index];
-      if (typeof argument !== "function") {
-        reclaim(slots);
-        throw withEffect(
-          new TypeError("Pass a function to " + form.name + " as argument " + (index + 1) + "."),
-          "none",
-        );
-      }
-      if (!slots && !form.later) connect(form.name);
-      functions.set(++lastFunction, {
-        active: {
-          run: argument as (...args: unknown[]) => unknown,
-          service,
-          send: sendDelayedAnswer,
-        },
-      });
-      args[index] = lastFunction;
-      (slots ??= []).push(lastFunction);
-    }
-    return slots;
-  }
-  function reclaim(slots?: number[]) {
-    if (!slots) return;
-    for (const slot of slots) {
-      functions.get(slot)!.active = undefined;
-      functions.delete(slot);
-    }
-  }
-
   /**
    * A call that answers at once. Many of these functions run for a few nanoseconds, so all of it
    * stands in one frame: split over three it took half as long again.
    */
   function directMethod(form: CallForm, number: number, part: Part, identify?: () => number) {
     const { name, returns } = form;
-    const lends = form.takes.includes("function");
+    const lends = form.takes.some((crosses) => crosses === "function" || crosses === "interface");
     const singles = takesSingles(form);
     return (...args: unknown[]) => {
       requireOpen();
@@ -430,11 +385,12 @@ export function openService<T extends object>(
       const outer = thrown;
       thrown = undefined;
       let entered = false;
-      let slots: number[] | undefined;
+      let given: Lent | undefined;
+      let ran = false;
       accepted++;
       depth++;
       try {
-        if (lends) slots = lend(form, args);
+        if (lends) given = lent.lend(form, args);
         const { length, bytes } = singles
           ? encodeSingles(service, form, args, object, current)
           : encode(service, form, args, object, current);
@@ -444,10 +400,11 @@ export function openService<T extends object>(
           identify?.();
         }
         requireAccess(authorize);
-        entered = true;
+        ran = entered = true;
         const packed = current.enter(portCall(port, number), length, bytes);
-        rethrow(name);
         const outcome = packed & 3;
+        ran = outcome !== REFUSED;
+        rethrow(name);
         try {
           if (outcome === 0) {
             // These need no view of the reply, which would take as long as the call.
@@ -466,7 +423,8 @@ export function openService<T extends object>(
         // A trap ends every enclosing call, even if JS catches it and
         // returns a value. Release its cause with the outermost frame.
         if (!depth || !stopped()) thrown = outer;
-        reclaim(slots);
+        lent.reclaim(given, ran);
+        lookAfterwards();
         ended();
       }
     };
@@ -572,7 +530,7 @@ export function openService<T extends object>(
         );
       }
       letIn(signal);
-      let slots: number[] | undefined;
+      let given: Lent | undefined;
       let turn: ReturnType<NonNullable<typeof reserve>> | undefined;
       let holds: number | undefined;
       const uses: number[] = [];
@@ -600,8 +558,8 @@ export function openService<T extends object>(
         used(uses);
       };
       /** The promise releases its callbacks. Only the work releases its resources. */
-      const end = (stillRuns?: number) => {
-        reclaim(slots);
+      const end = (stillRuns: number | undefined, ran: boolean) => {
+        lent.reclaim(given, ran);
         if (stillRuns !== undefined) leaving.set(stillRuns, releaseWork);
         else releaseWork();
         ended();
@@ -611,7 +569,7 @@ export function openService<T extends object>(
         // Idle hosts need not wait for a stop. Collect any receipts before charging new work,
         // or a full budget could refuse the very call that would wake the host again.
         if (!awake && leaving.size) drain();
-        slots = lend(form, args);
+        given = lent.lend(form, args);
         turn = reserve?.(signal);
         let prepared: Request | undefined;
         if (turn?.ready) {
@@ -626,9 +584,10 @@ export function openService<T extends object>(
         }
         id = submit(uses, args, prepared, signal, admission);
       } catch (error) {
-        end();
         // `submit` spoke for itself. Everything before it only prepares.
-        throw withEffect(error, "none");
+        const failure = withEffect(error, "none");
+        end(undefined, (failure as { effect?: unknown }).effect !== "none");
+        throw failure;
       }
       return new Promise((resolve, reject) => {
         const abort = () => {
@@ -647,7 +606,7 @@ export function openService<T extends object>(
             host?.poke?.();
           }
           if (started && form.endsItself) return;
-          recipient.finish(!!runsOn);
+          recipient.finish(!!runsOn, !!started);
           reject(cancelled(form, !!started, signal?.reason));
         };
         const recipient: Pending = {
@@ -655,13 +614,13 @@ export function openService<T extends object>(
           part,
           resolve,
           reject,
-          finish(runsOn) {
+          finish(runsOn, ran = true) {
             // A cancellation request can reenter delivery. Only the owner
             // still registered can return the place.
             if (pending.get(id) !== recipient) return;
             pending.delete(id);
             signal?.forget(abort);
-            end(runsOn ? id : undefined);
+            end(runsOn ? id : undefined, ran);
           },
         };
         pending.set(id, recipient);
@@ -684,7 +643,7 @@ export function openService<T extends object>(
   function drain() {
     // The last caller can cancel after a yield. Let admission collect its
     // receipt now, without reentering an actual callback on the stack.
-    if (delivery === "running" || (delivery === "scheduled" && awake)) return;
+    if (delivery === "running" || (delivery === "scheduled" && (awake || keeping))) return;
     deliver();
   }
   function resume() {
@@ -700,7 +659,7 @@ export function openService<T extends object>(
       for (;;) {
         // An idle port owes no JS answers. Collect stop receipts before
         // admission even if another port has spent this turn.
-        if (!answer && awake && turnSpent(reading !== undefined)) {
+        if (!answer && (awake || keeping) && turnSpent(reading !== undefined)) {
           delivery = "scheduled";
           nextTurn(resume);
           return;
@@ -753,7 +712,11 @@ export function openService<T extends object>(
     state.phase = "stopped";
     if (depth) thrown ??= { cause };
     reading = undefined;
-    if (idle && port) shut();
+    try {
+      if (idle && port) shut();
+    } catch {
+      // Whoever calls next hears that the service stopped. Nobody waits here to hear why.
+    }
     for (const call of pending.values()) {
       call.reject(callFailure(call.form.name + " was interrupted.", "uncertain", { cause }));
       call.finish();
@@ -767,7 +730,12 @@ export function openService<T extends object>(
   function receive(event: Uint8Array) {
     const header = new DataView(event.buffer, event.byteOffset, event.length);
     const id = header.getUint32(4, true);
-    if (event[0] === ASKED) return ask(id, header.getUint32(8, true), event.subarray(12));
+    if (event[0] === ASKED) {
+      lastQuestion = id;
+      return lent.ask(id, header.getUint32(8, true), event.subarray(12));
+    }
+    if (event[0] === FORGOTTEN) return lent.forget(id);
+    if (event[0] === WITHDRAWN) return lent.withdraw(id);
     const call = pending.get(id);
     if (event[0] === STOPPED || !call) {
       // Only a cancellation that promised a receipt reserved this place.
@@ -788,32 +756,7 @@ export function openService<T extends object>(
     } catch (error) {
       call.reject(replyFailure(call.form.name, outcome, error));
     }
-    call.finish();
-  }
-
-  // Rust writes `()`, the tuple of a function without arguments, as null.
-  function run(loan: CallbackLoan | undefined, json: Uint8Array) {
-    const args = readValue(json, wrapAny) as unknown[] | null;
-    const lent = loan?.active?.run;
-    if (lent) return lent(...(args ?? []));
-    // Its call was cancelled while the question was on its way. The objects in it are ours by now,
-    // and nobody else will ever see them to close them.
-    discardUnread([args], 0);
-    throw new Error("The call that lent this function has ended.");
-  }
-
-  // Rust waits for this answer on another thread, so the function can take its time.
-  function ask(id: number, slot: number, json: Uint8Array) {
-    lastQuestion = id;
-    const loan = functions.get(slot);
-    try {
-      const value = run(loan, json);
-      if (loan) void answerLater(id, loan, value);
-    } catch (error) {
-      if (loan) return rejectQuestion(id, loan, error);
-      // Rust may still await a question that arrived after its slot expired.
-      sendDelayedAnswer(id, callbackFailure(id, error));
-    }
+    call.finish(false, outcome !== REFUSED);
   }
 
   // Only delayed answers can wake a future. A direct answer goes
@@ -858,16 +801,14 @@ export function openService<T extends object>(
     // has already invalidated its memory and every later callback.
     if (stopped()) return;
     let reply: Request;
+    const result = lent.invoke(slot, lane, length);
     try {
-      const value = run(functions.get(slot), lane().collect(length));
-      if (isPromise(value)) {
-        value.catch(() => {});
-        throw new TypeError("Rust cannot wait for a promise here. Return the value itself.");
-      }
+      if ("cause" in result) throw result.cause;
       if (stopped()) return;
-      reply = callbackAnswer(0, service, value);
+      reply = callbackAnswer(0, service, result.value);
     } catch (cause) {
-      thrown ??= { cause };
+      // Rust judges what its own object could not do. Only a lent function speaks for the call.
+      if (result.own) thrown ??= { cause };
       if (stopped()) return;
       reply = callbackFailure(0, cause);
     }
@@ -875,11 +816,16 @@ export function openService<T extends object>(
   }
 
   function shut() {
-    letGo(CLOSE_PORT, new Uint8Array(1));
-    port = 0;
-    host?.close();
-    // Rust's own threads outlive their work. Unloading the code under them would crash.
-    if (!host) releaseLibrary?.();
+    try {
+      letGo(CLOSE_PORT, new Uint8Array(1));
+    } finally {
+      // What stands here ends even where the host refuses the last call to Rust.
+      port = 0;
+      lent.close();
+      host?.close();
+      // Rust's own threads outlive their work. Unloading the code under them would crash.
+      if (!host) releaseLibrary?.();
+    }
   }
 
   // Finish all fallible projection before Rust retains a callback.

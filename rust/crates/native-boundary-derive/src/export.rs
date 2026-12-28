@@ -1,22 +1,30 @@
 use std::collections::HashSet;
 
-use proc_macro2::{Group, TokenStream, TokenTree};
+use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 use syn::{
-    Attribute, FnArg, GenericArgument, Ident, ImplItem, Item, ItemMod, Meta, MetaNameValue, Pat,
-    PathArguments, ReceiverKind, Result, ReturnType, Signature, Token, Type, Visibility,
-    ext::IdentExt, parse::Parser, parse_quote, punctuated::Punctuated,
+    Attribute, FnArg, Ident, ImplItem, Item, ItemMod, Meta, MetaNameValue, Pat, ReceiverKind,
+    Result, ReturnType, Signature, Token, Type, Visibility, ext::IdentExt, parse::Parser,
+    parse_quote, punctuated::Punctuated,
 };
 
-use crate::{attr::Inflection, fingerprint::Fingerprint, utils::extract_docs};
+use crate::{
+    attr::Inflection,
+    crossing::{
+        CallerObject, Wire, is_named, name_self, optional_value, others, owned, result_sides,
+        shape, static_references, type_arguments, wire,
+    },
+    fingerprint::Fingerprint,
+    utils::extract_docs,
+};
 
-fn method_name(function: &Ident) -> String {
+pub(crate) fn method_name(function: &Ident) -> String {
     Inflection::Camel.apply(&function.unraw().to_string())
 }
 
 /// Rust allows parameter names that TypeScript refuses, or in the case of `this` takes for something
 /// other than a parameter. Callers pass arguments by position, so the added `_` changes no call.
-fn parameter_name(argument: &Ident) -> String {
+pub(crate) fn parameter_name(argument: &Ident) -> String {
     let name = Inflection::Camel.apply(&argument.unraw().to_string());
     match name.as_str() {
         "arguments" | "await" | "case" | "catch" | "class" | "debugger" | "default" | "delete"
@@ -27,27 +35,6 @@ fn parameter_name(argument: &Ident) -> String {
         | "if" | "in" | "let" | "return" | "static" | "super" | "true" | "while" => name + "_",
         _ => name,
     }
-}
-
-/// How one value crosses. The generated TypeScript and Rust both follow this choice, which rests on
-/// the spelling alone. An alias of `Vec<u8>` therefore crosses as JSON on both sides.
-enum Wire {
-    Nothing,
-    Text,
-    /// Numbers of this type, as the memory of a typed array.
-    Array(Ident),
-    /// One number or boolean, by its name in TypeScript. It crosses as the eight bytes JavaScript
-    /// keeps it in.
-    Single(&'static str),
-    /// Other values in a list. Flat records cross as columns when Rust answers.
-    List,
-    Json,
-    /// An object of this module. Its number crosses.
-    Object,
-    /// Values of this type, read later. The number of the stream crosses.
-    Stream(Box<Type>),
-    /// A JavaScript function. Its number crosses.
-    Function,
 }
 
 /// A public function or method, in the order of its call number.
@@ -185,6 +172,9 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
         {
             syn_err_spanned!(&function.sig.ident; "TypeScript cannot have this method: `{name}` is reserved or already taken here. Rename the function");
         }
+        if stateless && let Some(kept) = keeps(&function.sig) {
+            syn_err_spanned!(kept; "An object that Rust can keep is state. Remove `stateless`, or take a `calls::Callback`");
+        }
         let (arm, method) = one_call(&krate, number, function, &objects, &spawn, &mut types)?;
         arms.push(arm);
         methods.push(method);
@@ -264,8 +254,9 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                 }
             }
 
+            // No `allow(unsafe_code)`: a crate that forbids unsafe code would refuse the attribute, and the compiler
+            // does not look for unsafe code in what a macro of another crate wrote.
             const _: () = {
-                #[allow(unsafe_code)]
                 #[unsafe(export_name = #symbol)]
                 unsafe extern "C" fn entry(
                     call: ::core::primitive::u32,
@@ -303,6 +294,14 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                 .expect("could not export the service");
             }
         }
+    })
+}
+
+/// The argument that lets Rust keep an object of the caller after the call.
+fn keeps(sig: &Signature) -> Option<&Type> {
+    sig.inputs.iter().find_map(|input| match input {
+        FnArg::Typed(input) => CallerObject::of(&input.ty).map(|_| &*input.ty),
+        FnArg::Receiver(_) => None,
     })
 }
 
@@ -403,6 +402,9 @@ fn one_call(
             syn_err_spanned!(&input.pat; "Give this argument a plain name. TypeScript callers see it");
         };
         let (mut owned, borrowed) = owned(&input.ty);
+        if matches!(owned, Type::TraitObject(_) | Type::ImplTrait(_)) {
+            syn_err_spanned!(&input.ty; "Take a `calls::Callback` for a function. For an object take `Arc<dyn Trait>`, and put `#[calls::implemented_by_caller]` on the trait");
+        }
         if let (Type::Reference(reference), Wire::Array(element)) = (&*input.ty, wire(&owned))
             && !matches!(&*reference.elem, Type::Slice(_))
         {
@@ -414,6 +416,13 @@ fn one_call(
             }
             cancellation = Some(arguments.len());
             continue;
+        }
+        let from_caller = CallerObject::of(&owned).map(Box::new);
+        if let Some(object) = &from_caller {
+            if borrowed {
+                syn_err_spanned!(&input.ty; "Take it by value. Rust owns its hold on the object of the caller");
+            }
+            owned = object.read_as(krate);
         }
         let inner = optional_value(&owned);
         let optional_object = match &inner {
@@ -431,6 +440,7 @@ fn one_call(
             name: name.ident.clone(),
             bound: format_ident!("argument_{}", arguments.len()),
             wire: match wire(&owned) {
+                _ if from_caller.is_some() => from_caller.map_or(Wire::Json, Wire::CallerObject),
                 _ if optional_object || is_object(&owned) => Wire::Object,
                 _ if is_named(&owned, "Callback") => Wire::Function,
                 Wire::Text if others(sig) => Wire::Json,
@@ -553,7 +563,7 @@ fn one_call(
         Wire::Text => "text".to_owned(),
         Wire::Array(element) => element.to_string(),
         Wire::Single(kind) => kind.to_owned(),
-        Wire::Function | Wire::List | Wire::Json => "json".to_owned(),
+        Wire::Function | Wire::CallerObject(_) | Wire::List | Wire::Json => "json".to_owned(),
     };
     let takes: Vec<_> = arguments
         .iter()
@@ -565,6 +575,7 @@ fn one_call(
             // Only a lone string crosses without quotes around it.
             Wire::Text => "\"text\"".to_owned(),
             Wire::Function => "\"function\"".to_owned(),
+            Wire::CallerObject(_) => "\"interface\"".to_owned(),
             _ => "\"json\"".to_owned(),
         })
         .collect();
@@ -617,7 +628,7 @@ fn one_call(
         Wire::Text => 't',
         Wire::Array(_) => 'a',
         Wire::Single(_) => 'n',
-        Wire::Function | Wire::List | Wire::Json => 'j',
+        Wire::Function | Wire::CallerObject(_) | Wire::List | Wire::Json => 'j',
     };
     let value = shape(krate, &static_references(&value), &answers(&value), types);
     let error = match error {
@@ -633,7 +644,7 @@ fn one_call(
             Wire::Array(_) => 'a',
             Wire::Single(_) => 'n',
             Wire::Text => 't',
-            Wire::Function => 'f',
+            Wire::Function | Wire::CallerObject(_) => 'f',
             _ => 'j',
         })
         .collect();
@@ -694,6 +705,7 @@ fn inputs(
                 (true, Wire::Text, 1) => quote!(#name),
                 (true, ..) => quote!(&#name),
                 (false, Wire::Object, _) => quote!(#name.as_deref()),
+                (false, Wire::CallerObject(object), _) => object.passed(name),
                 (false, Wire::Array(_), _) => quote!(#name.into_owned()),
                 (false, Wire::Text, 1) => quote!(#name.to_owned()),
                 (false, ..) => quote!(#name),
@@ -793,7 +805,7 @@ fn write(krate: &TokenStream, wire: &Wire, always: bool, later: bool) -> TokenSt
             };
             reply.single(id)?;
         },
-        Wire::Function => quote!(reply.json(port, &value)?;),
+        Wire::Function | Wire::CallerObject(_) => quote!(reply.json(port, &value)?;),
         Wire::Nothing => quote!(let () = value;),
         Wire::Single(_) => quote!(reply.single(value)?;),
         Wire::Text => quote!(reply.bytes(value.as_bytes());),
@@ -827,181 +839,8 @@ fn write(krate: &TokenStream, wire: &Wire, always: bool, later: bool) -> TokenSt
     }
 }
 
-/// Describes a value for the exporter and adds the types it names to `types`.
-fn shape(krate: &TokenStream, ty: &Type, wire: &Wire, types: &mut Vec<Type>) -> TokenStream {
-    match wire {
-        Wire::Nothing => quote!(#krate::calls::Shape::VOID),
-        Wire::Array(element) => {
-            let name = match element.to_string().split_at(1) {
-                ("u", bits) => format!("Uint{bits}Array"),
-                ("i", bits) => format!("Int{bits}Array"),
-                (_, bits) => format!("Float{bits}Array"),
-            };
-            quote!(#krate::calls::Shape::Array(#name))
-        }
-        Wire::Object => match type_arguments(ty, "Option").as_slice() {
-            [inner] => {
-                let name = inner.to_token_stream().to_string();
-                quote!(#krate::calls::Shape::Object { name: #name, nullable: true })
-            }
-            _ => {
-                let name = ty.to_token_stream().to_string();
-                quote!(#krate::calls::Shape::Object { name: #name, nullable: false })
-            }
-        },
-        Wire::Stream(item) => {
-            let item = shape(krate, item, &self::wire(item), types);
-            quote!(#krate::calls::Shape::Stream(const { &#item }))
-        }
-        Wire::Function => {
-            let mut parts = type_arguments(ty, "Callback").into_iter();
-            let given = match parts.next() {
-                Some(Type::Tuple(tuple)) => tuple.elems.into_iter().collect(),
-                other => other.into_iter().collect::<Vec<_>>(),
-            };
-            let given: Vec<_> = given
-                .iter()
-                .map(|ty| shape(krate, ty, &Wire::Json, types))
-                .collect();
-            let answer = match parts.next() {
-                Some(ty) if !matches!(self::wire(&ty), Wire::Nothing) => {
-                    shape(krate, &ty, &Wire::Json, types)
-                }
-                _ => quote!(#krate::calls::Shape::VOID),
-            };
-            quote!(#krate::calls::Shape::Function {
-                arguments: &[#(#given),*],
-                value: &#answer,
-            })
-        }
-        Wire::Text | Wire::Single(_) | Wire::List | Wire::Json => {
-            if !types.contains(ty) {
-                types.push(ty.clone());
-            }
-            quote!(#krate::calls::Shape::of::<#ty>())
-        }
-    }
-}
-
 /// Each language has its own way to break out of a comment, so its printer gets the plain lines.
-fn docs(attrs: &[syn::Attribute]) -> TokenStream {
+pub(crate) fn docs(attrs: &[Attribute]) -> TokenStream {
     let docs = extract_docs(attrs);
-    quote!(::std::vec![#(#docs),*])
-}
-
-/// The type to decode for an argument, and whether the function wants a reference to it.
-fn owned(ty: &Type) -> (Type, bool) {
-    let Type::Reference(reference) = ty else {
-        return (ty.clone(), false);
-    };
-    let owned = match &*reference.elem {
-        Type::Slice(slice) => {
-            let element = &slice.elem;
-            parse_quote!(::std::vec::Vec<#element>)
-        }
-        elem if is_named(elem, "str") => parse_quote!(::std::string::String),
-        elem => elem.clone(),
-    };
-    (owned, true)
-}
-
-/// Whether JavaScript passes more than one value.
-fn others(sig: &Signature) -> bool {
-    let hidden = |input: &&FnArg| !matches!(input, FnArg::Typed(input) if is_named(&input.ty, "Cancellation"));
-    sig.inputs.iter().filter(hidden).count() > 1
-}
-
-fn optional_value(ty: &Type) -> Option<Type> {
-    type_arguments(ty, "Option").pop()
-}
-
-fn wire(ty: &Type) -> Wire {
-    match ty {
-        Type::Tuple(tuple) if tuple.elems.is_empty() => Wire::Nothing,
-        Type::Reference(reference) => match &*reference.elem {
-            Type::Slice(slice) => array_of(&slice.elem),
-            elem if is_named(elem, "str") => Wire::Text,
-            _ => Wire::Json,
-        },
-        ty if is_named(ty, "String") => Wire::Text,
-        ty if is_named(ty, "bool") => Wire::Single("boolean"),
-        ty if SINGLES.iter().any(|name| is_named(ty, name)) => Wire::Single("number"),
-        ty => match &*type_arguments(ty, "Vec") {
-            [only] => array_of(only),
-            _ => Wire::Json,
-        },
-    }
-}
-
-/// The numbers of `calls::Single`.
-const SINGLES: [&str; 11] = [
-    "u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64", "usize", "isize", "f64",
-];
-
-/// How a list of these crosses. 64-bit integers stay JSON, because their arrays hold `bigint`.
-fn array_of(element: &Type) -> Wire {
-    const NUMBERS: [&str; 8] = ["u8", "i8", "u16", "i16", "u32", "i32", "f32", "f64"];
-    match NUMBERS.iter().find(|name| is_named(element, name)) {
-        Some(name) => Wire::Array(format_ident!("{name}")),
-        None => Wire::List,
-    }
-}
-
-fn result_sides(ty: &Type) -> Option<(Type, Type)> {
-    match &*type_arguments(ty, "Result") {
-        [value, error] => Some((value.clone(), error.clone())),
-        _ => None,
-    }
-}
-
-fn is_named(ty: &Type, name: &str) -> bool {
-    matches!(ty, Type::Path(path) if path.path.segments.last().is_some_and(|last| last.ident == name))
-}
-
-fn type_arguments(ty: &Type, name: &str) -> Vec<Type> {
-    let Type::Path(path) = ty else { return vec![] };
-    match path.path.segments.last() {
-        Some(last) if last.ident == name => match &last.arguments {
-            PathArguments::AngleBracketed(list) => list
-                .args
-                .iter()
-                .filter_map(|argument| match argument {
-                    GenericArgument::Type(ty) => Some(ty.clone()),
-                    _ => None,
-                })
-                .collect(),
-            _ => vec![],
-        },
-        _ => vec![],
-    }
-}
-
-/// The generated code stands outside the `impl`, where `Self` means nothing.
-fn name_self(sig: &Signature, object: &Ident) -> Result<Signature> {
-    fn replace(tokens: TokenStream, object: &Ident) -> TokenStream {
-        let named = tokens.into_iter().map(|token| match token {
-            TokenTree::Ident(name) if name == "Self" => {
-                let mut object = object.clone();
-                object.set_span(name.span());
-                object.into()
-            }
-            TokenTree::Group(group) => {
-                Group::new(group.delimiter(), replace(group.stream(), object)).into()
-            }
-            other => other,
-        });
-        named.collect()
-    }
-    syn::parse2(replace(sig.to_token_stream(), object))
-}
-
-/// A returned reference has an elided lifetime that a description outside the function cannot name.
-fn static_references(ty: &Type) -> Type {
-    match ty {
-        Type::Reference(reference) => {
-            let elem = &reference.elem;
-            parse_quote!(&'static #elem)
-        }
-        ty => ty.clone(),
-    }
+    quote!(&[#(#docs),*])
 }

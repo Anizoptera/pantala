@@ -54,11 +54,15 @@ impl<Arguments: Serialize, Value: DeserializeOwned> Callback<Arguments, Value> {
         Arguments: Send,
     {
         let arguments = write(&self.port, &arguments)?;
-        read(&self.port, self.port.ask(self.slot, arguments).await)
+        let answer = self.port.ask(self.slot, arguments, false).await;
+        read(&self.port, answer)
     }
 }
 
-fn write(port: &Arc<Port>, arguments: &impl Serialize) -> Result<Reply<'static>, CallbackFailed> {
+pub(super) fn write(
+    port: &Arc<Port>,
+    arguments: &impl Serialize,
+) -> Result<Reply<'static>, CallbackFailed> {
     let mut reply = Reply::detached();
     reply
         .json(Some(port), arguments)
@@ -66,7 +70,7 @@ fn write(port: &Arc<Port>, arguments: &impl Serialize) -> Result<Reply<'static>,
     Ok(reply)
 }
 
-fn read<Value: DeserializeOwned>(
+pub(super) fn read<Value: DeserializeOwned>(
     port: &Arc<Port>,
     answer: Answer,
 ) -> Result<Value, CallbackFailed> {

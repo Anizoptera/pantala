@@ -73,6 +73,7 @@ try {
     copyFile("scripts/worker-permission.mts", permissions),
     copyFile("scripts/idle-client.mts", idleClient),
     copyFile("scripts/bridge-shapes-client.mts", join(dir, "bridge-shapes-client.mts")),
+    copyFile("scripts/bridge-shapes-kept.mts", join(dir, "bridge-shapes-kept.mts")),
     copyFile("scripts/every-value.mts", join(dir, "every-value.mts")),
     copyFile("scripts/every-ending.mts", join(dir, "every-ending.mts")),
     copyFile("scripts/every-choice.mts", join(dir, "every-choice.mts")),

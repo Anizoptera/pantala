@@ -3,6 +3,7 @@ package check;
 import static check.Client.require;
 import static check.Client.same;
 
+import demo.Advised;
 import demo.LifeCycles;
 import demo.Thing;
 import java.util.ArrayList;
@@ -33,6 +34,7 @@ import nativeboundary.RustStream;
  *   <li>Once the caller closed what it got, Rust holds nothing, even while the library stays open.
  *   <li>What Rust was given is there when it looks, even if the caller closed it right after.
  *   <li>A call has ended once its answer is here. Closing the library then drops the rest at once.
+ *   <li>An object that Rust keeps is interrupted once nobody waits for its answer any more.
  * </ol>
  */
 final class Endings {
@@ -80,6 +82,8 @@ final class Endings {
     final ExecutorService threads;
     final Library library = Client.open();
     final LifeCycles service = new LifeCycles(library);
+    /** Questions that end only once nobody waits for them. */
+    final AtomicLong open = new AtomicLong();
     /** Somebody closes the library under the calls. */
     volatile boolean closes;
 
@@ -197,6 +201,37 @@ final class Endings {
       };
     }
 
+    /** Somebody can close the client or stop the question while advice is wanted. */
+    private Callable<Void> consult() {
+      long number = LAST.incrementAndGet();
+      int how = random.nextInt(4);
+      int when = random.nextInt(4);
+      boolean early = random.nextBoolean();
+      boolean stops = random.nextInt(3) == 0;
+      return () -> {
+        Advised client = service.engage(number, (thing, waits) -> {
+          thing.close();
+          if (waits) {
+            open.incrementAndGet();
+            if (Kept.waitsForNobody()) open.decrementAndGet();
+            return 1;
+          }
+          if (how == 0) throw new IllegalStateException("no advice");
+          if (how == 1) pause(when);
+          return 2;
+        });
+        Later<Outcome<Long, String>> call = client.firstAdvice(number);
+        if (early) client.close();
+        if (stops) {
+          pause(when);
+          call.cancel(true);
+        }
+        ends(number, call, stops, advice -> require(advice.ok == (how != 0), "wrong advice"));
+        client.close();
+        return null;
+      };
+    }
+
     /** Work that computes on after it was cancelled keeps every place. */
     private Callable<Void> crowd() {
       // Every third number computes on.
@@ -236,18 +271,19 @@ final class Endings {
           Client.fails(Effect.NONE, () -> service.things(1));
           Client.fails(Effect.NONE, () -> service.workUntilStopped(0).join());
         }
-        int kind = random.nextInt(11);
+        int kind = random.nextInt(13);
         Callable<Void> next =
             kind < 6
                 ? work()
                 : kind == 6
                     ? stopLate()
-                    : kind == 7 ? read() : kind == 8 ? askObject(kept) : kind == 9 ? crowd() : swap();
+                    : kind == 7 ? read() : kind == 8 ? askObject(kept) : kind == 9 ? crowd() : kind == 10 ? swap() : consult();
         all.add(threads.submit(unlessClosed(next)));
         if (random.nextInt(6) == 0) Thread.sleep(random.nextInt(2));
       }
       for (Future<Void> one : all) one.get(20, TimeUnit.SECONDS);
       kept.close();
+      Client.until("Rust withdrew every question that nobody waits for", () -> open.get() == 0);
     }
   }
 }

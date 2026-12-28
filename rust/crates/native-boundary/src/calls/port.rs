@@ -6,23 +6,25 @@ use std::{
     cell::RefCell,
     collections::{HashMap, HashSet, VecDeque},
     future::Future,
-    pin::Pin,
     sync::{
         Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak,
         atomic::{AtomicBool, AtomicU32, Ordering},
     },
-    task::{Context, Poll, Waker},
+    task::Waker,
     thread::{self, ThreadId},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use super::{
     Cancellation, Failure, Outcome, Reply, Settled,
     held::Given,
     pool, refused,
-    wire::{ASKED, CALL_BITS, DONE, STOPPED},
+    wire::{ASKED, CALL_BITS, DONE, FORGOTTEN, STOPPED, WITHDRAWN},
 };
 
+use asking::{Asking, REACTION, can_watch, watch};
+
+mod asking;
 #[cfg(test)]
 mod tests;
 
@@ -89,12 +91,23 @@ enum Event {
         given: Given,
     },
     Stopped(u32),
+    /// Rust dropped an object of the caller, whose first function has this slot.
+    Forgotten {
+        id: u32,
+        slot: u32,
+    },
+    /// Rust no longer waits for the answer to a question it handed over.
+    Withdrawn(u32),
 }
 
 impl Event {
     fn id(&self) -> u32 {
         match self {
-            Self::Answer { id, .. } | Self::Question { id, .. } | Self::Stopped(id) => *id,
+            Self::Answer { id, .. }
+            | Self::Question { id, .. }
+            | Self::Forgotten { id, .. }
+            | Self::Stopped(id)
+            | Self::Withdrawn(id) => *id,
         }
     }
 
@@ -110,6 +123,7 @@ impl Event {
     }
 
     fn write(self, target: &mut Reply<'_>) {
+        let news = |kind, id| (kind, 0, id, None, Vec::new(), Given::default());
         let (kind, outcome, id, slot, bytes, given) = match self {
             Self::Answer { id, reply, .. } => (
                 DONE,
@@ -125,7 +139,9 @@ impl Event {
                 bytes,
                 given,
             } => (ASKED, 0, id, Some(slot), bytes, given),
-            Self::Stopped(id) => (STOPPED, 0, id, None, Vec::new(), Given::default()),
+            Self::Stopped(id) => news(STOPPED, id),
+            Self::Forgotten { slot, .. } => news(FORGOTTEN, slot),
+            Self::Withdrawn(id) => news(WITHDRAWN, id),
         };
         let mut header = [0; 12];
         header[0] = kind;
@@ -601,7 +617,7 @@ impl Port {
             self.home.is_none_or(|home| home == thread::current().id())
         }) else {
             return Err(
-                "this thread cannot run JavaScript. Use `request` in an async function".into(),
+                "this thread cannot run JavaScript. Wait for the answer in an async function: `request` asks a callback, and an `async fn` of a trait asks an object".into(),
             );
         };
         #[cfg(windows)]
@@ -617,8 +633,25 @@ impl Port {
             .unwrap_or_else(|| Err("the passed function gave no answer".into()))
     }
 
-    /// Ask JavaScript to run a function and wait for its answer without blocking a thread.
-    pub(super) fn ask(self: &Arc<Self>, slot: u32, arguments: Reply<'static>) -> Asking {
+    /// Tell the caller that Rust dropped the object whose first function has this slot.
+    pub(super) fn forget(&self, slot: u32) {
+        let mut state = unpoisoned(&self.state);
+        // The caller forgets everything when it closes the port.
+        if !state.closed {
+            let id = state.next_id();
+            self.announce(&mut state, Event::Forgotten { id, slot });
+        }
+    }
+
+    /// Ask JavaScript to run a function and wait for its answer without blocking a thread. With
+    /// `withdraws` the caller hears when nobody waits any more. The functions of a call need no such
+    /// news, because they end with it.
+    pub(super) fn ask(
+        self: &Arc<Self>,
+        slot: u32,
+        arguments: Reply<'static>,
+        withdraws: bool,
+    ) -> Asking {
         let mut state = unpoisoned(&self.state);
         let id = state.next_id();
         if !state.closed {
@@ -638,6 +671,7 @@ impl Port {
             port: self.clone(),
             id,
             fresh: true,
+            withdraws,
         }
     }
 
@@ -674,90 +708,4 @@ impl Port {
 thread_local! {
     /// The answer to the innermost `call_now` on this thread.
     pub(super) static ANSWERED: RefCell<Option<Answer>> = const { RefCell::new(None) };
-}
-
-/// Resolves when JavaScript answered.
-pub(super) struct Asking {
-    port: Arc<Port>,
-    id: u32,
-    /// Not polled yet.
-    fresh: bool,
-}
-
-/// How long JavaScript stays for the reaction to its answer. The event loop stands still meanwhile,
-/// so this is no longer than one wakeup costs. A future that is awake reacts within a microsecond.
-const REACTION: Duration = Duration::from_micros(10);
-/// How long a worker watches for the answer to its only question before it sleeps. Long enough to
-/// wake JavaScript for the first one. The following answers take a microsecond or two.
-const PROMPT_ANSWER: Duration = Duration::from_micros(50);
-
-/// On one core the thread we wait for could not run while we look. WebAssembly has no other thread.
-fn can_watch() -> bool {
-    static CORES: OnceLock<bool> = OnceLock::new();
-    !cfg!(target_family = "wasm")
-        && *CORES.get_or_init(|| thread::available_parallelism().is_ok_and(|cores| cores.get() > 1))
-}
-
-/// Look for something another thread is about to do.
-fn watch(at_most: Duration, happened: impl Fn() -> bool) {
-    let start = Instant::now();
-    while !happened() && start.elapsed() < at_most {
-        std::hint::spin_loop();
-    }
-}
-
-impl Future for Asking {
-    type Output = Answer;
-
-    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Answer> {
-        let Self { port, id, fresh } = self.get_mut();
-        // Executor hooks can reenter this port. Clone and drop outside the lock.
-        let waker = context.waker().clone();
-        let mut state = unpoisoned(&port.state);
-        let unanswered = |state: &State| {
-            let question = state.questions.get(id);
-            question.is_some_and(|it| !matches!(it.delivery, Delivery::Delivered(Some(_))))
-        };
-        // Several questions travel together. Eight watching workers took twice as long as sleeping
-        // ones and three times the CPU.
-        if std::mem::take(fresh) && state.questions.len() == 1 && unanswered(&state) && can_watch()
-        {
-            let seen = port.answers.load(Ordering::Relaxed);
-            drop(state);
-            watch(PROMPT_ANSWER, || {
-                port.answers.load(Ordering::Acquire) != seen
-            });
-            state = unpoisoned(&port.state);
-        }
-        let Some(question) = state.questions.get_mut(id) else {
-            return Poll::Ready(Err("the service is closed".into()));
-        };
-        if let Delivery::Delivered(reply) = &mut question.delivery
-            && let Some(answer) = reply.take()
-        {
-            state.questions.remove(id);
-            return Poll::Ready(answer);
-        }
-        let previous = question.waker.replace(waker);
-        drop(state);
-        drop(previous);
-        Poll::Pending
-    }
-}
-
-impl Drop for Asking {
-    fn drop(&mut self) {
-        let mut state = unpoisoned(&self.port.state);
-        let Some(question) = state.questions.remove(&self.id) else {
-            return;
-        };
-        let unread = if matches!(question.delivery, Delivery::Queued) {
-            state.events.withdraw(self.id)
-        } else {
-            None
-        };
-        // Undelivered handles release through this same port.
-        drop(state);
-        drop(unread);
-    }
 }

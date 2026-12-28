@@ -156,7 +156,32 @@ export type CallForm = {
    * How each argument crosses. A lone string is bare text. Numbers and booleans are named only
    * where nothing else stands beside them. Then each crosses as eight bytes, the object first.
    */
-  readonly takes: readonly ("text" | "json" | "function" | "number" | "boolean" | ArrayForm)[];
+  readonly takes: readonly (
+    | "text"
+    | "json"
+    | "function"
+    | "interface"
+    | "number"
+    | "boolean"
+    | ArrayForm
+  )[];
+  /** What Rust wants from each object of the caller, by the place of its argument. */
+  readonly interfaces?: Readonly<
+    Record<
+      number,
+      {
+        readonly name: string;
+        readonly optional?: true;
+        /** In the order of their numbers. `later` ones may take their time and get a signal. */
+        readonly methods: readonly {
+          readonly name: string;
+          readonly later?: true;
+          /** Whether it answers with a result object. */
+          readonly fails?: true;
+        }[];
+      }
+    >
+  >;
   readonly returns:
     | "nothing"
     | "text"
@@ -287,7 +312,14 @@ export function offerBuilds<T extends object>(
   const offers: Binding<T>[] = [];
   // An opened service owns all its objects. Pick a build that can answer the whole table
   // before loading, when switching instances is still possible.
-  const immediate = table.calls.some(({ later, takes }) => !later && takes.includes("function"));
+  const immediate = table.calls.some(
+    ({ later, takes, interfaces }) =>
+      (!later && takes.includes("function")) ||
+      // Rust can run such a function in any later call too.
+      Object.values(interfaces ?? {}).some(({ methods }) =>
+        methods.some((method) => !method.later),
+      ),
+  );
   if (native !== undefined) offers.push(nativeCallsBinding(native, table, immediate && !!wasm));
   if (immediate && wasm) offers.push(wasmCallsBinding(wasm, table));
   if (offeredAddon) {

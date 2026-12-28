@@ -171,6 +171,60 @@ pub struct Reading {
     pair: (f64, u8),
 }
 
+/// Many crates name their error once, and then no signature shows it.
+mod refusing {
+    pub type Result<T> = std::result::Result<T, super::Refusal>;
+}
+mod shelving {
+    pub type Result<T> = std::result::Result<T, super::ShelfError>;
+}
+
+/// Why a shelf did not do as asked.
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum ShelfError {
+    Full {
+        limit: u32,
+    },
+    /// The code around the shelf failed.
+    Broken(String),
+}
+
+impl From<calls::CallbackFailed> for ShelfError {
+    fn from(failed: calls::CallbackFailed) -> Self {
+        Self::Broken(failed.to_string())
+    }
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct Title {
+    text: String,
+    cover: Option<calls::Bytes>,
+}
+
+/// Where a catalogue keeps its titles. Whoever opens one writes it, with whatever storage it has.
+#[calls::implemented_by_caller]
+#[async_trait::async_trait]
+pub trait Shelf: Send + Sync {
+    /// Nothing for an unknown number.
+    async fn load(&self, id: BigInt<u64>) -> Result<Option<Title>, ShelfError>;
+    async fn store(&self, id: BigInt<u64>, title: &Title) -> shelving::Result<()>;
+    /// Told in passing.
+    async fn opened(&self, by: Held<shapes::Bird>) -> Result<(), calls::CallbackFailed>;
+    fn label(&self) -> Result<String, calls::CallbackFailed>;
+    /// Rust has this one itself.
+    fn shelf_marks(&self) -> u32 {
+        3
+    }
+}
+
+/// Hears whatever happens, for years if need be.
+#[calls::implemented_by_caller]
+#[async_trait::async_trait]
+pub trait Listener: Send + Sync {
+    async fn heard(&self, number: u32) -> Result<bool, calls::CallbackFailed>;
+}
+
 #[calls::export]
 pub mod shapes {
     use std::sync::atomic::{AtomicI64, Ordering};
@@ -413,7 +467,7 @@ pub mod shapes {
         values
     }
 
-    pub fn refuse() -> Result<(), Refusal> {
+    pub fn refuse() -> refusing::Result<()> {
         let cause = Refusal {
             code: "inner",
             message: "Inner\0Error".to_owned(),
@@ -652,6 +706,83 @@ pub mod shapes {
         }
     }
 
+    /// A client that works through an object of its caller for as long as it lives.
+    pub struct Library {
+        shelf: Arc<dyn Shelf>,
+    }
+
+    pub fn open_library(shelf: Arc<dyn Shelf>) -> Result<Library, String> {
+        if shelf.shelf_marks() != 3 {
+            return Err("the shelf lost its marks".to_owned());
+        }
+        Ok(Library { shelf })
+    }
+
+    /// Fails although it got the shelf.
+    pub fn open_nothing(shelf: Arc<dyn Shelf>, count: u8) -> Result<Library, String> {
+        drop(shelf);
+        Err(format!("no library among {count}"))
+    }
+
+    pub fn has_shelf(shelf: Option<Box<dyn Shelf>>) -> bool {
+        shelf.is_some()
+    }
+
+    impl Library {
+        pub async fn rename(
+            &self,
+            id: BigInt<u64>,
+            text: String,
+        ) -> Result<Option<Title>, ShelfError> {
+            let old = self.shelf.load(id).await?;
+            let cover = Some(calls::Bytes(vec![1, 2, 3]));
+            self.shelf.store(id, &Title { text, cover }).await?;
+            Ok(old)
+        }
+
+        pub async fn welcome(&self, name: String) -> Result<(), String> {
+            let opened = self.shelf.opened(Held::new(hatch(&name))).await;
+            opened.map_err(|failed| failed.to_string())
+        }
+
+        pub fn label(&self) -> Result<String, String> {
+            self.shelf.label().map_err(|failed| failed.to_string())
+        }
+
+        /// Nobody waits for the second answer.
+        pub async fn first_of_two(&self) -> Result<Option<Title>, ShelfError> {
+            let (mut one, mut two) = (self.shelf.load(BigInt(1)), self.shelf.load(BigInt(2)));
+            std::future::poll_fn(|context| match one.as_mut().poll(context) {
+                std::task::Poll::Pending => two.as_mut().poll(context),
+                ready => ready,
+            })
+            .await
+        }
+    }
+
+    /// Sends from a thread of its own, whether or not a call is running.
+    pub struct Radio {
+        on: Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    pub fn tune(listener: Arc<dyn Listener>, every: u32) -> Radio {
+        let on = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        super::send_events(listener, every, on.clone());
+        Radio { on }
+    }
+
+    impl Radio {
+        pub fn is_on(&self) -> bool {
+            self.on.load(Ordering::Relaxed)
+        }
+    }
+
+    impl Drop for Radio {
+        fn drop(&mut self) {
+            self.on.store(false, Ordering::Relaxed);
+        }
+    }
+
     /// Push events and obey each answer. The call is the subscription: it owns the function, and
     /// cancelling it withdraws the function.
     pub async fn watch(events: u32, keep_going: Callback<(u32,), bool>) -> Result<u32, String> {
@@ -714,6 +845,25 @@ async fn off_this_thread<T: Send + 'static>(
     std::thread::spawn(move || drop(send.send(work())));
     answer.await.map_err(|error| error.to_string())
 }
+
+#[cfg(not(target_family = "wasm"))]
+fn send_events(listener: Arc<dyn Listener>, every: u32, on: Arc<std::sync::atomic::AtomicBool>) {
+    use std::sync::atomic::Ordering::Relaxed;
+    on_a_thread(async move {
+        for number in 0.. {
+            std::thread::sleep(std::time::Duration::from_millis(every.into()));
+            if !on.load(Relaxed) {
+                break;
+            }
+            if !listener.heard(number).await.unwrap_or(false) {
+                on.store(false, Relaxed);
+            }
+        }
+    });
+}
+
+#[cfg(target_family = "wasm")]
+fn send_events(_: Arc<dyn Listener>, _: u32, _: Arc<std::sync::atomic::AtomicBool>) {}
 
 #[cfg(target_family = "wasm")]
 fn on_a_thread(_: impl Future<Output = ()>) {}

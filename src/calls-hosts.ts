@@ -20,9 +20,9 @@ const afterwards = (work: () => void) => void setImmediate(work);
 const loaded = (exports: unknown) => exports as never;
 
 // A port owns handles and immediate callbacks too. Only delayed answers
-// (including generated stream reads) need a signal or a waiting thread.
+// (including generated stream reads) and objects Rust keeps need a signal or a waiting thread.
 const needsListener = ({ calls }: Pick<CallTable<object>, "calls">) =>
-  calls.some((call) => call.later);
+  calls.some((call) => call.later || call.interfaces);
 
 export function nativeCallsBinding<T extends object>(
   file: string,

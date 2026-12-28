@@ -158,8 +158,7 @@ await files.import(["a", "b"], async (done) => show(done), stop.signal);
 - **Streams.** Return `calls::Stream<T>` from `Stream::new(any_futures_stream)` or `Stream::from_iterator(iterator)`. Read it with `for await (const item of service.items())`. A read takes up to 64 items that are ready. While the reader takes them all, each further read may take twice as many, up to 1,024. It ends after about 1 ms of polling, and large items make reads shorter again. Leaving the loop early therefore wastes at most 64 items or about as many as you read, whichever is more. `Stream<Vec<u8>>` and other streams of number arrays deliver one item at a time. Pulling limits reads from the stream, not what an independent producer buffers. Give such a producer a bounded channel: it then waits for its reader and ends once the reader leaves or the service closes, as [`make_numbers`](rust/crates/native-boundary/examples/service.rs) does. Every `next()` requested before the service closes is answered in order, even when another read is pending. Later reads can drain items that already arrived. Call `return()` to cancel outstanding reads. Leaving the loop requests cancellation and closes handles in unread items. Close the handles in items you received yourself. A caught stream panic or conversion failure preserves the preceding items before the loop throws. A Wasm trap ends the instance and loses the items of that read.
 - **Cancelling.** Call `controller.abort(reason)`. Dispatching an event alone does not cancel. The promise rejects at once with an `AbortError`. Its `effect` is `"none"` if the function is known never to have started and `"uncertain"` otherwise. An abort during conversion releases the reserved place without entering Rust. Rust drops a running function at its next `.await`. One that never awaits runs to its end.
 - **Cleaning up first.** An `async fn` with a `calls::Cancellation` argument is told to stop and never dropped. JavaScript does not see the argument. The function awaits `cancellation.requested()`, cleans up and returns. Code that computes and cannot await looks at `is_requested()`, or at the shared `flag()` if it wants an `Arc<AtomicBool>`. The promise waits for that answer, so an object that was just opened still reaches you. If the function never started, the promise rejects as above.
-- **Callbacks.** In an `async fn`, `request(..).await` runs the JavaScript function and waits for its answer or promise. That also slows Rust down to the speed of JavaScript. In an ordinary function, `call(..)` runs it at once and cannot take a promise. The error it throws reaches the caller. Another call refused inside it arrives as the `cause`, because its `effect: "none"` would be false for the call around it. A callback lives as long as the call that received it.
-- **Objects that need your functions.** A Rust client that uses your network or storage calls them again and again, from any of its methods. Let one `async fn` take the functions, build the object from them and lend it to a last function: `await service.withCatalogue(load, store, async (catalogue) => { .. })`. They work until that function finishes, so nothing has to be released. An object kept for longer gets an error for each function it asks. A `struct` of callbacks can implement a trait of yours. The [example](rust/crates/native-boundary/examples/service/bridge_shapes.rs) is `with_catalogue`.
+- **Callbacks.** In an `async fn`, `request(..).await` runs the JavaScript function and waits for its answer or promise. That also slows Rust down to the speed of JavaScript. In an ordinary function, `call(..)` runs it at once and cannot take a promise. The error it throws reaches the caller. Another call refused inside it arrives as the `cause`, because its `effect: "none"` would be false for the call around it. A callback lives as long as the call that received it. Rust can keep [an object of yours](#let-rust-keep-your-object) for longer.
 - **Events and input.** A pending call is a subscription: an `async fn` that awaits `on_event.request(..)` in a loop can use each answer, and aborting the call withdraws the function. To read a `ReadableStream` of the caller, take a `Callback<(), Option<Bytes>>` and await one chunk at a time. The source then never runs ahead of Rust. The [example](rust/crates/native-boundary/examples/service/bridge_shapes.rs) has both, as `watch` and `take_bytes`.
 - **Many answers at once.** All services on a thread share about 2 ms of delivery, then the host takes a turn and delivery goes on in the same order. A burst can take longer in total than in one block. One answer is never split, though a large column reply is decoded across turns. Converting arguments, your callback, a JSON parse and one Rust poll on Wasm each run to their end. Page or stream what is large.
 - **Progress on WebAssembly.** Futures take turns with JavaScript between their polls, so another call can finish or cancel. A large `Vec<T>` answer is packed across turns as well if `T: Send`. The function's own computation is not split.
@@ -177,6 +176,47 @@ await files.import(["a", "b"], async (done) => show(done), stop.signal);
 - **Workers.** Each worker opens the library for itself. When one ends without closing, Rust drops its objects and cancels its calls as its thread leaves. Work that never awaits runs to its end without holding the worker. Node may need a quarter of a second to end it. Rust statics are shared by all threads of the process, so keep state per caller in an object.
 - **Node permissions.** Synchronous services can keep Rust objects without worker access. A table containing a promise or stream read needs worker access for the entire service, including joined modules. Without it the binding skips that build before loading. Finish calls and close owned services before dropping access. After FFI revocation an idle cached service can exit, but Node can deny explicit native cleanup.
 - **WebAssembly.** This build polls futures on the JS thread. A signal cannot interrupt a running poll.
+
+### Let Rust keep your object
+
+A Rust client that uses your network or storage asks for it from any of its methods, long after the call that received it. Write what it needs as a trait. The caller implements it:
+
+```rust
+use native_boundary::calls::{self, Bytes, CallbackFailed};
+
+#[calls::implemented_by_caller]
+#[async_trait::async_trait] // the `async-trait` crate, for `async fn`. It goes below
+pub trait Storage: Send + Sync {
+    async fn load(&self, key: String) -> Result<Option<Bytes>, StorageError>;
+    fn name(&self) -> Result<String, CallbackFailed>;
+}
+
+#[calls::export]
+pub mod notebook {
+    pub fn open(storage: Arc<dyn Storage>) -> Notes { .. }
+}
+```
+
+```ts
+class Files implements Storage {
+  async load(key: string, signal: AbortSignal) {
+    return { ok: true as const, value: await read(key, signal) };
+  }
+  name() {
+    return "files";
+  }
+}
+const book = notebook.open(new Files());
+```
+
+- **Every method returns a `Result`,** because your code can fail and Rust has to hear it. With `CallbackFailed` you return the value or throw. With an error of your own you return `{ ok: true, value }` or `{ ok: false, error }`. That type needs `From<CallbackFailed>`, which receives whatever you throw. A method with a body belongs to Rust, so nobody has to write it.
+- **Rust asks at any time,** also while no call runs, until it drops the object. When it stops waiting for an answer, the `AbortSignal` in the last argument fires.
+- **An ordinary `fn` answers at once.** From JavaScript, Rust can ask it only on the thread that passed the object, so during a call. Where [`call(..)` is refused](#objects-promises-and-callbacks) an object with such a method is refused too, before anything runs. Prefer `async fn`.
+- **Hold what Rust gave you.** Neither object keeps the process running. If nobody holds `book`, it is garbage, Rust drops it and with it your `Files`, and a listener goes quiet.
+- **Close a circle yourself.** If your object holds the Rust object that keeps it, the collector sees no end to either. Call `close()`.
+- **Where it fits:** an argument of its own, as `Arc<dyn Storage>`, `Box<dyn Storage>` or an `Option` of them. It cannot stand inside a record or a list, be an answer, or go to a `stateless` module, because no signature would say who keeps it.
+
+The [example](rust/crates/native-boundary/examples/service/bridge_shapes.rs) is `Shelf`, and `tune` shows a listener.
 
 ## Call Rust from Kotlin or Java
 
@@ -214,7 +254,8 @@ try (Library library = Library.named("textlib")) {
 - **Any thread may call,** and one library serves all of them. Open it once and keep it.
 - **Failures** throw `CallFailed` with the same `effect` as in JavaScript. An exception in a function you passed comes back as its cause.
 - **Objects and streams** are `AutoCloseable`. The collector closes a forgotten one, but only when it runs.
-- **A function you pass** works until the Rust function ends. Rust may keep one by staying in an `async fn`, and call it from any of its threads.
+- **A function you pass** works until the Rust function ends. Rust calls it from any of its threads.
+- **An object Rust may keep** implements the interface that [the Rust trait](#let-rust-keep-your-object) became. Rust asks it on its own threads, so make it safe for several at once. An `async fn` is a `suspend fun` in Kotlin and an ordinary method in Java. When Rust stops waiting, the coroutine is cancelled or the thread interrupted. What it throws becomes an error in Rust.
 - **Coroutines.** Cancelling the coroutine cancels the call and waits until Rust has let go.
 
 There are three ways into the library, tried in this order. `library.through(Route.JNA)` picks one.

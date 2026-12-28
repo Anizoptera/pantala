@@ -80,10 +80,34 @@ export type PortHost = {
   idle(): void;
   /** Wait for the next signal, where the host has to. Called whenever one can be expected. */
   await?(): void;
+  /**
+   * Hear from Rust while no answer is due, because it keeps objects of the caller. Only a host whose
+   * wait would keep the process alive, or could never be ended, has to do something for it.
+   */
+  watch?(keeps: boolean): void;
   /** Look for events after a step that can create some on this thread. */
   poke?(): void;
   close(): void;
 };
+
+// Rust can ask an object it keeps at any time, but keeping one is no reason for a program to go on.
+// Where a wait cannot say that, look this often. One look takes about as long as a small call.
+const LOOK = 20;
+
+/** Look for events now and then, without keeping the process alive. */
+export function lookNowAndThen(drain: () => unknown) {
+  let timer: ReturnType<typeof setInterval> | undefined;
+  return (keeps: boolean) => {
+    if (!keeps) {
+      clearInterval(timer);
+      timer = undefined;
+    } else if (timer === undefined) {
+      timer = setInterval(drain, LOOK);
+      if (typeof timer === "object") timer.unref();
+      else (Reflect.get(globalThis, "Deno") as { unrefTimer(id: number): void }).unrefTimer(timer);
+    }
+  };
+}
 
 type Library = {
   listen: boolean;
@@ -268,6 +292,7 @@ export function addonPort(
     busy: () => listener?.busy(),
     idle: () => listener?.idle(),
     await: () => listener?.await?.(),
+    watch: (keeps) => listener?.watch?.(keeps),
     close: () => listener?.close(),
     invoke() {
       throw new Error("An addon has no address for it. Use `request` in an async function.");
@@ -300,7 +325,10 @@ function workerPort(
     waiting = false;
     hooks.drain();
   }
+  // A program that gave up its right to call Rust cannot look any more either.
+  const look = canClose && lookNowAndThen(() => canClose() && hooks.drain());
   return {
+    ...(look && { watch: look }),
     signal: 0n,
     ensureListener(port) {
       if (worker) return;
@@ -345,6 +373,7 @@ function workerPort(
       worker?.postMessage(true, noTransfers);
     },
     close() {
+      look?.(false);
       const live = detach();
       if (canClose) live?.postMessage(false, noTransfers);
     },

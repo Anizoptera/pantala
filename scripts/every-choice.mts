@@ -19,7 +19,7 @@ import {
   openService,
   statelessService,
 } from "native-boundary/binding";
-import type { ServiceBuilds } from "native-boundary/binding";
+import type { CallForm, ServiceBuilds } from "native-boundary/binding";
 // @ts-ignore The import exists only there.
 import { wordTools } from "./wordTools.ts";
 // @ts-ignore Generated beside the installed client.
@@ -252,12 +252,12 @@ export async function checkEveryChoice(
   // Loading an addon succeeds even when the job will fail. Exercise delivery with FFI
   // withheld by the host and with FFI omitted by the application.
   if (addon || withheld.includes("FFI")) {
-    const callbacks = offerBuilds(shapes, {
+    const builds: ServiceBuilds = {
       native: withheld.includes("FFI") ? native : undefined,
       addon: addon ? { file: addon, serve: "callTextSearch" } : undefined,
       wasm: () => readFileSync(wasm),
-    });
-    const opened = await openService(callbacks);
+    };
+    const opened = await openService(offerBuilds(shapes, builds));
     if (!opened.ok) throw opened.error;
     try {
       assert.deepEqual(
@@ -267,6 +267,26 @@ export async function checkEveryChoice(
     } finally {
       opened.value.close();
     }
+    // An object with a function that answers at once needs the same build, even where no call takes
+    // such a function by itself.
+    const calls = shapes.calls.map((call: CallForm) =>
+      call.later
+        ? call
+        : { ...call, takes: call.takes.map((it) => (it === "function" ? "json" : it)) },
+    );
+    const keeps = await openService(offerBuilds({ ...shapes, calls } as typeof shapes, builds));
+    if (!keeps.ok) throw keeps.error;
+    const fine = { ok: true } as const;
+    const shelf = {
+      load: () => ({ ...fine, value: null }),
+      store: () => fine,
+      opened() {},
+      label: () => "novels",
+    };
+    const library = keeps.value.openLibrary(shelf);
+    assert(library.ok);
+    assert.deepEqual(library.value.label(), { ok: true, value: "novels" });
+    keeps.value.close();
   }
   if (addon) copyFileSync(wasm, noAddon);
   try {

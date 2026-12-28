@@ -445,3 +445,25 @@ fn a_shape_the_derive_cannot_see_is_refused_only_where_it_is_hidden() {
     // An attribute the legacy declaration cannot use must not hide the rename beside it.
     assert_eq!(Hidden::inline(&Config::new()), "{ \"row-limit\": number, }");
 }
+
+#[cfg(feature = "calls")]
+#[test]
+fn a_module_and_its_object_cannot_share_a_type() {
+    let (cfg, dir) = output("twice");
+    let refused = native_boundary::calls::Service {
+        name: "reader",
+        type_name: "Reader",
+        docs: &[],
+        symbol: "nb_reader_0",
+        java: "s0",
+        types: 0.0,
+        stateless: false,
+        limit: None,
+        classes: vec!["Reader"],
+        methods: vec![],
+        reads: vec![],
+    }
+    .export(&cfg);
+    assert!(refused.unwrap_err().to_string().contains("`Reader`"));
+    assert!(!dir.exists());
+}

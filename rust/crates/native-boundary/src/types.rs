@@ -44,6 +44,8 @@ mod classes;
 #[cfg(feature = "either-impl")]
 mod either;
 mod export;
+#[cfg(feature = "calls")]
+pub(crate) mod interface;
 #[cfg(feature = "jiff-impl")]
 mod jiff;
 #[cfg(feature = "nonempty-impl")]
@@ -52,6 +54,8 @@ mod nonempty;
 mod serde_json;
 #[cfg(feature = "calls")]
 pub(crate) mod service;
+#[cfg(feature = "calls")]
+pub(crate) mod shape;
 #[cfg(feature = "tokio-impl")]
 mod tokio;
 #[cfg(feature = "java")]
@@ -264,6 +268,9 @@ mod values;
 ///   Renames all the fields of a struct variant. \
 ///   Valid values are `lowercase`, `UPPERCASE`, `camelCase`, `snake_case`, `PascalCase`, `SCREAMING_SNAKE_CASE`, "kebab-case" and "SCREAMING-KEBAB-CASE"
 ///   <br/><br/>
+#[diagnostic::on_unimplemented(
+    note = "derive `TS` for a type of your own. An object that the caller implements crosses only as an argument, `Arc<dyn Trait>`, never inside another value or as an answer"
+)]
 pub trait TS {
     /// If this type does not have generic parameters, then `WithoutGenerics` should just be `Self`.
     /// If the type does have generic parameters, then all generic parameters must be replaced with
@@ -516,6 +523,17 @@ pub enum Direction {
     IntoRust,
     /// Rust sends the value and JavaScript reads it. Describes what Rust writes.
     FromRust,
+}
+
+impl Direction {
+    /// Which way the other side of a function crosses.
+    #[cfg(feature = "calls")]
+    pub(crate) fn reversed(self) -> Self {
+        match self {
+            Self::IntoRust => Self::FromRust,
+            Self::FromRust => Self::IntoRust,
+        }
+    }
 }
 
 /// A typescript type which is depended upon by other types.

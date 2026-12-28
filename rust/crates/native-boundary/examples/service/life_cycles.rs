@@ -1,5 +1,8 @@
 //! Work, objects and streams that count themselves. A test starts and ends them in any order and
 //! then asks what is left.
+#![forbid(unsafe_code)] // A crate with this rule must still be able to export.
+
+use native_boundary::calls::{CallbackFailed, Held};
 
 // An owned value needs a port even when the host forbids a reply worker.
 #[native_boundary::calls::export]
@@ -17,17 +20,31 @@ pub mod labels {
     }
 }
 
+/// Gives advice for as long as Rust wants some.
+#[native_boundary::calls::implemented_by_caller]
+#[async_trait::async_trait]
+pub trait Adviser: Send + Sync {
+    /// One that `waits` answers only once nobody waits for it any more.
+    async fn advise(
+        &self,
+        thing: Held<life_cycles::Thing>,
+        waits: bool,
+    ) -> Result<u32, CallbackFailed>;
+}
+
 #[native_boundary::calls::export(limit = 3)]
 pub mod life_cycles {
     use std::{
         collections::HashMap,
         sync::{
-            LazyLock, Mutex,
+            Arc, LazyLock, Mutex,
             atomic::{AtomicU32, Ordering::SeqCst},
         },
     };
 
     use native_boundary::calls::{Callback, Cancellation, Held, Stream};
+
+    use super::Adviser;
 
     static RUNS: LazyLock<Mutex<HashMap<u32, u32>>> = LazyLock::new(Mutex::default);
     static INSIDE: AtomicU32 = AtomicU32::new(0);
@@ -136,6 +153,34 @@ pub mod life_cycles {
         let back = trade.request((offered,)).await;
         back.map(|back| back.number - given.number)
             .map_err(|error| error.to_string())
+    }
+
+    /// Keeps an object of its caller. It counts as a thing itself.
+    pub struct Advised {
+        adviser: Arc<dyn Adviser>,
+        _counted: Held<Thing>,
+    }
+
+    pub fn engage(number: u32, adviser: Arc<dyn Adviser>) -> Advised {
+        Advised {
+            adviser,
+            _counted: thing(number),
+        }
+    }
+
+    impl Advised {
+        /// Asks twice and takes the first advice. Nobody hears the second.
+        pub async fn first_advice(&self, number: u32) -> Result<u32, String> {
+            let _inside = Inside::enter(number);
+            let mut patient = self.adviser.advise(thing(number), true);
+            let mut prompt = self.adviser.advise(thing(number), false);
+            std::future::poll_fn(|context| match patient.as_mut().poll(context) {
+                std::task::Poll::Pending => prompt.as_mut().poll(context),
+                ready => ready,
+            })
+            .await
+            .map_err(|failed| failed.to_string())
+        }
     }
 
     pub fn things(count: u32) -> Stream<Held<Thing>> {

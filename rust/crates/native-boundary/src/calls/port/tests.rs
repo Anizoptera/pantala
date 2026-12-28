@@ -1,3 +1,5 @@
+use std::{pin::Pin, task::Context};
+
 use super::*;
 
 #[test]
@@ -134,7 +136,7 @@ fn only_delivered_arguments_survive_withdrawal() {
     let send = |slot| {
         let mut args = Reply::detached();
         let key = args.given.keep(&port, Arc::new(slot));
-        (port.ask(slot, args), key)
+        (port.ask(slot, args, false), key)
     };
     let (first, delivered) = send(1);
     let (second, abandoned) = send(2);
@@ -170,14 +172,14 @@ fn an_event_rings_unless_javascript_stayed_for_it() {
     struct AskAgain(Arc<Port>);
     impl std::task::Wake for AskAgain {
         fn wake(self: Arc<Self>) {
-            std::mem::forget(self.0.ask(0, Reply::detached()));
+            std::mem::forget(self.0.ask(0, Reply::detached(), false));
         }
     }
     let id = open(&[0; 8]).map_err(|e| e.reason).unwrap();
     let port = find(id).unwrap();
     let rang = || std::mem::take(&mut unpoisoned(&port.state).rung);
 
-    let mut first = port.ask(0, Reply::detached());
+    let mut first = port.ask(0, Reply::detached(), false);
     let waker = Waker::from(Arc::new(AskAgain(port.clone())));
     assert!(
         Pin::new(&mut first)
@@ -192,10 +194,42 @@ fn an_event_rings_unless_javascript_stayed_for_it() {
     );
     assert!(next(&port).is_some());
 
-    let last = port.ask(0, Reply::detached());
+    let last = port.ask(0, Reply::detached(), false);
     assert!(rang() && next(&port).is_some());
     port.answered(last.id, Ok(Returned::default()), true);
-    let _late = port.ask(0, Reply::detached());
+    let _late = port.ask(0, Reply::detached(), false);
     assert!(rang(), "nobody heard of an event after JavaScript left");
     close(id);
+}
+
+// The caller holds an object for as long as nobody says that Rust dropped it, and a function of it
+// works on until it hears that nobody waits. Neither can be told once the port is closed.
+#[test]
+fn the_caller_hears_what_rust_let_go_of() {
+    let id = open(&[0; 8]).map_err(|e| e.reason).unwrap();
+    let port = find(id).unwrap();
+    let heard = || next(&port).map(|event| (event[0], event[4]));
+
+    port.forget(7);
+    assert_eq!(heard(), Some((FORGOTTEN, 7)));
+
+    let unread = port.ask(7, Reply::detached(), true);
+    drop(unread);
+    assert_eq!(heard(), None, "nobody ran it");
+
+    let asked = port.ask(7, Reply::detached(), true);
+    let question = asked.id as u8;
+    assert_eq!(heard(), Some((ASKED, question)));
+    drop(asked);
+    assert_eq!(heard(), Some((WITHDRAWN, question)));
+
+    let answered = port.ask(7, Reply::detached(), true);
+    assert!(heard().is_some());
+    port.answered(answered.id, Ok(Returned::default()), false);
+    drop(answered);
+    assert_eq!(heard(), None, "it has its answer");
+
+    close(id);
+    port.forget(7);
+    assert!(unpoisoned(&port.state).events.waiting.is_empty());
 }

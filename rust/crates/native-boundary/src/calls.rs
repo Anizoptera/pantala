@@ -52,12 +52,18 @@ use std::{
 use serde_core::{Deserialize, Serialize};
 use serde_json::ser::{CompactFormatter, Formatter};
 
-pub use native_boundary_derive::export;
+pub use native_boundary_derive::{export, implemented_by_caller};
 
 use crate::types::{Direction, TS, TypeVisitor};
 
 #[doc(hidden)]
-pub use crate::types::service::{Method, Service, Shape};
+pub use crate::types::{
+    interface::{Asked, Interface},
+    service::{Method, Service},
+    shape::Shape,
+};
+#[doc(hidden)]
+pub use by_caller::{CallerObject, ImplementedByCaller, SignaturesOf};
 pub use callback::{Callback, CallbackFailed};
 pub use cancellation::Cancellation;
 #[doc(hidden)]
@@ -72,6 +78,16 @@ use odd_numbers::WithOddNumbers;
 #[doc(hidden)]
 pub use port::Port;
 pub use stream::Stream;
+
+/// Finds the error behind an alias of `Result`.
+#[doc(hidden)]
+pub trait Fallible {
+    type Error;
+}
+
+impl<Value, Error> Fallible for Result<Value, Error> {
+    type Error = Error;
+}
 #[cfg(target_family = "wasm")]
 use wire::RESERVE;
 use wire::{
@@ -79,6 +95,7 @@ use wire::{
     OPEN_PORT, PROTOCOL, RELEASE_OBJECT, STAY, TYPES,
 };
 
+mod by_caller;
 mod callback;
 mod cancellation;
 mod columns;
@@ -111,7 +128,6 @@ macro_rules! __java_methods {
         pub const JAVA: &$crate::calls::java::Natives = {
             use $crate::calls::java::{JNIEnv, jclass, jdouble, jint, jlong, jobject};
 
-            #[allow(unsafe_code)]
             #[unsafe(export_name = concat!($class, "_call"))]
             unsafe extern "system" fn call(
                 _: *mut JNIEnv,
@@ -135,7 +151,6 @@ macro_rules! __java_methods {
                 }
             }
 
-            #[allow(unsafe_code)]
             #[unsafe(export_name = concat!($class, "_address"))]
             unsafe extern "system" fn address(
                 env: *mut JNIEnv,
@@ -146,7 +161,6 @@ macro_rules! __java_methods {
                 unsafe { $crate::calls::java::address(env, buffer) }
             }
 
-            #[allow(unsafe_code)]
             #[unsafe(export_name = concat!($class, "_invoker"))]
             unsafe extern "system" fn invoker(
                 env: *mut JNIEnv,

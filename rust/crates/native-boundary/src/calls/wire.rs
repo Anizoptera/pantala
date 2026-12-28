@@ -25,7 +25,7 @@ numbers! {
     /// cannot protect a caller here: Rust writes both the library and the table, so they agree even
     /// beside an older npm package or jar. The library therefore says its number when it is opened,
     /// and the runtime expects its own.
-    PROTOCOL: u32 = 11;
+    PROTOCOL: u32 = 12;
 
     /// The low bits of the first argument name a function or one of the requests below. The rest name
     /// the port, or zero for a call that needs none.
@@ -68,6 +68,10 @@ numbers! {
     ASKED: u8 = 2;
     /// First byte of an event: cancelled work has ended.
     STOPPED: u8 = 3;
+    /// First byte of an event: Rust dropped an object of the caller. Names its first function.
+    FORGOTTEN: u8 = 4;
+    /// First byte of an event: nobody waits for the answer to a question any more.
+    WITHDRAWN: u8 = 5;
 
     /// Status of an answer: the function returned. Without it, it threw.
     ANSWERED: u8 = 1;
@@ -185,7 +189,7 @@ mod tests {
         });
         assert_eq!(
             (PROTOCOL, sum),
-            (11, 3_329_039_757_514_128_514),
+            (12, 7_007_911_941_930_296_483),
             "The bytes on the wire changed. Raise PROTOCOL, then record both numbers here"
         );
     }

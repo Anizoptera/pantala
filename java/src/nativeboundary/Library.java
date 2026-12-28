@@ -5,8 +5,10 @@ import static nativeboundary.Numbers.*;
 import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.SynchronousQueue;
@@ -56,6 +58,11 @@ public final class Library implements AutoCloseable {
   private final Map<Integer, Service.Pending<?>> leaving = new HashMap<Integer, Service.Pending<?>>();
   /** Held while an event is taken and matched, so that a cancellation never meets one in between. */
   private final ReentrantLock events = new ReentrantLock();
+  /** Objects Rust keeps, by the number of their first function. */
+  final Set<Integer> kept = Collections.newSetFromMap(new ConcurrentHashMap<Integer, Boolean>());
+  /** What Rust asked them and still waits for. */
+  final ConcurrentHashMap<Integer, Lending.Question> asked =
+      new ConcurrentHashMap<Integer, Lending.Question>();
   private volatile boolean listening;
   private volatile boolean connected;
 
@@ -327,6 +334,8 @@ public final class Library implements AutoCloseable {
     } finally {
       room.give();
     }
+    for (Integer object : kept) Lending.forget(this, object);
+    for (Integer question : asked.keySet()) withdraw(question);
   }
 
   void release(int id) {
@@ -402,7 +411,11 @@ public final class Library implements AutoCloseable {
       event = room.read(length);
       int id = JsonReader.word(event, 4);
       if (event[0] == ASKED) event = Arrays.copyOf(event, length);
-      else {
+      else if (event[0] == FORGOTTEN || event[0] == WITHDRAWN) {
+        if (event[0] == FORGOTTEN) Lending.forget(this, id);
+        else withdraw(id);
+        return true;
+      } else {
         gone = leaving.remove(id);
         if (gone == null && event[0] != STOPPED) {
           call = (Service.Pending<?>) waiting.remove(id);
@@ -422,19 +435,22 @@ public final class Library implements AutoCloseable {
     return true;
   }
 
-  private void ask(final byte[] event) {
-    final int question = JsonReader.word(event, 4);
-    final int slot = JsonReader.word(event, 8);
+  private void ask(byte[] event) {
+    int number = JsonReader.word(event, 4);
+    // Noted before it runs, because Rust can stop waiting meanwhile.
+    Lending.Question question =
+        Lending.asked(this, number, JsonReader.word(event, 8), event, 12);
     try {
-      executor.execute(new Runnable() {
-        @Override
-        public void run() {
-          Lending.ask(Library.this, question, slot, event, 12);
-        }
-      });
+      executor.execute(question);
     } catch (RuntimeException full) {
-      refuse(question, "The program has no thread to run the function on: " + full);
+      asked.remove(number);
+      refuse(number, "The program has no thread to run the function on: " + full);
     }
+  }
+
+  private void withdraw(int number) {
+    Lending.Question question = asked.remove(number);
+    if (question != null) question.withdraw();
   }
 
   private void deliver(final Service.Pending<?> call, byte[] event, final int length) {

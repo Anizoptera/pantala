@@ -4,13 +4,15 @@
 //   3. No more run at once than the limit allows, even while cancelled ones still compute.
 //   4. Once the caller closed what it got, Rust holds nothing, even while the service stays open.
 //   5. What Rust was given is there when it looks, even if the caller closed it right after.
+//   6. An object that Rust keeps hears when nobody waits for its answer any more, and only then.
+//      Once Rust dropped it, nothing here holds it either, even while the service stays open.
 // Examples test the orders somebody thought of. This draws the orders, and prints the seed of a
 // broken one.
 import { strict as assert } from "node:assert";
 import type { Binding } from "native-boundary/binding";
 import { openService } from "native-boundary/binding";
 // @ts-ignore The import exists only there.
-import { lifeCycles, type LifeCycles, type Thing } from "./lifeCycles.ts";
+import { lifeCycles, type Adviser, type LifeCycles, type Thing } from "./lifeCycles.ts";
 
 const LIMIT = lifeCycles.limit!;
 async function pastMicrotasks(count: number) {
@@ -52,6 +54,8 @@ async function live(service: LifeCycles & { close(): void }, watch: LifeCycles, 
     signal: AbortSignal,
     answer: Promise<T>,
     close: (value: T) => void,
+    /** A call of an object that was closed before its turn came never runs. */
+    closed = false,
   ) {
     return answer.then(
       (value) => {
@@ -59,8 +63,9 @@ async function live(service: LifeCycles & { close(): void }, watch: LifeCycles, 
         assert.equal(watch.runs(number), 1, "an answer without exactly one run");
       },
       (error) => {
-        if (!signal.aborted || error?.name !== "AbortError") throw error;
         const runs = watch.runs(number);
+        if (closed && error?.effect === "none") return assert.equal(runs, 0, "a refused call ran");
+        if (!signal.aborted || error?.name !== "AbortError") throw error;
         if (error.effect === "none") assert.equal(runs, 0, "a refused call ran");
         else {
           assert.equal(error.effect, "uncertain");
@@ -97,6 +102,15 @@ async function live(service: LifeCycles & { close(): void }, watch: LifeCycles, 
     setTimeout(() => stop.abort(), draw(3));
     return counted(number, stop.signal, answer, (thing) => thing.close());
   };
+  const patient: Promise<number>[] = [];
+  /** Freezes the round if Rust, or whoever closed the service, never says that it stopped waiting. */
+  function neverAwaited(signal: AbortSignal) {
+    const answer = new Promise<number>((resolve) =>
+      signal.addEventListener("abort", () => resolve(1)),
+    );
+    patient.push(answer);
+    return answer;
+  }
   // An object can be asked on its own, and closing the service must wait for that call too.
   const first = await service.work(++lastNumber, 0, () => 1);
   assert(first.ok);
@@ -116,6 +130,30 @@ async function live(service: LifeCycles & { close(): void }, watch: LifeCycles, 
     // It can still wait for a place, and Rust reads the arguments even later.
     soon(draw, () => given.close());
     assert.deepEqual(await answer, { ok: true, value: 1 });
+  };
+  // Somebody can close the client, stop the question or let the service go while advice is wanted.
+  const consult = () => {
+    const number = ++lastNumber;
+    const stop = new AbortController();
+    const how = draw(4);
+    const adviser: Adviser = {
+      advise(thing, waits, signal) {
+        thing.close();
+        if (waits) return neverAwaited(signal);
+        // Nothing withdraws the one that Rust waits for, unless its call ends.
+        assert(!signal.aborted);
+        if (how === 0) throw new Error("no advice");
+        return how === 1 ? pause(draw(2)).then(() => 2) : 2;
+      },
+    };
+    const client = service.engage(number, adviser);
+    const answer = client.firstAdvice(number, stop.signal);
+    const early = draw(2) === 0;
+    if (early) client.close();
+    else void answer.finally(() => client.close()).catch(() => {});
+    if (!draw(3)) soon(draw, () => stop.abort());
+    const heard = (advice: Awaited<typeof answer>) => assert.equal(advice.ok, how !== 0);
+    return counted(number, stop.signal, answer, heard, early);
   };
   // Cancelled work that computes on keeps every place, so whoever comes next has to wait.
   const crowd = () => {
@@ -157,11 +195,14 @@ async function live(service: LifeCycles & { close(): void }, watch: LifeCycles, 
       all.push(assert.rejects(kept!.numberLater(), { effect: "none" }));
       break;
     }
-    const kind = draw(11);
-    all.push((kind < 6 ? work : [stopLate, read, askObject, crowd, swap][kind - 6]!)());
+    const kind = draw(13);
+    all.push(
+      (kind < 6 ? work : [stopLate, read, askObject, crowd, swap, consult, consult][kind - 6]!)(),
+    );
     if (!draw(6)) await pause(draw(2));
   }
   await Promise.all(all);
+  await Promise.all(patient);
   kept!.close();
 }
 
@@ -176,6 +217,32 @@ export async function checkEveryEnding(binding: Binding<LifeCycles>, rounds = 40
     await checkEveryRound(binding, rounds);
   } finally {
     globalThis.FinalizationRegistry = collected;
+  }
+}
+
+/** Ends every turn, so that nothing on the stack or in a queue still points to what is gone. */
+async function checkForgotten(service: LifeCycles, collect: () => void) {
+  const many = 50;
+  const advisers: WeakRef<Adviser>[] = [];
+  await Promise.all(
+    Array.from({ length: many }, async (_, at) => {
+      const adviser: Adviser = { advise: (thing) => (thing.close(), 2) };
+      advisers.push(new WeakRef(adviser));
+      // Rust refuses every second call before it reads the object.
+      if (at % 2) return assert.throws(() => service.engage(2 ** 32, adviser), { effect: "none" });
+      const client = service.engage(at, adviser);
+      assert.deepEqual(await client.firstAdvice(++lastNumber), { ok: true, value: 2 });
+      client.close();
+    }),
+  );
+  const start = performance.now();
+  for (;;) {
+    await pause(1);
+    collect();
+    const left = advisers.filter((adviser) => adviser.deref()).length;
+    // Collectors that scan the stack can take a stray word for a pointer.
+    if (left <= 2) return;
+    assert(performance.now() - start < 10_000, `${left} of ${many} dropped objects are still held`);
   }
 }
 
@@ -225,5 +292,21 @@ async function checkEveryRound(binding: Binding<LifeCycles>, rounds: number) {
       service.close();
     }
   }
+  const collect = await collector();
+  if (collect) await checkForgotten(watch, collect);
   watch.close();
+}
+
+/** Browsers and Workers let nobody collect garbage. */
+async function collector(): Promise<(() => void) | undefined> {
+  const bun = (globalThis as { Bun?: { gc(now: boolean): void } }).Bun;
+  if (bun) return () => bun.gc(true);
+  if (typeof process === "undefined" || !process.versions?.v8) return;
+  const [v8, vm] = [process.getBuiltinModule("node:v8"), process.getBuiltinModule("node:vm")];
+  try {
+    v8.setFlagsFromString("--expose-gc");
+    return vm.runInNewContext("gc") as () => void;
+  } catch {
+    return;
+  }
 }

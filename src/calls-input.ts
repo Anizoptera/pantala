@@ -326,8 +326,9 @@ export function encode(
   const lifetime = share || takes.length > 1 || object !== undefined ? "borrow" : "snapshot";
   for (const [index, crosses] of takes.entries()) {
     // A missing argument becomes null, which Rust reads as None or refuses.
-    // A function has become its number by now.
-    if (crosses === "json" || crosses === "function") json.push(args[index]);
+    // A function or an object of the caller has become its number by now.
+    if (crosses === "json" || crosses === "function" || crosses === "interface")
+      json.push(args[index]);
     else {
       // Text and single values stand beside no other kind.
       const kind = crosses as ArrayForm;

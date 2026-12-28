@@ -4,6 +4,7 @@ use std::{collections::BTreeMap, fmt::Write as _};
 
 use super::{
     Case, Class, Function, Holds, Inside, Kind, Part, Written, entry_note,
+    interface::in_java,
     words::{
         Member, codec, comment, flags, list, only, place, places, quoted, record_parts, tagging,
         tuple,
@@ -66,7 +67,7 @@ const KEYWORDS: [&str; 53] = [
     "volatile",
     "while",
 ];
-fn word(name: &str) -> String {
+pub(super) fn word(name: &str) -> String {
     if KEYWORDS.contains(&name) {
         format!("{name}_")
     } else {
@@ -75,7 +76,7 @@ fn word(name: &str) -> String {
 }
 
 /// The type where it may also be a primitive.
-fn plain(kind: &Kind) -> String {
+pub(super) fn plain(kind: &Kind) -> String {
     match kind {
         Kind::Truth => "boolean".to_owned(),
         Kind::Number(name) => match *name {
@@ -138,7 +139,7 @@ fn boxed(kind: &Kind) -> String {
 }
 
 /// A class that contains itself is not there yet while its codec is made.
-fn lazy(name: &str) -> String {
+pub(super) fn lazy(name: &str) -> String {
     format!(
         "new nativeboundary.Codecs.Later<{name}>() {{ @Override protected nativeboundary.Codec<{name}> whole() {{ return {name}.CODEC; }} }}"
     )
@@ -227,7 +228,7 @@ fn codec_of(name: &str, base: &str, arguments: &str, members: &[Member]) -> Stri
     )
 }
 
-fn index_cast(index: &mut usize, kind: &Kind, from: &str) -> String {
+pub(super) fn index_cast(index: &mut usize, kind: &Kind, from: &str) -> String {
     *index += 1;
     match boxed(kind).as_str() {
         "Object" => format!("{from}[{}]", *index - 1),
@@ -291,6 +292,7 @@ fn class(class: &Class) -> String {
             constants_enum(name, &docs, &constants, "numbered", &wires)
         }
         Holds::Choice(how, cases) => choice(name, &docs, how, cases),
+        Holds::Interface(wanted) => in_java(name, &docs, wanted),
     }
 }
 

@@ -8,7 +8,7 @@ final class Numbers {
    * beside an older npm package or jar. The library therefore says its number when it is opened,
    * and the runtime expects its own.
    */
-  static final int PROTOCOL = 11;
+  static final int PROTOCOL = 12;
   /**
    * The low bits of the first argument name a function or one of the requests below. The rest name
    * the port, or zero for a call that needs none.
@@ -59,6 +59,10 @@ final class Numbers {
   static final int ASKED = 2;
   /** First byte of an event: cancelled work has ended. */
   static final int STOPPED = 3;
+  /** First byte of an event: Rust dropped an object of the caller. Names its first function. */
+  static final int FORGOTTEN = 4;
+  /** First byte of an event: nobody waits for the answer to a question any more. */
+  static final int WITHDRAWN = 5;
   /** Status of an answer: the function returned. Without it, it threw. */
   static final int ANSWERED = 1;
   /** Beside the status of an answer: reply with the next event, and wait a moment for it. */
