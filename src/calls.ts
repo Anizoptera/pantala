@@ -350,8 +350,8 @@ export function openService<T extends object>(
     /** Every call that gets past this has to reach `ended`. */
     function letIn(signal?: Withdrawal) {
       if (!poll) requireOpen();
-      // Objects and stream readers can outlive the grant and bypass the service facade.
-      if (identify) requireAccess(authorize);
+      // `call` asks again before it enters. A later call can wait long for that, so refuse it now.
+      if (form.later) requireAccess(authorize);
       stillWanted(signal);
       accepted++;
     }

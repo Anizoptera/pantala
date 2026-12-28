@@ -82,6 +82,8 @@ function fileAccess(file: string, system = false) {
   }
   return {
     canInspect,
+    // A call spends half a microsecond on this. Status objects kept from an earlier question do not
+    // replace it: they miss a revocation of everything if the grant named a file.
     ...(deno && {
       authorize: () => deno.permissions.querySync({ name: "ffi", path: file }).state === "granted",
       canCallback: () => deno.permissions.querySync({ name: "ffi" }).state === "granted",

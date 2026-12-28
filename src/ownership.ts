@@ -36,9 +36,12 @@ export function requireAccess(authorize: Owner<object>["authorize"]) {
 // without charging each call for reservations it will never need.
 export function exposeCached<T extends object>(owner: Owner<T>): T {
   const view = newView<T>();
+  const state = serviceState.get(owner.methods);
+  // A generated service asks itself, right before it enters. Asking takes longer than many calls.
+  const authorize = state ? undefined : owner.authorize;
   eachMethod(owner.methods, (place, method) => {
     view.put(place, function (...args: unknown[]) {
-      requireAccess(owner.authorize);
+      requireAccess(authorize);
       try {
         const result: unknown = Reflect.apply(method, owner.methods, args);
         if (isPromise(result) && !owner.later) pendingWork(result, () => owner);
@@ -49,7 +52,6 @@ export function exposeCached<T extends object>(owner: Owner<T>): T {
     });
   });
   const cached = view.done();
-  const state = serviceState.get(owner.methods);
   if (state) serviceState.set(cached, state);
   return cached;
 }
@@ -90,7 +92,8 @@ export function exposeFresh<T extends object>(owner: Owner<T>): T & Closable {
   eachMethod(owner.methods, (place, fn) => {
     const slot = live!.calls.push(fn) - 1;
     view.put(place, function (...args: unknown[]) {
-      if (live) requireAccess(live.owner.authorize);
+      // A generated service asks itself, right before it enters.
+      if (live && !countsAdmissions) requireAccess(live.owner.authorize);
       // Asking for the grant can close the service.
       if (!live) throw withEffect(new Error("Binding closed. Open a new service."), "none");
       try {
