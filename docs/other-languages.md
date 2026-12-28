@@ -158,7 +158,7 @@ Diplomat plans a Java generator and has none. Its Kotlin generator is experiment
 - **Threads.** The generator declares every passed trait safe to use from any thread. Nothing checks the Kotlin object behind it.
 - **Do not copy** [reading a list of texts](https://github.com/rust-diplomat/diplomat/blob/20f6243e/tool/templates/kotlin/init.kt.jinja#L516-L536): it counts from 0 to the length inclusive and reads one entry past the end. Making an iterator also takes its first item at once.
 
-Open: whether Android, which lacks `java.lang.foreign`, has to be served.
+Open: whether Android has to be served. It lacks `java.lang.foreign`, so only JNA or JNI reach Rust there. Apps on Android already do this through UniFFI, which uses JNA, and through JNI written by hand.
 
 ## Before you call a pair covered
 
