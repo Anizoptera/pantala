@@ -1,5 +1,5 @@
 // Checks the real compiler. Put this file beside a package.blood that names the package "crash" and
-// lists `ffi: Ffi { symbols: ["crash_*"] }`. Then run
+// lists `ffi: Ffi { symbols: ["crash_*", "@indirect"] }`. Then run
 //   blood build crash --emit cdylib -o libcrash.dylib
 // and pass the library to scripts/blood-client.mts, installed outside this repository.
 namespace crash
@@ -34,4 +34,18 @@ pub fn heap(count: u64) -> u64 {
     }
     assert values.len() != 13
     values.len()
+}
+
+priv extern service Listener {
+    @indirect fn tell(listen: u64, value: i32) -> i32
+}
+
+/// The caller's function can call this library again before the division crashes.
+@export("crash_ask")
+pub fn ask(value: i32, divisor: i32, listen: std.ffi.CFn<fn(i32) -> i32>) -> i32 {
+    provide { std.Unsafe } {
+        provide { Listener } {
+            Listener.tell(std.ffi.CFn.raw(listen), value) / divisor
+        }
+    }
 }

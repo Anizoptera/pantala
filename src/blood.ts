@@ -20,12 +20,16 @@ import { moduleBinding, type WasmInstance } from "./wasm";
 /** A function a Blood library marks with `@export`. */
 export type BloodFunction = {
   readonly symbol?: string;
-  readonly args: readonly Exclude<CArgument, CCallback>[];
+  readonly args: readonly CArgument[];
   /** A `cstring` is copied. The library still owns the original. */
   readonly returns: CFunction["returns"];
   readonly later?: never;
 };
 export type BloodDeclarations = Readonly<Record<string, BloodFunction>>;
+/** A module reaches only functions it imports, and Blood exports no table to add others to. */
+export type BloodModuleDeclarations = Readonly<
+  Record<string, BloodFunction & { readonly args: readonly Exclude<CArgument, CCallback>[] }>
+>;
 
 /** The function started and crashed. What it did before that stays done. */
 export interface BloodCrash extends Error {
@@ -45,7 +49,7 @@ const runtime = {
 
 // A getter can change the ABI even between two reads during construction.
 // Check the same private argument list that dispatch will use.
-function captureFunctions(declarations: BloodDeclarations) {
+function captureFunctions(declarations: BloodDeclarations, module: boolean) {
   const signatures = new Map<string, BloodFunction>();
   return Object.entries(declarations).map(([name, form]) => {
     const args = [...form.args];
@@ -61,12 +65,16 @@ function captureFunctions(declarations: BloodDeclarations) {
     if (name === "close" || name === "then")
       throw new TypeError("Use another method name and set symbol to " + name + ".");
     // Blood keeps the record of a crash on the thread that ran the call. A `later` call runs on
-    // another thread, and a callback can enter the library again and erase the record.
-    if (form.later || args.some((type) => typeof type === "object" && "callback" in type))
+    // another thread, where nobody could read it.
+    if (form.later)
       throw new TypeError(
-        "Blood functions take no `later` and no callbacks. To keep the event loop free, open the library in a Worker and call " +
+        "Blood functions take no `later`. To keep the event loop free, open the library in a Worker and call " +
           name +
           " there.",
+      );
+    if (module && args.some(isCallback))
+      throw new TypeError(
+        name + " takes a callback, which only a native Blood library can call. Use `bloodLibrary`.",
       );
     // Wasm checks one signature per export. An alias must never replace
     // another method's validation, even when both accept JS numbers.
@@ -75,13 +83,26 @@ function captureFunctions(declarations: BloodDeclarations) {
       previous &&
       (returns !== previous.returns ||
         args.length !== previous.args.length ||
-        args.some((type, i) => type !== previous.args[i]))
+        args.some((type, i) => !sameArgument(type, previous.args[i]!)))
     )
       throw new TypeError("Use one Blood signature for " + symbol + ".");
     const captured = { args, returns, symbol };
     signatures.set(symbol, captured);
     return [name, captured] as const;
   });
+}
+
+const isCallback = (type: CArgument): type is CCallback =>
+  typeof type === "object" && "callback" in type;
+
+/** Two declarations of one callback are two objects. */
+function sameArgument(one: CArgument, other: CArgument) {
+  if (!isCallback(one) || !isCallback(other)) return one === other;
+  return (
+    one.returns === other.returns &&
+    one.callback.length === other.callback.length &&
+    one.callback.every((type, i) => type === other.callback[i])
+  );
 }
 
 /**
@@ -92,7 +113,7 @@ export function bloodLibrary<const D extends BloodDeclarations>(
   file: string,
   declarations: D,
 ): Binding<CLibrary<D>> {
-  const functions = captureFunctions(declarations);
+  const functions = captureFunctions(declarations, false);
   const library = cLibrary(file, { ...Object.fromEntries(functions), ...runtime });
   return adapted(library, (exports, release) => {
     const calls = exports as CLibrary<typeof runtime> &
@@ -104,10 +125,20 @@ export function bloodLibrary<const D extends BloodDeclarations>(
     for (const [name] of functions) {
       const call = calls[name]!;
       methods[name] = (...args: never[]) => {
-        const answer = call(...args);
-        // Read before anything else enters the library. The next normal return erases it.
+        let answer: unknown;
+        let failure: { cause: unknown } | undefined;
+        try {
+          answer = call(...args);
+        } catch (cause) {
+          // A refused call left the record of an earlier one in place.
+          if ((cause as { effect?: unknown }).effect === "none") throw cause;
+          failure = { cause };
+        }
+        // Read before anything else enters the library. The next normal return erases it. A callback
+        // can enter too, but only before this call wrote or erased the record at its own end.
         const code = calls.blood_last_trap_code();
-        if (code) throw crash(name, code, calls.blood_last_trap_msg());
+        if (code) throw crash(name, code, calls.blood_last_trap_msg(), failure?.cause);
+        if (failure) throw failure.cause;
         return answer;
       };
     }
@@ -182,12 +213,12 @@ function fromModule(type: Scalar, raw: number | bigint) {
  * `bloodLibrary` and gives the same methods, so `prefer(bloodLibrary(..), bloodModule(..))` offers
  * both builds. Bytes are copied in and back, because a module reaches only its own memory.
  */
-export function bloodModule<const D extends BloodDeclarations>(
+export function bloodModule<const D extends BloodModuleDeclarations>(
   source: WasmSource | (() => WasmSource),
   declarations: D,
 ): Binding<CLibrary<D>> {
   const required: Record<string, WasmSignature> = Object.create(null);
-  const functions = captureFunctions(declarations);
+  const functions = captureFunctions(declarations, true);
   for (const [name, { symbol, args, returns }] of functions)
     required[symbol] ??= {
       parameters: args.flatMap((type) =>

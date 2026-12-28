@@ -248,12 +248,13 @@ opened.value.crash_divide(0, 3); // 0
 opened.value.crash_divide(1, 0); // throws, effect: "uncertain", code: 2
 ```
 
-Copy the declarations from the header Blood writes. They follow the same rules as [a C library](#call-a-c-library), and a slice `[u8]` is `bytes+usize`. After a crash, whatever the function already changed stays changed, and the next call works.
+Copy the declarations from the header Blood writes. Nothing can check them, and a wrong one can corrupt memory. They follow the same rules as [a C library](#call-a-c-library), and a slice `[u8]` is `bytes+usize`. After a crash, whatever the function already changed stays changed, and the next call works.
 
 - **Both builds capture the declaration when you create the binding.** Set `symbol` to call an export under a different method name. Give every alias of that export the same signature. Keep the runtime's thread, allocator and crash functions out of the declarations. Create a new binding to change a signature.
 - **Wasm memory.** Overlapping byte views of the same buffer see one another's writes. Changes are copied back even after a trap. A returned `cstring` must be valid UTF-8 ending in a zero byte. Invalid text loses the answer after the call ran.
 - **Wasm traps.** Open a fresh instance after a trap in the allocator, the function or cleanup. An allocation failure before function entry has `effect: "none"`. A release failure after the call has `effect: "uncertain"`. Do not repeat that call blindly.
-- **No `later` and no callbacks.** The note stays on the thread that ran the call, and a nested call can erase it. For long work open the library in a `Worker`.
+- **Callbacks.** A `CFn` parameter takes a callback as [C does](#call-a-c-library), in a native library only. The function may call the library again. Each call reports its own crash, and if your function threw before that, the crash carries it as its `cause`. Passing `null` for a plain `CFn` is a crash.
+- **No `later`.** The note stays on the thread that ran the call. For long work open the library in a `Worker`.
 - **Keep the default runtime names.** A library built with `--rt-prefix` does not open.
 - **Some crashes still end the process,** for example a second crash while Blood cleans up after the first.
 - **[Compiler check](docs/compatibility.md#blood).** Blood 0.0.25 native and Wasm on macOS arm64, on Bun, Node.js and Deno. The installed check keeps the capped 0.0.23 module to test memory reuse.

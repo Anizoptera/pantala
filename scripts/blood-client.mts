@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { isMainThread, Worker } from "node:worker_threads";
 import { readFileSync } from "node:fs";
 import { openService, prefer } from "native-boundary/binding";
-import { bloodLibrary, bloodModule } from "native-boundary/blood";
+import { bloodLibrary, bloodModule, type BloodCrash } from "native-boundary/blood";
 import { checkBloodModule, crashed, declarations } from "./blood-module-client.mts";
 
 // A host can end quietly while something is still awaited. Only the last line clears this.
@@ -62,12 +62,47 @@ const guarded = bloodLibrary(file, {
 });
 // @ts-expect-error A call on another thread would lose the record.
 assert.throws(() => bloodLibrary(file, { crash_half: { ...half, later: true } }), /Worker/);
-const callback = { callback: ["i32"], returns: "void" } as const;
-assert.throws(
-  // @ts-expect-error A callback can enter the library again and erase the record.
-  () => bloodLibrary(file, { crash_half: { args: [callback], returns: "f64" } }),
-  /Worker/,
+
+// A caller's function runs between the start of a call and its end, and can crash the library itself.
+const listener = { callback: ["i32"], returns: "i32", failure: 0 } as const;
+const asking = { crash_ask: { args: ["i32", "i32", listener], returns: "i32" } } as const;
+const listening = await openService(bloodLibrary(file, { ...declarations, ...asking }));
+if (!listening.ok) throw new AggregateError(listening.error.causes, listening.error.message);
+const { crash_ask: ask, crash_divide: divide, crash_heap: heap } = listening.value;
+assert.equal(
+  ask(8, 3, (value) => value + 1),
+  3,
 );
+const inner: BloodCrash[] = [];
+function crashInside(value: number) {
+  inner.push(crashed(() => heap(13n)));
+  return value;
+}
+// The outer call reports its own end, never the crash its function already handled.
+assert.equal(ask(8, 2, crashInside), 4);
+assert.equal(crashed(() => ask(8, 0, crashInside)).code, 2);
+assert.equal(inner.length, 2);
+assert(inner.every(({ code }) => code === 9));
+const thrown = new Error("the listener failed");
+function failing(): never {
+  throw thrown;
+}
+const failed = crashed(() => ask(8, 2, failing));
+assert.equal(failed.effect, "uncertain");
+assert.equal(failed.cause, thrown);
+assert(!("code" in failed));
+// Both went wrong, so the caller learns of both.
+const both = crashed(() => ask(8, 0, failing));
+assert.equal(both.code, 2);
+assert.equal((both.cause as Error).cause, thrown);
+// The record of the last crash is still there. A refused call never ran and must not show it.
+// @ts-expect-error Text is no number.
+const refusedCall = crashed(() => divide("8", 2));
+assert.equal(refusedCall.effect, "none");
+assert(!("code" in refusedCall));
+listening.value.close();
+// @ts-expect-error A module can only reach functions it imports.
+assert.throws(() => bloodModule(new Uint8Array(), asking), /callback/);
 
 // The other build of the same library. It takes the same declarations and stands in for the first.
 const build = readFileSync(moduleFile);

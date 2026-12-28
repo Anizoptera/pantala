@@ -140,7 +140,7 @@ Kotlin ran only for numbers and a long reply, with the same classes as Java.
 
 **Rust calls Java or Kotlin** once Java has passed a function in, as above. Starting from Rust needs JNI and is open.
 
-**For Blood,** an `extern service` names each C symbol and the package lists them under `ffi`. Read [its guide](https://github.com/anomalyco/blood/blob/v0.0.25/docs/guide/ffi.md) for the version in use, because the language changes often. If Rust keeps an address, Blood may free the memory after its last use. `defer keep(v)` holds it to the end of the block. A callback of a dependency must be allowed under `allow_callbacks`. [`blood.ts`](../src/blood.ts) handles crash records and threads for JavaScript. It refuses callbacks, because one that enters the library again can erase the record of a crash.
+**For Blood,** an `extern service` names each C symbol and the package lists them under `ffi`. Read [its guide](https://github.com/anomalyco/blood/blob/v0.0.25/docs/guide/ffi.md) for the version in use, because the language changes often. If Rust keeps an address, Blood may free the memory after its last use. `defer keep(v)` holds it to the end of the block. A callback of a dependency must be allowed under `allow_callbacks`. [`blood.ts`](../src/blood.ts) handles crash records and threads for JavaScript. A callback may enter the library again: the record then belongs to the call that ends last.
 
 ## Ways to call from Kotlin or Java
 

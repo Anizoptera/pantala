@@ -43,3 +43,9 @@ uint64_t crash_heap(uint64_t count) {
   done();
   return count;
 }
+int32_t crash_ask(int32_t value, int32_t divisor, int32_t (*listen)(int32_t)) {
+  int32_t answer = listen(value);
+  if (divisor == 0) return crash(2, "trap: division_by_zero");
+  done();
+  return answer / divisor;
+}
