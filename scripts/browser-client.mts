@@ -4,7 +4,9 @@ import { checkBridgeShapes } from "./bridge-shapes-client.mts";
 import { checkEveryEnding } from "./every-ending.mts";
 // @ts-ignore The import exists only there.
 import { lifeCycles } from "./lifeCycles.ts";
-import { offerBuilds } from "native-boundary/binding";
+// @ts-ignore The import exists only there.
+import { wordTools } from "./wordTools.ts";
+import { offerBuilds, statelessService, wasmCalls } from "native-boundary/binding";
 import type { WasmSource } from "native-boundary/binding";
 
 // A response still on its way is no module, and neither are bytes that lost their view.
@@ -28,6 +30,11 @@ export async function checkWithoutServer(service: WasmSource, blood: WasmSource)
     }),
     10,
   );
+  // Rust built for `wasm32-wasip1` has a clock and random numbers here too.
+  const machine = () => statelessService(wordTools, wasmCalls(service, wordTools)).machine();
+  const [first, second] = [machine(), machine()];
+  if (!first || !second || first[1] === second[1] || Math.abs(Date.now() - first[0]) > 60_000)
+    throw new Error("Rust found no clock or random numbers: " + first + " and " + second);
   await checkBloodModule(blood, "/crash.so");
   return "passed";
 }

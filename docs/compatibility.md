@@ -36,6 +36,8 @@ Nothing can check a C declaration against the library. For Rust use a generated 
 
 Generated services run on Bun, Node.js, Deno, in browsers and in Cloudflare Workers from the same table. Modules written by hand go through `wasmBinding`, in both directions. The byte reader checks signatures and links imported memory against its declared limits and sharing without running startup. A compiled module exposes names and kinds, so an import or export that confuses memory and a function still leaves the next build available.
 
+A generated service answers the system calls that the standard library of Rust makes on `wasm32-wasip1` (`wasi_snapshot_preview1`). It has a clock, random bytes, standard output and error. Every other call answers that it is unsupported, so a library that could open a file still runs. The installed check runs the whole service client with both targets on Bun, Node.js and Deno.
+
 The [module client](../scripts/wasm-client.mts) settles signatures, shared memory, growth, traps and withdrawal on each server. The [browser client](../scripts/browser-client.mts) runs in the installed browsers and in `workerd`. A check that finds no browser prints which one it did not run.
 
 ## Blood
@@ -83,6 +85,8 @@ A reference shows what callers need. It never makes its interface a requirement.
 | UTF-16 text (Koffi `str16`) | For a little-endian terminated input use `bytes` with `Buffer.from(text + "\0", "utf16le")` | Counts are in units. C stops at the first zero. `copyMemory` reads returned text and its owner frees it. Windows is untested. | nothing to run |
 | Variadic C functions (Koffi) | One declaration per list of extra arguments, `"..."` before them. For floats export a Rust function around the call | On x64 C wants the number of floats in a register, and no runtime promises to set it. The Rust compiler does. | [`gather`](../scripts/c-client.mts), `printNumbers` |
 | `errno` beside the answer (node-ffi-rs) or from a second call (Koffi) | `errno: true` on Bun. Elsewhere a Rust function around the call that returns both | A second call read a wrong one 6 times in 400,000 on Bun 1.5.0, and never on Node 26.15.1 or Deno 2.9.9 (macOS arm64). Only capture on the calling thread before intervening work preserves the pair. | `accessError`, [`closeFile`](../scripts/c-client.mts) |
+| WASI files and threads (napi-rs through [emnapi](https://github.com/toyobayashi/emnapi)) | Refused inside the module, call by call | A browser has no files, and threads need shared memory, which a page only gets with special headers. Open one instance per worker, or use the native build. | `machine` |
+| Components for `wasm32-wasip2` ([jco](https://github.com/bytecodealliance/jco)) | Build the same crate for `wasm32-wasip1` | No JavaScript engine runs a component by itself. It has to be translated first. | nothing to run |
 | Bindings for other languages and schema formats (UniFFI, Specta) | TypeScript only | Outside the [HLD](../HLD.md). | nothing to run |
 | Symbols, `this`, property descriptors, evaluating code (napi-rs, Neon) | Refused | They name things of one JavaScript engine. A value crosses, never the engine. | nothing to run |
 
@@ -97,7 +101,7 @@ Use the [consumer trials](measurements.md#consumer-trials) to choose the compari
 Check which code the caller actually loads before substituting the archive.
 
 - Service imports a vendored binding and pins Rust separately. Verify both and regenerate the joined tables.
-- The UUID bridge uses an older binding with local FFI and addon adapters. Its Wasm worker uses wasm-bindgen. Exercise that path separately.
+- The UUID bridge uses an older binding with local FFI and addon adapters. Its Wasm worker uses wasm-bindgen for the clock and random numbers, which a generated service has on `wasm32-wasip1`. Exercise that path separately.
 - The terminal lab uses generated Bun symbols directly. The recovering parser has its own FFI adapter and cancellation handles. A comparison in an isolated copy proves neither switched.
 - The Inspector and number codec use Bun FFI directly. Their workspace generates contracts with ts-rs. System calls uses a process-wide callback pair and releases each source on its cancellation receipt.
 

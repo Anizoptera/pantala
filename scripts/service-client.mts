@@ -1254,6 +1254,27 @@ async function routeOf(binding: Parameters<typeof openService>[0]) {
   assert.equal(await routeOf(portable), "Wasm");
   assert.equal(await routeOf(portable), "Wasm");
   assert.equal(reads, 1);
+  // Rust built for `wasm32-wasip1` reaches the clock, random bytes and the console by itself.
+  const system = moduleBytes.includes("wasi_snapshot_preview1");
+  const { log, error } = console;
+  const said: unknown[] = [];
+  console.log = console.error = (...line: unknown[]) => void said.push(...line);
+  try {
+    const [first, second] = [portable, portable].map((binding) =>
+      statelessService(wordTools, binding).machine(),
+    );
+    assert.equal(Boolean(first && second), system);
+    if (first && second) {
+      assert(Math.abs(Date.now() - first[0]) < 60_000);
+      assert.notEqual(first[1], second[1]);
+      assert(first[2]);
+      // Nobody gave it a folder, so there is nothing to find.
+      assert.equal(first[3], "entity not found");
+      assert.deepEqual(said.slice(0, 3), ["half ü line", "and another", "said"]);
+    }
+  } finally {
+    Object.assign(console, { log, error });
+  }
   // One composed binding keeps every route for each call.
   const words = statelessService(wordTools, portable);
   assert.throws(() => words.countWords("stop"));

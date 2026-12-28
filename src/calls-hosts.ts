@@ -11,6 +11,7 @@ import type { Entry } from "./calls-wire";
 import { explained } from "./explained";
 import { addon, hasNativeLoader, library, nativeAccess, prepareLibrary } from "./native";
 import type { NativeSymbols, OpenLibrary } from "./native";
+import { systemCalls } from "./wasi";
 import { moduleBinding } from "./wasm";
 
 // Close after the running callback returned. A host may still be inside the one being closed.
@@ -177,25 +178,39 @@ export function wasmCallsBinding<T extends object>(
     call: () => performance.now(),
   } as const;
   const modules = partsOf(table);
+  // Set while Rust runs, like `running`.
+  let reachable: { readonly buffer: ArrayBuffer } | undefined;
   return moduleBinding(
     source,
     Object.fromEntries(modules.map(({ symbol }) => [symbol, signature])),
-    { native_boundary: { invoke, now } },
+    {
+      native_boundary: { invoke, now },
+      wasi_snapshot_preview1: systemCalls(() => {
+        if (!reachable) throw new Error("The module asked for the system while it was made.");
+        return reachable;
+      }),
+    },
     (_, instance, exports, guard) => {
       const { memory } = instance;
       if (!memory) throw explained("The module does not export its memory.");
       const entries = modules.map(({ symbol }) => entryOf(exports, symbol));
-      const raw = checkedEntry(table, entries, 0);
       let own: PortHooks["invoke"] | undefined;
-      const entry: Entry = (call, from, length, to, capacity) => {
-        const outer = running;
+      function entered<A>(work: () => A): A {
+        const outer = { running, reachable };
         running = own;
+        reachable = memory;
         try {
-          return guard(() => raw(call, from, length, to, capacity));
+          return guard(work);
         } finally {
-          running = outer;
+          ({ running, reachable } = outer);
         }
-      };
+      }
+      const { _initialize: initialize } = exports;
+      // Rust for `wasm32-wasip1` leaves its constructors to whoever makes the instance.
+      if (typeof initialize === "function") entered(() => initialize());
+      const raw = entered(() => checkedEntry(table, entries, 0));
+      const entry: Entry = (call, from, length, to, capacity) =>
+        entered(() => raw(call, from, length, to, capacity));
       const service = openService(table, wasmLanes(entry, memory), (hooks) => {
         own = hooks.invoke;
         return wasmPort(hooks);

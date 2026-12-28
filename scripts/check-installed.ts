@@ -49,6 +49,7 @@ try {
   const withheldClient = join(dir, "withheld-client.mts");
   const serviceExact = join(dir, "service-exact." + suffix);
   const serviceWasm = join(dir, "service.wasm");
+  const serviceWasi = join(dir, "service-wasi.wasm");
   const serviceClient = join(dir, "service-client.mts");
   const permissions = join(dir, "worker-permission.mts");
   const idleClient = join(dir, "idle-client.mts");
@@ -85,6 +86,7 @@ try {
     copyFile("scripts/crash.wasm", bloodModule),
     $`${cc} -shared -fPIC -O1 -Wall -Werror scripts/blood.c -o ${blood}`,
     $`${cc} -shared -fPIC -O1 -Wall -Werror scripts/shapes.c -o ${shapes}`,
+    // Each host runs the service client with both Wasm targets below.
     // One Cargo call at a time, or each waits for the other's build lock.
     (async () => {
       const example = [
@@ -122,7 +124,8 @@ try {
       const exact = "serde_json/arbitrary_precision,serde_json/preserve_order";
       await copyFile(await build(["--features", exact]), serviceExact);
       await copyFile(await build(["--target", "wasm32-unknown-unknown"]), serviceWasm);
-      await checkDisclosure(dir, [service, serviceWasm]);
+      await copyFile(await build(["--target", "wasm32-wasip1"]), serviceWasi);
+      await checkDisclosure(dir, [service, serviceWasm, serviceWasi]);
     })(),
     Bun.write(
       join(dir, "package.json"),
@@ -183,20 +186,20 @@ try {
     $`node ${bloodClient} ${blood} ${shapes} ${bloodModule}`,
     // It reads the crash message through a pointer, which Deno grants only for every library.
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi --allow-read ${bloodClient} ${blood} ${shapes} ${bloodModule}`,
-    checkServerless(dir, installed, serviceWasm),
+    checkServerless(dir, installed, serviceWasi),
     requireEnd(["bun", idleClient, service]),
     requireEnd(["node", idleClient, service]),
     requireEnd(["node", ...restricted, "--allow-ffi", "--allow-worker", idleClient, service]),
     requireEnd(["deno", "run", ...isolated, `--allow-ffi=${service}`, idleClient, service]),
     $`bun ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
-    $`bun ${serviceClient} ${serviceExact} ${serviceWasm} ${serviceAddon}`,
+    $`bun ${serviceClient} ${serviceExact} ${serviceWasi} ${serviceAddon}`,
     $`node ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     // Records must arrive where making code from text is forbidden.
     // Eval workers inherit the launcher's input mode. Keep the restricted client in ESM.
-    $`cd ${dir} && node --disallow-code-generation-from-strings --input-type=module -e 'import "./service-client.mts"' ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
+    $`cd ${dir} && node --disallow-code-generation-from-strings --input-type=module -e 'import "./service-client.mts"' ${serviceClient} ${service} ${serviceWasi} ${serviceAddon}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${serviceWasm} --allow-ffi=${service} ${serviceClient} ${service} ${serviceWasm}`,
     // The choice law installs a broken addon beside this disposable library.
-    $`deno run ${isolated} --allow-read --allow-ffi --allow-write=${dir} ${serviceClient} ${builds}`,
+    $`deno run ${isolated} --allow-read --allow-ffi --allow-write=${dir} ${serviceClient} ${service} ${serviceWasi} ${serviceAddon}`,
   ]);
   await withoutSurvivors(dir, clients);
 } finally {

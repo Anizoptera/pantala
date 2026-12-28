@@ -37,7 +37,7 @@ RUN --mount=type=tmpfs,target=/cache BUN_INSTALL_CACHE_DIR=/cache bun install --
 
 FROM rust:${rust}-slim-bookworm AS target
 FROM --platform=$BUILDPLATFORM rust:${rust}-slim-bookworm AS compiler
-RUN rustup target add wasm32-unknown-unknown
+RUN rustup target add wasm32-unknown-unknown wasm32-wasip1
 # together.ts names and ends hanging clients with pgrep and pkill.
 RUN apt-get update && apt-get install -y --no-install-recommends procps && rm -rf /var/lib/apt/lists/*
 
@@ -96,7 +96,7 @@ if [ ! -f "$CARGO_HOME/sources" ]; then
   mkdir "$CARGO_HOME"
   echo "$sources" > "$CARGO_HOME/sources"
 elif [[ "$sources" != "$(< "$CARGO_HOME/sources")" ]]; then
-  (cd rust && cargo clean --locked --workspace --target wasm32-unknown-unknown \${CARGO_BUILD_TARGET:+--target $CARGO_BUILD_TARGET})
+  (cd rust && cargo clean --locked --workspace --target wasm32-unknown-unknown --target wasm32-wasip1 \${CARGO_BUILD_TARGET:+--target $CARGO_BUILD_TARGET})
   echo "$sources" > "$CARGO_HOME/sources"
 fi
 bun run check:installed

@@ -474,6 +474,31 @@ pub mod word_tools {
         words.max_by_key(|word| word.len()).map(str::to_owned)
     }
 
+    /// What Rust alone learns of the machine: the time in milliseconds, a random number, the pause
+    /// a clock measured, and why there is no file. Nothing where Rust has no system to ask.
+    pub fn machine() -> Option<(u64, String, bool, String)> {
+        if cfg!(all(target_family = "wasm", target_os = "unknown")) {
+            return None;
+        }
+        use std::{hash, time};
+        let begun = time::Instant::now();
+        let since = time::SystemTime::now().duration_since(time::UNIX_EPOCH);
+        let random = hash::BuildHasher::hash_one(&hash::RandomState::new(), 0);
+        let missing = std::fs::read("/nowhere/at all").expect_err("nobody made it");
+        #[cfg(target_family = "wasm")]
+        {
+            eprint!("half ü ");
+            eprintln!("line\nand another");
+            println!("said");
+        }
+        Some((
+            since.expect("after 1970").as_millis() as u64,
+            random.to_string(),
+            begun.elapsed() < time::Duration::from_secs(60),
+            missing.kind().to_string(),
+        ))
+    }
+
     /// Which build answered.
     pub fn build() -> &'static str {
         std::env::consts::FAMILY
