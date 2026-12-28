@@ -61,10 +61,15 @@ One Rust service answers all three languages. [check-java](../scripts/check-java
 | | Ran with every check passing, read 2026-12-28 |
 |---|---|
 | JVM on macOS arm64 | Java 17, 21 and 25 through JNI and JNA, `java.lang.foreign` on 25, Kotlin through all three, JNI with `-Xcheck:jni` |
+| JVM on Linux arm64 | Java 17 and 25 as on macOS, and started by Rust, in [check-linux](../scripts/check-linux.ts) |
+| JVM on Windows 10 x64 | Java 17, 21 and 25, Java and Kotlin through JNI and JNA, JNI with `-Xcheck:jni`. The library was built for `x86_64-pc-windows-gnu`. No check repeats this |
 | Android emulators, arm64 | Versions 6, 7, 11, 12, 16 and 17, and 17 with memory pages of 16 KB. Java through JNI and JNA, Kotlin through JNI. Each as compiled and shrunk with R8 |
-| Java inside a Rust program | Java 17, 21 and 25 on macOS arm64 |
+| Android 17 phone, arm64 | Java through JNI and JNA, Kotlin through JNI, as compiled and shrunk |
+| Java inside a Rust program | Java 17, 21 and 25 on macOS arm64 and Windows 10 x64 |
 
-Not run: Java on Linux and Windows, Android on x86-64 and 32-bit processors, a real phone, Java 8 to 16, `java.lang.foreign` on Java 22 to 24, and virtual threads on Android 17, whose own class fails when started this way. The archive is compiled for Java 8.
+Not run: Android on x86-64 and 32-bit processors, a library built with MSVC, Windows on ARM, Java 8 to 16, `java.lang.foreign` on Java 22 to 24, and virtual threads on Android 17, whose own class fails when started this way. The archive is compiled for Java 8.
+
+**`java.lang.foreign` is refused on Windows.** Java 22, 24, 25, 26 and 27 ended the program inside `jvm.dll` in 26 of 30 runs in which many threads passed functions to Rust, read 2026-12-28. JNI and JNA pass the same runs. The cause is unknown. There a library needs the feature `java`, or the program needs JNA.
 
 These are refused, or arrive in another form:
 
