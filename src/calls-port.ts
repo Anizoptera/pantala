@@ -27,11 +27,16 @@ function resetTurn() {
   remaining = MAX_CHECKS;
 }
 
+// Work that began with an I/O event is followed by immediates before any timer. A budget renewed
+// there would let a second turn join the first. One more round lets due timers run in between.
+const turnEnded =
+  typeof setImmediate === "function" ? () => void setImmediate(resetTurn) : resetTurn;
+
 export function turnSpent(readingColumns: boolean) {
   const now = performance.now();
   if (started === undefined) {
     started = now;
-    nextTurn(resetTurn);
+    nextTurn(turnEnded);
   }
   // Once a reply is ready, a sibling must not reclaim the longer slice
   // for another indivisible poll before that reply can resume.

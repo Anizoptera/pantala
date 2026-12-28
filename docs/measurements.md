@@ -94,6 +94,7 @@ About half of the second row is the host loading the library. Subtract the frame
 **Delivery.** Without a budget 2,000 answers of 200 rows blocked for 61 ms on Bun, 120 on Node and 99 on Deno. Now all ports of a thread share 2 ms per turn.
 
 - Once a column reply is being decoded the turn shrinks to 0.5 ms where `setImmediate` exists. With two replies of 10,000 rows the longest gap fell from 5.1 to 2.5 ms on the Bun addon and from 4.4 to 1.7 on the Node addon. Both answers together came later on Node FFI, 16.6 instead of 10.9 ms. With timers alone each further halving multiplies the total, so pages keep 2 ms.
+- A turn that began with an I/O event is followed by immediates before any timer. A budget renewed there let two turns join: 20,000 questions held the thread for up to 4.1 ms. Renewed one round later, 2.2 to 3.2 ms, with the same total.
 - A sibling port must not start a poll at the old length. Sharing the shorter turn cut the most CPU in one turn on Bun Wasm from 3.81 to 2.35 ms.
 - A Worker can hold its clock still until I/O. A limit of 2,048 steps per turn let a 1 ms timer run after 1,024 callbacks there. Half of it cost a quarter more time in total.
 
