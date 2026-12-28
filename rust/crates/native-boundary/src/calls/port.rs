@@ -7,9 +7,13 @@ use std::{
     collections::{HashMap, HashSet, VecDeque},
     future::Future,
     pin::Pin,
-    sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak},
+    sync::{
+        Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak,
+        atomic::{AtomicBool, AtomicU32, Ordering},
+    },
     task::{Context, Poll, Waker},
     thread::{self, ThreadId},
+    time::{Duration, Instant},
 };
 
 use super::{Cancellation, Failure, Outcome, Reply, Settled, held::Given, pool, refused};
@@ -37,6 +41,10 @@ pub struct Port {
     state: Mutex<State>,
     /// Wakes the host thread that waits where a signal cannot cross threads.
     ready: Condvar,
+    /// JavaScript looks at the queue right now and needs no wakeup. This and the count change only
+    /// under the lock, but whoever watches them does not take it.
+    watched: AtomicBool,
+    answers: AtomicU32,
     /// Synchronous callbacks can only run here.
     home: ThreadId,
 }
@@ -157,6 +165,8 @@ pub(super) type Answer = Result<Vec<u8>, String>;
 const DONE: u8 = 1;
 const ASKED: u8 = 2;
 const STOPPED: u8 = 3;
+/// Beside the status of an answer: JavaScript takes the next event with it.
+pub(super) const STAY: u8 = 2;
 
 /// What JavaScript learns when it cancels a call.
 pub(super) struct Stopped {
@@ -180,7 +190,7 @@ impl Drop for Occupied {
         };
         let mut state = unpoisoned(&port.state);
         if state.leaving.remove(&self.id) {
-            state.announce(Event::Stopped(self.id), &port.ready);
+            port.announce(&mut state, Event::Stopped(self.id));
         }
     }
 }
@@ -217,7 +227,7 @@ thread_local!(static OWNED: RefCell<Owned> = RefCell::default());
 
 /// How long a thread that its host may end stays inside Rust. Ending it takes this long at most, and
 /// an idle one costs four short wakes a second.
-const LOOK_UP: std::time::Duration = std::time::Duration::from_millis(250);
+const LOOK_UP: Duration = Duration::from_millis(250);
 
 /// Port numbers share a `u32` with the call number.
 pub(super) const PORT_BITS: u32 = 20;
@@ -242,6 +252,8 @@ pub(super) fn open(request: &[u8]) -> Result<u32, Failure> {
             ..State::default()
         }),
         ready: Condvar::new(),
+        watched: AtomicBool::new(false),
+        answers: AtomicU32::new(0),
         home: thread::current().id(),
     };
     let mut ports = ports();
@@ -356,16 +368,6 @@ impl State {
         self.last_id
     }
 
-    fn announce(&mut self, event: Event, ready: &Condvar) {
-        // JavaScript drains until the queue is empty, so only the first event needs a signal.
-        if self.events.enqueue(event) {
-            if let Some(signal) = self.signal {
-                signal();
-            }
-            self.wake_waiter(ready);
-        }
-    }
-
     fn wake_waiter(&mut self, ready: &Condvar) {
         // The sole waiter clears this bit under the same lock. Until then
         // one wake covers both queued events and cancellation.
@@ -377,6 +379,20 @@ impl State {
 }
 
 impl Port {
+    fn announce(&self, state: &mut State, event: Event) {
+        // JavaScript drains until the queue is empty, so only the first event needs a signal.
+        if !state.events.enqueue(event) {
+            return;
+        }
+        if self.watched.swap(false, Ordering::Release) {
+            return;
+        }
+        if let Some(signal) = state.signal {
+            signal();
+        }
+        state.wake_waiter(&self.ready);
+    }
+
     pub(super) fn connect(&self, request: &[u8]) -> Result<(), Failure> {
         // SAFETY: the TypeScript runtime passes a callback of this type and keeps it alive until
         // `close` returned.
@@ -450,13 +466,13 @@ impl Port {
                 };
                 let mut state = unpoisoned(&port.state);
                 if state.tasks.remove(&id).is_some() {
-                    state.announce(
+                    port.announce(
+                        &mut state,
                         Event::Answer {
                             id,
                             required: owes_answer,
                             reply: settled,
                         },
-                        &port.ready,
                     );
                 }
                 // A withdrawn reply releases its handles through this same lock.
@@ -551,33 +567,47 @@ impl Port {
         let id = state.next_id();
         if !state.closed {
             state.questions.insert(id, Question::default());
-            state.announce(
+            self.announce(
+                &mut state,
                 Event::Question {
                     id,
                     slot,
                     bytes: arguments.spilled,
                     given: arguments.given,
                 },
-                &self.ready,
             );
         }
         drop(state);
         Asking {
             port: self.clone(),
             id,
+            fresh: true,
         }
     }
 
-    pub(super) fn answered(&self, id: u32, answer: Answer) {
+    /// With `stays` JavaScript takes the next event with it, so give Rust a moment to react. Its
+    /// next question or its result then arrives on this stack, without two threads putting each
+    /// other to sleep and waking each other up.
+    pub(super) fn answered(&self, id: u32, answer: Answer, stays: bool) {
         let mut state = unpoisoned(&self.state);
+        // Before anybody learns of the answer. The reaction can be faster than this thread.
+        let watches = stays && state.events.waiting.is_empty() && can_watch();
+        self.watched.store(watches, Ordering::Relaxed);
         // A question whose call was cancelled is gone, and its answer with it.
         let waker = state.questions.get_mut(&id).and_then(|question| {
             question.delivery = Delivery::Delivered(Some(answer));
             question.waker.take()
         });
+        self.answers.fetch_add(1, Ordering::Release);
         drop(state);
         if let Some(waker) = waker {
             waker.wake();
+        }
+        if watches {
+            watch(REACTION, || !self.watched.load(Ordering::Acquire));
+            // An event that arrives from here on sends its signal again.
+            let _state = unpoisoned(&self.state);
+            self.watched.store(false, Ordering::Relaxed);
         }
     }
 }
@@ -591,22 +621,62 @@ thread_local! {
 pub(super) struct Asking {
     port: Arc<Port>,
     id: u32,
+    /// Not polled yet.
+    fresh: bool,
+}
+
+/// How long JavaScript stays for the reaction to its answer. The event loop stands still meanwhile,
+/// so this is no longer than one wakeup costs. A future that is awake reacts within a microsecond.
+const REACTION: Duration = Duration::from_micros(10);
+/// How long a worker watches for the answer to its only question before it sleeps. Long enough to
+/// wake JavaScript for the first one. The following answers take a microsecond or two.
+const PROMPT_ANSWER: Duration = Duration::from_micros(50);
+
+/// On one core the thread we wait for could not run while we look. WebAssembly has no other thread.
+fn can_watch() -> bool {
+    static CORES: OnceLock<bool> = OnceLock::new();
+    !cfg!(target_family = "wasm")
+        && *CORES.get_or_init(|| thread::available_parallelism().is_ok_and(|cores| cores.get() > 1))
+}
+
+/// Look for something another thread is about to do.
+fn watch(at_most: Duration, happened: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !happened() && start.elapsed() < at_most {
+        std::hint::spin_loop();
+    }
 }
 
 impl Future for Asking {
     type Output = Answer;
 
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Answer> {
+        let Self { port, id, fresh } = self.get_mut();
         // Executor hooks can reenter this port. Clone and drop outside the lock.
         let waker = context.waker().clone();
-        let mut state = unpoisoned(&self.port.state);
-        let Some(question) = state.questions.get_mut(&self.id) else {
+        let mut state = unpoisoned(&port.state);
+        let unanswered = |state: &State| {
+            let question = state.questions.get(id);
+            question.is_some_and(|it| !matches!(it.delivery, Delivery::Delivered(Some(_))))
+        };
+        // Several questions travel together. Eight watching workers took twice as long as sleeping
+        // ones and three times the CPU.
+        if std::mem::take(fresh) && state.questions.len() == 1 && unanswered(&state) && can_watch()
+        {
+            let seen = port.answers.load(Ordering::Relaxed);
+            drop(state);
+            watch(PROMPT_ANSWER, || {
+                port.answers.load(Ordering::Acquire) != seen
+            });
+            state = unpoisoned(&port.state);
+        }
+        let Some(question) = state.questions.get_mut(id) else {
             return Poll::Ready(Err("the service is closed".into()));
         };
         if let Delivery::Delivered(reply) = &mut question.delivery
             && let Some(answer) = reply.take()
         {
-            state.questions.remove(&self.id);
+            state.questions.remove(id);
             return Poll::Ready(answer);
         }
         let previous = question.waker.replace(waker);

@@ -23,6 +23,8 @@ export const REFUSED = 2;
 // The first byte of an event. One is an ordinary answer.
 export const ASKED = 2;
 export const STOPPED = 3;
+/** Beside the status of an answer: reply with the next event, and wait a moment for it. */
+export const STAY = 2;
 /** What Deno calls the entry it may wait in. */
 export const WAIT = "wait";
 

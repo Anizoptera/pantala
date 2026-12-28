@@ -97,6 +97,15 @@ About half of the second row is the host loading the library. Subtract the frame
 - A sibling port must not start a poll at the old length. Sharing the shorter turn cut the most CPU in one turn on Bun Wasm from 3.81 to 2.35 ms.
 - A Worker can hold its clock still until I/O. A limit of 2,048 steps per turn let a 1 ms timer run after 1,024 callbacks there. Half of it cost a quarter more time in total.
 
+**Questions to JavaScript.** One `request` after another, 2,000 per run, µs per question from Rust to the answer of an async function and back. Medians of three processes on a machine with three times more work than cores:
+
+| | Bun FFI | Bun addon | Node FFI | Node addon | Deno FFI | Deno addon | WebAssembly |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Both threads sleep in between | 19.1 | 33.3 | 65.0 | 40.0 | 51.8 | 73.0 | 1.3–1.9 |
+| Each [stays for the other](boundary.md#work-that-takes-time) | 3.3 | 4.7 | 9.6 | 4.3 | 5.7 | 12.1 | same |
+
+The caller's CPU fell from 9–21 to 2–5 µs. On a quiet machine the first row was 9–17 µs and the second 1–3. Eight such calls at once gained nothing, 8–15 µs either way.
+
 **On WebAssembly** a poll runs to its end on the caller's thread. Packing a large list across polls took the longest gap for two replies from 4.1 to 2.4 ms on Bun and from 5.1 to 2.5 on Node. Rows the function builds in one go stay one block of 4 to 5 ms for 10,000. Only a stream helps there.
 
 ## What the hosts do

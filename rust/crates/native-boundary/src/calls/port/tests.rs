@@ -142,7 +142,7 @@ fn only_delivered_arguments_survive_withdrawal() {
     let receipt = {
         let mut state = unpoisoned(&port.state);
         let call = state.next_id();
-        state.announce(Event::Stopped(call), &port.ready);
+        port.announce(&mut state, Event::Stopped(call));
         call
     };
     drop(second);
@@ -160,5 +160,42 @@ fn only_delivered_arguments_survive_withdrawal() {
         (STOPPED, &receipt.to_le_bytes()[..])
     );
     assert!(next(&port).is_none());
+    close(id);
+}
+
+// JavaScript takes an event that arrives while it stays, and nobody wakes it for that one. Once it
+// left, the next event has to ring again or the question waits forever.
+#[test]
+fn an_event_rings_unless_javascript_stayed_for_it() {
+    struct AskAgain(Arc<Port>);
+    impl std::task::Wake for AskAgain {
+        fn wake(self: Arc<Self>) {
+            std::mem::forget(self.0.ask(0, Reply::detached()));
+        }
+    }
+    let id = open(&[0; 8]).map_err(|e| e.reason).unwrap();
+    let port = find(id).unwrap();
+    let rang = || std::mem::take(&mut unpoisoned(&port.state).rung);
+
+    let mut first = port.ask(0, Reply::detached());
+    let waker = Waker::from(Arc::new(AskAgain(port.clone())));
+    assert!(
+        Pin::new(&mut first)
+            .poll(&mut Context::from_waker(&waker))
+            .is_pending()
+    );
+    assert!(rang() && next(&port).is_some());
+    port.answered(first.id, Ok(Vec::new()), true);
+    assert!(
+        !rang() || !can_watch(),
+        "the reaction woke a thread that was looking"
+    );
+    assert!(next(&port).is_some());
+
+    let last = port.ask(0, Reply::detached());
+    assert!(rang() && next(&port).is_some());
+    port.answered(last.id, Ok(Vec::new()), true);
+    let _late = port.ask(0, Reply::detached());
+    assert!(rang(), "nobody heard of an event after JavaScript left");
     close(id);
 }

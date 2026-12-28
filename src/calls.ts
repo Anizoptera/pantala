@@ -23,6 +23,7 @@ import {
   OPEN_PORT,
   REFUSED,
   RELEASE_OBJECT,
+  STAY,
   STOPPED,
   address,
   encodedId,
@@ -68,7 +69,7 @@ type CallbackLoan = {
     | {
         run: (...args: unknown[]) => unknown;
         service: Pick<Lane, "request">;
-        send: (reply: Request) => void;
+        send: (question: number, reply: Request) => void;
       }
     | undefined;
 };
@@ -78,7 +79,7 @@ type CallbackLoan = {
 function rejectQuestion(id: number, loan: CallbackLoan, error: unknown) {
   if (!loan.active) return;
   const reply = callbackFailure(id, error);
-  loan.active?.send(reply);
+  loan.active?.send(id, reply);
 }
 
 // Keep reactions outside openService so a pending promise cannot retain the port
@@ -93,7 +94,7 @@ async function answerLater(id: number, loan: CallbackLoan, result: unknown) {
     return rejectQuestion(id, loan, error);
   }
   // Conversion can cancel its own call.
-  loan.active?.send(reply);
+  loan.active?.send(id, reply);
 }
 
 function success(form: CallForm, value: unknown) {
@@ -557,14 +558,15 @@ export function openService<T extends object>(
   }
   // Waiting for a signal that never comes would keep the process, or its exit, waiting too.
   const expectsSignal = () => awake && delivery === "idle" && pending.size + leaving.size > 0;
-  function deliver() {
+  /** An answer to a question goes first. Its reply is already the next event. */
+  function deliver(answer?: Request) {
     delivery = "running";
     try {
       // Handling an event can close the port.
       for (;;) {
         // An idle port owes no JS answers. Collect stop receipts before
         // admission even if another port has spent this turn.
-        if (awake && turnSpent(reading !== undefined)) {
+        if (!answer && awake && turnSpent(reading !== undefined)) {
           delivery = "scheduled";
           nextTurn(resume);
           return;
@@ -584,7 +586,13 @@ export function openService<T extends object>(
           reading = undefined;
           continue;
         }
-        const event = port ? request(NEXT_EVENT, pollEvent) : undefined;
+        let event: Uint8Array | undefined;
+        if (answer) {
+          event = exchange(ANSWER, answer.length, answer.bytes);
+          answer = undefined;
+          misses = event.length ? 0 : Math.min(misses + 1, 6);
+          skips = misses && 2 ** misses;
+        } else if (port) event = request(NEXT_EVENT, pollEvent);
         if (!event?.length) break;
         if (event.length === 1 && event[0] === 0) {
           // Give settled siblings a chance to cancel before the next poll,
@@ -662,6 +670,7 @@ export function openService<T extends object>(
 
   // Rust waits for this answer on another thread, so the function can take its time.
   function ask(id: number, slot: number, json: Uint8Array) {
+    lastQuestion = id;
     const loan = functions.get(slot);
     try {
       const value = run(loan, json);
@@ -669,15 +678,32 @@ export function openService<T extends object>(
     } catch (error) {
       if (loan) return rejectQuestion(id, loan, error);
       // Rust may still await a question that arrived after its slot expired.
-      sendDelayedAnswer(callbackFailure(id, error));
+      sendDelayedAnswer(id, callbackFailure(id, error));
     }
   }
 
   // Only delayed answers can wake a future. A direct answer goes
   // straight back to the Rust frame that called us.
-  function sendDelayedAnswer(reply: Request) {
-    if (replyToCallback(reply)) host?.poke?.();
+  function sendDelayedAnswer(question: number, reply: Request) {
+    if (!port || stopped()) return;
+    // After questions that came together only the last answer has Rust react.
+    if (host?.poke || question !== lastQuestion || delivery !== "idle" || turnSpent(false)) {
+      if (replyToCallback(reply)) host?.poke?.();
+    } else if (skips) {
+      skips--;
+      replyToCallback(reply);
+    } else {
+      (reply.bytes ?? service.request())[4]! |= STAY;
+      deliver(reply);
+    }
   }
+
+  // Rust mostly reacts within microseconds, with its next question or its result. Staying for that
+  // saves waking two threads. A function that works longer between its questions costs the event
+  // loop ever fewer looks.
+  let lastQuestion = 0;
+  let misses = 0;
+  let skips = 0;
 
   function replyToCallback({ length, bytes }: Request) {
     if (!port || stopped()) return false;

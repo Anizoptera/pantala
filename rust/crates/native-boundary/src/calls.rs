@@ -467,14 +467,23 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
         }
         ANSWER => {
             let (question, rest) = number()?;
-            let answer = match rest.split_first() {
-                Some((1, json)) => Ok(json.to_vec()),
-                Some((_, message)) => Err(String::from_utf8_lossy(message).into_owned()),
-                None => return Err(refused("the answer is incomplete")),
+            let (status, bytes) = rest
+                .split_first()
+                .ok_or_else(|| refused("the answer is incomplete"))?;
+            let answer = if status & 1 == 1 {
+                Ok(bytes.to_vec())
+            } else {
+                Err(String::from_utf8_lossy(bytes).into_owned())
             };
             match (question, port) {
                 (0, _) => port::ANSWERED.set(Some(answer)),
-                (question, Some(port)) => port.answered(question, answer),
+                (question, Some(port)) => {
+                    let stays = status & port::STAY != 0;
+                    port.answered(question, answer, stays);
+                    if stays {
+                        port.next(reply);
+                    }
+                }
                 (_, None) => {}
             }
         }
