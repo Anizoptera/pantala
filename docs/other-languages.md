@@ -4,7 +4,7 @@ Check any binding between Rust and another language against this page, so that n
 
 The list of jobs comes from [Diplomat at `20f6243e`](https://github.com/rust-diplomat/diplomat/tree/20f6243e), read from its code on 2026-12-28. It generates bindings to one Rust library for many languages. It shows what callers need and never prescribes an interface.
 
-**What runs here today:** Rust with JavaScript in both directions, and JavaScript calling [Blood](compatibility.md#blood) as an experiment. Nothing here generates Blood, Kotlin or Java.
+**What runs here today:** Rust with JavaScript in both directions, and JavaScript calling [Blood](compatibility.md#blood) as an experiment. Nothing here generates Blood, Kotlin or Java. A program written by hand in Java or Blood can already [call a generated service](#two-designs-for-the-c-side) as it is.
 
 ## How Diplomat works
 
@@ -22,10 +22,10 @@ Calls start on one side only. The other language calls Rust, and Rust reaches ba
 
 | Job | How Diplomat does it | Limits there | Here |
 |---|---|---|---|
-| Numbers, truth values, characters | As themselves, up to 64 bits | The C and Kotlin generators refuse 128-bit integers | Also 128 bits, through `calls::BigInt` |
+| Numbers, truth values, characters | As themselves, up to 64 bits | 128-bit integers are refused for C, .NET, Kotlin and Dart. JavaScript takes one alone but never a list of them | Also 128 bits, through `calls::BigInt` |
 | Text as an argument | Address and length. The author chooses checked UTF-8, unchecked UTF-8 or [UTF-16](https://github.com/rust-diplomat/diplomat/blob/20f6243e/book/src/types/slices.md), so a language with UTF-16 strings can skip a conversion | Checked UTF-8 trusts the caller. Wrong bytes are undefined behaviour | UTF-8, checked |
 | Text as an answer | Rust writes into a [growing buffer of the caller](https://github.com/rust-diplomat/diplomat/blob/20f6243e/book/src/types/write.md), such as a C++ `std::string`, without a string of its own in between | C and C++ alone get this for lists of numbers | An owned copy |
-| Lists | Address and length for numbers, texts, flat records and objects | An answer cannot borrow from a list of objects. Only .NET takes back an owned list, and only of bytes | Any depth. Lists of numbers cross as memory |
+| Lists | Address and length for numbers, texts, flat records and objects | .NET takes no lists of texts. An answer cannot borrow from a list of objects. Only .NET takes back an owned list, and only of bytes | Any depth. Lists of numbers cross as memory |
 | Records | Passed by value with a fixed C layout | Only fields of the kinds in this table. A record that owns an object can only be an answer | Whatever serde writes |
 | Enums | A number | No enum with data in it | With data |
 | Missing values and errors | A union of both values and a flag. An object uses the null address. Becomes an exception, a result type or `null`, as the language prefers | `Result` only as the whole answer | `null`, and `{ ok, value }` or `{ ok, error }` |
@@ -65,6 +65,10 @@ These are the switches each generator sets for itself in `attr_support()`. A swi
 | Lists given to Rust for good | | | | | yes | yes | yes |
 | UTF-16 text written by Rust | yes | yes | | | yes | yes | yes |
 
+The other switches cover smaller matters: overloading, default values, tuples, records that may gain fields, properties of a type, partial comparison and text or lists that live as long as the program.
+
+The switches leave out what a generator still refuses while it runs. .NET has the longest list, mostly about answers that borrow. Kotlin, Dart and JavaScript stop with a panic of the generator for some types instead of naming the method. Search `push_error` and `panic!` under `tool/src` for the language in question.
+
 A generator for [Rust itself](https://github.com/rust-diplomat/diplomat/blob/20f6243e/tool/src/rust/mod.rs) calls the C interface from another Rust program and expresses borrowing as real lifetimes. It is experimental and silently leaves out methods it cannot express.
 
 ## What Diplomat does not answer
@@ -79,34 +83,72 @@ Its core, runtime, macro and tool contain nothing for these. Take them from else
 | Enums with data, maps, lists in lists | Ordinary Rust types have them | Here they cross as serde writes them |
 | Rust calling a library in the other language | Half of each pair below | The next sections |
 
-## Rust and Blood
+## Two designs for the C side
 
-Both sides speak C. The facts are from [Blood's guide at `36b4d640`](https://github.com/anomalyco/blood/blob/36b4d640/docs/guide/ffi.md), read 2026-12-28. It changes often, so read it again first.
+Diplomat gives each method its own C function. A service here has [one C function for everything](boundary.md#the-parts), which takes bytes and returns bytes. Both are plain C, so any language that can call C can use either.
 
-**Lists are the first trap.** Blood passes a list as two parameters, an address and a `size_t`. Diplomat passes one struct that holds both. These are different C signatures, so its C interface cannot be declared in Blood with Blood's own list type.
-
-| Job | Blood calls Rust | Rust calls Blood |
+| | A C function per method | One entry for a service |
 |---|---|---|
-| Declare | An `extern service` names each C symbol, and the package must list them under `ffi` | `@export` functions, built with `--emit cdylib` or `staticlib`. The compiler writes the header |
-| Text and lists | Lent as two parameters. If Rust keeps the address, Blood may already have freed the memory after its last use. `defer keep(v)` holds it to the end of the block | Taken as two parameters. A list Blood may change must not overlap another. No list can be returned: pass a buffer to fill |
-| Records and enums with data | Flat ones marked `@repr(C)`. By address as arguments unless marked `move`, by value as answers | By value as answers. Read the emitted header for arguments |
-| Errors | A negative number can become `Errno`. Anything else needs a result of its own | An export cannot fail in its type. Blood's Swift generator [returns a status and fills buffers](https://github.com/anomalyco/blood/blob/36b4d640/tools/blood-swift/README.md#wire-convention-the-c_apiblood-side) for the answer and the message |
-| A crash | Rust must catch its panic | The call returns zero. Ask `blood_last_trap_code()` at once on the same thread, before reading the answer |
-| Objects | The address in a struct with a private field | A `u64` that stands for state in `std.hot`. It is tied to its thread or can be used by one thread at a time, depending on how it was made |
-| Functions passed across | A `@c_fn`. One from a dependency must be allowed under `allow_callbacks` | An address Blood calls through `@indirect` |
-| Threads | Nothing stated | Call `blood_thread_enter()` before the first call and `blood_thread_leave()` before the thread ends |
+| Records, enums, lists | Fixed C layouts. Maps and lists in lists do not fit | JSON, with numbers, text and lists of numbers as memory |
+| A panic | Ends the whole program | An answer with the message, and the caller goes on |
+| Long work, streams, cancelling, questions from Rust | Each language needs its own solution | Included |
+| Another build of the library | Changed types are read as the old ones | Refused by name and fingerprint |
+| What a new language needs | A declaration and a conversion for every method | One declaration, JSON, a reader for events, and types |
+| Cost | The least. Java can even lend its own array without a copy | An addition from Java took three to five times as long, and still far less than a microsecond. Records add the cost of JSON, which was not compared |
 
-[`blood.ts`](../src/blood.ts) already handles the crash record and the threads for JavaScript. It refuses callbacks, because a callback that enters the library again can erase the record of a crash.
+Both ran on macOS arm64 with Java 25, Kotlin and [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), read 2026-12-28. The service was built as for JavaScript, without a change.
 
-Open: how a Rust object is closed exactly once in Blood. A `linear` type, which the compiler makes the caller use up, looks fitting and is untested.
+**The entry still assumes JavaScript in these places.** Settle each before a generator for another language builds on it:
 
-## Rust and Kotlin or Java
+- **A reply that did not fit waits on the native thread.** Fetch it at once. A virtual thread of Java that sleeps between the two calls wakes up on another native thread and gets no reply or a wrong length.
+- **A service closes when the native thread that opened it ends.** Open it on a thread that stays, never in a pool that shrinks.
+- **An immediate callback runs only on the thread that opened the service.** From other threads Rust has to ask through an `async fn`.
+- **A plain `u64` above 2^53 is refused.** `calls::BigInt` crosses, as digits in text.
+- **Long lists of records can arrive [as columns](boundary.md#the-parts)** instead of JSON, and objects, bytes and big integers stand beside the JSON. Another language needs a reader for both forms. None exists.
+- **The table of calls is written in TypeScript,** and error messages speak of JavaScript.
 
-| Way to call | What it brings | Cost |
+open: which design to generate from. Proposal: start from the single entry, because it already does the jobs that Diplomat leaves out. Add C functions of their own only for calls where a measurement shows that JSON costs too much.
+
+## Every job in each direction
+
+**Ran** means a program did it, in the setup above. **Read** comes from the manual. **Open** means that neither is known. "Entry" and "C" name the design used.
+
+| Job | Java calls Rust | Blood calls Rust | Rust calls Blood |
+|---|---|---|---|
+| Numbers | Ran, both | Ran, C | Ran |
+| Text and lists as arguments | Ran, both. C can use Java's own array for a short call that never calls back | Ran, both. Two parameters, `[u8]`. A struct with address and length also works, but only with a copy through `std.ffi.CStr`, which refuses zero bytes | Ran. Two parameters. A list Blood may change must not overlap another |
+| Text and lists as answers | Ran, entry | Ran, entry | Ran. No list can be returned. Pass a buffer and return the size it needs |
+| Records | Ran. JSON, or by value | Ran. JSON through `std.json`, or by value with `move` | Ran. By address as an argument, by value as the answer |
+| Enums with data | Ran, both | Ran by value with `@repr(C, u32)` | Ran as the answer |
+| Errors | Ran, entry | Ran, entry. A negative C number can become `Errno` (read) | An export cannot fail in its type. Return an enum, or a status and filled buffers as [Blood's Swift generator](https://github.com/anomalyco/blood/blob/36b4d640/tools/blood-swift/README.md#wire-convention-the-c_apiblood-side) does |
+| A crash in the called code | Entry: ran, an answer with the message. C: ran, the JVM ends | The same, ran | Ran. The call returns zero. Ask `blood_last_trap_code()` at once on the same thread |
+| Objects | Ran, entry. Used after closing it is refused | Ran, C. A `linear struct` around the address makes the compiler refuse a forgotten and a second close | Ran. A `u64` from `std.hot.box_new_shared` works on any thread. A second drop answers false. Later use is a crash as above |
+| Release by the collector | Ran, entry, with a `Cleaner` that sends the release | Blood has no collector | Implement `Drop` |
+| Objects inside records and lists | Ran as arguments, entry | Open | Open |
+| Answers that borrow | Open. `Held` replaces them with counted objects | Open. A Blood view cannot outlive its owner (read) | None. Memory of a call is freed when it returns (read) |
+| Functions for the length of a call | Ran, both, also on a Rust thread with C | Ran, both. `@c_fn` gives the function, `@c_symbol` its address. On a Rust thread too | Ran. Blood calls it through `@indirect` |
+| Functions the other side keeps | Ran, C, with the three addresses Diplomat uses. Never close the memory of the function inside its own call: the JVM crashes. Close it afterwards on another thread | Ran, C. State goes into `std.hot`, and the last address frees it | Open |
+| Objects with several functions | Open. The same with a table of functions | Open | Open |
+| A passed function that fails | Entry: ran, Rust gets an error. C: ran, an exception ends the JVM | C: ran, a crash ends the program. Entry: ran, a failure that Blood reports becomes an error in Rust | A panic ends the program. Ran with `catch_unwind` inside the function |
+| Long work | Ran, entry | Ran, entry, with questions from Rust | Nothing. Call it on a thread of its own |
+| Streams, cancelling | Ran, entry | Ran, entry | Nothing |
+| Another build of the library | Ran, entry. The symbol is missing, and the fingerprint can be compared | Ran, entry. The program does not link | A missing symbol does not link. Blood has no fingerprint, so changed types go unnoticed |
+| Threads | See the list above | Rust checks its side only | Ran on eight threads. [Blood's example](https://github.com/anomalyco/blood/tree/v0.0.25/examples/c-host) says that `blood_thread_enter()` is optional, while the emitted header describes it as registering the thread |
+| Constructors, properties, operators, documentation, renaming, tests, trying out | Needs a generator | Needs a generator | The compiler writes a C header and nothing for Rust |
+
+Kotlin ran only for numbers and a long reply, with the same classes as Java.
+
+**Rust calls Java or Kotlin** once Java has passed a function in, as above. Starting from Rust needs JNI and is open.
+
+**For Blood,** an `extern service` names each C symbol and the package lists them under `ffi`. Read [its guide](https://github.com/anomalyco/blood/blob/v0.0.25/docs/guide/ffi.md) for the version in use, because the language changes often. If Rust keeps an address, Blood may free the memory after its last use. `defer keep(v)` holds it to the end of the block. A callback of a dependency must be allowed under `allow_callbacks`. [`blood.ts`](../src/blood.ts) handles crash records and threads for JavaScript. It refuses callbacks, because one that enters the library again can erase the record of a crash.
+
+## Ways to call from Kotlin or Java
+
+| Way | What it brings | Cost |
 |---|---|---|
+| [`java.lang.foreign`](https://openjdk.org/jeps/454), final since Java 22 | Calls in both directions without other libraries, and memory that refuses use after it was freed. All of the runs above used it | Newer Java only. Native access gives a warning until it is allowed for the module |
 | [JNA](https://github.com/rust-diplomat/diplomat/blob/20f6243e/book/src/backends/kotlin.md), used by Diplomat | Plain C functions, declared as Kotlin interfaces | One more dependency. Diplomat copies every text and list |
-| [`java.lang.foreign`](https://openjdk.org/jeps/454), final since Java 22 | Calls in both directions without other libraries, and memory that refuses use after it was freed | Newer Java only. Native access gives a warning until it is allowed for the module |
-| JNI | Works on older versions and lets native code call any Java method | Native code written for Java. Blood has [bindings for it](https://github.com/anomalyco/blood/tree/36b4d640/pkg/jni) |
+| JNI | Works on older versions and lets native code call any Java method | Native code written for Java. Blood has [bindings for it](https://github.com/anomalyco/blood/tree/v0.0.25/pkg/jni) |
 
 Diplomat plans a Java generator and has none. Its Kotlin generator is experimental. Take these lessons from [its code](https://github.com/rust-diplomat/diplomat/tree/20f6243e/tool/src/kotlin):
 
@@ -116,14 +158,12 @@ Diplomat plans a Java generator and has none. Its Kotlin generator is experiment
 - **Threads.** The generator declares every passed trait safe to use from any thread. Nothing checks the Kotlin object behind it.
 - **Do not copy** [reading a list of texts](https://github.com/rust-diplomat/diplomat/blob/20f6243e/tool/templates/kotlin/init.kt.jinja#L516-L536): it counts from 0 to the length inclusive and reads one entry past the end. Making an iterator also takes its first item at once.
 
-**Rust calling Kotlin or Java** is covered only as far as Kotlin passes a function or an object in. Starting from Rust needs JNI, or a function address that Java hands over first.
-
-Open: which of the three ways to use, and whether one description can serve Kotlin and Java alike.
+Open: whether Android, which lacks `java.lang.foreign`, has to be served.
 
 ## Before you call a pair covered
 
-1. Take every row of [the jobs](#the-jobs) and of [what Diplomat does not answer](#what-diplomat-does-not-answer), once for each direction. Write what the caller gets, or that it is refused and why.
-2. Run each row against a real library in both languages, including the failure: a panic, an exception in a passed function, an object used after it was closed, a stale library.
+1. Take every row of [the jobs](#the-jobs) and of [what Diplomat does not answer](#what-diplomat-does-not-answer), once for each direction. Write what the caller gets, or that it is refused and why. Every "open" and "read" in [the table](#every-job-in-each-direction) is a run you owe.
+2. Run each row against a real library in both languages, including the failure: a panic, an exception in a passed function, an object used after it was closed, a stale library, a call from a thread that did not open it.
 3. Follow the [coverage rules](compatibility.md#before-you-call-something-covered). They apply to every language.
 
 When Diplomat moves, compare `BackendAttrSupport` in `core/src/hir/attrs.rs` and each `attr_support()` under `tool/src` with the table above, then the chapters of its book. A new switch is a job this page lacks. Update the revision only after that.
