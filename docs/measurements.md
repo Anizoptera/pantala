@@ -169,6 +169,7 @@ Reads above 1,024 rows gained nothing more. Part of the gain is that an item whi
 - Two WebAssembly instances can share memory and still give out the same handles. An object therefore belongs to its instance, never to a number.
 - A trap during startup can follow a write to imported memory or a call to JavaScript.
 - Text cut from a longer text kept the longer one in memory on Bun 1.4.5.
+- Bun 1.5.0 cannot load `node:events` once `Object.prototype` is frozen, and opening a service over FFI or Node-API then fails. Import that module first, then freeze.
 
 **C**
 

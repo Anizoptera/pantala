@@ -1,4 +1,5 @@
 // Turns the columns of calls/columns.rs into the values JSON would have given.
+import { ownField } from "./own-field";
 
 /** The first byte of columns. No JSON starts with it. */
 const COLUMNS = 1;
@@ -246,11 +247,16 @@ function* records({ keys, build }: Shape, columns: Column[], length: number): St
     if (rows.length % BLOCK === 0) yield;
   }
   // Column by column. Row by row takes Node.js 20 times as long on a long list.
-  for (const [index, { cells }] of columns.entries())
+  for (const [index, { cells }] of columns.entries()) {
+    const key = keys[index]!;
+    const inherited = key in {};
     for (let row = 0; row < length; row++) {
-      if (cells[row] !== undefined) rows[row]![keys[index]!] = cells[row];
+      if (cells[row] !== undefined)
+        if (inherited) ownField(rows[row]!, key, cells[row]);
+        else rows[row]![key] = cells[row];
       if ((row + 1) % BLOCK === 0) yield;
     }
+  }
   return rows;
 }
 

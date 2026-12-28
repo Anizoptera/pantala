@@ -3,6 +3,7 @@ import { structView } from "./brands";
 import { elementCount } from "./brands";
 import { cSpan } from "./c-arguments";
 import { cHost } from "./c-hosts";
+import { ownField } from "./own-field";
 
 /** Every supported host is 64-bit and little-endian. */
 const sizes = {
@@ -75,14 +76,7 @@ export function layout(declaration: Readonly<Record<string, Field>>): Struct<obj
       const value: Record<string, unknown> = {};
       for (const [name, field] of fields) {
         const decoded = load(view, offsets[name] ?? 0, field);
-        // A C field must shadow inherited setters such as __proto__.
-        if (name in value)
-          Object.defineProperty(value, name, {
-            value: decoded,
-            enumerable: true,
-            writable: true,
-            configurable: true,
-          });
+        if (name in value) ownField(value, name, decoded);
         else value[name] = decoded;
       }
       return value;

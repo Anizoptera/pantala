@@ -135,6 +135,7 @@ try {
   await $`tar -xzf ${archive} -C ${installed} --strip-components 1`;
   const builds = [service, serviceWasm, serviceAddon];
   const restricted = `--permission --allow-fs-read=${dir} --allow-fs-write=${dir}`.split(" ");
+  const hardened = `Object.freeze(Object.prototype); await import("./service-client.mts");`;
   const isolated = ["--no-prompt", "--cached-only", "--node-modules-dir=manual"];
   // Another identifier in the signature makes a copy new to the system, however often this runs.
   async function unused(host: string) {
@@ -192,11 +193,12 @@ try {
     requireEnd(["node", ...restricted, "--allow-ffi", "--allow-worker", idleClient, service]),
     requireEnd(["deno", "run", ...isolated, `--allow-ffi=${service}`, idleClient, service]),
     $`bun ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
-    $`bun ${serviceClient} ${serviceExact} ${serviceWasi} ${serviceAddon}`,
+    // An application may freeze what every object inherits. Bun loads its events only before that.
+    $`cd ${dir} && bun -e ${`await import("node:events"); ${hardened}`} ${serviceClient} ${serviceExact} ${serviceWasi} ${serviceAddon}`,
     $`node ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     // Records must arrive where making code from text is forbidden.
     // Eval workers inherit the launcher's input mode. Keep the restricted client in ESM.
-    $`cd ${dir} && node --disallow-code-generation-from-strings --input-type=module -e 'import "./service-client.mts"' ${serviceClient} ${service} ${serviceWasi} ${serviceAddon}`,
+    $`cd ${dir} && node --disallow-code-generation-from-strings --input-type=module -e ${hardened} ${serviceClient} ${service} ${serviceWasi} ${serviceAddon}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${serviceWasm} --allow-ffi=${service} ${serviceClient} ${service} ${serviceWasm}`,
     // The choice law installs a broken addon beside this disposable library.
     $`deno run ${isolated} --allow-read --allow-ffi --allow-write=${dir} ${serviceClient} ${service} ${serviceWasi} ${serviceAddon}`,

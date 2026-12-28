@@ -251,7 +251,8 @@ export async function checkEveryValue(service: Shapes, direct: boolean) {
   }
   // Totals hide a route that refuses an entire valid class. Name the required answers
   // independently of the discovery pass, including the documented JSON normalizations.
-  const plain = { a: [1, "b", null, true, { c: 0.5 }], "": {}, b: [] };
+  // The last two are names every object inherits. A host may forbid assigning them.
+  const plain = { a: [1, "b", null, true, { c: 0.5 }], "": {}, b: [], constructor: 1, toString: 2 };
   for (const [kind, value, expected] of [
     ["plain", plain, plain],
     ["null prototype", Object.assign(Object.create(null), { a: 1 }), { a: 1 }],

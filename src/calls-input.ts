@@ -1,6 +1,7 @@
 import type { ArrayForm, CallForm } from "./binding";
 import type { Lane } from "./calls-lanes";
 import { arrayKind, byteSpan, elementCount, tag } from "./brands";
+import { ownField } from "./own-field";
 
 // Ordinary requests and replies fit without an allocation. Larger ones get their own buffer.
 export const ROOM = 16_384;
@@ -198,10 +199,15 @@ function cross(
     empty = false;
     const item: unknown = name === "toJSON" ? describe : Reflect.get(value, name);
     const field = crossesAsIs(item) ? item : cross(item, beside, name, depth + 1);
-    // Assigning a field of this name would set the prototype and lose the data.
-    if (name === "__proto__")
-      Object.defineProperty(fields, name, { value: field, enumerable: true });
-    else fields[name] = field;
+    // Asking of every name whether it is inherited would add a step to each field. The language
+    // refuses to assign the others aloud. It accepts this one and loses the data.
+    if (name === "__proto__") ownField(fields, name, field);
+    else
+      try {
+        fields[name] = field;
+      } catch {
+        ownField(fields, name, field);
+      }
   }
   // A class that shows no fields keeps its state where printing cannot see it.
   if (empty && !plain) throw lost("object without fields of its own", key);
