@@ -89,10 +89,8 @@ fn serde_rename_special_char() {
 #[derive(TS)]
 #[ts(export, export_to = "struct_rename/")]
 #[ts(rename = "RenamedWithStrLiteral")]
-enum WithStrLiteral {
-    A,
-    B,
-    C,
+struct WithStrLiteral {
+    a: i32,
 }
 
 #[test]
@@ -100,17 +98,15 @@ fn test_rename_with_str_literal() {
     let cfg = Config::from_env();
     assert_eq!(
         WithStrLiteral::decl(&cfg),
-        r#"type RenamedWithStrLiteral = "A" | "B" | "C";"#
+        "type RenamedWithStrLiteral = { a: number, };"
     )
 }
 
 #[derive(TS)]
 #[ts(export, export_to = "struct_rename/")]
 #[ts(rename = format!("{}With{}", "Renamed", "StringExpression"))]
-enum WithStringExpression {
-    A,
-    B,
-    C,
+struct WithStringExpression {
+    a: i32,
 }
 
 #[test]
@@ -118,17 +114,15 @@ fn test_rename_with_string_expression() {
     let cfg = Config::from_env();
     assert_eq!(
         WithStringExpression::decl(&cfg),
-        r#"type RenamedWithStringExpression = "A" | "B" | "C";"#
+        "type RenamedWithStringExpression = { a: number, };"
     )
 }
 
 #[derive(TS)]
 #[ts(export, export_to = "struct_rename/")]
 #[ts(rename = &"RenamedWithStrExpression")]
-enum WithStrExpression {
-    A,
-    B,
-    C,
+struct WithStrExpression {
+    a: i32,
 }
 
 #[test]
@@ -136,17 +130,15 @@ fn test_rename_with_str_expression() {
     let cfg = Config::from_env();
     assert_eq!(
         WithStrExpression::decl(&cfg),
-        r#"type RenamedWithStrExpression = "A" | "B" | "C";"#
+        "type RenamedWithStrExpression = { a: number, };"
     )
 }
 
 #[derive(TS)]
 #[ts(export, export_to = "struct_rename/")]
 #[ts(rename = format!("i_am_inside_module_{}", module_path!().rsplit_once("::").unwrap().1))]
-enum RenameUsingModuleName {
-    A,
-    B,
-    C,
+struct RenameUsingModuleName {
+    a: i32,
 }
 
 #[test]
@@ -154,6 +146,6 @@ fn test_rename_using_module_name() {
     let cfg = Config::from_env();
     assert_eq!(
         RenameUsingModuleName::decl(&cfg),
-        r#"type i_am_inside_module_struct_rename = "A" | "B" | "C";"#
+        "type i_am_inside_module_struct_rename = { a: number, };"
     )
 }
