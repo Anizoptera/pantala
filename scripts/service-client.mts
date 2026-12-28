@@ -1167,15 +1167,21 @@ for (const binding of [
 }
 // The same signatures with another field inside a type. Every host refuses that too.
 {
-  const renamed = { ...textSearch, types: textSearch.types + 1 };
-  for (const binding of [
-    nativeCalls(file, renamed),
-    wasmCalls(moduleBytes, renamed),
-    ...(addonFile ? [addonCalls(addonFile, "callTextSearch", renamed)] : []),
-  ]) {
-    const stale = await openService(binding);
-    assert(!stale.ok && /different source/.test(stale.error.message));
-  }
+  const renamed = { ...textSearch, types: textSearch.types / 2 };
+  // What a runtime meets when only the Rust side was upgraded and the tables regenerated.
+  const newer = { ...textSearch, types: textSearch.types - 1 };
+  for (const [table, reason] of [
+    [renamed, /different source/],
+    [newer, /speaks protocol \d+ and this JavaScript package protocol \d+/],
+  ] as const)
+    for (const binding of [
+      nativeCalls(file, table),
+      wasmCalls(moduleBytes, table),
+      ...(addonFile ? [addonCalls(addonFile, "callTextSearch", table)] : []),
+    ]) {
+      const stale = await openService(binding);
+      assert(!stale.ok && reason.test(stale.error.message));
+    }
   const joined = await openService(nativeCalls(file, joinCalls({ documentTools, renamed })));
   assert(!joined.ok && /renamed/.test(String(joined.error.causes[0])));
 }

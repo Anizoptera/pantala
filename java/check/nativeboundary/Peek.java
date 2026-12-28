@@ -15,7 +15,12 @@ public final class Peek {
 
   /** The same service, as a program built from other source knows it. */
   public static Service.Table stale(Service.Table table) {
-    return new Service.Table(table.name, table.symbol, table.types + 1, table.limit, table.entry);
+    return new Service.Table(table.name, table.symbol, table.types / 2, table.limit, table.entry);
+  }
+
+  /** What this archive meets when only the Rust side was upgraded and the classes generated again. */
+  public static Service.Table newer(Service.Table table) {
+    return new Service.Table(table.name, table.symbol, table.types - 1, table.limit, table.entry);
   }
 
   /** A service this library does not have. */

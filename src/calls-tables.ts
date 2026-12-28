@@ -1,5 +1,5 @@
 import type { CallForm, CallTable } from "./binding";
-import { TYPES, operationOf } from "./calls-wire";
+import { PROTOCOL, TYPES, operationOf } from "./calls-wire";
 import type { Entry } from "./calls-wire";
 import { explained } from "./explained";
 
@@ -68,12 +68,17 @@ export function checkedEntry(
   nothing: Uint8Array | number,
 ): Entry {
   const parts = partsOf(table);
-  for (const [index, { name, types }] of parts.entries())
-    // An addon answers NaN when the symbol differs too.
-    if (entries[index]!(TYPES, nothing, 0, nothing, 0) !== types)
-      throw explained(
-        `Type mismatch for ${name || "this service"}. The library and TypeScript came from different source. Check which library loaded. Rebuild it and run cargo test to regenerate the tables.`,
-      );
+  for (const [index, { name, types }] of parts.entries()) {
+    // The library adds its protocol to its types. An addon answers NaN when the symbol differs too.
+    const spoken = entries[index]!(TYPES, nothing, 0, nothing, 0) - types;
+    if (spoken === PROTOCOL) continue;
+    // Other types differ by about as much as the numbers themselves.
+    throw explained(
+      spoken > 0 && spoken < 1000
+        ? `The library speaks protocol ${spoken} and this JavaScript package protocol ${PROTOCOL}. Install the Rust crate and the package from one release, rebuild the library and run cargo test to regenerate the tables.`
+        : `Type mismatch for ${name || "this service"}. The library and TypeScript came from different source. Check which library loaded. Rebuild it and run cargo test to regenerate the tables.`,
+    );
+  }
   const [only] = entries;
   if (only && entries.length === 1) return only;
   // The join groups consecutive call numbers. Look each module up once.

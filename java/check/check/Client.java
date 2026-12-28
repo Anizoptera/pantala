@@ -716,6 +716,7 @@ public final class Client {
 
     try (Library stale = open()) {
       says("other source", fails(Effect.NONE, () -> stale.service(Peek.stale(Tables.WORDS))));
+      says("speaks protocol", fails(Effect.NONE, () -> stale.service(Peek.newer(Tables.WORDS))));
       CallFailed unknown = fails(Effect.NONE, () -> stale.service(Peek.unknown(Tables.WORDS)));
       require(unknown.getSuppressed().length == 1, "no reason why " + route + " failed");
       // One wrong service does not spoil the library for the others.

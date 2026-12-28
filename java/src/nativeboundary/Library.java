@@ -20,6 +20,8 @@ import java.util.concurrent.locks.ReentrantLock;
  * may use it. Close it to let Rust drop everything it keeps for this program.
  */
 public final class Library implements AutoCloseable {
+  /** Raise this with the number in native-boundary-derive/src/export.rs, which says when and why. */
+  private static final int PROTOCOL = 11;
   // What Java and Rust agreed on. The other half is calls.rs. The low bits of the first argument
   // name a function or one of these requests, and the rest name the port.
   private static final int CALL_BITS = 12;
@@ -180,9 +182,17 @@ public final class Library implements AutoCloseable {
         none.addSuppressed(new CallFailed(route + ": " + absent, Effect.NONE, absent));
         continue;
       }
-      if (types(found) != table.types)
+      // The library adds its protocol to its types. Other types differ by about as much as the numbers.
+      double spoken = types(found) - table.types;
+      if (spoken != PROTOCOL)
         throw CallFailed.refused(
-            "The library was built from other source than " + table.name + ". Build both again.");
+            spoken > 0 && spoken < 1000
+                ? "The library speaks protocol "
+                    + (int) spoken
+                    + " and this Java archive protocol "
+                    + PROTOCOL
+                    + ". Take the Rust crate and the archive from one release, then build both again."
+                : "The library was built from other source than " + table.name + ". Build both again.");
       if (port == 0) open(found);
       Service service = new Service(this, table, found);
       services.put(table.symbol, service);

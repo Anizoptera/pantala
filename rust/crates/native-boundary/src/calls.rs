@@ -190,7 +190,8 @@ const ANSWER: u32 = 0xff8;
 /// The address that runs a JavaScript function on this thread. Sent before the first direct call
 /// can happen, because a host can demand more permission for creating it.
 const CONNECT: u32 = 0xff7;
-/// Which types this library was compiled with. Returns the number itself, not a reply.
+/// Which types this library was compiled with, plus the protocol it speaks. Returns the number itself,
+/// not a reply.
 const TYPES: u32 = 0xff6;
 /// Every number from here up is a request.
 const FIRST_REQUEST: u32 = TYPES;
@@ -656,6 +657,8 @@ thread_local! {
 #[doc(hidden)]
 pub struct Served {
     pub dispatch: Dispatch,
+    /// Which meaning of the bytes this library was built with.
+    pub protocol: u32,
     /// The [`fingerprint`] of every type in its signatures.
     pub types: fn() -> f64,
     /// Whether to keep the reasons of failures from JavaScript.
@@ -677,8 +680,8 @@ pub fn fingerprint(visit: fn(&mut Fingerprint)) -> f64 {
     found.direction = Direction::FromRust;
     found.seen.clear();
     visit(&mut found);
-    // JavaScript holds 53 bits exactly.
-    (found.hash >> 11) as f64
+    // JavaScript holds 53 bits exactly, and the protocol is added to these.
+    (found.hash >> 12) as f64
 }
 
 #[doc(hidden)]
@@ -738,7 +741,9 @@ pub unsafe fn answer(
         if id != 0 {
             return catch_unwind(|| port::fingerprint(id)).unwrap_or(f64::NAN);
         }
-        return catch_unwind(served.types).unwrap_or(f64::NAN);
+        // The caller adds its own protocol to the types it was generated with.
+        return catch_unwind(served.types)
+            .map_or(f64::NAN, |types| types + f64::from(served.protocol));
     }
     // SAFETY: the caller promised both spans. Uninitialized bytes are allowed in the reply.
     let (request, buffer) = unsafe {

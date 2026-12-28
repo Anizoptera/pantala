@@ -34,7 +34,7 @@ When a fallback copies borrowed memory, check what the callee sees through overl
 
 **Text.** Bun stores a joined text in pieces and `TextEncoder.encode` is then up to 25 times slower, so the pieces are joined first. Deno decodes text of up to 1 MB 2 to 7 times faster when it may replace damage, so only an answer holding U+FFFD is decoded strictly as well.
 
-**Only one version is spoken.** Each fingerprint includes the number of the protocol, so a library and a runtime that differ in it never meet. Change the number with the protocol instead of supporting both sides of a change.
+**Only one version is spoken.** The library and each runtime carry the number of the protocol and compare it while opening. Fingerprints cannot replace that: the Rust crate writes both the library and the table, so the two agree even beside an older npm package or jar, which would then misread bytes in silence. Raise the number with the protocol instead of supporting both sides of a change.
 
 ## Choosing a build
 

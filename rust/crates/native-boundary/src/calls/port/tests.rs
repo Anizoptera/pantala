@@ -10,6 +10,7 @@ fn only_a_collected_handle_belongs_to_the_caller() {
             reply.bytes(&key.to_le_bytes());
             Ok(Outcome::Value)
         },
+        protocol: 0,
         types: || 0.0,
         withhold: false,
     };
