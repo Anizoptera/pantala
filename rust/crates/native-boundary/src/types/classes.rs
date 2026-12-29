@@ -123,6 +123,45 @@ pub(super) struct Class {
     pub holds: Holds,
 }
 
+impl Class {
+    /// Every class with a constructor that takes values, and those values.
+    fn constructors(&self) -> Vec<(&str, Vec<&Kind>)> {
+        fn of(parts: &[Part]) -> Vec<&Kind> {
+            parts.iter().map(|part| &part.kind).collect()
+        }
+        match &self.holds {
+            Holds::Record(parts) => vec![(&self.name, of(parts))],
+            Holds::Tuple(kinds) => vec![(&self.name, kinds.iter().collect())],
+            Holds::Choice(_, cases) => cases
+                .iter()
+                .filter_map(|case| match &case.inside {
+                    Inside::Nothing | Inside::One(_) => None,
+                    Inside::Tuple(kinds) => Some((&*case.class, kinds.iter().collect())),
+                    Inside::Record(parts) => Some((&*case.class, of(parts))),
+                })
+                .collect(),
+            Holds::Named(_) | Holds::Numbered(_) | Holds::Interface(_) => Vec::new(),
+        }
+    }
+}
+
+/// Whether a constructor can take these values. The JVM allows 255 words, and a `long` or `double` is two.
+/// `javac` refuses more, but `kotlinc` writes a class that fails when the program first uses it.
+fn fits(kinds: &[&Kind], kotlin: bool) -> bool {
+    let words = |kind: &&Kind| match kind {
+        Kind::Number("i8" | "i16" | "u8" | "u16" | "i32" | "f32" | "u128" | "i128") => 1,
+        Kind::Number(_) => 2,
+        _ => 1,
+    };
+    // The object itself. `copy` of a data class also takes a bit for each value left out, and a marker.
+    let own = if kotlin {
+        2 + kinds.len().div_ceil(32)
+    } else {
+        1
+    };
+    own + kinds.iter().map(words).sum::<usize>() <= 255
+}
+
 /// One function of a service.
 pub(super) struct Function<'a> {
     pub method: &'a Method,
@@ -806,6 +845,15 @@ fn print(
             ));
         }
     }
+    for class in classes.found.values() {
+        for (name, kinds) in class.constructors() {
+            if !fits(&kinds, extension == "kt") {
+                classes.problems.insert(format!(
+                    "`{name}` has more fields than a class of Java can take. Move some of them into a record of their own"
+                ));
+            }
+        }
+    }
     if !classes.problems.is_empty() {
         return Err(ExportError::UnknownShape {
             ty: service.name,
@@ -887,6 +935,24 @@ fn remove_old_entries(native: &Path, service: &str, current: &str) {
                 let _ = std::fs::remove_file(file);
                 let _ = std::fs::remove_dir(folder.path());
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Kind, fits};
+
+    /// The last sizes that a JVM loaded, for classes from `javac` and `kotlinc`.
+    #[test]
+    fn a_class_that_no_program_can_load_is_refused() {
+        for (kind, java, kotlin) in [
+            (Kind::Number("i32"), 254, 245),
+            (Kind::Number("f64"), 127, 124),
+            (Kind::Maybe(Box::new(Kind::Number("f64"))), 254, 245),
+        ] {
+            assert!(fits(&vec![&kind; java], false) && !fits(&vec![&kind; java + 1], false));
+            assert!(fits(&vec![&kind; kotlin], true) && !fits(&vec![&kind; kotlin + 1], true));
         }
     }
 }

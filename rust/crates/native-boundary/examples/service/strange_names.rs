@@ -1,5 +1,7 @@
 //! Names that mean something else in Rust, TypeScript, Java or Kotlin. Generated code that wrote a
-//! short name, or a caller's name unchanged, would not compile here. Some parts stand under a `#[cfg]`.
+//! short name, or a caller's name unchanged, would not compile here, and neither would a method that only the
+//! prelude brings. Some parts stand under a `#[cfg]`.
+#![no_implicit_prelude]
 #![allow(
     non_camel_case_types,
     clippy::empty_structs_with_brackets,
@@ -11,7 +13,10 @@ use ::native_boundary::{
     types::TS,
 };
 use ::serde::{Deserialize, Serialize};
-use ::std::{self as real, marker, prelude::rust_2024 as usual};
+use ::std::{
+    self as real, marker,
+    prelude::rust_2024::{self as usual, derive},
+};
 
 /// Each hides a name that a macro is tempted to write.
 #[allow(dead_code)]
@@ -67,7 +72,7 @@ pub fn lists() -> usual::Vec<List> {
     let promise = Promise {
         r#async: usual::None,
         bool: true,
-        function: real::vec!["when".to_owned()],
+        function: real::vec![usual::ToString::to_string("when")],
     };
     real::vec![
         List::r#async,
@@ -104,8 +109,16 @@ pub mod strange_names {
         interface
     }
 
+    pub fn r#static(text: usual::String) -> usual::String {
+        text
+    }
+
+    pub async fn r#loop(stop: calls::Cancellation) -> bool {
+        stop.is_requested()
+    }
+
     pub fn each() -> calls::Stream<List> {
-        calls::Stream::from_iterator(lists().into_iter())
+        calls::Stream::from_iterator(usual::IntoIterator::into_iter(lists()))
     }
 
     /// The condition never holds, so nothing may mention what it hides.
@@ -140,7 +153,7 @@ pub mod strange_names {
         }
 
         pub async fn r#while(&self, val: &[f64]) -> f64 {
-            val.iter().sum::<f64>() + self.0
+            usual::Iterator::sum::<f64>(val.iter()) + self.0
         }
     }
 }

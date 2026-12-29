@@ -358,7 +358,7 @@ fn read_stream(
         let owner = #krate::calls::port(port)?;
         let [stream] = #krate::calls::singles(request)?;
         let stream = owner.object::<#krate::calls::Stream<#item>>(#krate::calls::single(stream)?)?;
-        let port = owner.clone();
+        let port = ::core::clone::Clone::clone(owner);
         let id = owner.start(#spawn, ::core::option::Option::None, async move {
             let mut reply = #krate::calls::Reply::detached();
             let result = stream.read(#most, &mut reply, |reply, values| #write).await;
@@ -494,10 +494,12 @@ fn one_call(
     let mut told = quote!(::core::option::Option::None);
     if let Some(position) = cancellation {
         passed.insert(position, quote!(cancellation));
-        told = quote!(::core::option::Option::Some(cancellation.clone()));
+        told = quote!(::core::option::Option::Some(::core::clone::Clone::clone(
+            &cancellation
+        )));
     }
     let create =
-        cancellation.map(|_| quote!(let cancellation = #krate::calls::Cancellation::default();));
+        cancellation.map(|_| quote!(let cancellation = <#krate::calls::Cancellation as ::core::default::Default>::default();));
     let ident = &sig.ident;
     // A bare name would find a value of the generated code first, such as `request`.
     let path = function
@@ -552,7 +554,7 @@ fn one_call(
     let arm = if sig.asyncness.is_some() {
         quote!(#number => {
             let owner = #krate::calls::port(port)?;
-            let port = owner.clone();
+            let port = ::core::clone::Clone::clone(owner);
             let request = #capture;
             #create
             let id = owner.start(#spawn, #told, async move {
@@ -723,7 +725,7 @@ fn inputs(
                 (false, Wire::Object, _) => quote!(#name.as_deref()),
                 (false, Wire::CallerObject(object), _) => object.passed(name),
                 (false, Wire::Array(_), _) => quote!(#name.into_owned()),
-                (false, Wire::Text, 1) => quote!(#name.to_owned()),
+                (false, Wire::Text, 1) => quote!(::std::borrow::ToOwned::to_owned(#name)),
                 (false, ..) => quote!(#name),
             }
         })

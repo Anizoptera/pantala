@@ -231,6 +231,18 @@ impl Service {
         export::publish(rendered, vec![(path, text)])?;
         #[cfg(feature = "java")]
         super::classes::export(self)?;
+        // Passing without a word would leave the author looking for the classes.
+        #[cfg(not(feature = "java"))]
+        for variable in ["NATIVE_BOUNDARY_JAVA", "NATIVE_BOUNDARY_KOTLIN"] {
+            if std::env::var_os(variable).is_some() {
+                return Err(ExportError::UnknownShape {
+                    ty: self.name,
+                    reasons: vec![format!(
+                        "`{variable}` asks for classes. Enable the feature `java` of native-boundary"
+                    )],
+                });
+            }
+        }
         Ok(())
     }
 

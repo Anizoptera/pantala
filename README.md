@@ -222,7 +222,7 @@ The [example](rust/crates/native-boundary/examples/service/bridge_shapes.rs) is 
 
 ## Call Rust from Kotlin or Java
 
-The same module serves Java 8 and newer and Android 6 and newer. Enable the `java` feature and name a folder for each language you want. `cargo test` then writes the classes beside the TypeScript:
+The same module serves Java 8 and newer and Android 6 and newer. Enable the `java` feature and name a folder for each language you want. Without the feature a named folder fails the test. `cargo test` then writes the classes beside the TypeScript:
 
 ```sh
 NATIVE_BOUNDARY_KOTLIN=app/generated NATIVE_BOUNDARY_PACKAGE=text cargo test   # or NATIVE_BOUNDARY_JAVA

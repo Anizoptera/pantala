@@ -184,6 +184,20 @@ function checkCallback(service: Shapes, refused: boolean) {
     () => service.catch(fail),
     (error) => error === thrown,
   );
+  // A call inside the callback has an outcome of its own and leaves the outer one alone.
+  const inside = (then: () => number) => () => {
+    assert.throws(() => service.catch(fail), /from JavaScript/);
+    assert.equal(
+      service.catch(() => null),
+      "None",
+    );
+    return then();
+  };
+  assert.equal(service.catch(inside(() => 4)), "Some(4)");
+  assert.throws(
+    () => service.catch(inside(fail)),
+    (error) => error === thrown,
+  );
 }
 
 function checkObjects(service: Shapes) {

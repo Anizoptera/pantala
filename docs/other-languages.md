@@ -2,7 +2,7 @@
 
 Check any binding between Rust and another language against this page, so that no job a caller needs is missed. The [HLD](../HLD.md) requires Rust with Kotlin and Java, on the JVM and on Android. It names Rust with Blood, in both directions, and with others as a possible direction.
 
-The list of jobs comes from [Diplomat at `17161af9`](https://github.com/rust-diplomat/diplomat/tree/17161af9), read from its code on 2026-12-29, not every file to its end. Not read were its tests and their output, as in `core/src/ast/`, and the inner steps in `core/src/hir/` that turn a module into the description, beyond what they refuse. It generates bindings to one Rust library for many languages. It shows what callers need and never prescribes an interface.
+The list of jobs comes from [Diplomat at `17161af9`](https://github.com/rust-diplomat/diplomat/tree/17161af9), read from its code on 2026-12-29, with the APIs in `feature_tests/src/`, which show the odd cases. Of the steps in `core/src/hir/` that turn a module into the description, what they refuse was read. It generates bindings to one Rust library for many languages. It shows what callers need and never prescribes an interface.
 
 **What runs here today:** Rust with JavaScript, [Kotlin and Java](compatibility.md#kotlin-and-java) in both directions, and JavaScript calling [Blood](compatibility.md#blood) as an experiment. Nothing here generates Blood. A program written by hand in Blood can [call a generated service](#two-designs-for-the-c-side) as it is.
 

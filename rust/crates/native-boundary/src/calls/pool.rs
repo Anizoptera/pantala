@@ -11,7 +11,9 @@ use std::{
     task::{Context, Poll, Wake, Waker},
 };
 
-use super::{Cancellation, Failure, Outcome, Reply, Settled, contained, let_go, lost, settle};
+#[cfg(not(target_family = "wasm"))]
+use super::lost;
+use super::{Cancellation, Failure, Outcome, Reply, Settled, contained, let_go, settle};
 
 type Work = Pin<Box<dyn Future<Output = (Result<Outcome, Failure>, Reply<'static>)> + Send>>;
 type Deliver = Box<dyn FnOnce(Settled) + Send>;

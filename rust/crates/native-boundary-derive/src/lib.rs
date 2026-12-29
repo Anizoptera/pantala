@@ -114,7 +114,7 @@ impl DerivedTS {
 
             quote! {
                 fn output_path() -> ::core::option::Option<::std::path::PathBuf> {
-                    ::core::option::Option::Some(::std::path::PathBuf::from(#path_string))
+                    ::core::option::Option::Some(::core::convert::From::from(#path_string))
                 }
             }
         };

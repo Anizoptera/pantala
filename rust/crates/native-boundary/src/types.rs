@@ -269,7 +269,7 @@ mod values;
 ///   Valid values are `lowercase`, `UPPERCASE`, `camelCase`, `snake_case`, `PascalCase`, `SCREAMING_SNAKE_CASE`, "kebab-case" and "SCREAMING-KEBAB-CASE"
 ///   <br/><br/>
 #[diagnostic::on_unimplemented(
-    note = "derive `TS` for a type of your own. An object that the caller implements crosses only as an argument, `Arc<dyn Trait>`, never inside another value or as an answer"
+    note = "derive `TS` for a type of your own. An object of the exported module crosses as `calls::Held<..>` inside another value or as an error. An object that the caller implements crosses only as an argument, `Arc<dyn Trait>`, never inside another value or as an answer"
 )]
 pub trait TS {
     /// If this type does not have generic parameters, then `WithoutGenerics` should just be `Self`.
