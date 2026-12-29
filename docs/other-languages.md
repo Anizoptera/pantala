@@ -2,7 +2,7 @@
 
 Check any binding between Rust and another language against this page, so that no job a caller needs is missed. The [HLD](../HLD.md) requires Rust with Kotlin and Java, on the JVM and on Android. It names Rust with Blood, in both directions, and with others as a possible direction.
 
-The list of jobs comes from [Diplomat at `20f6243e`](https://github.com/rust-diplomat/diplomat/tree/20f6243e), read from its code on 2026-12-28. It generates bindings to one Rust library for many languages. It shows what callers need and never prescribes an interface.
+The list of jobs comes from [Diplomat at `17161af9`](https://github.com/rust-diplomat/diplomat/tree/17161af9), read from its code on 2026-12-29. The parser and the test output in `core/src/ast/` were not read. It generates bindings to one Rust library for many languages. It shows what callers need and never prescribes an interface.
 
 **What runs here today:** Rust with JavaScript, [Kotlin and Java](compatibility.md#kotlin-and-java) in both directions, and JavaScript calling [Blood](compatibility.md#blood) as an experiment. Nothing here generates Blood. A program written by hand in Blood can [call a generated service](#two-designs-for-the-c-side) as it is.
 
@@ -23,24 +23,24 @@ Calls start on one side only. The other language calls Rust, and Rust reaches ba
 | Job | How Diplomat does it | Limits there | Here |
 |---|---|---|---|
 | Numbers, truth values, characters | As themselves, up to 64 bits | 128-bit integers are refused for C, .NET, Kotlin and Dart. JavaScript takes one alone but never a list of them | Also 128 bits, through `calls::BigInt` |
-| Text as an argument | Address and length. The author chooses checked UTF-8, unchecked UTF-8 or [UTF-16](https://github.com/rust-diplomat/diplomat/blob/20f6243e/book/src/types/slices.md), so a language with UTF-16 strings can skip a conversion | Checked UTF-8 trusts the caller. Wrong bytes are undefined behaviour | UTF-8, checked |
-| Text as an answer | Rust writes into a [growing buffer of the caller](https://github.com/rust-diplomat/diplomat/blob/20f6243e/book/src/types/write.md), such as a C++ `std::string`, without a string of its own in between | C and C++ alone get this for lists of numbers | An owned copy |
+| Text as an argument | Address and length. The author chooses checked UTF-8, unchecked UTF-8 or [UTF-16](https://github.com/rust-diplomat/diplomat/blob/17161af9/book/src/types/slices.md), so a language with UTF-16 strings can skip a conversion | Checked UTF-8 trusts the caller. Wrong bytes are undefined behaviour | UTF-8, checked |
+| Text as an answer | Rust writes into a [growing buffer of the caller](https://github.com/rust-diplomat/diplomat/blob/17161af9/book/src/types/write.md), such as a C++ `std::string`, without a string of its own in between | C and C++ alone get this for lists of numbers | An owned copy |
 | Lists | Address and length for numbers, texts, flat records and objects | .NET takes no lists of texts. An answer cannot borrow from a list of objects. Only .NET takes back an owned list, and only of bytes | Any depth. Lists of numbers cross as memory |
 | Records | Passed by value with a fixed C layout | Only fields of the kinds in this table. A record that owns an object can only be an answer | Whatever serde writes |
 | Enums | A number | No enum with data in it | With data |
 | Missing values and errors | A union of both values and a flag. An object uses the null address. Becomes an exception, a result type or `null`, as the language prefers | `Result` only as the whole answer | `null`, and `{ ok, value }` or `{ ok, error }` |
-| Objects | Stay in Rust behind an address. The language's collector frees them, and in C and C++ their owner does | [An object cannot be given back](https://github.com/rust-diplomat/diplomat/blob/20f6243e/book/src/types/opaque.md#boxes-are-return-only) for Rust to own, because a collector cannot prove that nobody else holds it. Among the languages with a collector only .NET can close one early, as an option | Counted, so Rust can keep one. `close()`, `using` and collection |
-| An answer that borrows | The answer holds [a reference to everything it may borrow from](https://github.com/rust-diplomat/diplomat/blob/20f6243e/core/src/hir/methods/borrowing_param.rs), found from the lifetimes in the signature. Borrowed text is copied into memory that lives as long | Lifetimes must be written out. C and C++ get only a sentence in the documentation | The child owns a `Held` of its parent |
-| Changing an object while others read it | The author must mark a type as changeable. .NET counts changes and refuses a view made before one | [Not checked elsewhere](https://github.com/rust-diplomat/diplomat/blob/20f6243e/book/src/safety.md), and neither is use from several threads | Methods take `&self`, and Rust requires `Send` and `Sync` |
-| Functions passed to Rust | Three addresses: the data, the function and [what frees the data](https://github.com/rust-diplomat/diplomat/blob/20f6243e/runtime/src/callback.rs). Rust frees it when it drops the function, so it may keep one marked `'static` | Not inside records. Not in Dart or JavaScript. References as arguments need an unsafe setting, because the function could keep them | One per argument, for the length of the call. One that Rust keeps is an object, as below |
+| Objects | Stay in Rust behind an address. The language's collector frees them, and in C and C++ their owner does | [An object cannot be given back](https://github.com/rust-diplomat/diplomat/blob/17161af9/book/src/types/opaque.md#boxes-are-return-only) for Rust to own, because a collector cannot prove that nobody else holds it. Among the languages with a collector only .NET can close one early, as an option | Counted, so Rust can keep one. `close()`, `using` and collection |
+| An answer that borrows | The answer holds [a reference to everything it may borrow from](https://github.com/rust-diplomat/diplomat/blob/17161af9/core/src/hir/methods/borrowing_param.rs), found from the lifetimes in the signature. Borrowed text is copied into memory that lives as long | Lifetimes must be written out. C and C++ get only a sentence in the documentation | The child owns a `Held` of its parent |
+| Changing an object while others read it | The author must mark a type as changeable. .NET counts changes and refuses a view made before one | [Not checked elsewhere](https://github.com/rust-diplomat/diplomat/blob/17161af9/book/src/safety.md), and neither is use from several threads | Methods take `&self`, and Rust requires `Send` and `Sync` |
+| Functions passed to Rust | Three addresses: the data, the function and [what frees the data](https://github.com/rust-diplomat/diplomat/blob/17161af9/runtime/src/callback.rs). Rust frees it when it drops the function, so it may keep one marked `'static` | Not inside records. Not in Dart or JavaScript. References as arguments need an unsafe setting, because the function could keep them | One per argument, for the length of the call. One that Rust keeps is an object, as below |
 | An object that implements a Rust trait | The same with a table of functions. Rust may keep it | Argument only | The same, and [Rust may keep it](../README.md#let-rust-keep-your-object). Argument only |
-| A passed function that fails | In .NET and Python it [must return a `Result`](https://github.com/rust-diplomat/diplomat/blob/20f6243e/book/src/attrs/fallible_callback_returns.md) whose error has a case reserved for this. An exception or a wrong type becomes that case | Kotlin does not require it, and the wrapper it generates catches nothing | Rust gets an error and the caller gets the original exception. A method of a trait must return a `Result` |
-| What feels natural in the language | Attributes for constructors, properties, iterators, `[]`, operators, comparison, conversion to text, namespaces, default values and tuples. The author can add [code of their own](https://github.com/rust-diplomat/diplomat/blob/20f6243e/book/src/attrs/custom_extra_code.md) in C++ and Python | Differs widely, see below | Functions, methods and `for await`. In Kotlin and Java also `equals`, `hashCode`, `toString`, `use` and `suspend` |
+| A passed function that fails | In .NET and Python it [must return a `Result`](https://github.com/rust-diplomat/diplomat/blob/17161af9/book/src/attrs/fallible_callback_returns.md) whose error has a case reserved for this. An exception or a wrong type becomes that case | Kotlin does not require it, and the wrapper it generates catches nothing | Rust gets an error and the caller gets the original exception. A method of a trait must return a `Result` |
+| What feels natural in the language | Attributes for constructors, properties, iterators, `[]`, operators, comparison, conversion to text, namespaces, default values and tuples. The author can add [code of their own](https://github.com/rust-diplomat/diplomat/blob/17161af9/book/src/attrs/custom_extra_code.md) in C++ and Python | Differs widely, see below | Functions, methods and `for await`. In Kotlin and Java also `equals`, `hashCode`, `toString`, `use` and `suspend` |
 | A different API per language | Rename, switch off or replace a method by language or by what the language supports | The author keeps the variants in step | None |
-| Old clients of a new library | A method can [keep its old C name](https://github.com/rust-diplomat/diplomat/blob/20f6243e/book/src/abi.md) beside a new one | By hand | A stale build is refused |
+| Old clients of a new library | A method can [keep its old C name](https://github.com/rust-diplomat/diplomat/blob/17161af9/book/src/abi.md) beside a new one | By hand | A stale build is refused |
 | Replacing an object in tests | Kotlin can get an interface for each object | Kotlin only | The generated TypeScript interface. Classes in Kotlin and Java |
 | Documentation | Rust comments reach the generated code | | Rust comments and `#[deprecated]` reach every language |
-| Trying a library out | A [web page with a form](https://github.com/rust-diplomat/diplomat/blob/20f6243e/docs/demo_gen.md) for each function that returns text. It asks for simple values and makes the objects the function needs from them | The author marks how each object is made | Nothing |
+| Trying a library out | A [web page with a form](https://github.com/rust-diplomat/diplomat/blob/17161af9/docs/demo_gen.md) for each function that returns text. It asks for simple values and makes the objects the function needs from them | The author marks how each object is made | Nothing |
 
 ## What each language gets
 
@@ -65,11 +65,11 @@ These are the switches each generator sets for itself in `attr_support()`. A swi
 | Lists given to Rust for good | | | | | yes | yes | yes |
 | UTF-16 text written by Rust | yes | yes | | | yes | yes | yes |
 
-The other switches cover smaller matters: overloading, default values, tuples, records that may gain fields, properties of a type, partial comparison and text or lists that live as long as the program.
+The other switches cover smaller matters: overloading, default values of arguments (a literal, or `None` for one that may be missing), tuples, records that may gain fields, properties of a type, partial comparison and text or lists that live as long as the program.
 
 The switches leave out what a generator still refuses while it runs. .NET has the longest list, mostly about answers that borrow. Kotlin, Dart and JavaScript stop with a panic of the generator for some types instead of naming the method. Search `push_error` and `panic!` under `tool/src` for the language in question.
 
-A generator for [Rust itself](https://github.com/rust-diplomat/diplomat/blob/20f6243e/tool/src/rust/mod.rs) calls the C interface from another Rust program and expresses borrowing as real lifetimes. It is experimental and silently leaves out methods it cannot express.
+A generator for [Rust itself](https://github.com/rust-diplomat/diplomat/blob/17161af9/tool/src/rust/mod.rs) calls the C interface from another Rust program and expresses borrowing as real lifetimes. It is experimental and silently leaves out methods it cannot express.
 
 ## What Diplomat does not answer
 
@@ -148,16 +148,16 @@ A generated service [uses all three](../README.md#call-rust-from-kotlin-or-java)
 | Way | What it brings | Cost |
 |---|---|---|
 | [`java.lang.foreign`](https://openjdk.org/jeps/454), final since Java 22 | Calls in both directions without other libraries, and memory that refuses use after it was freed. The runs above that name C used it | Newer Java only. Native access gives a warning until it is allowed for the module |
-| [JNA](https://github.com/rust-diplomat/diplomat/blob/20f6243e/book/src/backends/kotlin.md), used by Diplomat | Plain C functions, declared as Kotlin interfaces | One more dependency. Diplomat copies every text and list |
+| [JNA](https://github.com/rust-diplomat/diplomat/blob/17161af9/book/src/backends/kotlin.md), used by Diplomat | Plain C functions, declared as Kotlin interfaces | One more dependency. Diplomat copies every text and list |
 | JNI | Works on older versions and lets native code call any Java method | Native code written for Java. Blood has [bindings for it](https://github.com/anomalyco/blood/tree/v0.0.25/pkg/jni) |
 
-Diplomat plans a Java generator and has none. Its Kotlin generator is experimental. Take these lessons from [its code](https://github.com/rust-diplomat/diplomat/tree/20f6243e/tool/src/kotlin):
+Diplomat plans a Java generator and has none. Its Kotlin generator is experimental. Take these lessons from [its code](https://github.com/rust-diplomat/diplomat/tree/17161af9/tool/src/kotlin):
 
 - **Freeing.** A `Cleaner` frees an object once nobody holds it, or a finalizer on Java 8. Nobody can close one early, so large native memory waits for the collector.
 - **Keeping a passed function alive.** The collector does not see that Rust holds it. The runtime crate therefore makes a JNI global reference and drops it when Rust drops the function. The reference has to point at an ordinary object, because one to a JNA struct passed by value comes out null.
 - **What a passed function may exchange.** Numbers, enums, flat records and lists of numbers. Text and objects as arguments and `Result` or `Option` as answers are switched off in its own tests.
 - **Threads.** The generator declares every passed trait safe to use from any thread. Nothing checks the Kotlin object behind it.
-- **Do not copy** [reading a list of texts](https://github.com/rust-diplomat/diplomat/blob/20f6243e/tool/templates/kotlin/init.kt.jinja#L516-L536): it counts from 0 to the length inclusive and reads one entry past the end. Making an iterator also takes its first item at once.
+- **Do not copy** [reading a list of texts](https://github.com/rust-diplomat/diplomat/blob/17161af9/tool/templates/kotlin/init.kt.jinja#L516-L536): it counts from 0 to the length inclusive and reads one entry past the end. Making an iterator also takes its first item at once.
 
 Android lacks `java.lang.foreign`, so only JNA or JNI reach Rust there. Apps on Android already do this through UniFFI, which uses JNA, and through JNI written by hand.
 
