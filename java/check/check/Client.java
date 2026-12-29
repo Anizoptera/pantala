@@ -461,6 +461,11 @@ public final class Client {
     same(true, tally.isAbove(-7.5).join());
   }
 
+  /** System.gc() does nothing on Android 6 until somebody calls runFinalization(). */
+  static void collect() {
+    Runtime.getRuntime().gc();
+  }
+
   /** Nobody closes these. The collector finds them. */
   static void forgotten() throws Exception {
     long before = search.openDocuments();
@@ -468,8 +473,7 @@ public final class Client {
     until(
         "the collector released everything",
         () -> {
-          // System.gc() waits for a call of runFinalization() on Android.
-          Runtime.getRuntime().gc();
+          collect();
           return search.openDocuments() <= before && search.counted().get(1) == 0;
         });
   }

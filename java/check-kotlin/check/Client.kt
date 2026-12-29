@@ -127,19 +127,23 @@ private class Client(val library: Library) {
 
   suspend fun kept() {
     val here = Thread.currentThread()
+    var takesFirst = false
+    val began = CompletableDeferred<Unit>()
     val stopped = CompletableDeferred<Unit>()
     val titles = ConcurrentHashMap<BigInteger, Title>()
     val shelf = object : Shelf {
       override suspend fun load(id: BigInteger): Outcome<Title?, ShelfError> {
         if (id == BigInteger.TEN) throw IllegalStateException("no luck")
         if (titles.isEmpty()) return Outcome.ok(null)
-        // Rust asks for two and takes the first.
+        // Rust asks for two and takes the first. One that had not begun would never run.
         if (id == BigInteger.ONE)
           try {
+            began.complete(Unit)
             awaitCancellation()
           } finally {
             stopped.complete(Unit)
           }
+        if (takesFirst) began.await()
         return Outcome.ok(titles[id])
       }
 
@@ -162,6 +166,7 @@ private class Client(val library: Library) {
     same(Outcome.error(ShelfError.Full(1)), library.rename(two, "Persuasion"))
     same(true, (library.rename(BigInteger.TEN, "x").error as ShelfError.Broken).value.contains("no luck"))
     same(Outcome.ok(null), library.welcome("robin"))
+    takesFirst = true
     same("Emma", library.firstOfTwo().orThrow()?.text)
     withTimeout(20_000) { stopped.await() }
     library.close()

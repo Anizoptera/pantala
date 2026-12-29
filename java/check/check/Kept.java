@@ -97,11 +97,16 @@ final class Kept {
     rust.close();
 
     // Rust takes the first answer, and whoever still works on the other one is interrupted.
+    // One that had not begun would never run, so the answer waits until it has.
+    CountDownLatch began = new CountDownLatch(1);
     AtomicBoolean stopped = new AtomicBoolean();
     demo.Library asks = shapes.openLibrary(new Titles() {
       @Override
       public Outcome<Title, ShelfError> load(BigInteger id) throws Exception {
-        if (id.intValue() == 1) stopped.set(waitsForNobody());
+        if (id.intValue() == 1) {
+          began.countDown();
+          stopped.set(waitsForNobody());
+        } else began.await();
         return Outcome.ok(null);
       }
     }).orThrow();
@@ -155,7 +160,7 @@ final class Kept {
     List<WeakReference<Adviser>> all = new ArrayList<WeakReference<Adviser>>();
     for (int at = 0; at < 50; at++) all.add(new WeakReference<Adviser>(engaged(service, at)));
     until("the program forgot what Rust dropped", () -> {
-      System.gc();
+      Client.collect();
       int left = 0;
       for (WeakReference<Adviser> one : all) if (one.get() != null) left++;
       return left <= 2;

@@ -5,6 +5,7 @@ public final class ChoiceCodec<T> extends Codec<T> {
   /** One variant. */
   public static final class Variant {
     final String name;
+    /** Null for a variant without content, which is known by being {@link #only}. */
     final Class<?> type;
     /** Reads and writes the content. Null for a variant without any. */
     final Codec<Object> content;
@@ -26,7 +27,12 @@ public final class ChoiceCodec<T> extends Codec<T> {
     }
 
     public static Variant alone(String name, Object only) {
-      return new Variant(name, only.getClass(), null, only, false);
+      return new Variant(name, null, null, only, false);
+    }
+
+    boolean fits(Object value) {
+      // Not by class. R8 makes one class of all variants without content.
+      return only == null ? type.isInstance(value) : only == value;
     }
 
     /** Its content stands without a name. */
@@ -131,7 +137,7 @@ public final class ChoiceCodec<T> extends Codec<T> {
   }
 
   private Variant of(T value) {
-    for (Variant variant : variants) if (variant.type.isInstance(value)) return variant;
+    for (Variant variant : variants) if (variant.fits(value)) return variant;
     throw new Mismatch("no variant is a " + (value == null ? null : value.getClass().getName()));
   }
 

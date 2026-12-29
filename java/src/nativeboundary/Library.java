@@ -61,7 +61,8 @@ public final class Library implements AutoCloseable {
   /** Objects Rust keeps, by the number of their first function. */
   final Set<Integer> kept = Collections.newSetFromMap(new ConcurrentHashMap<Integer, Boolean>());
   /** What Rust asked them and still waits for. */
-  final ConcurrentHashMap<Integer, Lending.Question> asked =
+  // As a plain map, because `keySet()` of the class itself returns a type that Android before 9 lacks.
+  final Map<Integer, Lending.Question> asked =
       new ConcurrentHashMap<Integer, Lending.Question>();
   private volatile boolean listening;
   private volatile boolean connected;
@@ -411,11 +412,7 @@ public final class Library implements AutoCloseable {
       event = room.read(length);
       int id = JsonReader.word(event, 4);
       if (event[0] == ASKED) event = Arrays.copyOf(event, length);
-      else if (event[0] == FORGOTTEN || event[0] == WITHDRAWN) {
-        if (event[0] == FORGOTTEN) Lending.forget(this, id);
-        else withdraw(id);
-        return true;
-      } else {
+      else if (event[0] != FORGOTTEN && event[0] != WITHDRAWN) {
         gone = leaving.remove(id);
         if (gone == null && event[0] != STOPPED) {
           call = (Service.Pending<?>) waiting.remove(id);
@@ -429,8 +426,11 @@ public final class Library implements AutoCloseable {
     } finally {
       events.unlock();
     }
+    // Out here, because these can run code of the program.
     if (gone != null) gone.releaseWork();
     else if (event[0] == ASKED) ask(event);
+    else if (event[0] == FORGOTTEN) Lending.forget(this, JsonReader.word(event, 4));
+    else if (event[0] == WITHDRAWN) withdraw(JsonReader.word(event, 4));
     else if (call != null) deliver(call, event, length);
     return true;
   }
@@ -440,6 +440,8 @@ public final class Library implements AutoCloseable {
     // Noted before it runs, because Rust can stop waiting meanwhile.
     Lending.Question question =
         Lending.asked(this, number, JsonReader.word(event, 8), event, 12);
+    // Closing withdraws what it finds, and it can have looked just before this question was noted.
+    if (phase == CLOSED) withdraw(number);
     try {
       executor.execute(question);
     } catch (RuntimeException full) {

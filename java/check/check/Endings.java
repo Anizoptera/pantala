@@ -8,6 +8,7 @@ import demo.LifeCycles;
 import demo.Thing;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -57,6 +58,11 @@ final class Endings {
           return left.get(0) == 0 && left.get(1) == 0;
         });
       } catch (Throwable broken) {
+        // A freeze says nothing by itself. Where everybody stands does.
+        for (Map.Entry<Thread, StackTraceElement[]> one : Thread.getAllStackTraces().entrySet()) {
+          System.out.println(one.getKey());
+          for (StackTraceElement line : one.getValue()) System.out.println("\tat " + line);
+        }
         throw new AssertionError("seed " + seed + ", left " + watch.left(), broken);
       }
       round.library.close();
@@ -74,6 +80,24 @@ final class Endings {
       List<Long> left = watch.left();
       require(left.get(1) == 0, "round " + round + ": a closed library kept part of " + held);
     }
+    // A question can be on its way while the library closes. Whoever answers it must not wait on.
+    AtomicLong open = new AtomicLong();
+    for (int round = 0; round < 300; round++) {
+      Library library = Client.open();
+      long number = LAST.incrementAndGet();
+      Advised client = new LifeCycles(library).engage(number, (thing, waits) -> {
+        thing.close();
+        open.incrementAndGet();
+        if (Kept.waitsForNobody()) open.decrementAndGet();
+        return 1;
+      });
+      Later<?> call = client.firstAdvice(number);
+      long closes = System.nanoTime() + round * 1000;
+      while (System.nanoTime() < closes) Thread.yield();
+      library.close();
+      call.cancel(true);
+    }
+    Client.until("a closed library withdrew its questions", () -> open.get() == 0);
   }
 
   private static final class Round {
