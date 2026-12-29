@@ -286,12 +286,18 @@ assert.deepEqual([...lastly], [3, 3, 3, 3, 3]);
 
 // The extra arguments of a variadic function, fewer and more than any register set holds.
 const extra = ["cstring", "...", "i32", "u32", "i64", "cstring", "bytes"] as const;
+// Windows on ARM passes the floats of such a call as integers, so there the caller hands over their
+// bits. A float would move every later argument.
+const softFloats = process.platform === "win32" && process.arch === "arm64";
+const double = (softFloats ? "u64" : "f64") as "f64";
+const asDouble = (value: number) =>
+  (softFloats ? new BigUint64Array(Float64Array.of(value).buffer)[0] : value) as number;
 const variadic = await open(
   cLibrary(file, {
     gather: { args: extra, returns: "i64" },
     gather_late: {
       args: [
-        ...(["i32", "i32", "i32", "i32", "i32", "i32", "i32", "i32", "f64", "i32"] as const),
+        ...(["i32", "i32", "i32", "i32", "i32", "i32", "i32", "i32", double, "i32"] as const),
         ...extra,
         ...(["i32", "i32", "i32", "i32", "i32", "i32"] as const),
       ],
@@ -315,7 +321,7 @@ assert.equal(
     6,
     7,
     8,
-    9.5,
+    asDouble(9.5),
     10,
     "iulswiiiiii",
     -5,
@@ -339,6 +345,11 @@ for (const wrong of ["f64", "f32", Point] as const)
   assert.throws(
     () => cLibrary(file, { gather: { args: ["cstring", "...", wrong], returns: "i64" } }),
     /no struct/,
+  );
+if (softFloats)
+  assert.throws(
+    () => cLibrary(file, { gather: { args: ["f64", "cstring", "..."], returns: "i64" } }),
+    /no f32 or f64/,
   );
 // @ts-expect-error The marker itself takes no argument.
 assert.throws(() => variadic.gather("", null, 1, 2, 3n, "", null), /takes 6/);

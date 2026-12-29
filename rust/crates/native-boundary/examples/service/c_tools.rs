@@ -15,12 +15,14 @@ struct Division {
     remainder: c_int,
 }
 
-// The compiler of Microsoft keeps these two outside its usual library.
+// The compiler of Microsoft keeps two of these functions outside its usual library. Named in a
+// block of their own, or a build with `+crt-static` looks for all of them in a DLL.
 #[cfg_attr(
     target_env = "msvc",
     link(name = "legacy_stdio_definitions"),
     link(name = "oldnames")
 )]
+unsafe extern "C" {}
 unsafe extern "C" {
     fn snprintf(buffer: *mut c_char, size: usize, format: *const c_char, ...) -> c_int;
     fn div(number: c_int, by: c_int) -> Division;

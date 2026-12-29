@@ -246,10 +246,13 @@ function prepare(args: CFunction["args"]): Prepared {
   if (at === undefined) return { types, raw: types.flatMap(rawArgument) };
   const before = types.slice(0, at).flatMap(rawArgument);
   const after = types.slice(at).flatMap(rawArgument);
-  // On x64 C also wants the number of floats in a register that no host promises to set.
-  if ([...before, ...after].some(isStruct) || after.includes("f32") || after.includes("f64"))
+  // On x64 C also wants the number of floats in a register that no host promises to set. Windows on
+  // ARM takes every float of such a call as an integer, and no host knows that.
+  const softFloats = process.platform === "win32" && process.arch === "arm64";
+  const floats = softFloats ? [...before, ...after] : after;
+  if ([...before, ...after].some(isStruct) || floats.includes("f32") || floats.includes("f64"))
     throw new TypeError(
-      'Beside "..." pass no struct, and after it no f32 or f64. Call a C function of your own that takes them one by one.',
+      `Beside "..." pass no struct, and ${softFloats ? "on Windows for ARM" : "after it"} no f32 or f64. Call a C function of your own that takes them one by one.`,
     );
   const variadic = { after: before.length, fillers: fillers(before) };
   const raw: RawSignature["args"] = [

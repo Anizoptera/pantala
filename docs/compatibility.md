@@ -46,7 +46,9 @@ The service, worker, idle and Wasm clients pass on Bun 1.5.0 and Node.js 26.15.1
 
 ## Windows
 
-The C, service, worker, idle, Wasm and Blood clients pass on Windows 10 x64 with Bun 1.5.0, Node.js 26.15.1 and Deno 2.9.9, read 2026-12-29. The service ran over FFI, as an addon and with both Wasm targets. The library was a debug build made on a Mac, for `x86_64-pc-windows-gnu` and for `x86_64-pc-windows-msvc`. The second ran only the service and worker clients. No check repeats this, so run the clients there again before a release. Unknown are Windows on ARM and frame times.
+The C, service, worker, idle, Wasm and Blood clients pass on Windows 10 x64 with Bun 1.5.0, Node.js 26.15.1 and Deno 2.9.9, read 2026-12-29. The service ran over FFI, as an addon and with both Wasm targets. The library was a debug build made on a Mac, for `x86_64-pc-windows-gnu` and for `x86_64-pc-windows-msvc`. The second ran only the service and worker clients. No check repeats this, so run the clients there again before a release.
+
+The same clients pass on Windows 11 for ARM (`aarch64-pc-windows-msvc`) with the ARM builds of the same three runtimes, read 2026-12-29. A C function with `"..."` takes every float there as an integer, also one before the marker, so `cLibrary` refuses it. [Frame times on Windows](measurements.md#turns-of-about-2-ms) are above the goal while a process is cold.
 
 For the `gnu` target napi-rs looks for a `libnode.dll` in `LIBNODE_PATH` while building. An empty one is enough, because the addon finds the functions of its host when it loads. The `msvc` target needs none. There C functions such as `snprintf` and `access` stand in libraries of their own, which [the C example](../rust/crates/native-boundary/examples/service/c_tools.rs) names.
 
@@ -75,12 +77,14 @@ One Rust service answers all three languages. [check-java](../scripts/check-java
 | JVM on 32-bit Linux, ARM and x86, both emulated | Java 21 and 25, Java through JNI and JNA, Kotlin through JNI. `java.lang.foreign` refuses there before it loads the library. The unit tests of the Rust crate pass too. No check repeats this |
 | JVM on Alpine Linux | Java 25 on arm64 through all three routes and 17 on emulated x64 through JNI and JNA, Kotlin through JNI. No check repeats this |
 | JVM on Windows 10 x64 | Java 17, 21 and 25, Java and Kotlin through JNI and JNA, `java.lang.foreign` on 25, JNI with `-Xcheck:jni`. The library was built for `x86_64-pc-windows-gnu` and for `x86_64-pc-windows-msvc`. No check repeats this |
+| JVM on Windows 11 for ARM | Java 17, 21 and 25, Java and Kotlin through JNI and JNA, `java.lang.foreign` on 25, JNI with `-Xcheck:jni`. No check repeats this |
 | Android emulators, arm64 | Versions 6, 7, 11, 12, 16 and 17, and 17 with memory pages of 16 KB. Java through JNI and JNA, Kotlin through JNI. Each as compiled and shrunk with R8 |
 | Android emulators, x86-64 and 32-bit x86 | Versions 6 and 15 on x86-64 and 6 on 32-bit. Java through JNI and JNA, Kotlin through JNI. Each as compiled and shrunk with R8 |
+| Android 11 on 32-bit ARM, translated by an x86 emulator | Java through JNI and JNA, Kotlin through JNI, inside an installed app. No check repeats this |
 | Android 17 phone, arm64 | Java through JNI and JNA, Kotlin through JNI, as compiled and shrunk |
-| Java inside a Rust program | Java 11, 16, 17 and 21 to 25 on macOS arm64, and 17, 21 and 25 on Windows 10 x64 |
+| Java inside a Rust program | Java 11, 16, 17 and 21 to 25 on macOS arm64, and 17, 21 and 25 on Windows 10 x64 and Windows 11 for ARM |
 
-Not run: Android itself on 32-bit ARM, Windows on ARM, and virtual threads on Android 17, whose own class fails when started this way. The archive is compiled for Java 8.
+Not run: Android on a 32-bit ARM processor itself, and virtual threads on Android 17, whose own class fails when started this way. The archive is compiled for Java 8.
 
 Outside Gradle projects took it from [`pack:java`](../scripts/pack-java.ts) with one line each: Java and Kotlin on the JVM ran the clients, and an Android app built its release with R8, read 2026-12-28. Kotlin with the name meant for Java does not compile, because the coroutines are missing.
 
@@ -140,7 +144,7 @@ A reference shows what callers need. It never makes its interface a requirement.
 | Text the caller frees (Koffi disposable types) | Declare the result as `pointer`, read it with `copyMemory`, then call its `free` | Only the library knows which function frees it. A returned `cstring` is never freed. | [`strdup`](../scripts/c-client.mts) |
 | Prototype text, load flags and x86 calling conventions (Koffi) | Typed declarations. The runtime opens the library its own way | TypeScript derives each method from the declaration. The conventions differ only on 32-bit x86, which none of the three hosts offers. | nothing to run |
 | UTF-16 text (Koffi `str16`) | For a little-endian terminated input use `bytes` with `Buffer.from(text + "\0", "utf16le")` | Counts are in units. C stops at the first zero. `copyMemory` reads returned text and its owner frees it. `GetModuleFileNameW`, `GetCommandLineW` and `SetEnvironmentVariableW` kept accents on Windows. | nothing to run |
-| Variadic C functions (Koffi) | One declaration per list of extra arguments, `"..."` before them. For floats export a Rust function around the call | On x64 C wants the number of floats in a register, and no runtime promises to set it. The Rust compiler does. | [`gather`](../scripts/c-client.mts), `printNumbers` |
+| Variadic C functions (Koffi) | One declaration per list of extra arguments, `"..."` before them. For floats export a Rust function around the call | On x64 C wants the number of floats in a register, and on Windows for ARM it wants floats as integers. No runtime promises either. The Rust compiler does both. | [`gather`](../scripts/c-client.mts), `printNumbers` |
 | `errno` beside the answer (node-ffi-rs) or from a second call (Koffi) | `errno: true` on Bun. Elsewhere a Rust function around the call that returns both | A second call read a wrong one 6 times in 400,000 on Bun 1.5.0, and never on Node 26.15.1 or Deno 2.9.9 (macOS arm64). `GetLastError` was wrong 2 times in 200,000 on Bun, once on Node and never on Deno (Windows x64). Only capture on the calling thread before intervening work preserves the pair. | `accessError`, [`closeFile`](../scripts/c-client.mts) |
 | An object that borrows from another ([Diplomat](https://github.com/rust-diplomat/diplomat/blob/17161af9/book/src/lifetimes.md)) | The child owns a `Held` of its parent | JavaScript has no lifetimes. The parent lives as long as the child, whichever is closed first. | `openRemote` |
 | Events that Rust sends to every listener (Tauri Specta) | A `Stream` per listener, fed from a channel | Each reader has its own pace and ends on its own. | `make_numbers` |
