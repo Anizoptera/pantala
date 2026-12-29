@@ -716,6 +716,89 @@ public final class Client {
 
   // Failures.
 
+  /** Even its message fails. */
+  static final class Unprintable extends Error {
+    private static final long serialVersionUID = 1;
+
+    @Override
+    public String toString() {
+      throw new StackOverflowError();
+    }
+  }
+
+  /** Whoever forgets that Java has more than exceptions leaves somebody waiting for good. */
+  static <T> T soon(Later<T> answer) throws Exception {
+    return answer.get(20, TimeUnit.SECONDS);
+  }
+
+  static void errors() throws Throwable {
+    List<Object> endless = new ArrayList<Object>();
+    endless.add(endless);
+    long before = search.openDocuments();
+    Library own = open();
+    Shapes mine = new Shapes(own);
+    new TextSearch(own).openDocument("a").orThrow();
+    fails(Effect.NONE, () -> mine.sameJson(endless));
+    fails(Effect.NONE, () -> mine.sameLater(endless).join());
+    fails(Effect.UNCERTAIN, () -> mine.askJson(() -> endless));
+    require(!soon(mine.askJsonLater(() -> endless)).ok, "an endless list became an answer");
+    fails(Effect.UNCERTAIN, () -> mine.askJson(() -> {
+      throw new Unprintable();
+    }));
+    require(!soon(mine.askJsonLater(() -> {
+      throw new Unprintable();
+    })).ok, "an error became an answer");
+
+    // A listener that fails is the program's own affair. Every other call goes on.
+    AtomicReference<Throwable> reported = new AtomicReference<Throwable>();
+    Thread.UncaughtExceptionHandler usual = Thread.getDefaultUncaughtExceptionHandler();
+    Thread.setDefaultUncaughtExceptionHandler((thread, failure) -> reported.set(failure));
+    try {
+      CountDownLatch listens = new CountDownLatch(1);
+      Later<Outcome<Object, String>> answer = mine.askJsonLater(() -> {
+        listens.await();
+        return 1;
+      });
+      IllegalStateException careless = new IllegalStateException("careless");
+      answer.onAnswer((value, failure) -> {
+        throw careless;
+      });
+      CountDownLatch next = new CountDownLatch(1);
+      answer.onAnswer((value, failure) -> next.countDown());
+      listens.countDown();
+      require(next.await(20, TimeUnit.SECONDS), "one listener silenced the next");
+      require(reported.get() == careless, "nobody heard of the failed listener");
+      same("a", soon(mine.sameLater("a")));
+    } finally {
+      Thread.setDefaultUncaughtExceptionHandler(usual);
+    }
+    own.close();
+    until("the library let go after errors", () -> search.openDocuments() <= before);
+
+    // What Java throws when the machine gives it no more threads.
+    try (Library crowded = open().on(work -> {
+      throw new OutOfMemoryError("no more threads");
+    })) {
+      Shapes alone = new Shapes(crowded);
+      says("no more threads", new Exception(soon(alone.askJsonLater(() -> 1)).error));
+      String large = new String(new char[20_000]);
+      same(large, soon(alone.sameLater(large)));
+      CountDownLatch heard = new CountDownLatch(1);
+      alone.sameLater(1).whenDone((value, failure) -> heard.countDown());
+      require(heard.await(20, TimeUnit.SECONDS), "a listener without a thread was forgotten");
+    }
+
+    Later<Object> deep = shapes.endlessDepth();
+    try {
+      soon(deep);
+      throw new AssertionError("an endlessly deep answer was read");
+    } catch (ExecutionException failure) {
+      same(Effect.UNCERTAIN, ((CallFailed) failure.getCause()).effect);
+      Throwable cause = failure.getCause().getCause().getCause();
+      if (!(cause instanceof StackOverflowError)) throw new AssertionError("another failure", failure);
+    }
+  }
+
   static void failures() throws Throwable {
     WordTools words = new WordTools(library);
     CallFailed panic = fails(Effect.UNCERTAIN, () -> words.countWords("stop"));
@@ -854,6 +937,7 @@ public final class Client {
     jobs.put("streams", Client::streams);
     jobs.put("functions", Client::functions);
     jobs.put("kept", Kept::check);
+    jobs.put("errors", Client::errors);
     jobs.put("failures", Client::failures);
     jobs.put("closing", Client::closing);
     jobs.put("threads", Client::threads);

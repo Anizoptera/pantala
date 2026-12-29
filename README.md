@@ -253,7 +253,7 @@ try (Library library = Library.named("textlib")) {
 ```
 
 - **Any thread may call,** and one library serves all of them. Open it once and keep it.
-- **Failures** throw `CallFailed` with the same `effect` as in JavaScript. An exception in a function you passed comes back as its cause.
+- **Failures** throw `CallFailed` with the same `effect` as in JavaScript. An exception in a function you passed comes back as its cause. So does an `Error`, such as too little stack or memory. A listener of a `Later` that throws reaches the uncaught exception handler of its thread, which on Android normally ends the app, and the other listeners still run. If its executor refuses it, it runs on the thread that brings the answers.
 - **Objects and streams** are `AutoCloseable`. The collector closes a forgotten one, but only when it runs.
 - **A function you pass** works until the Rust function ends. Rust calls it from any of its threads.
 - **An object Rust may keep** implements the interface that [the Rust trait](#let-rust-keep-your-object) became. Rust asks it on its own threads, so make it safe for several at once. An `async fn` is a `suspend fun` in Kotlin and an ordinary method in Java. When Rust stops waiting, the coroutine is cancelled or the thread interrupted. What it throws becomes an error in Rust.

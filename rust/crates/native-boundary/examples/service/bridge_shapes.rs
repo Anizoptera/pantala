@@ -44,6 +44,10 @@ pub enum TextOrNumber {
     Inside { v: Box<Self> },
 }
 
+/// JSON that Rust passes on without reading it.
+#[derive(Serialize, TS)]
+pub struct Ready(#[ts(as = "serde_json::Value")] Box<serde_json::value::RawValue>);
+
 /// Told apart by their fields alone.
 #[derive(Deserialize, TS)]
 #[serde(untagged)]
@@ -412,6 +416,12 @@ pub mod shapes {
             serde_json::Value::Null,
             |inside, _| serde_json::json!({ "a": inside }),
         )
+    }
+
+    /// Deeper than any stack can read. Rust needs none, because the text is ready.
+    pub async fn endless_depth() -> Ready {
+        let text = "[".repeat(100_000) + &"]".repeat(100_000);
+        Ready(serde_json::value::RawValue::from_string(text).expect("JSON"))
     }
 
     pub fn later(times: Timed) -> Timed {

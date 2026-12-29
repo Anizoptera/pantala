@@ -374,7 +374,6 @@ public final class Library implements AutoCloseable {
     if (listening) return;
     synchronized (this) {
       if (listening) return;
-      listening = true;
       daemon("native-boundary answers", new Runnable() {
         @Override
         public void run() {
@@ -385,6 +384,8 @@ public final class Library implements AutoCloseable {
           }
         }
       }).start();
+      // A machine without room for one more thread throws above, and the next call tries again.
+      listening = true;
     }
   }
 
@@ -444,7 +445,8 @@ public final class Library implements AutoCloseable {
     if (phase == CLOSED) withdraw(number);
     try {
       executor.execute(question);
-    } catch (RuntimeException full) {
+    } catch (Throwable full) {
+      // A machine that has no more threads says so with an Error.
       asked.remove(number);
       refuse(number, "The program has no thread to run the function on: " + full);
     }
@@ -468,7 +470,7 @@ public final class Library implements AutoCloseable {
           call.answer(own, length);
         }
       });
-    } catch (RuntimeException full) {
+    } catch (Throwable full) {
       call.answer(own, length);
     }
   }

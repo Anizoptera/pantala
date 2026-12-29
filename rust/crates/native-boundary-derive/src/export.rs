@@ -403,7 +403,7 @@ fn one_call(
                 continue;
             }
             (FnArg::Receiver(receiver), _) => {
-                syn_err_spanned!(receiver; "Take `&self`. Several calls can use one object at once, so keep what changes in a `Mutex`");
+                syn_err_spanned!(receiver; "Take `&self`. Several calls can use one object at once, so keep what changes in a `Mutex`. To keep the object itself, write a function that takes it as `calls::Held<..>`");
             }
         };
         let Pat::Ident(name) = &*input.pat else {

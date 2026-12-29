@@ -50,7 +50,7 @@ final class Lending {
     Object[] read(ValueReader from) {
       try {
         return all(from);
-      } catch (RuntimeException lost) {
+      } catch (Throwable lost) {
         from.abandon();
         throw lost;
       }
@@ -118,8 +118,9 @@ final class Lending {
     // Rust reports that nobody answered.
     if (lent == null) return;
     Lending lending = lent.lending;
-    Room room = Room.take(lending.carrier);
+    Room room = null;
     try {
+      room = Room.take(lending.carrier);
       Object value;
       try {
         room.reply(length);
@@ -131,8 +132,11 @@ final class Lending {
         if (lending.thrown == null) lending.thrown = failure;
         lending.fail(room, 0, failure);
       }
+    } catch (Throwable spent) {
+      // Too little stack or memory is left to say so. Rust reports that nobody answered.
+      if (lending.thrown == null) lending.thrown = spent;
     } finally {
-      room.give();
+      if (room != null) room.give();
     }
   }
 
@@ -181,7 +185,7 @@ final class Lending {
       Object[] read;
       try {
         read = lent.read(arguments);
-      } catch (RuntimeException failure) {
+      } catch (Throwable failure) {
         failure(failure);
         return;
       }
@@ -194,7 +198,7 @@ final class Lending {
       Room room = Room.take(lent.lending.carrier);
       try {
         lent.lending.answer(room, number, lent.value, value);
-      } catch (RuntimeException failure) {
+      } catch (Throwable failure) {
         lent.lending.fail(room, number, failure);
       } finally {
         room.give();
@@ -272,7 +276,7 @@ final class Lending {
   private static String describe(Throwable failure) {
     try {
       return String.valueOf(failure);
-    } catch (RuntimeException broken) {
+    } catch (Throwable broken) {
       return "The function threw a value without a printable message.";
     }
   }

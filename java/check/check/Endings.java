@@ -157,6 +157,7 @@ final class Endings {
         Later<Outcome<List<Thing>, Thing>> call = service.work(number, turns, thing -> {
           thing.close();
           if (how == 0) throw new IllegalStateException("no answer");
+          if (how == 2) throw new Client.Unprintable();
           if (how == 1) pause(when);
           return 1;
         });
@@ -241,6 +242,7 @@ final class Endings {
             return 1;
           }
           if (how == 0) throw new IllegalStateException("no advice");
+          if (how == 2) throw new Client.Unprintable();
           if (how == 1) pause(when);
           return 2;
         });
@@ -250,7 +252,7 @@ final class Endings {
           pause(when);
           call.cancel(true);
         }
-        ends(number, call, stops, advice -> require(advice.ok == (how != 0), "wrong advice"));
+        ends(number, call, stops, advice -> require(advice.ok == (how % 2 == 1), "wrong advice"));
         client.close();
         return null;
       };

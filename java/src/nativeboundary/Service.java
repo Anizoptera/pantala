@@ -66,7 +66,7 @@ public final class Service {
       return decode(call, outcome, room.reply, room);
     } catch (CallFailed failure) {
       throw failure;
-    } catch (RuntimeException failure) {
+    } catch (Throwable failure) {
       throw new CallFailed(
           call.name + (entered ? " ran, but its answer is lost: " : " did not run: ") + reason(failure),
           entered ? Effect.UNCERTAIN : Effect.NONE,
@@ -79,10 +79,10 @@ public final class Service {
     }
   }
 
-  private static String reason(RuntimeException failure) {
-    return failure instanceof NullPointerException
-        ? "null stands where Rust has no word for nothing"
-        : failure.getMessage();
+  private static String reason(Throwable failure) {
+    if (failure instanceof NullPointerException) return "null stands where Rust has no word for nothing";
+    // Too little stack or memory has no message, only a name.
+    return failure instanceof Error ? failure.toString() : failure.getMessage();
   }
 
   /** Write the request into the room and return its length. */
@@ -204,7 +204,7 @@ public final class Service {
       Object value = codec.read(reader);
       reader.finish();
       return value;
-    } catch (RuntimeException lost) {
+    } catch (Throwable lost) {
       reader.abandon();
       // Nothing that goes wrong here may say that the function never ran.
       throw new IllegalStateException(reason(lost), lost);
@@ -302,7 +302,7 @@ public final class Service {
           }
         }
         submit(room, length);
-      } catch (RuntimeException failure) {
+      } catch (Throwable failure) {
         room.writer.giveUses();
         refuse(failure);
       } finally {
@@ -310,7 +310,7 @@ public final class Service {
       }
     }
 
-    private void refuse(RuntimeException failure) {
+    private void refuse(Throwable failure) {
       end(
           null,
           failure instanceof CallFailed
@@ -352,7 +352,7 @@ public final class Service {
       try {
         room.request(bytes.length).put(bytes);
         submit(room, bytes.length);
-      } catch (RuntimeException failure) {
+      } catch (Throwable failure) {
         refuse(failure);
       } finally {
         room.give();
@@ -418,7 +418,7 @@ public final class Service {
         value = service.decode(call, outcome, reply, null);
       } catch (CallFailed lost) {
         failure = lost;
-      } catch (RuntimeException lost) {
+      } catch (Throwable lost) {
         failure =
             new CallFailed(
                 call.name + " ran, but its answer is lost: " + reason(lost), Effect.UNCERTAIN, lost);

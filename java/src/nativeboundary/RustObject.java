@@ -95,8 +95,8 @@ public abstract class RustObject implements AutoCloseable {
               forgotten.hold.close();
             } catch (InterruptedException interrupted) {
               // Nobody may end this thread. The next object still needs it.
-            } catch (RuntimeException closed) {
-              // The library is gone, and the object with it.
+            } catch (Throwable lost) {
+              // The library is gone, and the object with it. Without memory only this one stays.
             }
           }
         }

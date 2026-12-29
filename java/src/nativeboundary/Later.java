@@ -9,6 +9,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** The answer of an {@code async fn}. */
 public final class Later<T> implements Future<T> {
@@ -48,7 +49,16 @@ public final class Later<T> implements Future<T> {
       cancel = null;
     }
     ended.countDown();
-    for (Listener<? super T> listener : waiting) listener.ended(value, failure);
+    for (Listener<? super T> listener : waiting) {
+      try {
+        listener.ended(value, failure);
+      } catch (Throwable careless) {
+        // Its own mistake, reported like any that a thread does not catch. This thread has the
+        // answers of everybody else to bring.
+        Thread here = Thread.currentThread();
+        here.getUncaughtExceptionHandler().uncaughtException(here, careless);
+      }
+    }
     return true;
   }
 
@@ -66,19 +76,30 @@ public final class Later<T> implements Future<T> {
     listener.ended(value, failure);
   }
 
-  /** Run this when the call has ended, on the executor of the library. */
+  /**
+   * Run this when the call has ended, on the executor of the library. If that refuses, it runs where
+   * {@link #onAnswer} does, because whoever waits for it would never hear of the end.
+   */
   public void whenDone(final Listener<? super T> listener) {
     onAnswer(
         new Listener<T>() {
           @Override
           public void ended(final T value, final CallFailed failure) {
-            executor.execute(
+            final AtomicBoolean told = new AtomicBoolean();
+            Runnable tell =
                 new Runnable() {
                   @Override
                   public void run() {
-                    listener.ended(value, failure);
+                    if (told.compareAndSet(false, true)) listener.ended(value, failure);
                   }
-                });
+                };
+            try {
+              executor.execute(tell);
+            } catch (Throwable full) {
+              // It can also have run it at once, and then this is what the listener threw.
+              if (told.get()) throw full;
+              tell.run();
+            }
           }
         });
   }
