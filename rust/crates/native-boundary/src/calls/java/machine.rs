@@ -274,10 +274,19 @@ fn load(file: &Path, symbol: &std::ffi::CStr) -> Option<*mut c_void> {
     }
     /// Look for what the file needs beside the file.
     const ALTERED_SEARCH_PATH: u32 = 8;
-    let file: Vec<u16> = file.as_os_str().encode_wide().chain([0]).collect();
-    // SAFETY: both texts end with a zero. Java stays loaded for good.
+    let open = |file: &Path| {
+        let file: Vec<u16> = file.as_os_str().encode_wide().chain([0]).collect();
+        // SAFETY: the text ends with a zero.
+        unsafe { LoadLibraryExW(file.as_ptr(), null_mut(), ALTERED_SEARCH_PATH) }
+    };
+    // Java brings the C runtime one folder above the machine, where only its own command finds it.
+    // A new Windows has no other. Once loaded, the machine takes it by its name.
+    for name in ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"] {
+        open(&file.parent()?.parent()?.join(name));
+    }
+    let library = open(file);
+    // SAFETY: the text ends with a zero. Java stays loaded for good.
     let found = unsafe {
-        let library = LoadLibraryExW(file.as_ptr(), null_mut(), ALTERED_SEARCH_PATH);
         if library.is_null() {
             return None;
         }
