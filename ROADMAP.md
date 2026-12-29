@@ -8,6 +8,10 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 Run the [packed comparison](scripts/compare-routes.mts) in a fresh process per host and route. Read [each job's result](docs/measurements.md) even on exit zero. On macOS `cpuAtGap` and `waitAtGap` say how much of a gap was work and how much was waiting for a core. A passing repeat cannot explain a stall. Keep actual answers, cancellation and natural exit in every comparison.
 
+### A call that never ended
+
+- [ ] Find out why a program froze in the [random endings](java/check/check/Endings.java). It happened once, on an Android 17 emulator, Java through JNI, shrunk, while `check:linux` ran beside it. Seed 31 waited 20 seconds for a call, although Rust ran no function and held no object any more. 70 whole runs on two emulators under the same load passed, which explains nothing. The check now prints where every thread stands, so start from the waiting call it names. Done when the order that loses the end of a call is known, a planted delay makes the check fail there, and the fix makes it pass.
+
 ### Synchronous startup on the caller
 
 Direct opens [meet the budget](docs/measurements.md#turns-of-about-2-ms) apart from frameworks a producer links itself and a synchronous first use of a new file. Worker preloading moved constructors and registered addons twice. Keep direct calls direct and include scheduling gaps in elapsed time. Changing initialization threads, requiring a prestarted owner or excluding scheduler time needs a maintainer ruling.
