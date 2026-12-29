@@ -3,7 +3,6 @@
 use std::{
     future::poll_fn,
     mem,
-    panic::{AssertUnwindSafe, catch_unwind},
     pin::Pin,
     slice,
     sync::{
@@ -13,7 +12,7 @@ use std::{
     task::{Context, Poll},
 };
 
-use super::{Failure, Outcome, Reply, lost};
+use super::{Failure, Outcome, Reply, contained};
 
 type Source<T> = Pin<Box<dyn futures_core::Stream<Item = T> + Send>>;
 
@@ -141,11 +140,6 @@ impl<T> Stream<T> {
         })
         .await
     }
-}
-
-/// Run the producer's code. What it leaves half changed after a panic is not used again.
-fn contained<T>(run: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
-    catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|panic| Err(lost(&*panic)))
 }
 
 struct Values<I>(I);

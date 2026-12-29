@@ -233,3 +233,96 @@ fn the_caller_hears_what_rust_let_go_of() {
     port.forget(7);
     assert!(unpoisoned(&port.state).events.waiting.is_empty());
 }
+
+/// Panics when it is dropped, and so does what it panics with.
+struct Fragile(Arc<AtomicU32>);
+
+struct Payload;
+
+impl Drop for Payload {
+    fn drop(&mut self) {
+        panic!("and the payload too");
+    }
+}
+
+impl Drop for Fragile {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        std::panic::panic_any(Payload);
+    }
+}
+
+// Whatever a producer made can panic while it is dropped, also where nobody is left to tell. Out of
+// an `extern "C"` function or a thread that ends, that would stop the whole program. On a worker it
+// would cost the thread and the answer.
+#[test]
+fn a_panic_while_dropping_stays_inside() {
+    use super::super::{CALL_BITS, Served, carried, lost};
+
+    let dropped = Arc::new(AtomicU32::new(0));
+    let fragile = || Fragile(dropped.clone());
+    let count = || dropped.swap(0, Ordering::SeqCst);
+    let opened = || open(&[0; 8]).map_err(|e| e.reason).unwrap();
+
+    // The payload of a function that panics.
+    let service = Served {
+        dispatch: |_, _, _, _| std::panic::panic_any(Payload),
+        types: || std::panic::panic_any(Payload),
+        withhold: false,
+    };
+    let id = opened();
+    let answered = carried(true, id << CALL_BITS, &[], 0, &mut [0; 64], &service);
+    assert_eq!(answered % 4.0, f64::from(Outcome::Lost as u8));
+    assert!(carried(true, super::super::TYPES, &[], 0, &mut [], &service).is_nan());
+
+    // One object must not keep the others from being dropped.
+    let port = find(id).unwrap();
+    for _ in 0..3 {
+        port.keep(Arc::new(fragile()));
+    }
+    close(id);
+    assert_eq!(count(), 3);
+
+    // A thread that ends with an open service and with a reply nobody collected.
+    let two = [fragile(), fragile()];
+    let ending = std::thread::spawn(|| {
+        let port = find(open(&[0; 8]).map_err(|e| e.reason).unwrap()).unwrap();
+        let [kept, given] = two;
+        port.keep(Arc::new(kept));
+        let mut reply = Reply::detached();
+        reply.given.keep(&port, Arc::new(given));
+        reply.hold();
+    });
+    ending.join().unwrap();
+    assert_eq!(count(), 2);
+
+    // A future that is dropped after it answered, failed or panicked. A failure also takes back the
+    // object its reply gave away.
+    let id = opened();
+    let port = find(id).unwrap();
+    for (outcome, drops) in [
+        (Some(Outcome::Value), 1),
+        (Some(Outcome::Lost), 2),
+        (None, 2),
+    ] {
+        let mut reply = Reply::detached();
+        reply.given.keep(&port, Arc::new(fragile()));
+        let (kept, mut reply) = (fragile(), Some(reply));
+        let work = std::future::poll_fn(move |_| {
+            let _owned = &kept;
+            let result = match outcome {
+                Some(Outcome::Value) => Ok(Outcome::Value),
+                Some(_) => Err(lost("failed")),
+                None => std::panic::panic_any(Payload),
+            };
+            std::task::Poll::Ready((result, reply.take().unwrap()))
+        });
+        port.start(None, false, None, work);
+        assert!(port.wait(false).map_err(|e| e.reason).unwrap());
+        let event = next(&port).unwrap();
+        let answered = outcome.unwrap_or(Outcome::Lost);
+        assert_eq!(event[..2], [DONE, answered as u8]);
+        assert_eq!(count(), drops);
+    }
+    close(id);
+}

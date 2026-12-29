@@ -3,7 +3,6 @@
 use std::{
     collections::VecDeque,
     future::Future,
-    panic::{AssertUnwindSafe, catch_unwind},
     pin::Pin,
     sync::{
         Arc, Mutex, PoisonError,
@@ -12,7 +11,7 @@ use std::{
     task::{Context, Poll, Wake, Waker},
 };
 
-use super::{Cancellation, Failure, Outcome, Reply, Settled, lost, settle};
+use super::{Cancellation, Failure, Outcome, Reply, Settled, contained, let_go, lost, settle};
 
 type Work = Pin<Box<dyn Future<Output = (Result<Outcome, Failure>, Reply<'static>)> + Send>>;
 type Deliver = Box<dyn FnOnce(Settled) + Send>;
@@ -101,19 +100,16 @@ impl Task {
             });
         let mut work = self.work.lock().unwrap_or_else(PoisonError::into_inner);
         if before & CANCELLED != 0 && !(self.ends_itself() && before & STARTED != 0) {
-            // A panic while dropping has nobody left to report to.
             let cancelled = work.take();
             drop(work);
-            let _ = catch_unwind(AssertUnwindSafe(|| drop(cancelled)));
+            let_go(cancelled);
             return;
         }
         let Some((future, _)) = work.as_mut() else {
             return;
         };
         let waker = Waker::from(self.clone());
-        let polled = catch_unwind(AssertUnwindSafe(|| {
-            future.as_mut().poll(&mut Context::from_waker(&waker))
-        }));
+        let polled = contained(|| Ok(future.as_mut().poll(&mut Context::from_waker(&waker))));
         let finished = match polled {
             Ok(Poll::Pending) => {
                 drop(work);
@@ -125,7 +121,7 @@ impl Task {
                 return;
             }
             Ok(Poll::Ready((result, reply))) => settle(result, reply, self.withhold),
-            Err(panic) => settle(Err(lost(&*panic)), Reply::detached(), self.withhold),
+            Err(failure) => settle(Err(failure), Reply::detached(), self.withhold),
         };
         Self::finish(work, finished);
     }
@@ -135,7 +131,7 @@ impl Task {
         let done = work.take();
         drop(work);
         if let Some((future, deliver)) = done {
-            let _ = catch_unwind(AssertUnwindSafe(|| drop(future)));
+            let_go(future);
             deliver(finished);
         }
     }
@@ -156,7 +152,7 @@ impl Drop for Turn {
     fn drop(&mut self) {
         // The executor shut down before it got here. Answer, or the promise would wait forever.
         let Some(task) = self.0.take() else { return };
-        let failure = lost(&"the executor stopped");
+        let failure = lost("the executor stopped");
         task.finish_without_polling(if task.withhold {
             failure.withheld()
         } else {

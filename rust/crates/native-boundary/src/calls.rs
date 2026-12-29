@@ -232,10 +232,32 @@ fn refused(reason: impl Display) -> Failure {
     }
 }
 
-fn lost(panic: &(dyn Any + Send)) -> Failure {
+fn lost(reason: impl Into<String>) -> Failure {
     Failure {
         outcome: Outcome::Lost,
-        reason: panic_message(panic).to_owned(),
+        reason: reason.into(),
+    }
+}
+
+/// Run the producer's code. What it leaves half changed after a panic is not used again.
+fn contained<T>(run: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
+    catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|panic| {
+        let reason = panic_message(&*panic).to_owned();
+        let_go(panic);
+        Err(lost(reason))
+    })
+}
+
+/// Drop something the producer made. Its destructor can panic where nobody is left to tell, and
+/// leaving an `extern "C"` function or an ending thread that way stops the program. Rust's own hook
+/// still reports the panic.
+fn let_go<T>(value: T) {
+    let Err(panic) = catch_unwind(AssertUnwindSafe(|| drop(value))) else {
+        return;
+    };
+    // The payload is the producer's too. One that panics as well is leaked, or this could go on.
+    if let Err(panic) = catch_unwind(AssertUnwindSafe(|| drop(panic))) {
+        std::mem::forget(panic);
     }
 }
 
@@ -729,10 +751,10 @@ pub unsafe fn answer(
         // the live service, even when two copies have identical contracts.
         #[cfg(not(target_family = "wasm"))]
         if id != 0 {
-            return catch_unwind(|| port::fingerprint(id)).unwrap_or(f64::NAN);
+            return port::fingerprint(id);
         }
         // The caller adds its own protocol to the types it was generated with.
-        return catch_unwind(served.types).map_or(f64::NAN, |types| types + f64::from(PROTOCOL));
+        return contained(|| Ok((served.types)() + f64::from(PROTOCOL))).unwrap_or(f64::NAN);
     }
     // SAFETY: the caller promised both spans. Uninitialized bytes are allowed in the reply.
     let (request, buffer) = unsafe {
@@ -752,15 +774,14 @@ pub unsafe fn answer(
         return reply.length as f64;
     }
     // A panic must not unwind into the host. State it left behind belongs to the producer.
-    let result = catch_unwind(AssertUnwindSafe(|| {
+    let result = contained(|| {
         drop(HELD.take());
         if call >= TYPES {
             return serve(call, id, request, &mut reply);
         }
         let port = if id == 0 { None } else { port::find(id) };
         (served.dispatch)(port.as_ref(), call, request, &mut reply)
-    }))
-    .unwrap_or_else(|panic| Err(lost(&*panic)));
+    });
     let result = result.map_err(|failure| {
         if served.withhold {
             failure.withheld()

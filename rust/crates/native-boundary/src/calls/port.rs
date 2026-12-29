@@ -18,7 +18,7 @@ use std::{
 use super::{
     Cancellation, Failure, Outcome, Reply, Settled,
     held::Given,
-    pool, refused,
+    let_go, pool, refused,
     wire::{ASKED, CALL_BITS, DONE, FORGOTTEN, STOPPED, WITHDRAWN},
 };
 
@@ -346,7 +346,11 @@ pub(super) fn close(id: u32) {
             waker.wake();
         }
     }
-    // Objects can run any code while they are dropped, so no lock is held here.
+    // Objects can run any code while they are dropped, so no lock is held here. One that panics
+    // must not keep the others.
+    for object in left.objects.into_values() {
+        let_go(object);
+    }
     // The Wasm instance has no worker. Closing before the next JS microtask
     // removes the only port that could drive queued cancellation drops.
     #[cfg(target_family = "wasm")]
@@ -599,8 +603,8 @@ impl Port {
 
     pub(super) fn release(&self, id: u32) {
         let object = unpoisoned(&self.state).objects.remove(&id);
-        // Dropped without the lock, because it can run any code.
-        drop(object);
+        // Without the lock, because it can run any code.
+        let_go(object);
     }
 
     /// Run a JavaScript function now, inside the call that received it.
