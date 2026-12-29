@@ -6,8 +6,8 @@ use super::{
     Case, Class, Function, Holds, Inside, Kind, Part, Written, entry_note,
     interface::in_java,
     words::{
-        Member, codec, comment, flags, list, only, place, places, quoted, record_parts, tagging,
-        tuple,
+        Member, codec, comment, deprecated, flags, list, only, place, places, quoted, record_parts,
+        tagging, tuple,
     },
 };
 use crate::types::{service::Service, tree::Tagging};
@@ -519,6 +519,9 @@ fn methods(
         };
         out.push('\n');
         out += &comment(&method.docs.join("\n"), "  ");
+        if deprecated(method.docs).is_some() {
+            out += "  @java.lang.Deprecated\n";
+        }
         let _ = write!(
             out,
             "  public {returns} {name}({}) {{\n    {body}\n  }}\n",

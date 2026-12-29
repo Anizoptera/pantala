@@ -3,7 +3,8 @@ use std::collections::{HashMap, HashSet};
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::quote;
 use syn::{
-    Attribute, Error, Expr, ExprLit, GenericParam, Generics, Lit, LitStr, Path, Result, Type,
+    Attribute, Error, Expr, ExprLit, GenericParam, Generics, Lit, LitStr, Meta, MetaNameValue,
+    Path, Result, Token, Type, parse_quote, punctuated::Punctuated,
 };
 
 use super::attr::{Attr, Serde};
@@ -159,13 +160,41 @@ where
 
 /// Extracts doc comments from the given attributes, returning a `syn::Expr` for every `#[doc]`
 /// attribute. These `syn::Expr`s are expected to evaluate to `&str`.
+/// `#[deprecated]` becomes the tag that editors read.
 pub fn extract_docs(attrs: &[Attribute]) -> Vec<Expr> {
     attrs
         .iter()
-        .filter_map(|attr| attr.meta.require_name_value().ok())
-        .filter(|attr| attr.path.is_ident("doc"))
-        .map(|attr| attr.value.clone())
+        .filter_map(|attr| match &attr.meta {
+            Meta::NameValue(doc) if doc.path.is_ident("doc") => Some(doc.value.clone()),
+            meta if meta.path().is_ident("deprecated") => {
+                let tag = format!(" @deprecated {}", replacement(meta).unwrap_or_default());
+                let tag = tag.trim_end();
+                Some(parse_quote!(#tag))
+            }
+            _ => None,
+        })
         .collect()
+}
+
+/// What `#[deprecated]` tells the caller to do.
+fn replacement(deprecated: &Meta) -> Option<String> {
+    let text = |value: &Expr| match value {
+        Expr::Lit(ExprLit {
+            lit: Lit::Str(text),
+            ..
+        }) => Some(text.value()),
+        _ => None,
+    };
+    match deprecated {
+        Meta::Path(_) => None,
+        Meta::NameValue(note) => text(&note.value),
+        Meta::List(list) => list
+            .parse_args_with(Punctuated::<MetaNameValue, Token![,]>::parse_terminated)
+            .ok()?
+            .iter()
+            .find(|part| part.path.is_ident("note"))
+            .and_then(|note| text(&note.value)),
+    }
 }
 
 // A derive cannot raise a compiler warning on stable Rust. Losing an attribute

@@ -452,6 +452,22 @@ struct Reserved {
     left: bool,
 }
 
+#[derive(TS)]
+#[ts(export_to = "outdated.ts")]
+#[allow(deprecated)]
+struct Outdated {
+    #[deprecated(since = "2.0.0", note = "use `right`")]
+    left: bool,
+}
+
+#[test]
+fn editors_learn_what_is_deprecated() {
+    let (cfg, dir) = output("deprecated");
+    Outdated::export(&cfg).unwrap();
+    let text = fs::read_to_string(dir.join("outdated.ts")).unwrap();
+    assert!(text.contains("@deprecated use `right`"), "{text}");
+}
+
 #[test]
 fn a_word_of_the_language_names_no_type() {
     let (cfg, dir) = output("keyword");

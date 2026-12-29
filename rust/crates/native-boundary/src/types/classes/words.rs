@@ -42,6 +42,14 @@ pub(super) fn tagging(tagging: &Tagging, variants: &str) -> (&'static str, Strin
     (how, names + comma)
 }
 
+/// What the author says to use instead, if the comment calls the thing deprecated.
+pub(super) fn deprecated<'a>(docs: &[&'a str]) -> Option<&'a str> {
+    let tag = docs
+        .iter()
+        .find_map(|line| line.trim_start().strip_prefix("@deprecated"));
+    tag.map(str::trim)
+}
+
 /// A comment, or nothing. `indent` stands before each line.
 pub(super) fn comment(docs: &str, indent: &str) -> String {
     let docs = docs.trim();
@@ -57,8 +65,13 @@ pub(super) fn comment(docs: &str, indent: &str) -> String {
     let lines: Vec<_> = docs
         .lines()
         .map(|line| line.strip_prefix(' ').unwrap_or(line))
+        // Java demands an annotation beside the tag, and Kotlin does not know the tag.
+        .map(|line| match line.strip_prefix("@deprecated") {
+            Some(instead) => format!("Deprecated.{instead}"),
+            None => line.to_owned(),
+        })
         .collect();
-    if let [only] = lines[..] {
+    if let [only] = &lines[..] {
         return format!("{indent}/** {only} */\n");
     }
     let mut out = format!("{indent}/**\n");

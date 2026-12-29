@@ -6,7 +6,8 @@ use super::{
     Case, Class, Function, Holds, Inside, Kind, Part, Written, entry_note,
     interface::in_kotlin,
     words::{
-        Member, codec, comment, flags, list, only, places, quoted, record_parts, tagging, tuple,
+        Member, codec, comment, deprecated, flags, list, only, places, quoted, record_parts,
+        tagging, tuple,
     },
 };
 use crate::types::{service::Service, tree::Tagging};
@@ -439,6 +440,9 @@ fn methods(functions: &[&Function<'_>], on: Option<&str>) -> (String, String) {
         };
         out.push('\n');
         out += &comment(&method.docs.join("\n"), "  ");
+        if let Some(instead) = deprecated(method.docs) {
+            let _ = writeln!(out, "  @kotlin.Deprecated({})", quoted(instead));
+        }
         let _ = write!(
             out,
             "  {suspend}fun {}({}): {returns} {{\n    {}{}\n  }}\n",

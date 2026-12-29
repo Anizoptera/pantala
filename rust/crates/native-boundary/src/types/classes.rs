@@ -5,6 +5,7 @@ use std::{
     any::TypeId,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
 };
 
 use super::{
@@ -833,7 +834,35 @@ fn print(
             .files
             .push((entry_file, kotlin::entry(service.name, &entry)));
     }
+    claim(service.name, &written.files)?;
     write_files(&written.files)
+}
+
+/// All modules of a program share one package, so two of them can want one file for different classes. The second
+/// would replace the first, and which of them came second changes from run to run.
+fn claim(service: &'static str, files: &[(PathBuf, String)]) -> Result<(), ExportError> {
+    static CLAIMED: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+    let mut claimed = CLAIMED.lock().unwrap_or_else(PoisonError::into_inner);
+    for (path, text) in files {
+        // On macOS and Windows `Kb.java` and `KB.java` are one file.
+        let key = path.to_string_lossy().to_lowercase();
+        match claimed.get(&key) {
+            Some(other) if other != text => {
+                let name = path.file_stem().unwrap_or_default().display();
+                return Err(ExportError::UnknownShape {
+                    ty: service,
+                    reasons: vec![format!(
+                        "`{name}` is already another class in the same package. Rename one of the two"
+                    )],
+                });
+            }
+            Some(_) => {}
+            None => {
+                claimed.insert(key, text.clone());
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The first line of an entry names its service, so that a changed one replaces it.

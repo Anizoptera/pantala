@@ -1211,9 +1211,10 @@ for (const binding of [
   opened.value.close();
 }
 // Names that are keywords, or that hide what generated code uses.
+const strangeFfi = nativeCalls(file, strangeNames);
 const strangeAddon = addonFile && addonCalls(addonFile, "callTextSearch", strangeNames);
 for (const binding of [
-  nativeCalls(file, strangeNames),
+  strangeFfi,
   ...(strangeAddon ? [strangeAddon] : []),
   wasmCalls(moduleBytes, strangeNames),
 ]) {
@@ -1227,11 +1228,12 @@ for (const binding of [
   assert.deepEqual(await opened.value.throw(promise), promise);
   const given = { return: (list: List) => list, wait: () => 0 };
   for (const value of all) {
-    // An addon has no address that Rust could call before the answer.
-    if (binding === strangeAddon)
+    // An addon has no address that Rust could call before the answer, and Deno makes none under a file scope.
+    if (binding === (scoped ? strangeFfi : strangeAddon))
       assert.throws(() => opened.value.delete(given, value), { effect: "none" });
     else assert.deepEqual(opened.value.delete(given, value), { ok: true, value });
   }
+  assert.equal(opened.value.present(), 1);
   const thing = opened.value.final(0.5);
   assert.equal(await thing.while([thing.hashCode()]), 1);
   opened.value.close();

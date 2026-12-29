@@ -1,5 +1,5 @@
 //! Names that mean something else in Rust, TypeScript, Java or Kotlin. Generated code that wrote a
-//! short name, or a caller's name unchanged, would not compile here.
+//! short name, or a caller's name unchanged, would not compile here. Some parts stand under a `#[cfg]`.
 #![allow(
     non_camel_case_types,
     clippy::empty_structs_with_brackets,
@@ -83,6 +83,8 @@ pub fn lists() -> usual::Vec<List> {
 pub trait Any: marker::Send + marker::Sync {
     fn r#return(&self, r#in: List) -> usual::Result<List, CallbackFailed>;
     fn wait(&self) -> usual::Result<u8, CallbackFailed>;
+    #[cfg(target_os = "none")]
+    fn absent(&self, it: Absent);
 }
 
 #[calls::export]
@@ -106,13 +108,33 @@ pub mod strange_names {
         calls::Stream::from_iterator(lists().into_iter())
     }
 
-    pub struct Thing(f64);
-
-    pub fn r#final(r#for: f64) -> Thing {
-        Thing(r#for)
+    /// The condition never holds, so nothing may mention what it hides.
+    #[cfg(target_os = "none")]
+    pub fn absent(it: Absent) -> Absent {
+        it
     }
 
-    impl Thing {
+    #[cfg(not(target_os = "none"))]
+    #[deprecated(since = "1.0.0", note = "Costs $5, see \"each\".")]
+    pub fn present() -> u8 {
+        1
+    }
+
+    pub struct Oddity(f64);
+
+    pub fn r#final(r#for: f64) -> Oddity {
+        Oddity(r#for)
+    }
+
+    impl Oddity {
+        #[cfg(target_os = "none")]
+        pub fn absent(&self) -> Absent {}
+
+        #[deprecated]
+        pub fn present(&self) -> u8 {
+            2
+        }
+
         pub fn hash_code(&self) -> f64 {
             self.0
         }

@@ -8,12 +8,17 @@ use syn::{
 };
 
 use crate::{
+    conditional,
     crossing::{Wire, is_named, result_sides, shape, static_references, wire},
     export::{docs, method_name, parameter_name},
     fingerprint::Fingerprint,
 };
 
 pub(crate) fn implemented_by_caller(item: &ItemTrait) -> Result<TokenStream> {
+    let again = quote!(::native_boundary::calls::implemented_by_caller);
+    if let Some(both) = conditional::split(item, &again) {
+        return Ok(both);
+    }
     let krate = quote!(::native_boundary);
     if let Some(generic) = item.generics.params.first() {
         syn_err_spanned!(generic; "The caller cannot choose a type or lifetime parameter. Use concrete types");

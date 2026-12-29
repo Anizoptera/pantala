@@ -10,6 +10,7 @@ use syn::{
 
 use crate::{
     attr::Inflection,
+    conditional,
     crossing::{
         CallerObject, Wire, is_named, name_self, optional_value, others, owned, result_sides,
         shape, static_references, type_arguments, wire,
@@ -59,6 +60,10 @@ struct Argument {
 }
 
 pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStream> {
+    let again = quote!(::native_boundary::calls::export(#options));
+    if let Some(both) = conditional::split(&module, &again) {
+        return Ok(both);
+    }
     let none = quote!(::core::option::Option::None);
     let (mut stateless, mut withhold, mut spawn, mut limit) = (false, false, none.clone(), none);
     let mut limited = None;
@@ -232,6 +237,8 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                 #krate::calls::carried(service == #number, call, request, length, reply, &__SERVED)
             }
 
+            // The author deprecated it for others. This still has to serve it.
+            #[allow(deprecated)]
             static __SERVED: #krate::calls::Served = #krate::calls::Served {
                 dispatch: __dispatch,
                 types: || #krate::calls::fingerprint(|v| {
@@ -242,6 +249,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
 
             #(#declared)*
 
+            #[allow(deprecated)]
             fn __dispatch(
                 port: ::core::option::Option<&::std::sync::Arc<#krate::calls::Port>>,
                 call: ::core::primitive::u32,

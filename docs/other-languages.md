@@ -39,7 +39,7 @@ Calls start on one side only. The other language calls Rust, and Rust reaches ba
 | A different API per language | Rename, switch off or replace a method by language or by what the language supports | The author keeps the variants in step | None |
 | Old clients of a new library | A method can [keep its old C name](https://github.com/rust-diplomat/diplomat/blob/20f6243e/book/src/abi.md) beside a new one | By hand | A stale build is refused |
 | Replacing an object in tests | Kotlin can get an interface for each object | Kotlin only | The generated TypeScript interface. Classes in Kotlin and Java |
-| Documentation | Rust comments reach the generated code | | Rust comments reach every language |
+| Documentation | Rust comments reach the generated code | | Rust comments and `#[deprecated]` reach every language |
 | Trying a library out | A [web page with a form](https://github.com/rust-diplomat/diplomat/blob/20f6243e/docs/demo_gen.md) for each function that returns text. It asks for simple values and makes the objects the function needs from them | The author marks how each object is made | Nothing |
 
 ## What each language gets

@@ -25,6 +25,7 @@ use crate::{
 mod utils;
 mod attr;
 mod by_caller;
+mod conditional;
 mod crossing;
 mod deps;
 mod export;
