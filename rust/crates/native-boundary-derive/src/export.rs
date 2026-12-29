@@ -110,10 +110,18 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
                 sig: function.sig.clone(),
             }),
             Item::Impl(block) if block.trait_.is_none() => {
-                let Type::Path(path) = &*block.self_ty else {
-                    continue;
+                let on = match &*block.self_ty {
+                    Type::Path(path) => path.path.get_ident(),
+                    _ => None,
                 };
-                let Some(on) = path.path.get_ident() else {
+                let Some(on) = on else {
+                    for item in &block.items {
+                        if let ImplItem::Fn(method) = item
+                            && public(&method.vis)
+                        {
+                            syn_err_spanned!(&method.sig.ident; "The caller gets no method of this type, because only a plain struct of this module can be an object. Remove `pub`, or move the `impl` out of the module");
+                        }
+                    }
                     continue;
                 };
                 // Nothing to call, so JavaScript only holds it.

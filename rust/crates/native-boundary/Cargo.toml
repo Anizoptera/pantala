@@ -103,6 +103,11 @@ path = "tests/types/main.rs"
 required-features = ["types"]
 
 [[test]]
+name = "filled_in"
+path = "tests/filled_in.rs"
+required-features = ["calls"]
+
+[[test]]
 name = "export"
 path = "tests/export.rs"
 required-features = ["types"]

@@ -29,6 +29,7 @@ mod conditional;
 mod crossing;
 mod deps;
 mod export;
+mod filled_in;
 mod fingerprint;
 mod optional;
 #[cfg(feature = "java")]
@@ -628,6 +629,7 @@ pub fn implemented_by_caller(
 ) -> proc_macro::TokenStream {
     syn::parse::<syn::parse::Nothing>(options)
         .and_then(|_| syn::parse::<syn::ItemTrait>(input))
+        .and_then(filled_in::settled)
         .and_then(|item| by_caller::implemented_by_caller(&item))
         .unwrap_or_else(|error| error.to_compile_error())
         .into()
@@ -645,13 +647,14 @@ pub fn export(
     input: proc_macro::TokenStream,
 ) -> proc_macro::TokenStream {
     syn::parse::<syn::ItemMod>(input)
-        .and_then(|module| export::export(options.into(), module))
+        .and_then(filled_in::settled)
+        .and_then(|module| export::export(filled_in::printed(options.into()), module))
         .unwrap_or_else(|error| error.to_compile_error())
         .into()
 }
 
 fn entry(input: proc_macro::TokenStream) -> Result<TokenStream> {
-    let input = syn::parse::<Item>(input)?;
+    let input = syn::parse2::<Item>(filled_in::as_written(input.into()))?;
     let shape = Fingerprint::of_type(&input);
     #[cfg(feature = "java")]
     let described = input.clone();
