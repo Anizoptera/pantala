@@ -13,6 +13,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -70,13 +71,19 @@ public final class Client {
       throw new AssertionError("no word of \"" + part + "\"", failure);
   }
 
-  /** Something another thread does. A program that never does it is frozen. */
+  /**
+   * Something another thread does. A program that never does it is frozen. This counts its own looks
+   * and not the time, because a machine that stood still says nothing about the library.
+   */
   static void until(String what, Callable<Boolean> holds) throws Exception {
-    long start = System.nanoTime();
-    while (!holds.call()) {
-      if (System.nanoTime() - start > 20_000_000_000L) throw new AssertionError("frozen before " + what);
+    for (int looks = 0; !holds.call(); looks++) {
+      if (looks == 10_000) throw new AssertionError("frozen before " + what);
       Thread.sleep(1);
     }
+  }
+
+  private static void until(String what, CountDownLatch opened) throws Exception {
+    until(what, () -> opened.getCount() == 0);
   }
 
   @SafeVarargs
@@ -496,7 +503,7 @@ public final class Client {
       if ("b".equals(value) && failure == null) heard.countDown();
     });
     answer.whenDone((value, failure) -> heard.countDown());
-    require(heard.await(20, TimeUnit.SECONDS), "nobody told the listener");
+    until("somebody told the listeners", heard);
 
     says("stopped on purpose", fails(Effect.UNCERTAIN, () -> search.stopAfterStart().join()));
     try {
@@ -539,8 +546,8 @@ public final class Client {
     });
     waiting.start();
     waiting.interrupt();
-    waiting.join(20_000);
-    require(seen.get() instanceof CallFailed, "an interrupted thread waits on");
+    until("an interrupted thread stopped waiting", () -> !waiting.isAlive());
+    require(seen.get() instanceof CallFailed, "an interrupted thread got an answer");
     try {
       Class.forName("java.util.concurrent.CompletableFuture");
     } catch (ClassNotFoundException android6) {
@@ -707,7 +714,7 @@ public final class Client {
     // Cancelling asks it to stop, and it still hands over what it has.
     CountDownLatch started = new CountDownLatch(1);
     Later<Outcome<Document, String>> stopping = search.readUntilStopped("a\nb", one -> started.countDown());
-    require(started.await(20, TimeUnit.SECONDS), "it never started");
+    until("it started", started);
     // Rust hears of the answer after this thread does, and only then waits for the end.
     Thread.sleep(20);
     require(stopping.cancel(true), "nothing to cancel");
@@ -727,8 +734,9 @@ public final class Client {
   }
 
   /** Whoever forgets that Java has more than exceptions leaves somebody waiting for good. */
-  static <T> T soon(Later<T> answer) throws Exception {
-    return answer.get(20, TimeUnit.SECONDS);
+  static <T> T soon(Future<T> answer) throws Exception {
+    until("a call ended", answer::isDone);
+    return answer.get();
   }
 
   static void errors() throws Throwable {
@@ -766,7 +774,7 @@ public final class Client {
       CountDownLatch next = new CountDownLatch(1);
       answer.onAnswer((value, failure) -> next.countDown());
       listens.countDown();
-      require(next.await(20, TimeUnit.SECONDS), "one listener silenced the next");
+      until("the next listener heard as well", next);
       require(reported.get() == careless, "nobody heard of the failed listener");
       same("a", soon(mine.sameLater("a")));
     } finally {
@@ -785,7 +793,7 @@ public final class Client {
       same(large, soon(alone.sameLater(large)));
       CountDownLatch heard = new CountDownLatch(1);
       alone.sameLater(1).whenDone((value, failure) -> heard.countDown());
-      require(heard.await(20, TimeUnit.SECONDS), "a listener without a thread was forgotten");
+      until("a listener without a thread heard", heard);
     }
 
     Later<Object> deep = shapes.endlessDepth();

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { isMainThread, parentPort, Worker } from "node:worker_threads";
 import { addonCalls, joinCalls, nativeCalls, openService } from "native-boundary/binding";
+import { until } from "./until.mts";
 // @ts-ignore The import exists only there.
 import { fewPlaces } from "./fewPlaces.ts";
 // @ts-ignore The import exists only there.
@@ -69,7 +70,7 @@ if (job === "own") {
   const document = search.openDocument("a\nb");
   assert(document.ok);
   Reflect.set(globalThis, "held", document);
-  while (!places.inside()) await new Promise((resolve) => setTimeout(resolve, 1));
+  await until("the worker computes", () => places.inside() > 0);
   parentPort!.postMessage("ready", []);
   // The parent terminates this worker while it still owns the document.
   await once(parentPort!, "message");
@@ -86,15 +87,16 @@ if (job === "own") {
     if (round % 2) await ended;
     places.letGo(true);
     await ended;
-    while (places.inside()) await new Promise((resolve) => setTimeout(resolve, 1));
+    await until("the work of the worker ended", () => places.inside() === 0);
     places.letGo(false);
     // Deno reports the end before the thread has gone.
-    const patience = Date.now() + 10_000;
-    while (search.openDocuments() > 1 && Date.now() < patience)
-      await new Promise((resolve) => setTimeout(resolve, 1));
+    await until(
+      "the document of the worker went with it, in round " + round,
+      () => search.openDocuments() === 1,
+    );
     assert.equal(search.lineCount(mine.value), 1);
     assert.equal((await search.listRowsLater(3)).length, 3);
-    assert.equal(search.openDocuments(), 1, "a document outlived its worker in round " + round);
+    assert.equal(search.openDocuments(), 1);
   }
   opened.value.close();
   process.exitCode = 0;

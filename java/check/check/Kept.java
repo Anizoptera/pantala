@@ -120,7 +120,7 @@ final class Kept {
   /** Whether somebody interrupted it, as Rust does once it no longer wants the answer. */
   static boolean waitsForNobody() {
     try {
-      Thread.sleep(20_000);
+      for (int looks = 0; looks < 10_000; looks++) Thread.sleep(1);
       return false;
     } catch (InterruptedException wanted) {
       return true;

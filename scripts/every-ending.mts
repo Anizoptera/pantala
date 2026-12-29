@@ -11,6 +11,7 @@
 import { strict as assert } from "node:assert";
 import type { Binding } from "native-boundary/binding";
 import { openService } from "native-boundary/binding";
+import { ends, until } from "./until.mts";
 // @ts-ignore The import exists only there.
 import { lifeCycles, type Adviser, type LifeCycles, type Thing } from "./lifeCycles.ts";
 
@@ -235,15 +236,12 @@ async function checkForgotten(service: LifeCycles, collect: () => void) {
       client.close();
     }),
   );
-  const start = performance.now();
-  for (;;) {
-    await pause(1);
+  await pause(1);
+  await until("the program forgot what Rust dropped", () => {
     collect();
-    const left = advisers.filter((adviser) => adviser.deref()).length;
     // Collectors that scan the stack can take a stray word for a pointer.
-    if (left <= 2) return;
-    assert(performance.now() - start < 10_000, `${left} of ${many} dropped objects are still held`);
-  }
+    return advisers.filter((adviser) => adviser.deref()).length <= 2;
+  });
 }
 
 async function checkEveryRound(binding: Binding<LifeCycles>, rounds: number) {
@@ -269,26 +267,21 @@ async function checkEveryRound(binding: Binding<LifeCycles>, rounds: number) {
     assert(opened.ok);
     const service = opened.value;
     const counts = shared ? watch : service;
-    const guard = setTimeout(() => {
-      const [running, held] = counts.left();
-      throw new Error(
-        `seed ${seed}: lifetime check froze with ${running} calls and ${held} handles`,
-      );
-    }, 10_000);
     try {
-      await live(service, counts, seed);
+      await ends(
+        () => "every promise settled. Left are calls, handles, peak: " + counts.left(),
+        live(service, counts, seed),
+      );
       // Aborted native work can outlive its promise. Closing now would
       // hide leaks. Only the producer can report the remaining counts.
-      for (;;) {
+      await until("Rust let go of everything", () => {
         const [running, held, peak] = counts.left();
         assert(peak <= LIMIT, `${peak} functions ran at once`);
-        if (!running && !held) break;
-        await pause(1);
-      }
+        return !running && !held;
+      });
     } catch (cause) {
       throw new Error(`seed ${seed}`, { cause });
     } finally {
-      clearTimeout(guard);
       service.close();
     }
   }

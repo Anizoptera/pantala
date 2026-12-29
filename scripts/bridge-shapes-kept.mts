@@ -1,5 +1,6 @@
 // Objects of the caller that Rust keeps. What UniFFI calls foreign traits, asked of every route.
 import { strict as assert } from "node:assert";
+import { until } from "./until.mts";
 // @ts-ignore The import exists only there.
 import type { Listener, Shapes, Shelf } from "./shapes.ts";
 
@@ -27,14 +28,6 @@ class Titles implements Shelf {
   }
   label() {
     return this.name;
-  }
-}
-
-/** The timer also keeps the process, which nothing that Rust only keeps does. */
-async function until(holds: () => boolean) {
-  for (const start = performance.now(); !holds();) {
-    assert(performance.now() - start < 10_000, "Rust said nothing for ten seconds.");
-    await new Promise((resolve) => setTimeout(resolve, 1));
   }
 }
 
@@ -107,7 +100,7 @@ async function checkShelf(service: Shapes, refused: boolean) {
     },
   });
   assert.deepEqual(await library.firstOfTwo(), { ok: true, value: null });
-  await until(() => stopped !== undefined);
+  await until("the other question was withdrawn", () => stopped !== undefined);
   assert.match(String(stopped), /no longer waits/);
   library.close();
 }
@@ -133,13 +126,13 @@ async function checkListener(service: Shapes) {
   const heard: number[] = [];
   const listener: Listener = { heard: async (number) => (heard.push(number), number < 3) };
   const radio = service.tune(listener, 1);
-  await until(() => !radio.isOn());
+  await until("it heard enough", () => !radio.isOn());
   assert.deepEqual(heard, [0, 1, 2, 3]);
   radio.close();
 
   let open: AbortSignal | undefined;
   const silent: Listener = { heard: (_, signal) => ((open = signal), new Promise(() => {})) };
   service.tune(silent, 1);
-  await until(() => open !== undefined);
+  await until("Rust asked", () => open !== undefined);
   return open;
 }

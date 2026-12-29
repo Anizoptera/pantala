@@ -46,9 +46,9 @@ The service, worker, idle and Wasm clients pass on Bun 1.5.0 and Node.js 26.15.1
 
 ## Windows
 
-The C, service, worker, idle, Wasm and Blood clients pass on Windows 10 x64 with Bun 1.5.0, Node.js 26.15.1 and Deno 2.9.9, read 2026-12-28. The service ran over FFI, as an addon and with both Wasm targets. The library was a debug build for `x86_64-pc-windows-gnu`, made on a Mac. No check repeats this, so run the clients there again before a release. Unknown are a build for `x86_64-pc-windows-msvc`, Windows on ARM and frame times.
+The C, service, worker, idle, Wasm and Blood clients pass on Windows 10 x64 with Bun 1.5.0, Node.js 26.15.1 and Deno 2.9.9, read 2026-12-29. The service ran over FFI, as an addon and with both Wasm targets. The library was a debug build made on a Mac, for `x86_64-pc-windows-gnu` and for `x86_64-pc-windows-msvc`. The second ran only the service and worker clients. No check repeats this, so run the clients there again before a release. Unknown are Windows on ARM and frame times.
 
-For the `gnu` target napi-rs looks for a `libnode.dll` in `LIBNODE_PATH` while building. An empty one is enough, because the addon finds the functions of its host when it loads.
+For the `gnu` target napi-rs looks for a `libnode.dll` in `LIBNODE_PATH` while building. An empty one is enough, because the addon finds the functions of its host when it loads. The `msvc` target needs none. There C functions such as `snprintf` and `access` stand in libraries of their own, which [the C example](../rust/crates/native-boundary/examples/service/c_tools.rs) names.
 
 ## WebAssembly
 
@@ -68,19 +68,19 @@ With [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26) on 
 
 One Rust service answers all three languages. [check-java](../scripts/check-java.ts) and [check-android](../scripts/check-android.ts) run the same clients through every route a machine has.
 
-| | Ran with every check passing, read 2026-12-28 |
+| | Ran with every check passing, read 2026-12-28 and 29 |
 |---|---|
 | JVM on macOS arm64 | Java 8, 11, 16, 17 and 21 to 25 through JNI and JNA, `java.lang.foreign` from 22 on, JNI with `-Xcheck:jni`. Kotlin on all of these but 21 |
 | JVM on Linux arm64 and x64, the second emulated | Java 17 and 25 as on macOS, and started by Rust, in [check-linux](../scripts/check-linux.ts) |
 | JVM on 32-bit Linux, ARM and x86, both emulated | Java 21 and 25, Java through JNI and JNA, Kotlin through JNI. `java.lang.foreign` refuses there before it loads the library. The unit tests of the Rust crate pass too. No check repeats this |
 | JVM on Alpine Linux | Java 25 on arm64 through all three routes and 17 on emulated x64 through JNI and JNA, Kotlin through JNI. No check repeats this |
-| JVM on Windows 10 x64 | Java 17, 21 and 25, Java and Kotlin through JNI and JNA, `java.lang.foreign` on 25, JNI with `-Xcheck:jni`. The library was built for `x86_64-pc-windows-gnu`. No check repeats this |
+| JVM on Windows 10 x64 | Java 17, 21 and 25, Java and Kotlin through JNI and JNA, `java.lang.foreign` on 25, JNI with `-Xcheck:jni`. The library was built for `x86_64-pc-windows-gnu` and for `x86_64-pc-windows-msvc`. No check repeats this |
 | Android emulators, arm64 | Versions 6, 7, 11, 12, 16 and 17, and 17 with memory pages of 16 KB. Java through JNI and JNA, Kotlin through JNI. Each as compiled and shrunk with R8 |
 | Android emulators, x86-64 and 32-bit x86 | Versions 6 and 15 on x86-64 and 6 on 32-bit. Java through JNI and JNA, Kotlin through JNI. Each as compiled and shrunk with R8 |
 | Android 17 phone, arm64 | Java through JNI and JNA, Kotlin through JNI, as compiled and shrunk |
 | Java inside a Rust program | Java 11, 16, 17 and 21 to 25 on macOS arm64, and 17, 21 and 25 on Windows 10 x64 |
 
-Not run: Android itself on 32-bit ARM, a library built with MSVC, Windows on ARM, and virtual threads on Android 17, whose own class fails when started this way. The archive is compiled for Java 8.
+Not run: Android itself on 32-bit ARM, Windows on ARM, and virtual threads on Android 17, whose own class fails when started this way. The archive is compiled for Java 8.
 
 Outside Gradle projects took it from [`pack:java`](../scripts/pack-java.ts) with one line each: Java and Kotlin on the JVM ran the clients, and an Android app built its release with R8, read 2026-12-28. Kotlin with the name meant for Java does not compile, because the coroutines are missing.
 

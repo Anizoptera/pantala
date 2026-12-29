@@ -11,6 +11,7 @@ import {
   struct,
   viewMemory,
 } from "native-boundary/c";
+import { until } from "./until.mts";
 
 // A host can end quietly while something is still awaited. Only the last line clears this.
 process.exitCode = 1;
@@ -258,9 +259,9 @@ direct.close();
 assert.equal(c.release_fill(), false);
 const [first, second] = [new Uint8Array(3), new Uint8Array(100_000)];
 const filling = Promise.all([c.slow_fill(first, 1), c.slow_fill(second, 2)]);
-const stalled = performance.now() + 60_000;
+let looks = 0;
 for (let delay = 1; !c.release_fill(); delay = Math.min(2 * delay, 64)) {
-  if (performance.now() > stalled) assert.fail("Freeze waiting for C worker entry");
+  assert(looks++ < 1000, "Freeze waiting for C worker entry");
   const pending = await Promise.race([
     filling.then(() => false),
     new Promise((done) => setTimeout(() => done(true), delay)),
@@ -279,7 +280,7 @@ const lastly = new Uint8Array(5);
 const unfinished = closing.slow_fill(lastly, 3);
 closing.close();
 assert.throws(() => closing.slow_fill(lastly, 4), { effect: "none" });
-while (!c.release_fill()) await new Promise((done) => setTimeout(done, 1));
+await until("C entered the fill", () => c.release_fill());
 assert.equal(await unfinished, 5);
 assert.deepEqual([...lastly], [3, 3, 3, 3, 3]);
 

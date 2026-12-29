@@ -15,6 +15,12 @@ struct Division {
     remainder: c_int,
 }
 
+// The compiler of Microsoft keeps these two outside its usual library.
+#[cfg_attr(
+    target_env = "msvc",
+    link(name = "legacy_stdio_definitions"),
+    link(name = "oldnames")
+)]
 unsafe extern "C" {
     fn snprintf(buffer: *mut c_char, size: usize, format: *const c_char, ...) -> c_int;
     fn div(number: c_int, by: c_int) -> Division;

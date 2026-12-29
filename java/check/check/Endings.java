@@ -14,7 +14,6 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import nativeboundary.CallFailed;
@@ -307,7 +306,7 @@ final class Endings {
         all.add(threads.submit(unlessClosed(next)));
         if (random.nextInt(6) == 0) Thread.sleep(random.nextInt(2));
       }
-      for (Future<Void> one : all) one.get(20, TimeUnit.SECONDS);
+      for (Future<Void> one : all) Client.soon(one);
       kept.close();
       Client.until("Rust withdrew every question that nobody waits for", () -> open.get() == 0);
     }

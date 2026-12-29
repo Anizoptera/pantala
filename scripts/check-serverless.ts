@@ -3,6 +3,7 @@ import { copyFile, mkdir, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { together } from "./together";
+import { ends } from "./until.mjs";
 
 const javascript = new Bun.Transpiler({ loader: "js" });
 
@@ -164,11 +165,8 @@ async function inBrowser(own: string, ...target: ["webkit"] | ["chrome" | "firef
   const ended = browser.exited.then(
     (code) => "it ended with " + code + " before the page answered",
   );
-  // Only a page that hangs takes this long.
-  const hung = Promise.withResolvers<string>();
-  const guard = setTimeout(() => hung.resolve("the page never answered"), 60_000);
-  const outcome = await Promise.race([reported.promise, ended, hung.promise]);
-  clearTimeout(guard);
+  const answered = Promise.race([reported.promise, ended]);
+  const outcome = await ends(() => engine + " answered", answered, 60_000);
   browser.kill();
   await browser.exited;
   if (outcome !== "passed") throw new Error(engine + ": " + outcome);

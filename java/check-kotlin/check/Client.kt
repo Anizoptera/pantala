@@ -34,9 +34,14 @@ private inline fun fails(effect: Effect, job: () -> Unit): CallFailed {
   throw AssertionError("this did not fail")
 }
 
-/** Something another thread does. A program that never does it is frozen. */
-private suspend fun until(what: String, holds: () -> Boolean) =
-  withTimeoutOrNull(20_000) { while (!holds()) delay(1) } ?: throw AssertionError("frozen before $what")
+/**
+ * Something another thread does. A program that never does it is frozen. This counts its own looks and
+ * not the time, because a machine that stood still says nothing about the library.
+ */
+private suspend fun until(what: String, holds: () -> Boolean) {
+  repeat(10_000) { if (holds()) return else delay(1) }
+  throw AssertionError("frozen before $what")
+}
 
 private class Client(val library: Library) {
   val shapes = Shapes(library)
@@ -168,7 +173,7 @@ private class Client(val library: Library) {
     same(Outcome.ok(null), library.welcome("robin"))
     takesFirst = true
     same("Emma", library.firstOfTwo().orThrow()?.text)
-    withTimeout(20_000) { stopped.await() }
+    until("the other question was withdrawn") { stopped.isCompleted }
     library.close()
 
     val heard = ConcurrentLinkedQueue<Long>()
@@ -276,7 +281,10 @@ fun main(arguments: Array<String>) {
   var broken = 0
   for ((name, job) in jobs)
     try {
-      runBlocking { withTimeout(60_000) { job() } }
+      runBlocking {
+        val work = launch { job() }
+        until("$name ended") { work.isCompleted }
+      }
     } catch (failure: Throwable) {
       broken++
       println("BROKEN $name")

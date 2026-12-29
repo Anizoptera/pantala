@@ -38,6 +38,7 @@ import type { DocumentTools } from "./documentTools.ts";
 import { checkBridgeShapes } from "./bridge-shapes-client.mts";
 import { checkEveryChoice, family } from "./every-choice.mts";
 import { checkEveryEnding } from "./every-ending.mts";
+import { ends, until } from "./until.mts";
 // @ts-ignore The import exists only there.
 import { everyForm } from "./everyForm.ts";
 // @ts-ignore The import exists only there.
@@ -723,13 +724,12 @@ for (let depth = 0; depth < 16; depth++) {
   const answer = second.value.sumAnswers([1, 2], async (n) => n);
   assert.throws(() => first.value.powerOfTwo(64), { effect: "uncertain" });
   assert.throws(() => first.value.reverse("ab"), { effect: "none" });
-  const guard = setTimeout(() => assert.fail("A Wasm trap stranded outstanding calls"), 10_000);
-  try {
-    assert.equal((await blocked).effect, "uncertain");
-    assert.equal((await queued).effect, "none");
-  } finally {
-    clearTimeout(guard);
-  }
+  const [entry, waiter] = await ends(
+    () => "a Wasm trap ended the calls it stranded",
+    Promise.all([blocked, queued]),
+  );
+  assert.equal(entry.effect, "uncertain");
+  assert.equal(waiter.effect, "none");
   assert.deepEqual(await answer, { ok: true, value: 3 });
   assert.equal(second.value.lineCount(kept.value), 2);
   first.value.close();
@@ -901,9 +901,10 @@ async function checkJoined(service: { search: TextSearch; documents: DocumentToo
   assert.deepEqual(await prefix.next(), { done: true, value: undefined });
   await prefix.return!();
   // Rust may still be filling the batch that leaving cancelled. It frees those items when it ends.
-  const patience = Date.now() + 10_000;
-  while (search.openDocuments() > before + 1 && Date.now() < patience) await turn();
-  assert.equal(search.openDocuments(), before + 1, "unread stream documents survived return");
+  await until(
+    "the unread documents of a stream went with it",
+    () => search.openDocuments() === before + 1,
+  );
   assert.equal(search.lineCount(first.value.left), 1);
   first.value.left.close();
   assert.equal(search.openDocuments(), before);
@@ -943,14 +944,11 @@ for (const binding of [
     finish = () => resolve(1);
   });
   for (let call = 0; call <= capacity; call++) held.push(search.sumAnswers([1], () => answer));
-  const guard = setTimeout(
-    () => assert.fail("Freeze waiting for independent module admission"),
-    60_000,
-  );
   try {
-    assert.equal((await documents.trade({ name: "", data: new Uint8Array() }, (f) => f)).ok, true);
+    const trade = documents.trade({ name: "", data: new Uint8Array() }, (f) => f);
+    const traded = await ends(() => "a full module let another one work", trade);
+    assert.equal(traded.ok, true);
   } finally {
-    clearTimeout(guard);
     finish();
   }
   await Promise.all(held);
@@ -1014,14 +1012,14 @@ for (const limit of [fewPlaces.limit, undefined]) {
   const { block, letGo, inside, insideLater } = opened.value;
   const stop = new AbortController();
   const blocked = settled(block(stop.signal));
-  while (!inside()) await turn();
+  await until("the call runs", () => inside() > 0);
   try {
     stop.abort();
     assert.equal((await blocked).effect, "uncertain");
     await assert.rejects(insideLater(), { effect: "none", message: /inputLimit/ });
   } finally {
     letGo(true);
-    while (inside()) await turn();
+    await until("the cancelled work ended", () => inside() === 0);
     // Rust releases the work after leaving the function. Wait for its receipt, not a delay.
     for (;;) {
       try {
@@ -1045,7 +1043,7 @@ for (const limit of [fewPlaces.limit, undefined]) {
   const { block, letGo, inside, insideLater } = opened.value;
   const stop = new AbortController();
   const blocked = [settled(block(stop.signal)), settled(block(stop.signal))];
-  while (inside() < 2) await turn();
+  await until("both calls run", () => inside() === 2);
   const third = insideLater();
   stop.abort();
   for (const error of await Promise.all(blocked)) assert.equal(error.effect, "uncertain");
@@ -1061,13 +1059,13 @@ for (const limit of [fewPlaces.limit, undefined]) {
   }
   assert((await third) < 2, "A call ran beside two that had not ended.");
   // Nobody waits for this place, so work that never ends must not keep the process alive.
-  while (inside()) await turn();
+  await until("every work ended", () => inside() === 0);
   letGo(false);
   const abandoned = settled(block(stop.signal));
   assert.equal((await abandoned).effect, "none");
   const leave = new AbortController();
   const stuck = settled(block(leave.signal));
-  while (!inside()) await turn();
+  await until("the last call runs", () => inside() > 0);
   leave.abort();
   assert.equal((await stuck).effect, "uncertain");
 }
@@ -1081,16 +1079,15 @@ for (const binding of [
   const [first, second] = await Promise.all([openService(binding), openService(binding)]);
   assert(first.ok && second.ok);
   const { makeNumbers, made } = first.value;
-  const running = async (count: number) => {
-    while (made()[1] !== count) await turn();
-  };
+  const running = (count: number) =>
+    until(count + " producers are left", () => made()[1] === count);
   const before = made()[0]!;
   const room = 8;
   const stalled = makeNumbers(1e6, room);
   const sibling = makeNumbers(200, room);
   assert.deepEqual(await stalled.next(), { done: false, value: 0 });
   // Let both producers fill their initial room and replace the item read.
-  while (made()[0]! - before < 2 * room + 1) await turn();
+  await until("both producers filled their room", () => made()[0]! - before > 2 * room);
   await stalled.return!();
   await running(1);
   // The first read takes 64 at most. Behind it only the producer's own room can fill, in both streams.
