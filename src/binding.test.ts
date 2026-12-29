@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { stat } from "node:fs/promises";
 import { cachedBinding, openService, prefer } from "./binding";
 import { adapted, hostBinding } from "./acquire";
 
@@ -284,6 +285,32 @@ test("withdrawing during discovery neither waits for it nor stops anyone else", 
   if (!opened.ok) throw opened.error;
   opened.value.close();
   expect([host.opened(), host.releases]).toEqual([1, 1]);
+});
+
+test("a due timer runs between checking a file and loading it", async () => {
+  const order: string[] = [];
+  const plan = hostBinding(
+    "reader",
+    () => {
+      order.push("loaded");
+      return { exports: 1 };
+    },
+    () => methods,
+    {
+      async checkAsync() {
+        // Only an answer from I/O arrives where immediates come before timers.
+        await stat(import.meta.path);
+        setTimeout(() => order.push("timer"), 1);
+        const due = performance.now() + 2;
+        while (performance.now() < due);
+        return undefined;
+      },
+    },
+  );
+  const opened = await openService(plan);
+  if (!opened.ok) throw opened.error;
+  opened.value.close();
+  expect(order).toEqual(["timer", "loaded"]);
 });
 
 test("withdrawing while the library starts releases it and keeps every reason", async () => {

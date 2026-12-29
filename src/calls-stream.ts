@@ -1,5 +1,6 @@
 import { discardUnread } from "./calls-values";
-import { nextTurn, turnSpent } from "./calls-port";
+import { turnSpent } from "./calls-port";
+import { nextTurn } from "./turns";
 
 /** What Rust offers of a stream. */
 export type Source = {

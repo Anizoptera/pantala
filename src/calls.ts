@@ -14,7 +14,8 @@ import {
 } from "./calls-input";
 import type { Printer, Request } from "./calls-input";
 import type { Lane, LaneOwner } from "./calls-lanes";
-import { nextTurn, turnSpent } from "./calls-port";
+import { turnSpent } from "./calls-port";
+import { nextTurn } from "./turns";
 import type { PortHooks, PortHost } from "./calls-port";
 import { lending } from "./calls-lending";
 import type { Lent } from "./calls-lending";

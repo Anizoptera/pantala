@@ -6,6 +6,7 @@ import { pendingWork } from "./release";
 import { checkFiles, prepareLibrary } from "./native";
 import { explained, explanation } from "./explained";
 import { waitForCheck, Withdrawal } from "./withdrawal";
+import { afterTimers } from "./turns";
 
 type Acquisition = { exports: unknown; release?: () => void; callerMethods?: boolean };
 
@@ -220,6 +221,8 @@ export async function acquireFresh<T extends object, V extends object>(
     try {
       const check = discover(route);
       const blocked = typeof check === "object" ? await waitForCheck(check, signal) : check;
+      // Loading follows a check at once, and a cold process then does both in one long turn.
+      if (typeof check === "object" && blocked === undefined) await new Promise<void>(afterTimers);
       if (signal?.aborted) break;
       // Discovery may have yielded or called the host since the first check.
       const denied = blocked === undefined && route.authorize && !route.authorize();

@@ -88,6 +88,20 @@ The goal is less than 4 ms of the caller's thread at a time. Run [compare-routes
 
 Without any package a 1 ms timer also came late: up to 12 ms while idle and 38 to 86 ms on a busy machine. No route or slice can prevent that.
 
+**On Windows.** Ten rounds of all twelve routes on a Windows 10 laptop with an Intel processor of 2018, read 2026-12-29, gave 1,560 right answers. No gap passed 32 ms, the longest was 16.6, and 561 passed 4 ms. Without any library the longest pause of a 1 ms timer was usually 2.1 ms on Bun and Node and 3.1 on Deno. The clock that counts a thread's CPU steps by 15.6 ms there, so these gaps cannot be split. Median longest gap in ms:
+
+| | Bun FFI | Bun addon | Bun Wasm | Node FFI | Node addon | Node Wasm | Deno FFI | Deno addon | Deno Wasm |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Opening | 7.8 | 8.0 | 9.9 | 5.6 | 6.2 | 8.3 | 6.8 | 8.6 | 9.8 |
+| First delayed call | 2.5 | 14.8 | 3.5 | 5.9 | 7.1 | 6.1 | 3.1 | 5.5 | 7.1 |
+| 10,000 rows | 2.1 | 2.2 | 3.7 | 3.0 | 2.4 | 4.7 | 3.6 | 3.5 | 5.1 |
+| Two such answers at once | 2.6 | 3.0 | 8.4 | 3.5 | 3.1 | 5.1 | 5.1 | 4.7 | 5.7 |
+| 20,000 callbacks | 4.4 | 3.5 | 3.3 | 4.0 | 4.0 | 2.4 | 4.3 | 4.4 | 3.0 |
+| A million plain numbers | 8.7 | 8.8 | 11.6 | 8.4 | 8.4 | 8.0 | 9.0 | 9.1 | 8.5 |
+| The same as a typed array | 3.2 | 3.6 | 5.8 | 3.8 | 4.2 | 5.7 | 3.4 | 3.4 | 5.4 |
+
+Opening again took 1 to 3 ms, so the rest is a cold process. On Bun loading the library takes 3 ms and binding it 5, of which no function stands out. Before other work got a turn between the file check and loading, Node took 7.4 instead of 5.6. An addon on Bun starts its reply worker at the first delayed call: 3.4 ms to load `node:worker_threads` and 7.7 for the worker itself. FFI, which Bun takes first, needs none.
+
 **First use of a file.** macOS examines a library when anybody first maps it for execution, and the mapping thread waits: 137–152 ms for contents never seen, 27–40 ms for a new copy of seen contents, 0.1–0.4 ms ever after. Mapping one page takes over the whole wait without running the constructor. Reading the file, `dlopen_preflight` and attaching the signature do not. Longest gap on the caller in ms, three fresh processes per cell:
 
 | Route | New contents, waiting itself | another thread waits | Used file |

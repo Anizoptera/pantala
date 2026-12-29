@@ -122,7 +122,10 @@ export function checkFiles(check: (files: string[]) => string | undefined) {
 
 async function inspectFile(file: string) {
   try {
-    const found = await (denoFiles() ?? nodeFiles().promises).stat(file);
+    // Loading node:fs for one question can hold a cold thread longer than opening the library.
+    const found = await (typeof Bun !== "undefined"
+      ? Bun.file(file).stat()
+      : (denoFiles() ?? nodeFiles().promises).stat(file));
     if (!(typeof found.isFile === "function" ? found.isFile() : found.isFile))
       return "file unavailable";
     await firstUse(file, found);

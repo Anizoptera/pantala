@@ -78,8 +78,11 @@ type Times = { atime: Date | null; ctime: Date | null };
 const SETTLED = 60_000;
 
 /** Wait elsewhere until the system has examined a library that nobody seems to have loaded yet. */
-export async function firstUse(file: string, { atime, ctime }: Times) {
-  if (process.platform !== "darwin" || !atime || !ctime || +atime - +ctime > SETTLED) return;
+export async function firstUse(file: string, times: Times) {
+  // Making a date from its number costs a cold process half a millisecond, so ask for none in vain.
+  if (process.platform !== "darwin") return;
+  const { atime, ctime } = times;
+  if (!atime || !ctime || +atime - +ctime > SETTLED) return;
   const path = new TextEncoder().encode(file + "\0");
   try {
     await ("Deno" in globalThis ? waitInDeno(path) : waitInWorker(path));

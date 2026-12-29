@@ -6,6 +6,7 @@ import { denoPort } from "./calls-deno";
 import type { addonWait } from "./calls-deno";
 import type { Entry } from "./calls-wire";
 import { bunFfi, ffiAllowed, workerAllowed } from "./native";
+import { nextTurn } from "./turns";
 
 // Most of a frame belongs to the application.
 const TURN = 2;
@@ -44,12 +45,6 @@ export function turnSpent(readingColumns: boolean) {
   if (remaining === 0 || now - started >= slice) return true;
   remaining--;
   return false;
-}
-
-/** Go on after everything else that is due. Pages have no `setImmediate`. */
-export function nextTurn(work: () => void) {
-  if (typeof setImmediate === "function") setImmediate(work);
-  else setTimeout(work, 0);
 }
 
 /** What Rust makes JavaScript do. */
