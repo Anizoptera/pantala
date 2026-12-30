@@ -33,10 +33,10 @@ Calls start on one side only. The other language calls Rust, and Rust reaches ba
 | An answer that borrows | The answer holds [a reference to everything it may borrow from](https://github.com/rust-diplomat/diplomat/blob/17161af9/core/src/hir/methods/borrowing_param.rs), found from the lifetimes in the signature. Borrowed text is copied into memory that lives as long | Lifetimes must be written out. C and C++ get only a sentence in the documentation | The child owns a `Held` of its parent |
 | Changing an object while others read it | The author must mark a type as changeable. .NET counts changes and refuses a view made before one | [Not checked elsewhere](https://github.com/rust-diplomat/diplomat/blob/17161af9/book/src/safety.md), and neither is use from several threads | Methods take `&self`, and Rust requires `Send` and `Sync` |
 | Functions passed to Rust | Three addresses: the data, the function and [what frees the data](https://github.com/rust-diplomat/diplomat/blob/17161af9/runtime/src/callback.rs). Rust frees it when it drops the function, so it may keep one marked `'static` | Not inside records. Not in Dart or JavaScript. References as arguments need an unsafe setting, because the function could keep them | One per argument, for the length of the call. One that Rust keeps is an object, as below |
-| An object that implements a Rust trait | The same with a table of functions. Rust may keep it | Argument only | The same, and [Rust may keep it](../README.md#let-rust-keep-your-object). Argument only |
+| An object that implements a Rust trait | The same with a table of functions. Rust may keep it | Argument only | The same, and [Rust may keep it](javascript.md#let-rust-keep-your-object). Argument only |
 | A passed function that fails | In .NET and Python it [must return a `Result`](https://github.com/rust-diplomat/diplomat/blob/17161af9/book/src/attrs/fallible_callback_returns.md) whose error has a case reserved for this. An exception or a wrong type becomes that case | Kotlin does not require it, and the wrapper it generates catches nothing | Rust gets an error and the caller gets the original exception. A method of a trait must return a `Result` |
 | What feels natural in the language | Attributes for constructors, properties, iterators, `[]`, operators, comparison, conversion to text, namespaces, default values and tuples. The author can add [code of their own](https://github.com/rust-diplomat/diplomat/blob/17161af9/book/src/attrs/custom_extra_code.md) in C++ and Python | Differs widely, see below | Functions, methods and `for await`. In Kotlin and Java also `equals`, `hashCode`, `toString`, `use` and `suspend` |
-| An API that a macro writes | `#[diplomat::macro_rules]` lets a macro of the bridge module write methods in it | One form without repetition | `macro_rules!` writes [the whole module](../README.md#objects-promises-and-callbacks), in any form |
+| An API that a macro writes | `#[diplomat::macro_rules]` lets a macro of the bridge module write methods in it | One form without repetition | `macro_rules!` writes [the whole module](javascript.md#arrange-modules), in any form |
 | A different API per language | Rename, switch off or replace a method by language or by what the language supports | The author keeps the variants in step | None |
 | Old clients of a new library | A method can [keep its old C name](https://github.com/rust-diplomat/diplomat/blob/17161af9/book/src/abi.md) beside a new one | By hand | A stale build is refused |
 | Replacing an object in tests | Kotlin can get an interface for each object | Kotlin only | The generated TypeScript interface. Classes in Kotlin and Java |
@@ -138,13 +138,13 @@ Generate from the single entry, because it already does the jobs that Diplomat l
 
 Kotlin ran every job of the entry through the same runtime as Java.
 
-**Rust calls Java or Kotlin** once Java has passed a function in, as above. [`calls::java::Machine`](../README.md#start-java-from-rust) starts Java inside a Rust program first. Nothing generates Rust from a Java class: the caller writes a service that takes the functions.
+**Rust calls Java or Kotlin** once Java has passed a function in, as above. [`calls::java::Machine`](kotlin-and-java.md#start-java-from-rust) starts Java inside a Rust program first. Nothing generates Rust from a Java class: the caller writes a service that takes the functions.
 
 **For Blood,** an `extern service` names each C symbol and the package lists them under `ffi`. Read [its guide](https://github.com/anomalyco/blood/blob/v0.0.25/docs/guide/ffi.md) for the version in use, because the language changes often. If Rust keeps an address, Blood may free the memory after its last use. `defer keep(v)` holds it to the end of the block. A callback of a dependency must be allowed under `allow_callbacks`. [`blood.ts`](../src/blood.ts) handles crash records and threads for JavaScript. A callback may enter the library again: the record then belongs to the call that ends last.
 
 ## Ways to call from Kotlin or Java
 
-A generated service [uses all three](../README.md#call-rust-from-kotlin-or-java) and picks one. [The figures](measurements.md#ways-into-rust-from-java) decide the order.
+A generated service [uses all three](kotlin-and-java.md) and picks one. [The figures](measurements.md#ways-into-rust-from-java) decide the order.
 
 | Way | What it brings | Cost |
 |---|---|---|

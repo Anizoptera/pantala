@@ -6,7 +6,7 @@ The studies behind older decisions, their programs and their raw tables are in t
 
 ## Which build to try first
 
-The [documented order](../README.md#call-rust-from-javascript) follows from what each build can do. This table decided only that Node tries the addon first. µs per call, the fastest of 400 short samples from four processes, so it says nothing about typical latency.
+The [documented order](javascript.md#ship-several-builds) follows from what each build can do. This table decided only that Node tries the addon first. µs per call, the fastest of 400 short samples from four processes, so it says nothing about typical latency.
 
 | Call | Bun: FFI, addon, Wasm | Node: FFI, addon, Wasm | Deno: FFI, addon, Wasm |
 |---|---|---|---|

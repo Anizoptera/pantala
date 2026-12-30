@@ -16,7 +16,7 @@ Read the [HLD](HLD.md) first. It alone says what this library is for. Every othe
 | Add a kind of value, route, owner, operation or way to end | Extend the law that owns it first ([value](scripts/every-value.mts), [lifetime](scripts/every-ending.mts), [choice](scripts/every-choice.mts)) and plant the defect it must catch. An example proves only the case somebody thought of. |
 | Add or keep a test | It must fail for a caller's loss no other test shows. Delete one that restates the code. |
 | Measure or quote a figure | Quote only [the figures](docs/measurements.md). Replace a figure only under matching conditions. A fastest synchronous call cannot rank builds for an async job. |
-| Change the API or shipped behaviour | Update the [README](README.md) in the same commit. Before it says what a host does, run that on the host. |
+| Change the API or shipped behaviour | In the same commit update the guide the [README](README.md) links for that job, in the section whose question the change answers. The README only starts each job: a detail added there is read by everybody who needs another one. Before a guide says what a host does, run that on the host. |
 | Touch a consumer | Read its entry in `.private/consumers.md`: which edits are allowed, and whether anything there is public. Until the first release no public repository may carry this library's files, its name or a local path. |
 
 ## Rules

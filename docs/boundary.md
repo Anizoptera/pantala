@@ -1,6 +1,6 @@
 # How the boundary works
 
-The [HLD](../HLD.md) says what the library is for. This page says how the shipped parts meet it and why they are built this way. The [README](../README.md) shows how to use them.
+The [HLD](../HLD.md) says what the library is for. This page says how the shipped parts meet it and why they are built this way. The [README](../README.md) and the guides it links show how to use them.
 
 ## The parts
 
