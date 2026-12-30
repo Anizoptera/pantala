@@ -445,6 +445,8 @@ pub fn call_text_search(
         word_tools::serve_call,
         eager_source::serve_call,
         few_places::serve_call,
+        tokio_tools::serve_call,
+        c_tools::c_tools::serve_call,
         bridge_shapes::shapes::serve_call,
         forms::every_form::serve_call,
         life_cycles::life_cycles::serve_call,

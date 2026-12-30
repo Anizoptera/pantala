@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import {
   addonCalls,
   joinCalls,
-  nativeCalls,
+  nativeCalls as ffiCalls,
   offerBuilds,
   openService,
   prefer,
@@ -55,7 +55,15 @@ if (capacity < 2)
 
 const [file, moduleFile, addonFile] = process.argv.slice(2);
 assert(file && moduleFile);
+// Node.js before 26 has no FFI, and an application there loads the addon.
+const ffi = "Bun" in globalThis || "Deno" in globalThis || !!process.getBuiltinModule("node:ffi");
+const nativeRoute = ffi ? "FFI" : "Node-API";
+const nativeCalls: typeof ffiCalls = (path, table) =>
+  ffi || !addonFile
+    ? ffiCalls(path, table)
+    : addonCalls(path.replace(file, addonFile.slice(0, -5)) + ".node", "callTextSearch", table);
 const native = nativeCalls(file, textSearch);
+const addon = addonFile && addonCalls(addonFile, "callTextSearch", textSearch);
 const moduleBytes = readFileSync(moduleFile);
 const wasm = wasmCalls(moduleBytes, textSearch);
 
@@ -231,6 +239,8 @@ type Permissions = {
 const deno: { permissions: Permissions } | undefined = Reflect.get(globalThis, "Deno");
 const scoped =
   deno !== undefined && deno.permissions.querySync({ name: "ffi" }).state !== "granted";
+// Rust can ask JavaScript during a call only through an address, which FFI alone can make.
+const answersAtOnce = ffi && !scoped;
 // Only the file-only run lacks access to the second library. A dropped
 // launcher argument would silently skip every addon case on that host.
 assert(addonFile || scoped, "Pass the service addon after the native and Wasm files.");
@@ -585,10 +595,9 @@ async function checkLater(service: TextSearch, route: string) {
   assert.equal(service.openDocuments(), 0);
 }
 
-const addon = addonFile && addonCalls(addonFile, "callTextSearch", textSearch);
 for (const [binding, route] of [
   ...(addon ? ([[addon, "Node-API"]] as const) : []),
-  [native, "FFI"],
+  [native, nativeRoute],
   [prefer(wasm, native), "Wasm"],
 ] as const) {
   const opened = await openService(binding);
@@ -1185,7 +1194,7 @@ for (const binding of [
   assert(!joined.ok && /renamed/.test(String(joined.error.causes[0])));
 }
 
-await checkBridgeShapes(file, moduleBytes, addonFile, Boolean(scoped));
+await checkBridgeShapes(ffi ? file : undefined, moduleBytes, addonFile, Boolean(scoped));
 // Every form serde can give a type goes out and comes back, and Rust compares.
 const nativeForms = nativeCalls(file, everyForm);
 for (const binding of [
@@ -1226,7 +1235,7 @@ for (const binding of [
   const given = { return: (list: List) => list, wait: () => 0 };
   for (const value of all) {
     // An addon has no address that Rust could call before the answer, and Deno makes none under a file scope.
-    if (binding === (scoped ? strangeFfi : strangeAddon))
+    if (binding === strangeAddon || (binding === strangeFfi && !answersAtOnce))
       assert.throws(() => opened.value.delete(given, value), { effect: "none" });
     else assert.deepEqual(opened.value.delete(given, value), { ok: true, value });
   }
@@ -1291,7 +1300,7 @@ async function routeOf(binding: Parameters<typeof openService>[0]) {
   const all = { native: file, addon: addonBuild, wasm: readModule };
   assert.equal(await routeOf(offerBuilds(wordTools, all)), node && addonBuild ? "Node-API" : "FFI");
   assert.equal(reads, 0, "a module nobody needs is never read");
-  assert.equal(await routeOf(offerBuilds(shapes, all)), scoped ? "Wasm" : "FFI");
+  assert.equal(await routeOf(offerBuilds(shapes, all)), answersAtOnce ? "FFI" : "Wasm");
   const joined = joinCalls({ shapes, wordTools });
   const opened = await openService(offerBuilds(joined, all));
   if (!opened.ok) throw opened.error;
@@ -1301,7 +1310,7 @@ async function routeOf(binding: Parameters<typeof openService>[0]) {
   );
   assert.equal(opened.value.wordTools.countWords("a b"), 2);
   opened.value.close();
-  assert.equal(reads, scoped ? 2 : 0);
+  assert.equal(reads, answersAtOnce ? 0 : 2);
   reads = 0;
   const portable = offerBuilds(wordTools, {
     native: file + ".missing",
@@ -1338,7 +1347,7 @@ async function routeOf(binding: Parameters<typeof openService>[0]) {
   assert.equal(words.countWords("a b"), 2);
   const either = statelessService(
     wordTools,
-    offerBuilds(wordTools, { native: file, wasm: readModule }),
+    offerBuilds(wordTools, { native: file, addon: addonBuild, wasm: readModule }),
   );
   assert.equal(either.build(), family);
   assert.throws(() => offerBuilds(wordTools, {}), TypeError);
@@ -1350,7 +1359,7 @@ async function routeOf(binding: Parameters<typeof openService>[0]) {
 }
 
 // Deno can be told to read and open these files only. It must not ask for others.
-if (!scoped) await checkEveryChoice(file, moduleFile, addonFile);
+if (!scoped) await checkEveryChoice(file, moduleFile, addonFile, ffi ? [] : ["FFI"]);
 
 // Each call finds a route that can run it.
 {
@@ -1395,7 +1404,7 @@ if (!scoped) await checkEveryChoice(file, moduleFile, addonFile);
   const nowhere = statelessService(wordTools, nativeCalls(file + ".missing", wordTools));
   assert.throws(() => nowhere.countWords(""), {
     effect: "none",
-    message: /FFI blocked \((file unavailable|permission denied)\)/,
+    message: /(FFI|Node-API) blocked \((file unavailable|permission denied)\)/,
   });
   // @ts-expect-error Rust did not promise that this module is stateless
   assert.throws(() => statelessService(textSearch, native), TypeError);

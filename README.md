@@ -7,7 +7,7 @@ One typed boundary between Rust and JavaScript, Kotlin or Java:
 - [Generate TypeScript from Rust types](#generate-typescript-from-rust), in place of `ts-rs`.
 - [Call any C library](#call-a-c-library), a [Blood library](docs/foreign-libraries.md#call-a-blood-library-experimental) or a [WebAssembly module](docs/foreign-libraries.md#bind-a-wasm-module) by declaring what it exports.
 
-It needs Bun 1.4.0, Node.js 22 or Deno 2.6.10, or a newer one. Node.js has FFI from 26 on and takes the addon or WebAssembly before that. C structs by value and `errno` need Bun 1.4.5. Kotlin and Java need Java 8 or Android 6.
+It needs Bun 1.4.0, Node.js 22.3.0 or Deno 2.6.10, or a newer one. Node.js has FFI from 26 on and takes the addon or WebAssembly before that. C structs by value and `errno` need Bun 1.4.5. Kotlin and Java need Java 8 or Android 6.
 
 Both packages are private until the first release. [How it works](docs/boundary.md), [what is covered](docs/compatibility.md), [how it differs from other bridges](docs/other-bridges.md) and [the figures behind it](docs/measurements.md) are separate.
 

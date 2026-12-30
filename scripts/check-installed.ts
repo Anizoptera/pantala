@@ -8,6 +8,7 @@ import { name, version } from "../package.json";
 import { buildBlood } from "./blood-build";
 import { buildExample } from "./cargo-example";
 import { checkServerless } from "./check-serverless";
+import { useOldestHosts } from "./oldest-hosts";
 import { together, withoutSurvivors } from "./together";
 
 // Compare the minified client with both fallback artifacts. Public JS names
@@ -34,12 +35,22 @@ async function requireWithheld(file: string) {
 
 // It normally takes a second. Killing it here names it, long before the whole check counts as frozen.
 async function requireEnd(command: string[]) {
-  const client = Bun.spawn(command, { stdout: "ignore", stderr: "pipe", timeout: 60_000 });
+  const client = Bun.spawn(command, {
+    // Without it the client gets the PATH this check started with.
+    env: process.env,
+    stdout: "ignore",
+    stderr: "pipe",
+    timeout: 60_000,
+  });
   const said = await new Response(client.stderr).text();
   const code = await client.exited;
   if (code)
     throw new Error(`${command.join(" ")} ended with ${client.signalCode ?? code}.\n${said}`);
 }
+
+const [mode] = process.argv.slice(2);
+if (process.argv.length > 3 || (mode !== undefined && mode !== "oldest"))
+  throw new Error("Use bun run check:installed [oldest].");
 
 // Keep the importer outside this package's self-reference and path aliases.
 // A hard kill skips finally. Identify the owner so abandoned installs can be
@@ -144,44 +155,54 @@ try {
     }
     return files;
   }
-  const clients = together([
-    // Each launch forbids or lacks the routes it names.
-    $`bun --no-addons ${withheldClient} Node-API ${builds}`,
+  const bunWithCompiler = mode ? await useOldestHosts(dir) : "bun";
+  // These need FFI or the permission model of a newer Node.js, or are no host of ours.
+  const current = () => [
     $`node --no-addons ${withheldClient} Node-API ${builds}`,
     $`node --no-experimental-ffi ${withheldClient} FFI ${builds}`,
     $`node ${restricted} --allow-ffi --allow-worker ${withheldClient} Node-API ${builds}`,
     $`node ${restricted} --allow-addons --allow-worker ${withheldClient} FFI ${builds}`,
     // This service listens on a worker, so no worker means no native route.
     $`node ${restricted} --allow-addons --allow-ffi ${withheldClient} FFI,Node-API ${builds}`,
-    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read ${withheldClient} FFI ${service} ${serviceWasm}`,
     $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${serviceClient} ${cClient} ${bloodClient} ${permissions} ${workerClient} ${withheldClient}`,
     $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-addons ${permissions} ${service} ${serviceAddon} ${shapes}`,
     $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-worker --allow-addons ${permissions} ${service} ${serviceAddon} ${shapes}`,
     $`tsc --ignoreConfig --strict --noEmit --target es2022 --module nodenext --lib es2023,dom,dom.iterable --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${join(dir, "browser-client.mts")} ${wasmClient}`,
+    $`node ${workerClient} FFI ${service}`,
+    // Node prints each promise it could not track without stack.
+    $`node ${spentClient} FFI ${service}`.quiet(),
+    $`node ${cClient} ${shapes} ${shapesOnce}`,
+    unused("node").then((files) => $`node ${firstUse} ${files}`),
+    $`node ${bloodClient} ${bloodLibrary} ${shapes} ${bloodModule}`,
+    checkServerless(dir, installed, serviceWasi, bloodModule),
+    requireEnd(["node", idleClient, service]),
+    requireEnd(["node", ...restricted, "--allow-ffi", "--allow-worker", idleClient, service]),
+  ];
+  const everywhere = () => [
+    // Each launch forbids or lacks the routes it names.
+    $`bun --no-addons ${withheldClient} Node-API ${builds}`,
+    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read ${withheldClient} FFI ${service} ${serviceWasm}`,
     $`bun ${wasmClient}`,
     $`node --expose-gc ${wasmClient}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual ${wasmClient}`,
     $`bun ${workerClient} FFI ${service}`,
     $`bun ${workerClient} Node-API ${serviceAddon}`,
-    $`node ${workerClient} FFI ${service}`,
     $`node ${workerClient} Node-API ${serviceAddon}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi --allow-read ${workerClient} FFI ${service}`,
     $`deno run ${isolated} --allow-read --allow-ffi ${workerClient} Node-API ${serviceAddon}`,
     $`bun ${spentClient} FFI ${service}`,
     $`bun ${spentClient} Node-API ${serviceAddon}`,
-    // Node prints each promise it could not track without stack.
-    $`node ${spentClient} FFI ${service}`.quiet(),
     $`node ${spentClient} Node-API ${serviceAddon}`.quiet(),
     $`deno run ${isolated} --allow-read --allow-ffi ${spentClient} FFI ${service}`,
     $`bun ${spentClient} Wasm ${serviceWasm}`,
     $`node ${spentClient} Wasm ${serviceWasm}`.quiet(),
     $`deno run ${isolated} --allow-read ${spentClient} Wasm ${serviceWasm}`,
-    $`bun ${cClient} ${shapes} ${shapesOnce}`,
+    $`${bunWithCompiler} ${cClient} ${shapes} ${shapesOnce}`,
     // Only there does the first compilation wait for another program.
-    ...(process.platform === "darwin" ? [$`bun ${compilerClient} ${shapes} ${dir}`] : []),
-    $`node ${cClient} ${shapes} ${shapesOnce}`,
+    ...(process.platform === "darwin"
+      ? [$`${bunWithCompiler} ${compilerClient} ${shapes} ${dir}`]
+      : []),
     unused("bun").then((files) => $`bun ${firstUse} ${files}`),
-    unused("node").then((files) => $`node ${firstUse} ${files}`),
     unused("deno").then(
       (files) => $`deno run ${isolated} --allow-ffi --allow-read ${firstUse} ${files}`,
     ),
@@ -191,13 +212,9 @@ try {
     $`bun ${bloodClient} ${bloodLibrary} ${shapes} ${bloodModule}`
       .text()
       .then((said) => said && console.log(said)),
-    $`node ${bloodClient} ${bloodLibrary} ${shapes} ${bloodModule}`,
     // It reads the crash message through a pointer, which Deno grants only for every library.
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi --allow-read ${bloodClient} ${bloodLibrary} ${shapes} ${bloodModule}`,
-    checkServerless(dir, installed, serviceWasi, bloodModule),
     requireEnd(["bun", idleClient, service]),
-    requireEnd(["node", idleClient, service]),
-    requireEnd(["node", ...restricted, "--allow-ffi", "--allow-worker", idleClient, service]),
     requireEnd(["deno", "run", ...isolated, `--allow-ffi=${service}`, idleClient, service]),
     $`bun ${serviceClient} ${service} ${serviceWasm} ${serviceAddon}`,
     // An application may freeze what every object inherits. Bun loads its events only before that.
@@ -209,7 +226,8 @@ try {
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read=${serviceWasm} --allow-ffi=${service} ${serviceClient} ${service} ${serviceWasm}`,
     // The choice law installs a broken addon beside this disposable library.
     $`deno run ${isolated} --allow-read --allow-ffi --allow-write=${dir} ${serviceClient} ${service} ${serviceWasi} ${serviceAddon}`,
-  ]);
+  ];
+  const clients = together(mode ? everywhere() : [...current(), ...everywhere()]);
   await withoutSurvivors(dir, clients);
 } finally {
   await rm(dir, { recursive: true, force: true });

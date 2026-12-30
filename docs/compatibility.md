@@ -42,13 +42,13 @@ Nothing can check a C declaration against the library. For Rust use a generated 
 
 ## Host versions
 
-The clients of the packed runtime ran on macOS arm64, read 2026-12-29. The routine checks use only the versions in [.tool-versions](../.tool-versions), so repeat this when the README is to name an older one.
+The routine checks use only the versions in [.tool-versions](../.tool-versions). `bun run check:installed oldest` fetches the oldest ones that `engines` in [package.json](../package.json) promises and runs the installed clients on them: on Node.js those that need no FFI, and the C client on Bun 1.4.5. Change `engines`, the README and this table together, and run it. The other versions here ran by hand on macOS arm64, read 2026-12-29.
 
 | Host | Every client passes | What fails before |
 |---|---|---|
 | Bun | 1.4.5 and 1.5.0. 1.4.0 and 1.4.1 all but structs by value and `errno`, whose compiler loses addresses there. 1.4.2 to 1.4.4 were not run | On 1.3.0 and 1.3.14 the worker client hangs and values arrive wrong |
 | Deno | 2.6.10, 2.7.14, 2.8.3 and 2.9.9 | On 2.5.0 and 2.6.2 the worker client hangs |
-| Node.js | 26.15.1. 22.24.0 and 24.24.0 without FFI: the service client through the addon and both Wasm targets, the worker client through the addon, and the Wasm client | On 20 the Wasm client fails |
+| Node.js | 26.15.1. 22.3.0, 22.24.0 and 24.24.0 without FFI: the service client through the addon and both Wasm targets, the worker client through the addon, and the Wasm client | 22.0 to 22.2 have no `process.getBuiltinModule`, so no native build loads. On 20 the Wasm client fails too |
 
 ## Alpine Linux
 
