@@ -301,7 +301,7 @@ export type ServiceBuilds = {
 };
 
 /**
- * Offer the supplied builds in the default order for this callback contract.
+ * Offer the supplied builds in the default order for this host and callback contract.
  * Use `prefer` for a different order.
  */
 export function offerBuilds<T extends object>(
@@ -324,9 +324,13 @@ export function offerBuilds<T extends object>(
   if (immediate && wasm) offers.push(wasmCallsBinding(wasm, table));
   if (offeredAddon) {
     const { file, serve, exportsInUse } = offeredAddon;
-    // FFI answers small calls sooner on every host, and an addon cannot run a function before the
-    // call returns. Permission and actual availability are checked on open.
-    offers.push(addonCallsBinding(file, serve, table, exportsInUse));
+    // Node calls its FFI experimental and prints a warning once it is used. Its addons are stable, but
+    // cannot run a function before the call returns. Permission and actual availability are checked
+    // on open.
+    const node = typeof Bun === "undefined" && !("Deno" in globalThis);
+    const addon = addonCallsBinding(file, serve, table, exportsInUse);
+    if (node && !immediate) offers.unshift(addon);
+    else offers.push(addon);
   }
   // Wasm polls on the JS thread. Keep it last when the other builds can do the same job.
   if (!immediate && wasm) offers.push(wasmCallsBinding(wasm, table));

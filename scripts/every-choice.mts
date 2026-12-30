@@ -47,8 +47,8 @@ type Build = "native" | "addon" | "wasm";
 type Files = { native: string; addon: string | undefined; wasm: string; noAddon: string };
 
 const routes = { native: "FFI", addon: "Node-API", wasm: "Wasm" } as const;
-/** Nothing in this table needs a callback at once. */
-const order: Build[] = ["native", "addon", "wasm"];
+/** Node warns about its FFI, so an addon goes first there. Nothing in this table needs a callback at once. */
+const order: Build[] = node ? ["addon", "native", "wasm"] : ["native", "addon", "wasm"];
 
 function offered(files: Files, state: Record<Build, State>): ServiceBuilds {
   const path = (build: Build) => {

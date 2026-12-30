@@ -6,7 +6,7 @@ The studies behind older decisions, their programs and their raw tables are in t
 
 ## Which build to try first
 
-The [documented order](javascript.md#ship-several-builds) follows from what each build can do. µs per call, the fastest of 60 short samples from three processes on a busy machine, read 2026-12-30, so it says nothing about typical latency. The last four rows are older and come from four processes. Small crossings on Node have become about 0.2 µs cheaper since.
+The [documented order](javascript.md#ship-several-builds) follows from what each build can do and what its host promises, never from this table. µs per call, the fastest of 60 short samples from three processes on a busy machine, read 2026-12-30, so it says nothing about typical latency. The last four rows are older and come from four processes. Small crossings on Node have become about 0.2 µs cheaper since.
 
 | Call | Bun: FFI, addon, Wasm | Node: FFI, addon, Wasm | Deno: FFI, addon, Wasm |
 |---|---|---|---|
