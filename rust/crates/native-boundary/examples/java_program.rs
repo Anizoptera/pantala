@@ -11,7 +11,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use native_boundary::calls::{self, Callback, CallbackFailed, Cancellation, java::Machine};
+use native_boundary::calls::{
+    self, Callback, CallbackFailed, Cancellation,
+    java::{self, Class, Machine, Object},
+};
 
 type Translator = Callback<(String, u32), String>;
 
@@ -34,6 +37,178 @@ pub mod phrase_book {
         ended.requested().await;
         Ok(())
     }
+}
+
+/// A class of the program, which Rust uses without being handed anything.
+#[java::class("hosted.Held")]
+trait Held {
+    #[java(field)]
+    #[expect(non_snake_case, reason = "Java writes it so")]
+    fn GREETING() -> java::Result<String>;
+    #[java(field)]
+    fn made() -> java::Result<i32>;
+    #[java(field)]
+    fn count(&self) -> java::Result<i64>;
+    #[java(new)]
+    fn new(count: i64) -> java::Result<Held>;
+    fn or_null(some: bool) -> java::Result<Option<Held>>;
+    #[java(name = "orNull")]
+    fn or_fail(some: bool) -> java::Result<Held>;
+    #[expect(clippy::too_many_arguments, reason = "one of each")]
+    fn every(
+        &self,
+        truth: bool,
+        one: i8,
+        letter: u16,
+        two: i16,
+        four: i32,
+        eight: i64,
+        half: f32,
+        whole: f64,
+    ) -> java::Result<String>;
+    fn not(&self, value: bool) -> java::Result<bool>;
+    #[java(name = "less")]
+    fn less_byte(&self, value: i8) -> java::Result<i8>;
+    #[java(name = "less")]
+    fn less_short(&self, value: i16) -> java::Result<i16>;
+    fn next(&self, value: u16) -> java::Result<u16>;
+    #[java(name = "half")]
+    fn half_short(&self, value: f32) -> java::Result<f32>;
+    fn half(&self, value: f64) -> java::Result<f64>;
+    fn reversed(&self, bytes: &[u8]) -> java::Result<Vec<u8>>;
+    fn doubled(&self, numbers: Option<&[i64]>) -> java::Result<Option<Vec<i64>>>;
+    fn split(&self, text: &str) -> java::Result<Vec<String>>;
+    fn total(&self, others: &[Held], words: &[&str]) -> java::Result<i32>;
+    fn twice(&self) -> java::Result<Vec<Held>>;
+    fn add(&self, other: &Held) -> java::Result<()>;
+}
+
+#[java::class("java.util.ArrayList")]
+trait ArrayList {
+    #[java(new)]
+    fn new() -> java::Result<ArrayList>;
+    fn add(&self, value: Option<&Object>) -> java::Result<bool>;
+    fn get(&self, index: i32) -> java::Result<Option<Object>>;
+}
+
+#[java::class("java.lang.CharSequence")]
+trait CharSequence {
+    fn length(&self) -> java::Result<i32>;
+}
+
+#[java::class("java.lang.IndexOutOfBoundsException")]
+trait OutOfBounds {}
+
+/// As if the program were built against another version of the class.
+#[java::class("hosted.Held")]
+trait OtherHeld {
+    #[java(field)]
+    fn made() -> java::Result<i32>;
+    #[java(name = "orNull")]
+    fn renamed(some: i32) -> java::Result<Option<OtherHeld>>;
+    fn vanished(&self) -> java::Result<()>;
+}
+
+#[java::class("hosted.Nowhere")]
+trait Nowhere {
+    fn vanished() -> java::Result<()>;
+}
+
+fn call_classes() -> java::Result<()> {
+    // One of another version is refused whole, and says all that is wrong with it.
+    let refused = OtherHeld::made().unwrap_err();
+    assert!(!refused.ran());
+    for part in [
+        "static method orNull (I)Lhosted/Held;",
+        "method vanished ()V",
+    ] {
+        assert!(refused.to_string().contains(part), "{refused}");
+    }
+    assert!(!refused.to_string().contains("made"), "{refused}");
+    let missing = Nowhere::vanished().unwrap_err();
+    assert!(
+        !missing.ran() && missing.to_string().contains("hosted.Nowhere"),
+        "{missing}"
+    );
+
+    Held::check()?;
+    assert_eq!(Held::GREETING()?, "hé😀");
+    let held = Held::new(20)?;
+    let one = Held::or_fail(true)?;
+    assert_eq!(Held::made()?, 2);
+    assert!(Held::or_null(false)?.is_none() && Held::or_null(true)?.is_some());
+    let null = Held::or_fail(false).unwrap_err();
+    assert!(
+        null.ran() && null.to_string().contains("answered null"),
+        "{null}"
+    );
+    let every = held.every(true, -1, 0xe9, -2, i32::MIN, i64::MAX, 0.5, -0.25)?;
+    assert_eq!(
+        every,
+        "true -1 é -2 -2147483648 9223372036854775807 0.5 -0.25"
+    );
+    assert!(held.not(false)? && !held.not(true)?);
+    assert_eq!(
+        (held.less_byte(-127)?, held.less_short(-32_767)?),
+        (i8::MIN, i16::MIN)
+    );
+    assert_eq!(
+        (held.next(0xfffe)?, held.half_short(0.5)?, held.half(-3.0)?),
+        (0xffff, 0.25, -1.5)
+    );
+    assert_eq!(held.reversed(&[1, 128, 255])?, [255, 128, 1]);
+    assert!(held.reversed(&[])?.is_empty());
+    assert_eq!(held.doubled(Some(&[1, -1 << 40]))?, Some(vec![2, -1 << 41]));
+    assert_eq!(held.doubled(None)?, None);
+    // More than a frame of Java holds.
+    let words: Vec<String> = (0..5_000).map(|word| format!("ü{word}")).collect();
+    assert_eq!(held.split(&words.join(" "))?, words);
+    held.add(&one)?;
+    let all = held.twice()?;
+    assert_eq!((held.count()?, all[1].count()?), (21, 21));
+    assert_eq!(held.total(&all, &["a", "b"])?, 44);
+
+    // What a method threw can be told apart, and Java works on.
+    let thrown = Held::new(-1).unwrap_err();
+    assert!(
+        thrown.ran() && thrown.to_string().contains("fewer than nöne"),
+        "{thrown}"
+    );
+    let list = ArrayList::new()?;
+    assert!(list.add(Some(&Object::from_text("wörd")?))? && list.add(None)?);
+    let beyond = list.get(9).unwrap_err();
+    let thrown = beyond.thrown().expect("Java threw");
+    assert!(thrown.cast::<OutOfBounds>().is_ok() && thrown.cast::<Held>().is_err());
+    let word = list.get(0)?.expect("a text");
+    assert_eq!(
+        (
+            word.text()?.as_str(),
+            word.cast::<CharSequence>()?.length()?
+        ),
+        ("wörd", 4)
+    );
+    assert!(list.get(1)?.is_none());
+
+    // Threads Java has never seen use one object, and drop it.
+    let failed = thread::scope(|scope| {
+        let threads: Vec<_> = (0..8)
+            .map(|number| {
+                let held = held.clone();
+                scope.spawn(move || {
+                    (0..500).try_for_each(|turn| {
+                        let made = Held::new(number * turn)?;
+                        assert_eq!(made.count()?, number * turn);
+                        assert_eq!(held.half(4.0)?, 2.0);
+                        Ok(())
+                    })
+                })
+            })
+            .collect();
+        threads
+            .into_iter()
+            .find_map(|it| it.join().expect("a thread failed").err())
+    });
+    failed.map_or(Ok(()), Err)
 }
 
 /// A thread Java met ends the program while Java starts threads and collects. Windows then stops all
@@ -126,6 +301,11 @@ fn main() -> Result<(), String> {
     };
     leave_many_times(home, class_path)?;
     let home = Path::new(home);
+    let early = Held::made().unwrap_err();
+    assert!(
+        !early.ran() && early.to_string().contains("has not met Java"),
+        "{early}"
+    );
     let missing = Machine::start(Path::new("nowhere"), &[], &[]).err();
     assert!(missing.is_some_and(|why| why.contains("no Java")));
     let (sender, arriving) = mpsc::channel();
@@ -141,6 +321,8 @@ fn main() -> Result<(), String> {
         .main("hosted.Program", &["fail", "wörld 😀"])
         .unwrap_err();
     assert!(thrown.contains("wörld 😀"), "{thrown}");
+    call_classes().map_err(|failed| failed.to_string())?;
+    let held = Held::new(1).map_err(|failed| failed.to_string())?;
     java.main("hosted.Program", &["translate"])?;
 
     let translator = Arc::new(arriving.recv().map_err(|error| error.to_string())?);
@@ -169,6 +351,8 @@ fn main() -> Result<(), String> {
     java.end();
     assert!(ask("later", 1).is_err());
     assert!(java.main("hosted.Program", &[]).is_err());
+    assert!(held.count().is_err_and(|late| !late.ran()));
+    drop(held);
     println!("PASSED Rust starts Java");
     Ok(())
 }

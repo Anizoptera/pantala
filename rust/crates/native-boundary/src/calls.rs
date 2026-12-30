@@ -155,11 +155,11 @@ macro_rules! __java_methods {
             #[unsafe(export_name = concat!($class, "_address"))]
             unsafe extern "system" fn address(
                 env: *mut JNIEnv,
-                _: jobject,
+                entry: jobject,
                 buffer: jobject,
             ) -> jlong {
                 // SAFETY: the machine passes what it promises.
-                unsafe { $crate::calls::java::address(env, buffer) }
+                unsafe { $crate::calls::java::address(env, entry, buffer) }
             }
 
             #[unsafe(export_name = concat!($class, "_invoker"))]

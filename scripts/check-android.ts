@@ -110,7 +110,10 @@ async function check() {
     if (!shrunk) await run(java, "jar", "--create", "--file", own, "-C", classes, ".");
     const file = join(dir, `${name}${shrunk ? "-shrunk" : ""}-dex.jar`);
     const rules = join(dir, `${name}.pro`);
-    const main = `-keep class check.Client* { public static void main(java.lang.String[]); }\n`;
+    // Rust finds the second by its name, which no compiler of Java can see.
+    const main =
+      `-keep class check.Client* { public static void main(java.lang.String[]); }\n` +
+      `-keep class check.OnlyForRust { *; }\n`;
     // Every archive brings the rules it needs. The build of an app collects them the same way.
     const brought = await Promise.all(
       jars.map((one) => $`unzip -p ${one} ${"META-INF/proguard/*"}`.quiet().nothrow().text()),

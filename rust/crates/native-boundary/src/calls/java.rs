@@ -12,6 +12,33 @@ use jni_sys::{JNI_OK, JNI_VERSION_1_6, JavaVM, jmethodID, jvalue};
 #[doc(hidden)]
 pub use jni_sys::{JNIEnv, jclass, jdouble, jint, jlong, jobject};
 
+mod class;
+pub use self::class::{Answer, Argument, Class, Failed, Object, Result};
+#[doc(hidden)]
+pub use self::class::{Declared, Kind, Member, Returned};
+/// Makes a Rust type of a Java class that already exists, from a trait that declares what you use of
+/// it.
+///
+/// ```
+/// use native_boundary::calls::java;
+///
+/// #[java::class("java.lang.StringBuilder")]
+/// pub trait StringBuilder {
+///     #[java(new)]
+///     fn new(text: &str) -> java::Result<StringBuilder>;
+///     fn append(&self, number: i32) -> java::Result<StringBuilder>;
+///     #[java(name = "append")]
+///     fn append_text(&self, text: Option<&str>) -> java::Result<StringBuilder>;
+///     fn length(&self) -> java::Result<i32>;
+/// }
+/// ```
+///
+/// A function without `self` is static, and `#[java(field)]` reads a field. The Rust name becomes
+/// `camelCase`, one with a capital letter stays, and `#[java(name = "..")]` gives any other. The types
+/// choose the overload. The first call looks up everything declared here, and if anything is missing
+/// it fails before any method ran. [`Class::check`] does that earlier.
+pub use native_boundary_derive::java_class as class;
+
 // Android starts Java itself, and WebAssembly has none.
 #[cfg(any(windows, all(unix, not(target_os = "android"))))]
 mod machine;
@@ -51,10 +78,14 @@ static FUNCTIONS: OnceLock<Functions> = OnceLock::new();
 /// The address of a direct buffer, or zero if this machine does not reveal it.
 ///
 /// # Safety
-/// Only the Java machine calls this, with its own environment and an object of `ByteBuffer`.
-pub unsafe fn address(env: *mut JNIEnv, buffer: jobject) -> jlong {
-    // SAFETY: the caller promised both.
-    unsafe { ((**env).v1_6.GetDirectBufferAddress)(env, buffer) as jlong }
+/// Only the Java machine calls this, with its own environment, an object of the class that has this
+/// method and one of `ByteBuffer`.
+pub unsafe fn address(env: *mut JNIEnv, entry: jobject, buffer: jobject) -> jlong {
+    // SAFETY: the caller promised all of them.
+    unsafe {
+        class::arrived(env, entry);
+        ((**env).v1_6.GetDirectBufferAddress)(env, buffer) as jlong
+    }
 }
 
 #[doc(hidden)]

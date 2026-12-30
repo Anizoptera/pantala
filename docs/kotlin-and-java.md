@@ -23,6 +23,36 @@ The archive brings its own rules for R8 and ProGuard, and what GraalVM needs to 
 
 **What crosses differently.** `i8` and `i16` are `Byte` and `Short`. `u8`, `u16` and `i32` are `Int`, `u32` and the 64-bit types are `Long`, and `calls::BigInt` is a `BigInteger`. A lone 64-bit number above 2^53 is refused, while one inside a record or list is exact. A `u64` from 2^63 on needs `calls::BigInt`. A generic type becomes one class per filling, such as `AroundCorner`. A type that Rust reads and writes with different fields becomes `Query` and `QueryInput`. A name Java already uses gets a `_`. Give each set of services a package of its own.
 
+## Use Java classes from Rust
+
+Rust can call a class that exists already, of the system or of your program, without being handed anything. Declare what you use of it as a trait without bodies:
+
+```rust
+use native_boundary::calls::java::{self, Object};
+
+#[java::class("java.util.ArrayList")]
+pub trait ArrayList {
+    #[java(new)]
+    fn new() -> java::Result<ArrayList>;
+    fn add(&self, value: Option<&Object>) -> java::Result<bool>;
+    fn get(&self, index: i32) -> java::Result<Option<Object>>;
+}
+
+let list = ArrayList::new()?;
+list.add(Some(&Object::from_text("a")?))?;
+```
+
+- **Names.** `get_language` calls `getLanguage`. A function without `self` is static. `#[java(field)]` reads a field, `#[java(name = "..")]` gives any other name, and a nested class is `java.util.Map$Entry`.
+- **Types** choose the overload, so they must be exactly those Java declares: `i32` is `int`, `u16` is `char`, `&str` and `String` are `String`, `&[u8]` and `Vec<u8>` are `byte[]`. Whatever may be null is an `Option`. Null where you declared none is an error.
+- **Java forgets type parameters** before it runs, so take and answer `Object`. `object.cast::<ArrayList>()` turns an object into another of its classes or interfaces.
+- **Another version of the class** is refused whole at its first use, with everything it lacks, before any method ran. `ArrayList::check()` asks earlier, for example for something only a newer Android has.
+- **Failures.** Any method can throw, so each returns `java::Result`. `ran()` says whether the method started, and `thrown()` holds the exception, which `cast` tells apart.
+- **Threads.** Any thread of Rust may call and keep an object. It waits until Java returns, so in an `async fn` use a thread that may block.
+- **Which classes.** Rust finds those of your program once Java called the library through `JNI`. Through the other two routes it finds them on the JVM if they are on the class path, and none on Android.
+- **R8, ProGuard and GraalVM** cannot see what Rust uses. Keep it yourself: `-keep class com.example.Used { *; }`, or an entry in the `reachability-metadata.json` of your native image.
+
+Rust cannot set a field, implement a Java interface or extend a class this way. For an interface, let Java [pass in an object](javascript.md#let-rust-keep-your-object).
+
 ## Start Java from Rust
 
 A Rust program can run Java 9 or newer inside itself. Java passes in a function, and Rust calls it from any thread:

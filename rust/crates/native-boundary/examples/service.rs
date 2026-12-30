@@ -21,6 +21,10 @@ pub mod strange_names;
 #[path = "service/c_tools.rs"]
 pub mod c_tools;
 
+#[cfg(all(feature = "java", not(target_family = "wasm")))]
+#[path = "service/java_classes.rs"]
+pub mod java_classes;
+
 /// What to look for.
 #[derive(Serialize, Deserialize, TS)]
 // The service still puts it into its own two folders: it reads and writes different fields.

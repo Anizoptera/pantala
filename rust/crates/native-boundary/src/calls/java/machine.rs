@@ -5,11 +5,14 @@ use std::{
 };
 
 use jni_sys::{
-    JNI_OK, JNI_VERSION_1_8, JNIEnv, JNINativeMethod, JavaVM, JavaVMInitArgs, JavaVMOption, jint,
-    jobject, jvalue,
+    JNI_OK, JNI_VERSION_1_8, JNINativeMethod, JavaVM, JavaVMInitArgs, JavaVMOption, jint, jvalue,
 };
 
-use super::{Natives, environment};
+use super::{
+    Natives,
+    class::{self, Failed, Java, framed},
+    environment,
+};
 
 /// Java running inside this Rust program.
 ///
@@ -73,6 +76,7 @@ impl Machine {
                 "Java did not start and gave the number {status}. It says why on the error output."
             ));
         }
+        class::started(vm);
         let machine = Self(vm);
         machine.with(|java| {
             services
@@ -100,43 +104,21 @@ impl Machine {
         }
     }
 
-    fn with<T>(&self, work: impl FnOnce(&Java) -> Result<T, String>) -> Result<T, String> {
+    fn with<T>(&self, work: impl FnOnce(&Java) -> class::Result<T>) -> Result<T, String> {
         // SAFETY: a machine that ended says so instead of answering.
         let env = unsafe { environment(self.0) }.ok_or("Java has ended.")?;
-        // A thread of Rust has no Java method that would end and free its references.
-        // SAFETY: the environment belongs to this thread, and every frame is left again.
-        unsafe {
-            if ((**env).v1_6.PushLocalFrame)(env, 16) != JNI_OK {
-                return Err(Java(env).thrown());
-            }
-            let result = work(&Java(env));
-            ((**env).v1_6.PopLocalFrame)(env, null_mut());
-            result
-        }
+        // SAFETY: the environment belongs to this thread.
+        unsafe { framed(env, work) }.map_err(|failed| failed.to_string())
     }
 }
-
-/// Java on this thread.
-struct Java(*mut JNIEnv);
 
 // SAFETY of every block below: the environment belongs to this thread, all names end with a zero,
 // and nothing is called while an exception is pending but what clears it.
 impl Java {
-    fn class(&self, name: &str) -> Result<jobject, String> {
-        let name = CString::new(name).map_err(|_| "A class name holds a zero byte.")?;
-        // SAFETY: see above.
-        let class = unsafe { ((**self.0).v1_6.FindClass)(self.0, name.as_ptr()) };
-        if class.is_null() {
-            Err(self.thrown())
-        } else {
-            Ok(class)
-        }
-    }
-
-    fn register(&self, service: &Natives) -> Result<(), String> {
-        let class = service.class.trim_start_matches("Java_").replace('_', "/");
+    fn register(&self, service: &Natives) -> class::Result<()> {
+        let class = service.class.trim_start_matches("Java_").replace('_', ".");
         let class = self.class(&class).map_err(|cause| {
-            format!("The class path lacks the code generated for a service, or holds an older one: {cause}")
+            Failed::before(format!("The class path lacks the code generated for a service, or holds an older one: {cause}"))
         })?;
         let method = |name: &'static std::ffi::CStr, signature: &'static std::ffi::CStr, run| {
             JNINativeMethod {
@@ -170,13 +152,13 @@ impl Java {
         if status == JNI_OK {
             Ok(())
         } else {
-            Err(self.thrown())
+            Err(self.thrown(false))
         }
     }
 
-    fn main(&self, class: &str, arguments: &[&str]) -> Result<(), String> {
-        let class = self.class(&class.replace('.', "/"))?;
-        let text = self.class("java/lang/String")?;
+    fn main(&self, class: &str, arguments: &[&str]) -> class::Result<()> {
+        let class = self.class(class)?;
+        let text = self.class("java.lang.String")?;
         // SAFETY: see above.
         unsafe {
             let jni = &(**self.0).v1_6;
@@ -187,56 +169,20 @@ impl Java {
                 c"([Ljava/lang/String;)V".as_ptr(),
             );
             if main.is_null() {
-                return Err(self.thrown());
+                return Err(self.thrown(false));
             }
             let list = (jni.NewObjectArray)(self.0, arguments.len() as jint, text, null_mut());
             if list.is_null() {
-                return Err(self.thrown());
+                return Err(self.thrown(false));
             }
             for (at, argument) in arguments.iter().enumerate() {
-                let units: Vec<u16> = argument.encode_utf16().collect();
-                let argument = (jni.NewString)(self.0, units.as_ptr(), units.len() as jint);
-                if argument.is_null() {
-                    return Err(self.thrown());
-                }
+                let argument = self.text(argument)?;
                 (jni.SetObjectArrayElement)(self.0, list, at as jint, argument);
                 (jni.DeleteLocalRef)(self.0, argument);
             }
             (jni.CallStaticVoidMethodA)(self.0, class, main, &jvalue { l: list });
-            if (jni.ExceptionCheck)(self.0) {
-                Err(self.thrown())
-            } else {
-                Ok(())
-            }
+            self.checked((), true)
         }
-    }
-
-    /// Take the pending exception and return its text.
-    fn thrown(&self) -> String {
-        // SAFETY: see above.
-        unsafe {
-            let jni = &(**self.0).v1_6;
-            let thrown = (jni.ExceptionOccurred)(self.0);
-            (jni.ExceptionClear)(self.0);
-            if !thrown.is_null() {
-                let class = (jni.GetObjectClass)(self.0, thrown);
-                let print = (jni.GetMethodID)(
-                    self.0,
-                    class,
-                    c"toString".as_ptr(),
-                    c"()Ljava/lang/String;".as_ptr(),
-                );
-                let text = (jni.CallObjectMethodA)(self.0, thrown, print, std::ptr::null());
-                if !(jni.ExceptionCheck)(self.0) && !text.is_null() {
-                    let length = (jni.GetStringLength)(self.0, text);
-                    let mut units = vec![0; length as usize];
-                    (jni.GetStringRegion)(self.0, text, 0, length, units.as_mut_ptr());
-                    return String::from_utf16_lossy(&units);
-                }
-                (jni.ExceptionClear)(self.0);
-            }
-        }
-        "Java failed without a printable reason.".into()
     }
 }
 
@@ -287,6 +233,57 @@ fn load(file: &Path, symbol: &std::ffi::CStr) -> Option<*mut c_void> {
     let library = open(file);
     // SAFETY: the text ends with a zero. Java stays loaded for good.
     let found = unsafe {
+        if library.is_null() {
+            return None;
+        }
+        GetProcAddress(library, symbol.as_ptr())
+    };
+    (!found.is_null()).then_some(found)
+}
+
+/// The machine that runs in this process already. The `java` command shows its functions to every
+/// library.
+pub(super) fn running() -> Option<*mut JavaVM> {
+    type Created = unsafe extern "system" fn(*mut *mut JavaVM, jint, *mut jint) -> jint;
+    let created = loaded(c"JNI_GetCreatedJavaVMs")?;
+    let (mut vm, mut count) = (null_mut(), 0);
+    // SAFETY: the function has this type in every Java, and it writes at most one.
+    let status = unsafe {
+        let created = std::mem::transmute::<*mut c_void, Created>(created);
+        created(&raw mut vm, 1, &raw mut count)
+    };
+    (status == JNI_OK && count == 1).then_some(vm)
+}
+
+/// A function of a library that is loaded already.
+#[cfg(unix)]
+fn loaded(symbol: &std::ffi::CStr) -> Option<*mut c_void> {
+    unsafe extern "C" {
+        fn dlsym(library: *mut c_void, symbol: *const std::ffi::c_char) -> *mut c_void;
+    }
+    // `RTLD_DEFAULT`
+    let everywhere = if cfg!(target_os = "linux") { 0 } else { -2 };
+    // SAFETY: the text ends with a zero.
+    let found = unsafe {
+        dlsym(
+            std::ptr::without_provenance_mut(everywhere as usize),
+            symbol.as_ptr(),
+        )
+    };
+    (!found.is_null()).then_some(found)
+}
+
+#[cfg(windows)]
+fn loaded(symbol: &std::ffi::CStr) -> Option<*mut c_void> {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetModuleHandleW(name: *const u16) -> *mut c_void;
+        fn GetProcAddress(library: *mut c_void, symbol: *const std::ffi::c_char) -> *mut c_void;
+    }
+    let name: Vec<u16> = "jvm.dll\0".encode_utf16().collect();
+    // SAFETY: both texts end with a zero.
+    let found = unsafe {
+        let library = GetModuleHandleW(name.as_ptr());
         if library.is_null() {
             return None;
         }

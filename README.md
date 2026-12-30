@@ -3,7 +3,7 @@
 One typed boundary between Rust and JavaScript, Kotlin or Java:
 
 - [Call Rust functions](#call-rust-from-javascript) from Bun, Node.js and Deno with one attribute, and from [browsers and Cloudflare Workers](docs/javascript.md#in-a-browser-or-a-cloudflare-worker) through WebAssembly.
-- [Call the same functions from Kotlin and Java](#call-rust-from-kotlin-or-java), on the JVM and on Android, or [start Java from Rust](docs/kotlin-and-java.md#start-java-from-rust).
+- [Call the same functions from Kotlin and Java](#call-rust-from-kotlin-or-java), on the JVM and on Android. Rust can also [use Java classes](docs/kotlin-and-java.md#use-java-classes-from-rust) and [start Java](docs/kotlin-and-java.md#start-java-from-rust).
 - [Generate TypeScript from Rust types](#generate-typescript-from-rust), in place of `ts-rs`.
 - [Call any C library](#call-a-c-library), a [Blood library](docs/foreign-libraries.md#call-a-blood-library-experimental) or a [WebAssembly module](docs/foreign-libraries.md#bind-a-wasm-module) by declaring what it exports.
 

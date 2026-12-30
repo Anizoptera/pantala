@@ -31,6 +31,8 @@ mod deps;
 mod export;
 mod filled_in;
 mod fingerprint;
+#[cfg(feature = "java")]
+mod java_class;
 mod optional;
 #[cfg(feature = "java")]
 mod tree;
@@ -631,6 +633,19 @@ pub fn implemented_by_caller(
         .and_then(|_| syn::parse::<syn::ItemTrait>(input))
         .and_then(filled_in::settled)
         .and_then(|item| by_caller::implemented_by_caller(&item))
+        .unwrap_or_else(|error| error.to_compile_error())
+        .into()
+}
+
+/// Declares a Java class that Rust calls. See `native_boundary::calls::java`.
+#[cfg(feature = "java")]
+#[proc_macro_attribute]
+pub fn java_class(
+    name: proc_macro::TokenStream,
+    input: proc_macro::TokenStream,
+) -> proc_macro::TokenStream {
+    syn::parse::<syn::LitStr>(name)
+        .and_then(|name| java_class::class(&name, &syn::parse(input)?))
         .unwrap_or_else(|error| error.to_compile_error())
         .into()
 }

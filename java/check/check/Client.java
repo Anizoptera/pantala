@@ -506,6 +506,22 @@ public final class Client {
     search.countUp(1_000_000).orThrow().read().join();
   }
 
+  /** Rust uses a class it was never handed, on this thread and on its own. */
+  static void classes() throws Throwable {
+    ClassUsers users = new ClassUsers(library);
+    if (route == Route.JNA && "Dalvik".equals(System.getProperty("java.vm.name"))) {
+      // Android shows its machine and the loader of the app through JNI alone.
+      require(String.valueOf(users.greet("Al")).contains("has not met Java"), "Rust met Java through JNA");
+      return;
+    }
+    for (int count = 0; count < 3; count++) {
+      same(Outcome.ok("Hello Al"), users.greetLater("Al").join());
+      same(Outcome.ok("Hello wörd"), users.greet("wörd"));
+      Outcome<String, String> refused = users.greet("");
+      require(!refused.ok && refused.error.contains("nobody is here"), "Rust did not hear what Java threw");
+    }
+  }
+
   // Later answers.
 
   static void later() throws Throwable {
@@ -980,6 +996,7 @@ public final class Client {
     jobs.put("streams", Client::streams);
     jobs.put("functions", Client::functions);
     jobs.put("kept", Kept::check);
+    jobs.put("classes", Client::classes);
     jobs.put("errors", Client::errors);
     jobs.put("failures", Client::failures);
     jobs.put("closing", Client::closing);
