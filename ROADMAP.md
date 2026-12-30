@@ -4,14 +4,6 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 **Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name and a deployment still need a ruling.
 
-## Gaps in coverage
-
-The [HLD](HLD.md) wants references to show what callers need, and both the JVM and Android covered. Each line stays until its own check passes or [the comparison](docs/compatibility.md#other-bridges) names the refusal and its reason.
-
-- [ ] Compare the bridges nobody has read here: BoltFFI, gobley, uniffi-bindgen-java, flutter_rust_bridge, Interoptopus and jni-rs. Every feature gets a row or an existing one.
-- [ ] Check our code for each fault that napi-rs, UniFFI and Specta fixed after the revisions named in the comparison. A fault that applies gets a failing test first.
-- [ ] Run the open Blood cells of the [pair table](docs/other-languages.md), or state each as a limit of the experiment.
-
 ## Readiness before release
 
 Run the [packed comparison](scripts/compare-routes.mts) in a fresh process per host and route. Read [each job's result](docs/measurements.md) even on exit zero. On macOS `cpuAtGap` and `waitAtGap` say how much of a gap was work and how much was waiting for a core. A passing repeat cannot explain a stall. Keep actual answers, cancellation and natural exit in every comparison.

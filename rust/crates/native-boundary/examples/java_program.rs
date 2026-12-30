@@ -4,8 +4,10 @@
 
 use std::{
     path::Path,
+    process::{self, Command},
     sync::{Mutex, mpsc},
     thread,
+    time::{Duration, Instant},
 };
 
 use native_boundary::calls::{self, Callback, Cancellation, java::Machine};
@@ -33,11 +35,66 @@ pub mod phrase_book {
     }
 }
 
+/// A thread Java met ends the program while Java starts threads and collects. Windows then stops all
+/// other threads first, so nobody would answer if that thread still asked Java for anything.
+fn leave(home: &Path, class_path: &str) -> Result<(), String> {
+    let (sender, arriving) = mpsc::channel();
+    *ARRIVING.lock().map_err(|_| "poisoned")? = Some(sender);
+    let option = format!("-Djava.class.path={class_path}");
+    let java = Machine::start(home, &[&option], &[phrase_book::JAVA])?;
+    java.main("hosted.Program", &["translate"])?;
+    java.main("hosted.Program", &["busy"])?;
+    let translator = arriving.recv().map_err(|error| error.to_string())?;
+    let leaving = thread::spawn(move || {
+        assert_eq!(
+            translator.call(("on".into(), 1)).as_deref().ok(),
+            Some("ON")
+        );
+        process::exit(LEFT);
+    });
+    Err(format!("The program went on: {:?}", leaving.join()))
+}
+
+const LEFT: i32 = 7;
+
+/// One such program in 25 stood still, so it takes many to see it.
+fn leave_many_times(home: &str, class_path: &str) -> Result<(), String> {
+    let itself = std::env::current_exe().map_err(|error| error.to_string())?;
+    for _ in 0..4 {
+        let programs: Result<Vec<_>, _> = (0..6)
+            .map(|_| {
+                Command::new(&itself)
+                    .args([home, class_path, "leave"])
+                    .spawn()
+            })
+            .collect();
+        let mut programs = programs.map_err(|error| error.to_string())?;
+        let started = Instant::now();
+        while let Some(program) = programs.last_mut() {
+            if let Some(status) = program.try_wait().map_err(|error| error.to_string())? {
+                assert_eq!(status.code(), Some(LEFT), "{status}");
+                programs.pop();
+            } else if started.elapsed() > Duration::from_mins(1) {
+                for program in &mut programs {
+                    let _ = program.kill();
+                }
+                return Err("A program that a thread of Rust ends stands still.".into());
+            } else {
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), String> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let [home, class_path] = &arguments[..] else {
-        return Err("Pass the home of a Java and a class path.".into());
+    let (home, class_path) = match &arguments[..] {
+        [home, class_path] => (home, class_path),
+        [home, class_path, _] => return leave(Path::new(home), class_path),
+        _ => return Err("Pass the home of a Java and a class path.".into()),
     };
+    leave_many_times(home, class_path)?;
     let home = Path::new(home);
     let missing = Machine::start(Path::new("nowhere"), &[], &[]).err();
     assert!(missing.is_some_and(|why| why.contains("no Java")));

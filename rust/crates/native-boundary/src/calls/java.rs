@@ -91,6 +91,18 @@ struct Attached(*mut JavaVM);
 
 impl Drop for Attached {
     fn drop(&mut self) {
+        // Windows stops all other threads before the one that ends the program gets here. Java would
+        // wait for an answer from them for ever.
+        #[cfg(windows)]
+        {
+            #[link(name = "ntdll")]
+            unsafe extern "system" {
+                safe fn RtlDllShutdownInProgress() -> u8;
+            }
+            if RtlDllShutdownInProgress() != 0 {
+                return;
+            }
+        }
         // SAFETY: this thread was attached, and no Java code is left on its stack.
         unsafe {
             ((**self.0).v1_2.DetachCurrentThread)(self.0);

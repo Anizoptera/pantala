@@ -97,7 +97,7 @@ Diplomat gives each method its own C function. A service here has [one C functio
 | What a new language needs | A declaration and a conversion for every method | One declaration, a reader and writer of packed values, a reader for events, and types |
 | Cost | The least. Java can even lend its own array without a copy | An addition from Java took three to five times as long, and still far less than a microsecond. [Records](measurements.md#java-against-boltffi) take 2 to 13 times as long as with a fixed layout |
 
-Both ran on macOS arm64 with Java 25, Kotlin and [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), read 2026-12-28. The service was built as for JavaScript, without a change.
+Both ran on macOS arm64 with Java 25, Kotlin and [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), read 2026-12-28. The rows on objects in records and lists, borrowing, kept functions and objects with several ran for Blood on 0.0.26, read 2026-12-30. The service was built as for JavaScript, without a change.
 
 **Settle these before a generator for another language builds on the entry.** Kotlin and Java [solve all of them](boundary.md#kotlin-and-java), so start from their code:
 
@@ -124,11 +124,11 @@ Generate from the single entry, because it already does the jobs that Diplomat l
 | A crash in the called code | Entry: ran, an answer with the message. C: ran, the JVM ends | The same, ran | Ran. The call returns zero. Ask `blood_last_trap_code()` at once on the same thread |
 | Objects | Ran, entry. Used after closing it is refused | Ran, C. A `linear struct` around the address makes the compiler refuse a forgotten and a second close | Ran. A `u64` from `std.hot.box_new_shared` works on any thread. A second drop answers false. Later use is a crash as above |
 | Release by the collector | Ran, entry, with a `Cleaner` that sends the release | Blood has no collector | Implement `Drop` |
-| Objects inside records and lists | Ran, entry, both ways | Open | Open |
-| Answers that borrow | Open. `Held` replaces them with counted objects | Open. A Blood view cannot outlive its owner (read) | None. Memory of a call is freed when it returns (read) |
+| Objects inside records and lists | Ran, entry, both ways | Ran, C. As `u64`, so the compiler no longer sees a forgotten close | Ran, as `u64`, in a list and in a record both ways. A closed one in a list is a crash as above |
+| Answers that borrow | None. `Held` replaces them with counted objects | Ran, C, as a `Ptr<u8>` that needs `std.Unsafe`. Nothing ties it to its owner | None. The compiler refuses an export that returns a view |
 | Functions for the length of a call | Ran, both, also on a Rust thread with C | Ran, both. `@c_fn` gives the function, `@c_symbol` its address. On a Rust thread too | Ran. Blood calls it through `@indirect` |
-| Functions the other side keeps | Ran, entry, as an object with several functions. Ran, C, with the three addresses Diplomat uses. Never close the memory of the function inside its own call: the JVM crashes. Close it afterwards on another thread | Ran, C. State goes into `std.hot`, and the last address frees it | Open |
-| Objects with several functions | Ran, entry. Rust asks them from any thread until it drops the object, and says so. With C a table of functions, open | Open | Open |
+| Functions the other side keeps | Ran, entry, as an object with several functions. Ran, C, with the three addresses Diplomat uses. Never close the memory of the function inside its own call: the JVM crashes. Close it afterwards on another thread | Ran, C. State goes into `std.hot`, and the last address frees it | Ran, as the object below |
+| Objects with several functions | Ran, entry. Rust asks them from any thread until it drops the object, and says so. With C a table of functions, not run | Ran, C. A `@repr(C)` struct of addresses with a `std.hot` handle as the data. Rust called it from another thread and freed it once | Ran. The same struct, kept in `std.hot`. It worked from another thread, and use after release is a crash as above |
 | A passed function that fails | Entry: ran, Rust gets an error. C: ran, an exception ends the JVM | C: ran, a crash ends the program. Entry: ran, a failure that Blood reports becomes an error in Rust | A panic ends the program. Ran with `catch_unwind` inside the function |
 | Long work | Ran, entry | Ran, entry, with questions from Rust | Nothing. Call it on a thread of its own |
 | Streams, cancelling | Ran, entry | Ran, entry | Nothing |

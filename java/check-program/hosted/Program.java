@@ -18,11 +18,28 @@ public final class Program {
         translating.cancel(true);
         translating.get();
         break;
+      case "busy":
+        for (int each = 0; each < 4; each++) daemon(Program::startAndCollect);
+        break;
       case "close":
         PROGRAM.close();
         break;
       default:
         throw new IllegalArgumentException("Nobody knows " + arguments[1]);
+    }
+  }
+
+  private static Thread daemon(Runnable work) {
+    Thread thread = new Thread(work);
+    thread.setDaemon(true);
+    thread.start();
+    return thread;
+  }
+
+  private static void startAndCollect() {
+    while (true) {
+      daemon(() -> {});
+      System.gc();
     }
   }
 
