@@ -7,7 +7,7 @@ import type { RawFunction, RawSignature, RawType, RawValue } from "./c-hosts";
 import { withEffect } from "./explained";
 import { captureField, fromC, layout, load, sizeOf, toC } from "./layout";
 import { hasNativeLoader, library, nativeAccess, nodeFfi, prepareLibrary } from "./native";
-import { closedByUsing, requireAccess } from "./ownership";
+import { closedByUsing, requireAccess, selfContained } from "./ownership";
 import type { NativeSymbols, OpenLibrary } from "./native";
 
 /** A single C value. `pointer` is an address and `usize` is `size_t`. */
@@ -283,11 +283,13 @@ function rawSignature({ raw }: Prepared, returns: CFunction["returns"]): RawSign
   };
 }
 
-function answer(type: CFunction["returns"], raw: unknown): unknown {
-  if (type === "void") return undefined;
-  if (isStruct(type)) return type.read(raw as Uint8Array);
-  if (type === "cstring") return readText(raw as bigint);
-  return fromC[type](raw as number | bigint);
+type Finish = (raw: unknown) => unknown;
+
+/** What the caller gets for the answer of C, or nothing where every host already gives that. */
+function finishOf(type: CFunction["returns"]): Finish | undefined {
+  if (isStruct(type)) return (raw) => type.read(raw as Uint8Array);
+  if (type === "cstring") return (raw) => readText(raw as bigint);
+  return type === "void" || fromC[type] === Number ? undefined : (fromC[type] as Finish);
 }
 
 function readText(raw: number | bigint) {
@@ -305,56 +307,134 @@ function lengthOf(type: SpanType): ((length: number) => number | bigint) | undef
   return typeof Bun !== "undefined" || "Deno" in globalThis ? (length) => length : BigInt;
 }
 
+type Read = (value: unknown) => RawValue;
+
 /**
  * A function whose arguments are only scalars, text and buffers, or nothing for any other. It runs
  * no code of the caller before it enters C, so it needs no second check of the grant and lends no
- * callback. Written out arguments cost a few nanoseconds here, a list of them ten times as much.
+ * callback.
+ *
+ * Every layer around such a call costs more than the call itself. An engine makes a function fast for
+ * what it saw there, so each number of arguments has a function of its own: one for all of them took
+ * two to four times as long on Node.
  */
 function flatMethod(
   name: string,
   { types, variadic }: Prepared,
   enter: RawFunction,
-  finish: (raw: unknown) => unknown,
+  finish: Finish | undefined,
 ): ((...args: unknown[]) => unknown) | undefined {
-  const converters: ((value: unknown) => RawValue)[] = [];
-  const counts: ReturnType<typeof lengthOf>[] = [];
   if (variadic) return undefined;
-  for (const type of types) {
+  const reads: Read[] = [];
+  /** Which argument of the caller each one comes from. A buffer can also give its length. */
+  const from: number[] = [];
+  for (const [i, type] of types.entries()) {
     if (isStruct(type) || isCallback(type)) return undefined;
-    converters.push(isSpan(type) ? (value) => cSpan(name, value, type) : toC[type]);
-    counts.push(isSpan(type) ? lengthOf(type) : undefined);
+    from.push(i);
+    reads.push(isSpan(type) ? (value) => cSpan(name, value, type) : toC[type]);
+    const count = isSpan(type) && lengthOf(type);
+    if (!count) continue;
+    from.push(i);
+    // The buffer was checked right before, and nothing of the caller runs in between.
+    reads.push((value) => count(value ? elementCount(value as Uint8Array) : 0));
   }
   const { length } = types;
-  if (length <= 4 && counts.every((count) => !count)) {
-    const [first, second, third, fourth] = converters;
-    return function (a, b, c, d) {
-      if (arguments.length !== length) requireCount(name, types, arguments);
-      let x: RawValue, y: RawValue, z: RawValue, w: RawValue;
-      try {
-        if (first) x = first(a);
-        if (second) y = second(b);
-        if (third) z = third(c);
-        if (fourth) w = fourth(d);
-      } catch (error) {
-        throw withEffect(error, "none");
-      }
-      return finish(invokeC(name, enter, length, x, y, z, w));
-    };
+  const [first, second, third, fourth] = reads as [Read, Read, Read, Read];
+  const [, two, three, four] = from;
+  function done(raw: unknown) {
+    return finish ? finish(raw) : raw;
+  }
+  switch (reads.length) {
+    case 0:
+      return function () {
+        if (arguments.length !== length) requireCount(name, types, arguments);
+        if (callbacksExist) return watched(name, enter, finish);
+        try {
+          return done(enter());
+        } catch (error) {
+          throw withEffect(error, "uncertain");
+        }
+      };
+    case 1:
+      return function (a) {
+        let x;
+        try {
+          if (arguments.length !== length) requireCount(name, types, arguments);
+          x = first(a);
+        } catch (error) {
+          throw withEffect(error, "none");
+        }
+        if (callbacksExist) return watched(name, enter, finish, x);
+        try {
+          return done(enter(x));
+        } catch (error) {
+          throw withEffect(error, "uncertain");
+        }
+      };
+    case 2:
+      return function (a, b) {
+        let x, y;
+        try {
+          if (arguments.length !== length) requireCount(name, types, arguments);
+          x = first(a);
+          y = second(two ? b : a);
+        } catch (error) {
+          throw withEffect(error, "none");
+        }
+        if (callbacksExist) return watched(name, enter, finish, x, y);
+        try {
+          return done(enter(x, y));
+        } catch (error) {
+          throw withEffect(error, "uncertain");
+        }
+      };
+    case 3:
+      return function (a, b, c) {
+        let x, y, z;
+        try {
+          if (arguments.length !== length) requireCount(name, types, arguments);
+          x = first(a);
+          y = second(two ? b : a);
+          z = third(three === 2 ? c : b);
+        } catch (error) {
+          throw withEffect(error, "none");
+        }
+        if (callbacksExist) return watched(name, enter, finish, x, y, z);
+        try {
+          return done(enter(x, y, z));
+        } catch (error) {
+          throw withEffect(error, "uncertain");
+        }
+      };
+    case 4:
+      return function (a, b, c, d) {
+        let x, y, z, w;
+        try {
+          if (arguments.length !== length) requireCount(name, types, arguments);
+          x = first(a);
+          y = second(two ? b : a);
+          z = third(three === 2 ? c : b);
+          w = fourth(four === 3 ? d : four === 2 ? c : b);
+        } catch (error) {
+          throw withEffect(error, "none");
+        }
+        if (callbacksExist) return watched(name, enter, finish, x, y, z, w);
+        try {
+          return done(enter(x, y, z, w));
+        } catch (error) {
+          throw withEffect(error, "uncertain");
+        }
+      };
   }
   return (...args) => {
     const raw: RawValue[] = [];
     try {
-      if (args.length !== types.length) requireCount(name, types, args);
-      for (let i = 0; i < types.length; i++) {
-        const value = converters[i]!(args[i]);
-        raw.push(value);
-        const count = counts[i];
-        if (count) raw.push(count(value ? elementCount(value as Uint8Array) : 0));
-      }
+      if (args.length !== length) requireCount(name, types, args);
+      for (let i = 0; i < reads.length; i++) raw.push(reads[i]!(args[from[i]!]));
     } catch (error) {
       throw withEffect(error, "none");
     }
-    return finish(invokeAll(name, enter, raw));
+    return watched(name, enter, finish, ...raw);
   };
 }
 
@@ -416,48 +496,28 @@ function convert(
 // A retained pointer can be called through another binding or by address.
 // The JS stack owns synchronous errors. Undefined means outside C, null means no failure yet.
 let callbackFailure: { cause: unknown } | null | undefined;
+// Until somebody makes a callback, no call can end with the failure of one.
+let callbacksExist = false;
 
-function invokeC(
-  name: string,
-  enter: RawFunction,
-  count: number,
-  a?: RawValue,
-  b?: RawValue,
-  c?: RawValue,
-  d?: RawValue,
-  more?: RawValue[],
-) {
+/** Call C, and throw what a callback threw meanwhile. */
+function watched(name: string, enter: RawFunction, finish: Finish | undefined, ...raw: RawValue[]) {
   const outer = callbackFailure;
   callbackFailure = null;
   try {
-    const result =
-      count === 1
-        ? enter(a)
-        : count === 2
-          ? enter(a, b)
-          : count === 3
-            ? enter(a, b, c)
-            : count === 4
-              ? enter(a, b, c, d)
-              : more
-                ? enter(...more)
-                : enter();
+    const result = enter(...raw);
     if (callbackFailure) throw callbackError(name, callbackFailure);
-    return result;
+    // C has run, so an answer that cannot be read is no refusal.
+    return finish && !isPromise(result) ? finish(result) : result;
+  } catch (error) {
+    throw withEffect(error, "uncertain");
   } finally {
     callbackFailure = outer;
   }
 }
 
-function invokeAll(name: string, enter: RawFunction, raw: RawValue[]) {
-  const { length } = raw;
-  return length > 4
-    ? invokeC(name, enter, length, null, null, null, null, raw)
-    : invokeC(name, enter, length, raw[0], raw[1], raw[2], raw[3]);
-}
-
 /** The function C gets. Nothing may be thrown into C. */
 function guarded(type: CCallback, run: (...args: unknown[]) => unknown) {
+  callbacksExist = true;
   const failure = type.returns === "void" ? undefined : toC[type.returns](type.failure);
   return (...raw: (number | bigint)[]) => {
     try {
@@ -605,7 +665,7 @@ export function cLibrary<const D extends CDeclarations>(
   }
 
   function method(
-    opened: Parameters<typeof host.callback>[0],
+    opened: NonNullable<Parameters<typeof host.callback>[0]>,
     name: string,
     {
       prepared,
@@ -621,11 +681,15 @@ export function cLibrary<const D extends CDeclarations>(
     lastErrno?: () => number,
     canSubmit?: () => boolean,
   ) {
-    const finish = lastErrno
-      ? (raw: unknown) => ({ errno: lastErrno(), value: answer(returns, raw) })
-      : (raw: unknown) => answer(returns, raw);
+    const plain = finishOf(returns);
+    const finish: Finish | undefined = lastErrno
+      ? (raw) => ({ errno: lastErrno(), value: plain ? plain(raw) : raw })
+      : plain;
     const simple = later ? undefined : flatMethod(name, prepared, enter, finish);
-    if (simple) return simple;
+    if (simple) {
+      selfContained.set(simple, opened);
+      return simple;
+    }
     // Reading a struct can run caller getters. Refuse before transferring
     // any callbacks if one withdrew the file grant during conversion.
     const recheck = prepared.types.some(isStruct) && opener.authorize;
@@ -653,13 +717,10 @@ export function cLibrary<const D extends CDeclarations>(
           kept.push(...retained);
           retained = undefined;
         }
-        const result = invokeAll(name, enter, raw);
-        if (isPromise(result)) {
-          // The synchronous owner guard has returned. A failed delivery
-          // cannot certify non-entry unless the worker refused submission.
-          return laterAnswer(returns, result);
-        }
-        return finish(result);
+        const result = watched(name, enter, finish, ...raw);
+        // The synchronous owner guard has returned. A failed delivery
+        // cannot certify non-entry unless the worker refused submission.
+        return isPromise(result) ? laterAnswer(finish, result) : result;
       } finally {
         if (retained) for (const callback of retained) callback.close();
         if (lent) for (const callback of lent) callback.close();
@@ -674,9 +735,10 @@ export function cLibrary<const D extends CDeclarations>(
   );
 }
 
-async function laterAnswer(returns: CFunction["returns"], result: Promise<unknown>) {
+async function laterAnswer(finish: Finish | undefined, result: Promise<unknown>) {
   try {
-    return answer(returns, await result);
+    const raw = await result;
+    return finish ? finish(raw) : raw;
   } catch (error) {
     throw withEffect(error, "uncertain");
   }
@@ -700,17 +762,13 @@ export function cFunctionAt<
   const prepared = prepare(args);
   const enter = cHost().at(address, rawSignature(prepared, returns));
   const name = "The function";
-  const finish = (raw: unknown) => answer(returns, raw);
-  const call = (...given: unknown[]) =>
-    finish(
-      invokeAll(
-        name,
-        enter,
-        pass(name, prepared, given, () => {
-          throw new TypeError("Pass the address of a function C can call.");
-        }),
-      ),
-    );
+  const finish = finishOf(returns);
+  const call = (...given: unknown[]) => {
+    const raw = pass(name, prepared, given, () => {
+      throw new TypeError("Pass the address of a function C can call.");
+    });
+    return watched(name, enter, finish, ...raw);
+  };
   return (flatMethod(name, prepared, enter, finish) ?? call) as never;
 }
 

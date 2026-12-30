@@ -22,13 +22,21 @@ The [documented order](javascript.md#ship-several-builds) follows from what each
 
 As JSON the number took 0.20, 0.35 and 0.29 on Bun, 0.57, 0.45 and 0.37 on Node and 0.98, 1.23 and 0.50 on Deno in the same run. Crossing from JavaScript to Rust and back with nothing around it takes 8, 85 and 7 ns on Bun and 250, 90 and 7 on Node. About 0.55 µs of each native call on Deno is the [question for the grant](#what-the-hosts-do).
 
-**Plain C calls.** ns per call of `cLibrary` and, in brackets, of the function the host itself gives. The rest is checking each value, noticing a callback that failed and refusing a closed library.
+**Plain C calls.** ns per call of `cLibrary` and, in brackets, of the function the host itself gives. The rest is checking each value. Fastest of 12 rounds of 200,000 calls on a busy machine, two runs, read 2026-12-30.
 
 | Arguments | Bun | Node | Deno |
 |---|---:|---:|---:|
-| one `i32` | 17 (1) | 45 (18) | 596 (5) |
-| one `bytes+usize` | 57 (12) | 178 (88) | 695 (13) |
-| two `bytes` and a `usize` | 84 (7) | 227 (131) | 711 (16) |
+| none | 1 (1) | 15 (5) | 547 (2) |
+| one `i32` | 2 (1) | 34 (14) | 548 (2) |
+| three `f64` | 3 (1) | 18 (5) | 550 (2) |
+| one `pointer`, also the answer | 21 (10) | 56 (28) | 558 (12) |
+| one `bytes+usize` | 28 (3) | 132 (71) | 640 (45) |
+| two `bytes` and a `usize` | 50 (3) | 173 (113) | 581 (54) |
+
+- **These are for a library opened with `cachedBinding`.** One from `openService` can be closed, so each call first asks whether it still is open. That took about 20 ns more on Bun and 20 to 100 on Node.
+- **A buffer costs most** because its kind, place and length are read past anything the caller could have put over them. A length the caller can fake lets C leave the array.
+- **On Deno the rest is the [question for the grant](#what-the-hosts-do).**
+- **One function per number of arguments.** A single one for all of them took two to four times as long on Node, and layers around the call, each a few nanoseconds, took most of the time on Bun. Wrappers written as text at run time gained 1 to 3 ns more and fail wherever a program forbids that.
 
 **Never choose a route by input size alone.** WebAssembly won only up to about 1,000 bytes and by at most 0.9 µs, while the same work ran up to 21 times slower there. A small input can start long work.
 

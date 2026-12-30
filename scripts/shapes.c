@@ -37,6 +37,20 @@ uint64_t sum(const uint8_t *bytes, size_t length) {
   return total;
 }
 void fill(uint8_t *bytes, uint32_t length, uint8_t with) { memset(bytes, with, length); }
+// Each digit of the answer says which argument arrived where.
+int64_t two_buffers(const uint8_t *a, size_t n, const uint8_t *b, size_t m) {
+  return a[0] * 1000 + (int64_t)n * 100 + b[0] * 10 + (int64_t)m;
+}
+int64_t buffer_between(int32_t i, const uint8_t *a, size_t n, int32_t j) {
+  return i * 1000 + a[0] * 100 + (int64_t)n * 10 + j;
+}
+int64_t buffer_last(int32_t i, int32_t j, const uint8_t *a, size_t n) {
+  return i * 1000 + j * 100 + a[0] * 10 + (int64_t)n;
+}
+int64_t five_places(int32_t i, const uint8_t *a, size_t n, const uint8_t *b, size_t m) {
+  return i * 10000 + two_buffers(a, n, b, m);
+}
+const char *broken_text(void) { return "\xff"; }
 size_t text_length(const char *text) { return text ? strlen(text) : 99; }
 const char *greeting(_Bool known) { return known ? "h\xc3\xa9llo" : 0; }
 

@@ -8,6 +8,12 @@ import type { Closable } from "./binding";
 export type ServiceState = { phase: "open" | "closing" | "stopped" };
 export const serviceState = new WeakMap<object, Readonly<ServiceState>>();
 
+/**
+ * Methods that need nothing around them, each with what it keeps open. They never return a promise
+ * and say themselves what a failure proves. Anything around a call into C costs more than the call.
+ */
+export const selfContained = new WeakMap<Function, object>();
+
 export type Owner<T> = {
   methods: T;
   callerMethods?: boolean | undefined;
@@ -40,6 +46,7 @@ export function exposeCached<T extends object>(owner: Owner<T>): T {
   // A generated service asks itself, right before it enters. Asking takes longer than many calls.
   const authorize = state ? undefined : owner.authorize;
   eachMethod(owner.methods, (place, method) => {
+    if (!authorize && selfContained.has(method)) return view.put(place, method);
     view.put(place, function (...args: unknown[]) {
       requireAccess(authorize);
       try {

@@ -1,7 +1,7 @@
 // Runs on each host against scripts/shapes.c and the system's own C library.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { openService } from "native-boundary/binding";
+import { cachedBinding, openService } from "native-boundary/binding";
 import {
   addressOf,
   cCallback,
@@ -58,6 +58,11 @@ const declarations = {
   mixed: { args: ["i8", "f64", "u16", "f32"], returns: "f64" },
   sum: { args: ["bytes+usize"], returns: "u64" },
   fill: { args: ["bytes+u32", "u8"], returns: "void" },
+  two_buffers: { args: ["bytes+usize", "bytes+usize"], returns: "i64" },
+  buffer_between: { args: ["i32", "bytes+usize", "i32"], returns: "i64" },
+  buffer_last: { args: ["i32", "i32", "bytes+usize"], returns: "i64" },
+  five_places: { args: ["i32", "bytes+usize", "bytes+usize"], returns: "i64" },
+  broken_text: { args: [], returns: "cstring" },
   text_length: { args: ["cstring"], returns: "usize" },
   greeting: { args: ["bool"], returns: "cstring" },
   nested_layout: { data: ["usize", 5] },
@@ -92,6 +97,37 @@ Reflect.set(declarations.grid.data[0], 1, 1);
 parameters.revoke();
 listener.revoke();
 const c = await open(binding);
+
+// Calls take one way until somebody makes a callback and another one afterwards, and a library that
+// stays open gives its functions to the caller without anything around them.
+const staying = cachedBinding(binding)();
+assert(staying.ok);
+function plainCalls() {
+  const [a, b] = [new Uint8Array([3, 0]), new Uint8Array([4, 0, 0, 0, 0])];
+  for (const plain of [c, staying.ok ? staying.value : c]) {
+    assert.equal(plain.mark_js_thread(), undefined);
+    assert.equal(plain.echo_i8(-7), -7);
+    assert.equal(plain.sum(a), 3n);
+    assert.equal(plain.fill(b.slice(), 1), undefined);
+    assert.equal(plain.mixed(-1, 0.25, 65_535, 0.5), 65_534.75);
+    assert.equal(plain.two_buffers(a, b), 3245n);
+    assert.equal(plain.buffer_between(1, a, 5), 1325n);
+    assert.equal(plain.buffer_last(1, 2, b), 1245n);
+    assert.equal(plain.five_places(1, a, b), 13_245n);
+    assert.equal(plain.greeting(true), "héllo");
+    const unfit = { name: "TypeError", effect: "none" };
+    assert.throws(() => plain.buffer_last(1, 2.5, b), unfit);
+    for (const call of [plain.mark_js_thread, plain.echo_i8, plain.sum, plain.fill, plain.mixed])
+      assert.throws(() => (call as (...args: unknown[]) => unknown)(1, 2, 3, 4, 5), unfit);
+    // Hosts differ on text that is not UTF-8. One that refuses it does so after C ran.
+    try {
+      assert.equal(typeof plain.broken_text(), "string");
+    } catch (error) {
+      assert.equal(Reflect.get(error as Error, "effect"), "uncertain");
+    }
+  }
+}
+plainCalls();
 
 // Exact values, and a refusal before C sees one that does not fit.
 assert.equal(c.echo_i8(-128), -128);
@@ -693,6 +729,8 @@ if (host === "bun" && platform !== "win32") {
   reporting.close();
 } else if (host !== "bun")
   assert.throws(() => cLibrary(system, { closeFile: failing }), /Rust function/);
+
+plainCalls();
 
 // A missing symbol fails while opening, and a closed library answers nothing.
 const missing = await openService(cLibrary(file, { absent: { args: [], returns: "void" } }));

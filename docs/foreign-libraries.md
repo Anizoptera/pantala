@@ -4,7 +4,7 @@
 
 The [README](../README.md#call-a-c-library) shows a declaration and its calls.
 
-The methods are typed from the declarations. **The declarations must match the library.** Nothing can check them, and a wrong one can corrupt memory. A bare name such as `libc.so.6` lets the system find the file, and so does a path below `/usr/lib` or `/System` on macOS, where no file exists. `libc.so.6` and `libutil.so.1` open on Alpine too, so a list of names to try is not needed. Name the library that has the symbol: only Node can open the running program itself. The result is an ordinary binding, so [`prefer` and the other openers](javascript.md#open-a-service) work with it. Code that cannot wait, such as a constructor, opens it with `cachedBinding(shapes)()`.
+The methods are typed from the declarations. **The declarations must match the library.** Nothing can check them, and a wrong one can corrupt memory. A bare name such as `libc.so.6` lets the system find the file, and so does a path below `/usr/lib` or `/System` on macOS, where no file exists. `libc.so.6` and `libutil.so.1` open on Alpine too, so a list of names to try is not needed. Name the library that has the symbol: only Node can open the running program itself. The result is an ordinary binding, so [`prefer` and the other openers](javascript.md#open-a-service) work with it. Code that cannot wait, such as a constructor, opens it with `cachedBinding(shapes)()`. So does code that calls C thousands of times a frame: the library then stays open for good, and [a call costs a few nanoseconds more than one of the host](measurements.md#which-build-to-try-first).
 
 ### Values
 
