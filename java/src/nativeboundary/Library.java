@@ -31,8 +31,8 @@ public final class Library implements AutoCloseable {
   private static final int CLOSING = 1;
   private static final int CLOSED = 2;
 
-  /** Java guards up to 80 KB at the end of a stack. The rest is for a call and its clean-up. */
-  private static final int NEEDED = 112 << 10;
+  /** Rust runs Java only where 144 KB are left (stack.rs). Rust without optimization uses 40 before. */
+  private static final int NEEDED = 192 << 10;
 
   /** Who takes an answer that a thread of Rust brings, by the number Rust knows. */
   private static final ConcurrentHashMap<Integer, Library> BROUGHT =

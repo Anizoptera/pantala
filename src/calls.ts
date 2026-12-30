@@ -144,6 +144,7 @@ export function openService<T extends object>(
   }
   // A queued pull owns the port even before we know whether it needs a native poll.
   function holdRead() {
+    requireRoom();
     if (state.phase !== "open") return undefined;
     accepted++;
     return ended;
@@ -219,9 +220,10 @@ export function openService<T extends object>(
   }
   let connected = false;
   const stackIsLeft = stackGuard(() => lane().enter(portCall(0, STACK), 0));
-  function requireRoom(lends: boolean) {
-    // A module without room for the question would trap and stop.
-    if (host?.poke) requireStack(lends);
+  /** Comes before the first change of whatever has to be undone or finished later. */
+  function requireRoom(runsHere = false) {
+    // A module without room for the question would trap and stop. A closed library may be unloaded.
+    if (host?.poke || state.phase !== "open") requireStack(runsHere);
     else stackIsLeft();
   }
   function connect(name: string) {
@@ -370,9 +372,10 @@ export function openService<T extends object>(
       static close(object: Kept) {
         const id = object.#id;
         if (id === undefined) return;
-        object.#id = undefined;
+        // Rust first, and it needs no room. Where the stack ends before the rest, closing again or the
+        // collector says it once more, which changes nothing, because no other object gets this number.
         releaseObject(id);
-        // Last, so that the collector still lets go of it where the stack ended before Rust heard.
+        object.#id = undefined;
         registry.unregister(object);
       }
       static bound(object: Kept, at: number, bind: (object: Kept) => Function) {
@@ -405,10 +408,15 @@ export function openService<T extends object>(
   function throughMemory(form: CallForm, number: number, part: Part, identify?: () => number) {
     const { name, returns } = form;
     const lends = form.takes.some((crosses) => crosses === "function" || crosses === "interface");
+    // Rust keeps an object until somebody here closes it, so its number may not get lost.
+    const handsOver = /^(object|stream|json)$/.test(returns);
     const singles = takesSingles(form);
     return (...args: unknown[]) => {
       requireOpen();
-      if (lends) requireRoom(true);
+      // Rust can also ask an object it kept from an earlier call.
+      if (lends || (keeping && connected)) requireRoom(true);
+      // The stack of a module ends inside it, and then nothing of it is left to lose.
+      else if (handsOver && !host?.poke) requireRoom();
       const object = identify?.();
       const current = lane();
       const outer = thrown;
@@ -576,7 +584,8 @@ export function openService<T extends object>(
     const reserve = form.unlimited ? undefined : part.reserve;
     // Reject instead of throwing, so a caller handles every failure in one place.
     return async (...args: unknown[]) => {
-      if (state.phase === "open") requireRoom(false);
+      // The iterator asked before it counted its read.
+      if (!poll) requireRoom();
       const source =
         args.length === position + 1 ? (args.pop() as AbortSignal | undefined) : undefined;
       let signal: Withdrawal | undefined;
@@ -763,17 +772,33 @@ export function openService<T extends object>(
     host?.await?.();
   }
 
+  let stop: { cause: unknown } | undefined;
+  let cleared = false;
   function interrupt(cause: unknown) {
-    if (stopped()) return;
-    // A direct trap can strand unrelated promises with no further wakeup.
-    // Stop before handing back capacity. The last admission still owns shutdown.
-    const idle = state.phase === "open" && !accepted;
+    if (cleared) return;
+    // Storing needs no stack, and its end is what mostly stops a module.
     state.phase = "stopped";
+    stop ??= { cause };
+    if (depth) thrown ??= stop;
+    try {
+      requireStack(false);
+    } catch {
+      queueMicrotask(clearUp);
+      return;
+    }
+    clearUp();
+  }
+
+  // A direct trap can strand unrelated promises with no further wakeup.
+  // The last admission still owns shutdown.
+  function clearUp() {
+    if (cleared) return;
+    cleared = true;
+    const cause = stop?.cause;
     reroute();
-    if (depth) thrown ??= { cause };
     reading = undefined;
     try {
-      if (idle && port) shut();
+      if (!accepted && port) shut();
     } catch {
       // Whoever calls next hears that the service stopped. Nobody waits here to hear why.
     }
@@ -904,7 +929,7 @@ export function openService<T extends object>(
   // The caller and the event source can both end this service. The
   // last admission owns shutdown if either requests it while busy.
   function release() {
-    if (state.phase === "open") requireRoom(false);
+    requireRoom();
     for (const reach of reaches.values()) closeReach(reach);
     if (state.phase !== "open") return;
     state.phase = "closing";

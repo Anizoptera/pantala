@@ -22,13 +22,15 @@ export function stream(
   let last: Promise<unknown> | undefined;
   let reading = 0;
   function close() {
-    open = false;
+    // It refuses where too little stack is left. Then nothing has changed, and it can be repeated.
     source.close();
+    open = false;
   }
-  function pop(): IteratorResult<unknown, undefined> {
-    const value = ready[at];
+  function pop(): Promise<IteratorResult<unknown, undefined>> {
+    // Take it out last. Where the stack ends before, the next pull still finds it.
+    const item = Promise.resolve({ done: false as const, value: ready[at] });
     ready[at++] = undefined;
-    return { done: false, value };
+    return item;
   }
   async function take(release?: () => void): Promise<IteratorResult<unknown, undefined>> {
     try {
@@ -76,7 +78,7 @@ export function stream(
     // Reserve in request order. Waiting for the previous poll first loses reads on service close.
     next: () => {
       // Most items already arrived. An async function costs more than handing one over.
-      if (open && !reading && at < ready.length && !turnSpent(false)) return Promise.resolve(pop());
+      if (open && !reading && at < ready.length && !turnSpent(false)) return pop();
       const release = open ? holdRead() : undefined;
       const pull = () => take(release);
       reading++;
@@ -88,14 +90,11 @@ export function stream(
     },
     async return() {
       if (open) {
-        try {
-          close();
-        } finally {
-          stop.abort();
-          const unread = ready;
-          ready = [];
-          discardUnread(unread, at);
-        }
+        close();
+        stop.abort();
+        const unread = ready;
+        ready = [];
+        discardUnread(unread, at);
       }
       return { done: true, value: undefined };
     },

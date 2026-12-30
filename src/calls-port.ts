@@ -385,9 +385,10 @@ export function wasmPort(hooks: PortHooks): PortHost {
   }
   function poke() {
     if (due) return;
-    due = true;
     // Delivery owns yielding on every host. This only coalesces wakeups.
     queueMicrotask(look);
+    // Only now, or a stack that ends there would leave nobody looking and nobody trying again.
+    due = true;
   }
   // Only a submission, reply or cancellation can create runnable work.
   // Waiting for a place in JS changes liveness alone.

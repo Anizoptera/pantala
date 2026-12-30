@@ -40,7 +40,7 @@ final class Kept {
 
   private Kept() {}
 
-  private static class Titles implements Shelf {
+  static class Titles implements Shelf {
     final Map<BigInteger, Title> titles = new ConcurrentHashMap<BigInteger, Title>();
     final List<String> greeted = new CopyOnWriteArrayList<String>();
     volatile String name = "novels";

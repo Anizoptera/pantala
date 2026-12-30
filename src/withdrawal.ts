@@ -1,3 +1,5 @@
+import { requireStack } from "./stack";
+
 /**
  * What one abort signal has to stop. Opens and calls can overlap on it, so the signal gets one
  * listener, and only while something waits.
@@ -38,6 +40,13 @@ export class Withdrawal {
 
   // Detach first so reentrant cleanup cannot change which waiters receive the abort.
   handleEvent() {
+    try {
+      requireStack(true);
+    } catch {
+      // Whoever aborts so deep cannot be told that it failed, so do it once the stack is free.
+      queueMicrotask(() => this.handleEvent());
+      return;
+    }
     const waits = this.waits;
     this.waits = undefined;
     if (typeof waits === "function") waits();

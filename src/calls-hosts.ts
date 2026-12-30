@@ -1,7 +1,7 @@
 import type { Binding, CallTable, WasmSource } from "./binding";
 import { hostBinding, unavailableBinding } from "./acquire";
 import { openService } from "./calls";
-import { functionOf, nativeLane, wasmLanes } from "./calls-lanes";
+import { functionOf, nativeLane, requireModule, wasmLanes } from "./calls-lanes";
 import type { ByAddress } from "./calls-lanes";
 import { addonPort, nativePort, wasmPort } from "./calls-port";
 import { addonWait, denoSignature } from "./calls-deno";
@@ -285,9 +285,11 @@ export function wasmCallsBinding<T extends object>(
         (owner) => {
           const guarded = [...registersOf(exports, inRegisters)].map(([number, enter]) => {
             const trapped: RegisterEntry = (...values) => {
+              requireModule(owner);
               try {
                 return entered(() => enter(...values));
               } catch (trap) {
+                owner.phase = "stopped";
                 owner.interrupt(trap);
                 throw trap;
               }

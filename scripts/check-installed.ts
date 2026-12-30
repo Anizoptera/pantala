@@ -166,6 +166,9 @@ try {
     $`node ${spentClient} FFI ${service}`.quiet(),
     $`node ${spentClient} Node-API ${serviceAddon}`.quiet(),
     $`deno run ${isolated} --allow-read --allow-ffi ${spentClient} FFI ${service}`,
+    $`bun ${spentClient} Wasm ${serviceWasm}`,
+    $`node ${spentClient} Wasm ${serviceWasm}`.quiet(),
+    $`deno run ${isolated} --allow-read ${spentClient} Wasm ${serviceWasm}`,
     $`bun ${cClient} ${shapes}`,
     // Only there does the first compilation wait for another program.
     ...(process.platform === "darwin" ? [$`bun ${compilerClient} ${shapes} ${dir}`] : []),

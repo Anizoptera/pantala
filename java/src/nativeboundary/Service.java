@@ -47,7 +47,8 @@ public final class Service {
 
   /** Call a function that answers at once. */
   public <T> T call(Call<T> call, Object... arguments) {
-    if (call.lends) library.requireStack();
+    // Rust can also ask an object it kept from an earlier call.
+    if (call.lends || !library.kept.isEmpty()) library.requireStack();
     // First, because from `enter` on the library waits for this call, and the stack can end in here.
     Room room = Room.take(carrier);
     room.place = library.enter();
@@ -404,6 +405,7 @@ public final class Service {
     /** The caller stopped waiting. */
     @Override
     public void run() {
+      service.library.requireStack();
       int number;
       synchronized (this) {
         if (over) return;
