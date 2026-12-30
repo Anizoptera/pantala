@@ -38,6 +38,18 @@ export async function checkKeptObjects(service: Shapes, route: string, refused: 
   return route === "Wasm" ? undefined : checkListener(service);
 }
 
+/** Rust can ask in the middle of a call that takes only numbers. Its answer still arrives. */
+export function checkClosedInside(service: Shapes & { close(): void }) {
+  const titles = new Titles();
+  const opened = service.openLibrary(titles);
+  assert(opened.ok);
+  assert.equal(opened.value.labelLength(), 6);
+  titles.label = () => (service.close(), "four");
+  assert.equal(opened.value.labelLength(), 4);
+  assert.throws(() => opened.value.labelLength(), { effect: "none", message: /closed/ });
+  assert.throws(() => service.sameNumber(1), { effect: "none", message: /closed/ });
+}
+
 async function checkShelf(service: Shapes, refused: boolean) {
   assert.equal(service.hasShelf(), false);
   assert.equal(service.hasShelf(null), false);

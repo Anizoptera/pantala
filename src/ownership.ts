@@ -97,6 +97,8 @@ export function exposeFresh<T extends object>(owner: Owner<T>): T & Closable {
 
   const view = newView<T & Closable>(closedByUsing);
   eachMethod(owner.methods, (place, fn) => {
+    // It asks for the grant, counts for nothing, and lets go of the service by itself.
+    if (countsAdmissions && selfContained.has(fn)) return view.put(place, fn);
     const slot = live!.calls.push(fn) - 1;
     view.put(place, function (...args: unknown[]) {
       // A generated service asks itself, right before it enters.

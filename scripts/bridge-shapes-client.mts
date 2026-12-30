@@ -2,7 +2,7 @@
 // Where a value comes back differently from theirs, docs/compatibility.md tells it too.
 import { strict as assert } from "node:assert";
 import { addonCalls, nativeCalls, openService, wasmCalls } from "native-boundary/binding";
-import { checkKeptObjects } from "./bridge-shapes-kept.mts";
+import { checkClosedInside, checkKeptObjects } from "./bridge-shapes-kept.mts";
 import { checkEveryValue } from "./every-value.mts";
 // @ts-ignore The import exists only there.
 import { shapes } from "./shapes.ts";
@@ -36,6 +36,10 @@ export async function checkBridgeShapes(
     assert(!open?.aborted);
     opened.value.close();
     assert.equal(open?.aborted, route === "Wasm" ? undefined : true);
+    if (refused) continue;
+    const another = await openService(binding);
+    assert(another.ok);
+    checkClosedInside(another.value);
   }
 }
 

@@ -18,6 +18,8 @@ import { turnSpent } from "./calls-port";
 import { nextTurn } from "./turns";
 import type { PortHooks, PortHost } from "./calls-port";
 import { lending } from "./calls-lending";
+import { closeReach, registerMethod } from "./calls-registers";
+import type { Reach, RegisterEntry } from "./calls-registers";
 import type { Lent } from "./calls-lending";
 import { inputBudget, moduleQueue } from "./calls-queue";
 import { stream } from "./calls-stream";
@@ -38,6 +40,7 @@ import {
   RELEASE_OBJECT,
   STAY,
   STOPPED,
+  WHY_NAN,
   WITHDRAWN,
   address,
   encodedId,
@@ -97,6 +100,8 @@ export function openService<T extends object>(
   makePort: (hooks: PortHooks) => PortHost,
   releaseLibrary?: () => void,
   authorize?: () => boolean,
+  /** The functions this host can call with their arguments in registers, by number. */
+  registers: (owner: LaneOwner) => ReadonlyMap<number, RegisterEntry> = () => new Map(),
 ) {
   // A call made inside a callback must not touch the buffers of the call around it.
   const lanes: Lane[] = [];
@@ -113,6 +118,20 @@ export function openService<T extends object>(
    * this count decides when the port and the library may go and when the process may end.
    */
   let accepted = 0;
+  const entries = registers(state);
+  const reaches = new Map<number, Reach>();
+  /** Rust keeps objects of the caller and may ask them at any time. */
+  let keeping = false;
+  function route(number: number, reach: Reach) {
+    // Then nothing of the caller can run inside the call, so it needs no bookkeeping around it.
+    reach.open = state.phase === "open" && !keeping;
+    const { on, fails } = table.calls[number]!;
+    // Only an object and an error can need something of the port.
+    reach.port = on !== undefined || fails ? port : 0;
+  }
+  function reroute() {
+    for (const [number, reach] of reaches) route(number, reach);
+  }
   const stopped = () => state.phase === "stopped";
   function requireRunning() {
     if (stopped()) throw callFailure("The service stopped. Open a new service.", "none");
@@ -192,8 +211,6 @@ export function openService<T extends object>(
     return reply;
   }
 
-  /** Rust keeps objects of the caller and may ask them at any time. */
-  let keeping = false;
   // Wasm runs no thread that could say that something waits.
   function lookAfterwards() {
     if (keeping) host?.poke?.();
@@ -224,6 +241,7 @@ export function openService<T extends object>(
     listen: () => host?.ensureListener?.(port),
     keep(keeps) {
       keeping = keeps;
+      reroute();
       host?.watch?.(keeps);
     },
   });
@@ -375,7 +393,7 @@ export function openService<T extends object>(
    * A call that answers at once. Many of these functions run for a few nanoseconds, so all of it
    * stands in one frame: split over three it took half as long again.
    */
-  function directMethod(form: CallForm, number: number, part: Part, identify?: () => number) {
+  function throughMemory(form: CallForm, number: number, part: Part, identify?: () => number) {
     const { name, returns } = form;
     const lends = form.takes.some((crosses) => crosses === "function" || crosses === "interface");
     const singles = takesSingles(form);
@@ -429,6 +447,32 @@ export function openService<T extends object>(
         ended();
       }
     };
+  }
+
+  /** What a function that answers at once left behind instead of a number. */
+  function whyNaN(form: CallForm, part: Part) {
+    const current = lane();
+    const packed = current.enter(portCall(0, WHY_NAN), 0);
+    const outcome = packed % 4;
+    if (!outcome) return success(form, Number.NaN);
+    try {
+      return settle(form, outcome, current.reply((packed - outcome) / 4), part);
+    } catch (cause) {
+      throw replyFailure(form.name, outcome, cause);
+    }
+  }
+
+  function directMethod(form: CallForm, number: number, part: Part, identify?: () => number) {
+    const general = throughMemory(form, number, part, identify);
+    const enter = entries.get(number);
+    if (!enter) return general;
+    let reach = reaches.get(number);
+    if (!reach) {
+      reach = { open: false, port: 0, general, whyNaN: () => whyNaN(form, part) };
+      route(number, reach);
+      reaches.set(number, reach);
+    }
+    return registerMethod(form, enter, reach, authorize, identify, identify && general);
   }
 
   function method(form: CallForm, number: number, part: Part, identify?: () => number) {
@@ -711,6 +755,7 @@ export function openService<T extends object>(
     // Stop before handing back capacity. The last admission still owns shutdown.
     const idle = state.phase === "open" && !accepted;
     state.phase = "stopped";
+    reroute();
     if (depth) thrown ??= { cause };
     reading = undefined;
     try {
@@ -845,9 +890,11 @@ export function openService<T extends object>(
   // The caller and the event source can both end this service. The
   // last admission owns shutdown if either requests it while busy.
   function release() {
+    for (const reach of reaches.values()) closeReach(reach);
     if (state.phase !== "open") return;
     state.phase = "closing";
     if (!accepted) shut();
   }
+  reroute();
   return { exports: methods, release };
 }

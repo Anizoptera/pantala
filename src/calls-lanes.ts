@@ -25,29 +25,48 @@ export type LaneOwner = Readonly<ServiceState> & {
   interrupt(cause: unknown): void;
 };
 
-export function entryOf(exports: unknown, symbol: string) {
+export function functionOf<Kind>(exports: unknown, symbol: string) {
   const entry: unknown = (exports as Record<string, unknown>)[symbol];
   if (typeof entry !== "function") throw explained("Missing " + symbol + ".");
-  return entry as Entry;
+  return entry as Kind;
 }
 
-export function nativeLane(entry: Entry): Lane {
+/** The same entry, taking addresses instead of views. */
+export type ByAddress = {
+  enter: Entry;
+  /** Nothing where the host refuses to say it now. */
+  addressOf(view: Uint8Array): number | undefined;
+};
+
+export function nativeLane(entry: Entry, near?: ByAddress): Lane {
   const request = new Uint8Array(ROOM);
   const room = new Uint8Array(ROOM);
+  // Both live as long as this lane. The host is asked only here, because it can refuse later, and
+  // objects and earlier answers have to be given back even then.
+  const from = near?.addressOf(request);
+  const to = near?.addressOf(room);
+  const enterNear = from !== undefined && to !== undefined ? near?.enter : undefined;
   const fields = new DataView(request.buffer);
   const answers = new DataView(room.buffer);
   function collect(length: number) {
     // Callback arguments are consumed before reentry. Their depth already
     // owns a room, with a real address even for an empty argument tuple.
     const whole = length <= ROOM ? room : new Uint8Array(length);
-    entry(COLLECT, request, 0, whole, length);
+    if (enterNear && whole === room) enterNear(COLLECT, from!, 0, to!, length);
+    else entry(COLLECT, request, 0, whole, length);
     return whole === room ? room.subarray(0, length) : whole;
   }
   return {
     request: () => request,
     fields: () => fields,
     answer: () => answers.getFloat64(0, true),
-    enter: (call, length, own) => entry(call, length && own ? own : request, length, room, ROOM),
+    enter(call, length, own) {
+      if (!enterNear || (own ?? request).length > ROOM)
+        return entry(call, length && own ? own : request, length, room, ROOM);
+      // Its address would need another question, and nothing here would keep it alive.
+      if (own) request.set(own);
+      return enterNear(call, from!, length, to!, ROOM);
+    },
     reply: (length) => (length <= ROOM ? room.subarray(0, length) : collect(length)),
     collect,
   };

@@ -6,6 +6,7 @@ use std::{
     cell::RefCell,
     collections::{HashMap, HashSet, VecDeque},
     future::Future,
+    hash::{BuildHasherDefault, Hasher},
     sync::{
         Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak,
         atomic::{AtomicBool, AtomicU32, Ordering},
@@ -14,6 +15,9 @@ use std::{
     thread::{self, ThreadId},
     time::Duration,
 };
+
+#[cfg(not(target_family = "wasm"))]
+use std::hash::{BuildHasher, RandomState};
 
 use super::{
     Cancellation, Failure, Outcome, Reply, Settled,
@@ -43,6 +47,29 @@ mod imported {
     }
 }
 
+/// Spreads the numbers this module counts up itself. The usual hash defends against keys somebody
+/// chose, and looking up a port and an object with it took longer than most methods.
+#[derive(Default)]
+struct Counted(u64);
+
+impl Hasher for Counted {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.write_u32(u32::from(*byte));
+        }
+    }
+
+    fn write_u32(&mut self, number: u32) {
+        self.0 = (self.0 ^ u64::from(number)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    }
+}
+
+type ByNumber<T> = HashMap<u32, T, BuildHasherDefault<Counted>>;
+
 /// What one opened service left with Rust.
 pub struct Port {
     state: Mutex<State>,
@@ -69,11 +96,11 @@ struct State {
     /// Set when the queue stops being empty or a call was cancelled, until the waiting thread
     /// noticed.
     rung: bool,
-    tasks: HashMap<u32, Arc<pool::Task>>,
+    tasks: ByNumber<Arc<pool::Task>>,
     /// Cancelled calls whose work has not ended and whose place JavaScript still holds.
     leaving: HashSet<u32>,
-    objects: HashMap<u32, Arc<dyn Any + Send + Sync>>,
-    questions: HashMap<u32, Question>,
+    objects: ByNumber<Arc<dyn Any + Send + Sync>>,
+    questions: ByNumber<Question>,
 }
 
 // Move the producer's allocation through the queue. Packing under the
@@ -230,7 +257,10 @@ fn unpoisoned<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Default)]
 struct Ports {
     last_id: u32,
-    open: HashMap<u32, Arc<Port>>,
+    open: ByNumber<Arc<Port>>,
+    /// Its random seed is local to this loaded copy.
+    #[cfg(not(target_family = "wasm"))]
+    identity: RandomState,
 }
 
 fn ports() -> MutexGuard<'static, Ports> {
@@ -303,16 +333,14 @@ pub(super) fn open(request: &[u8]) -> Result<u32, Failure> {
 }
 
 // Addons hide function addresses. Bind a waiter to the live allocation
-// without disclosing its address or storing another ID. The registry's
-// random hash seed is local to this loaded copy.
+// without disclosing its address or storing another ID.
 #[cfg(not(target_family = "wasm"))]
 pub(super) fn fingerprint(id: u32) -> f64 {
-    use std::hash::BuildHasher;
     let ports = ports();
     let Some(port) = ports.open.get(&id) else {
         return f64::NAN;
     };
-    let hash = ports.open.hasher().hash_one(Arc::as_ptr(port));
+    let hash = ports.identity.hash_one(Arc::as_ptr(port));
     (hash >> 11) as f64
 }
 
@@ -361,7 +389,7 @@ pub(super) fn close(id: u32) {
 struct Events {
     /// The numbers in order of arrival. One that was withdrawn stays until the queue passes it.
     order: VecDeque<u32>,
-    waiting: HashMap<u32, Event>,
+    waiting: ByNumber<Event>,
 }
 
 impl Events {

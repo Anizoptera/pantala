@@ -135,10 +135,13 @@ async function inspectFile(file: string) {
   }
 }
 
+// Node decides at its start whether it checks permissions and whether it loads addons. Without such
+// checks no later answer can differ, and asking before each call took longer than the call.
 function addonsAllowed() {
-  // Node's permission scope is singular even though the CLI flag is plural.
+  // The permission scope is singular even though the CLI flag is plural.
   return !process.execArgv.includes("--no-addons") && permitted("addon");
 }
+const canChange = () => process.permission !== undefined;
 
 export function addon(file: string, exportsInUse?: () => unknown) {
   if (!file.endsWith(".node")) throw new TypeError("Pass the exact .node addon filename.");
@@ -146,7 +149,7 @@ export function addon(file: string, exportsInUse?: () => unknown) {
   let loaded: { exports: unknown } | undefined;
   return {
     ...access,
-    authorize: access.authorize ?? addonsAllowed,
+    ...(!access.authorize && (canChange() || !addonsAllowed()) && { authorize: addonsAllowed }),
     // Exports supplied by the caller can come from another file or hide behind a wrapper, and
     // loading this file then runs its code.
     ownsExports: () =>
@@ -212,7 +215,7 @@ export function library(file: string, symbols: NativeSymbols, system = false) {
     ...access,
     ...(!deno &&
       !bun && {
-        authorize: ffiAllowed,
+        ...(canChange() && { authorize: ffiAllowed }),
         check: (files?: string[]) => (nodeFfi() ? access.check(files) : "FFI unavailable"),
       }),
     acquire(): OpenLibrary {

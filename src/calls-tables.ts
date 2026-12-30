@@ -1,10 +1,10 @@
 import type { CallForm, CallTable } from "./binding";
-import { PROTOCOL, TYPES, operationOf } from "./calls-wire";
+import { PROTOCOL, TYPES, WHY_NAN, operationOf } from "./calls-wire";
 import type { Entry } from "./calls-wire";
 import { explained } from "./explained";
 
 /** A table without its interface, which only the compiler reads. */
-type RawTable = Pick<
+export type RawTable = Pick<
   CallTable<object>,
   "symbol" | "types" | "port" | "limit" | "inputLimit" | "calls" | "parts"
 >;
@@ -50,7 +50,7 @@ export function joinedTable(tables: Readonly<Record<string, RawTable>>) {
     parts.push({ name, symbol, types, limit, inputLimit, first: calls.length });
     calls.push(...table.calls);
   }
-  if (calls.length >= TYPES)
+  if (calls.length >= WHY_NAN)
     throw new TypeError("These tables hold " + calls.length + " calls. Join fewer.");
   const port = entries.some(([, table]) => table.port);
   const { symbol, types } = first[1];
@@ -58,8 +58,7 @@ export function joinedTable(tables: Readonly<Record<string, RawTable>>) {
 }
 
 /**
- * Send each call to the symbol of its module. Every host gets its entry here, so none can skip the
- * check. The symbol names only the signatures. A library with a renamed field has the same one, and
+ * One entry for all modules. Every host gets it here, so none can skip the check. The symbol names only the signatures. A library with a renamed field has the same one, and
  * its answers would lack that field without a word. `nothing` is an empty buffer on this host.
  */
 export function checkedEntry(
@@ -79,6 +78,12 @@ export function checkedEntry(
         : `Type mismatch for ${name || "this service"}. The library and TypeScript came from different source. Check which library loaded. Rebuild it and run cargo test to regenerate the tables.`,
     );
   }
+  return routed(table, entries);
+}
+
+/** Send each call to the entry of its module. */
+export function routed(table: RawTable, entries: Entry[]): Entry {
+  const parts = partsOf(table);
   const [only] = entries;
   if (only && entries.length === 1) return only;
   // The join groups consecutive call numbers. Look each module up once.

@@ -758,6 +758,11 @@ pub mod shapes {
             self.shelf.label().map_err(|failed| failed.to_string())
         }
 
+        /// Takes and returns numbers alone, and still asks the caller.
+        pub fn label_length(&self) -> usize {
+            self.shelf.label().map_or(0, |label| label.len())
+        }
+
         /// Nobody waits for the second answer.
         pub async fn first_of_two(&self) -> Result<Option<Title>, ShelfError> {
             let (mut one, mut two) = (self.shelf.load(BigInt(1)), self.shelf.load(BigInt(2)));

@@ -173,6 +173,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod, package: &str) -> Re
     let service = ident.unraw().to_string();
     let mut fingerprint = Fingerprint::new();
     let (mut arms, mut methods, mut reads) = (Vec::new(), Vec::new(), Vec::new());
+    let mut in_registers = Vec::new();
     let mut names = HashSet::new();
     let mut types = Vec::new();
     for (number, function) in (0u32..).zip(&functions) {
@@ -188,7 +189,9 @@ pub(crate) fn export(options: TokenStream, module: ItemMod, package: &str) -> Re
         if stateless && let Some(kept) = keeps(&function.sig) {
             syn_err_spanned!(kept; "An object that Rust can keep is state. Remove `stateless`, or take a `calls::Callback`");
         }
-        let (arm, method) = one_call(&krate, number, function, &objects, &spawn, &mut types)?;
+        let (arm, method, registers) =
+            one_call(&krate, number, function, &objects, &spawn, &mut types)?;
+        in_registers.extend(registers.map(|call| (number, call)));
         arms.push(arm);
         methods.push(method);
         if let Some(item) = streamed(&function.sig.output) {
@@ -213,10 +216,25 @@ pub(crate) fn export(options: TokenStream, module: ItemMod, package: &str) -> Re
     } else {
         format!("nb_{service}_{:016x}", fingerprint.0)
     };
+    let by_address = format!("{symbol}_by_address");
     // Java finds a native method by the name of its class. This one needs no escapes. Each service has
     // a package of its own, because two Java modules cannot share one.
     let java_name = format!("{:016x}", fingerprint.0);
     let java = format!("Java_nativeboundary_s{java_name}_Entry");
+    let in_registers = in_registers.into_iter().map(|(number, (arguments, body))| {
+        let symbol = format!("{symbol}_{number}");
+        quote!(const _: () = {
+            // Not every function needs its port.
+            #[allow(deprecated, unused_variables)]
+            #[unsafe(export_name = #symbol)]
+            extern "C" fn entry(
+                port: ::core::primitive::f64,
+                #(#arguments: ::core::primitive::f64),*
+            ) -> ::core::primitive::f64 {
+                #krate::calls::in_registers(port, #withhold, |port, reply| #body)
+            }
+        };)
+    });
     let type_name = Inflection::Pascal.apply(&service);
     let constant = Inflection::Camel.apply(&service);
     let classes: Vec<_> = objects.iter().map(|o| o.unraw().to_string()).collect();
@@ -289,6 +307,25 @@ pub(crate) fn export(options: TokenStream, module: ItemMod, package: &str) -> Re
                     }
                 }
             };
+
+            #[cfg(not(target_family = "wasm"))]
+            const _: () = {
+                #[unsafe(export_name = #by_address)]
+                unsafe extern "C" fn entry(
+                    call: ::core::primitive::f64,
+                    request: ::core::primitive::f64,
+                    request_length: ::core::primitive::f64,
+                    reply: ::core::primitive::f64,
+                    capacity: ::core::primitive::f64,
+                ) -> ::core::primitive::f64 {
+                    // SAFETY: only the generated service calls this symbol, with its own buffers.
+                    unsafe {
+                        #krate::calls::answer_at(call, request, request_length, reply, capacity, &__SERVED)
+                    }
+                }
+            };
+
+            #(#in_registers)*
 
             #krate::__java_methods!(__SERVED, #java);
 
@@ -375,7 +412,11 @@ fn read_stream(
     (arm, form)
 }
 
-/// The match arm that runs a function, and its description for TypeScript.
+/// The names of the arguments that come in registers, and what runs the function with them.
+type RegisterCall = (Vec<Ident>, TokenStream);
+
+/// The match arm that runs a function and its description for TypeScript. If all it takes and returns
+/// fits in registers, that call too.
 fn one_call(
     krate: &TokenStream,
     number: u32,
@@ -383,7 +424,7 @@ fn one_call(
     objects: &[&Ident],
     spawn: &TokenStream,
     types: &mut Vec<Type>,
-) -> Result<(TokenStream, TokenStream)> {
+) -> Result<(TokenStream, TokenStream, Option<RegisterCall>)> {
     let sig = &function.sig;
     let is_object = |ty: &Type| {
         objects
@@ -682,7 +723,14 @@ fn one_call(
         returns: #letter,
         ends_itself: #ends_itself,
     });
-    Ok((arm, method))
+    // `inRegisters` in calls-registers.ts makes the same choice from the form.
+    let registers = (singles && !later && matches!(letter, 'n' | '0')).then(|| {
+        let read = read_singles(krate, &arguments);
+        let names = arguments.iter().map(|argument| argument.bound.clone());
+        let body = quote!({ #read ::core::result::Result::Ok(#run) });
+        (names.collect(), body)
+    });
+    Ok((arm, method, registers))
 }
 
 fn inputs(
@@ -737,18 +785,24 @@ fn inputs(
     (bytes, quote!(#borrow #decode), passed)
 }
 
+/// Turn each argument from the `f64` it crossed as into what the function takes.
+fn read_singles(krate: &TokenStream, arguments: &[Argument]) -> TokenStream {
+    let read = arguments.iter().map(|argument| {
+        let (name, ty) = (&argument.bound, &argument.owned);
+        if matches!(argument.wire, Wire::Object) {
+            return quote!(let #name = #krate::calls::port(port)?.object::<#ty>(#krate::calls::single(#name)?)?;);
+        }
+        quote!(let #name: #ty = #krate::calls::single(#name)?;)
+    });
+    quote!(#(#read)*)
+}
+
 /// The statements that bind every argument.
 fn decode(krate: &TokenStream, arguments: &[Argument], singles: bool) -> TokenStream {
     if singles && !arguments.is_empty() {
         let names = arguments.iter().map(|argument| &argument.bound);
-        let read = arguments.iter().map(|argument| {
-            let (name, ty) = (&argument.bound, &argument.owned);
-            if matches!(argument.wire, Wire::Object) {
-                return quote!(let #name = #krate::calls::port(port)?.object::<#ty>(#krate::calls::single(#name)?)?;);
-            }
-            quote!(let #name: #ty = #krate::calls::single(#name)?;)
-        });
-        return quote!(let [#(#names),*] = #krate::calls::singles(request)?; #(#read)*);
+        let read = read_singles(krate, arguments);
+        return quote!(let [#(#names),*] = #krate::calls::singles(request)?; #read);
     }
     if let [only] = arguments {
         let name = &only.bound;

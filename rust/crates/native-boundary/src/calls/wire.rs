@@ -25,7 +25,7 @@ numbers! {
     /// cannot protect a caller here: Rust writes both the library and the table, so they agree even
     /// beside an older npm package or jar. The library therefore says its number when it is opened,
     /// and the runtime expects its own.
-    PROTOCOL: u32 = 14;
+    PROTOCOL: u32 = 15;
 
     /// The low bits of the first argument name a function or one of the requests below. The rest name
     /// the port, or zero for a call that needs none.
@@ -53,8 +53,11 @@ numbers! {
     /// first direct call can happen, because a host can demand more permission for creating it.
     CONNECT: u32 = 0xff7;
     /// Request: which types this library was compiled with, plus the protocol it speaks. Returns the
-    /// number itself, not a reply. Every number from here up is a request.
+    /// number itself, not a reply.
     TYPES: u32 = 0xff6;
+    /// Request: why a call whose arguments came in registers returned `NaN`. An empty value means that
+    /// `NaN` was its answer. Every number from here up is a request.
+    WHY_NAN: u32 = 0xff5;
 
     /// Outcome, in the two low bits of the returned number: the `Err` the function returned. Zero is
     /// its value.
@@ -233,7 +236,7 @@ mod tests {
         });
         assert_eq!(
             (PROTOCOL, sum),
-            (14, 11_016_493_385_946_447_527),
+            (15, 12_022_717_444_636_822_567),
             "The bytes on the wire changed. Raise PROTOCOL, then record both numbers here"
         );
     }

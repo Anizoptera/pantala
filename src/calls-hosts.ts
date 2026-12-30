@@ -1,15 +1,27 @@
 import type { Binding, CallTable, WasmSource } from "./binding";
 import { hostBinding, unavailableBinding } from "./acquire";
 import { openService } from "./calls";
-import { entryOf, nativeLane, wasmLanes } from "./calls-lanes";
+import { functionOf, nativeLane, wasmLanes } from "./calls-lanes";
+import type { ByAddress } from "./calls-lanes";
 import { addonPort, nativePort, wasmPort } from "./calls-port";
 import { addonWait, denoSignature } from "./calls-deno";
+import { registerSymbols } from "./calls-registers";
+import type { RegisterEntry } from "./calls-registers";
 import type { PortHooks } from "./calls-port";
-import { checkedEntry, partsOf, serviceNumber } from "./calls-tables";
+import type { RawTable } from "./calls-tables";
+import { checkedEntry, partsOf, routed, serviceNumber } from "./calls-tables";
 import { WAIT } from "./calls-wire";
 import type { Entry } from "./calls-wire";
 import { explained } from "./explained";
-import { addon, hasNativeLoader, library, nativeAccess, prepareLibrary } from "./native";
+import {
+  addon,
+  ffiAllowed,
+  hasNativeLoader,
+  library,
+  nativeAccess,
+  nodeFfi,
+  prepareLibrary,
+} from "./native";
 import type { NativeSymbols, OpenLibrary } from "./native";
 import { systemCalls } from "./wasi";
 import { moduleBinding } from "./wasm";
@@ -23,6 +35,37 @@ const loaded = (exports: unknown) => exports as never;
 // (including generated stream reads) and objects Rust keeps need a signal or a waiting thread.
 const needsListener = ({ calls }: Pick<CallTable<object>, "calls">) =>
   calls.some((call) => call.later || call.interfaces);
+
+/** The entry of each function whose arguments fit in registers. */
+const registersOf = (exports: unknown, symbols: ReturnType<typeof registerSymbols>) =>
+  new Map(
+    symbols.map(({ number, symbol }) => [number, functionOf<RegisterEntry>(exports, symbol)]),
+  );
+
+// Every argument is a float. Node puts a wrapper in JavaScript around each function with an integer
+// argument, which took three times as long as the call.
+function registerSignature(count: number) {
+  const numbers = (type: string) => Array.from({ length: count }, () => type);
+  if (typeof Bun !== "undefined") return { args: numbers("f64"), returns: "f64" };
+  if ("Deno" in globalThis) return { parameters: numbers("f64"), result: "f64" };
+  return { arguments: numbers("float64"), return: "float64" };
+}
+
+// Node turns integers and buffers into C in JavaScript, in 250 ns for each call. Floats go straight
+// to C, and an address fits in one.
+const BY_ADDRESS = "_by_address";
+const fiveFloats = { arguments: Array.from({ length: 5 }, () => "float64"), return: "float64" };
+
+function nearEntry(table: RawTable, exports: unknown): ByAddress {
+  const ffi = nodeFfi()!;
+  return {
+    enter: routed(
+      table,
+      partsOf(table).map(({ symbol }) => functionOf<Entry>(exports, symbol + BY_ADDRESS)),
+    ),
+    addressOf: (view) => (ffiAllowed() ? Number(ffi.getRawPointer(view)) : undefined),
+  };
+}
 
 export function nativeCallsBinding<T extends object>(
   file: string,
@@ -41,6 +84,10 @@ export function nativeCallsBinding<T extends object>(
   const descriptor: Record<string, NativeSymbols[string]> = Object.fromEntries(
     names.map((name) => [name, signature]),
   );
+  const inRegisters = registerSymbols(table);
+  for (const { symbol, count } of inRegisters) descriptor[symbol] = registerSignature(count);
+  const onNode = "arguments" in signature;
+  if (onNode) for (const name of names) descriptor[name + BY_ADDRESS] = fiveFloats;
   // Deno can wait on another thread without a callback, and so without a wider grant.
   if (listen && "parameters" in signature) {
     const wait = { ...signature, name: table.symbol, nonblocking: true };
@@ -65,7 +112,7 @@ export function nativeCallsBinding<T extends object>(
     return prepareLibrary(opened, prepare);
   }
   function prepare(opened: OpenLibrary) {
-    const entries = names.map((name) => entryOf(opened.exports, name));
+    const entries = names.map((name) => functionOf<Entry>(opened.exports, name));
     const entry = checkedEntry(table, entries, new Uint8Array(1));
     const service = connect(opened, entry);
     // Until the first port opens, preparation failure still unloads the library.
@@ -73,9 +120,10 @@ export function nativeCallsBinding<T extends object>(
     return service;
   }
   function connect(opened: OpenLibrary, entry: Entry) {
+    const near = onNode ? nearEntry(table, opened.exports) : undefined;
     return openService(
       table,
-      () => nativeLane(entry),
+      () => nativeLane(entry, near),
       (hooks) =>
         nativePort(
           hooks,
@@ -92,6 +140,7 @@ export function nativeCallsBinding<T extends object>(
         ),
       opened.release,
       host.authorize,
+      () => registersOf(opened.exports, inRegisters),
     );
   }
   const access = nativeAccess(host, listen);
@@ -178,11 +227,23 @@ export function wasmCallsBinding<T extends object>(
     call: () => performance.now(),
   } as const;
   const modules = partsOf(table);
+  const inRegisters = registerSymbols(table);
   // Set while Rust runs, like `running`.
   let reachable: { readonly buffer: ArrayBuffer } | undefined;
   return moduleBinding(
     source,
-    Object.fromEntries(modules.map(({ symbol }) => [symbol, signature])),
+    {
+      ...Object.fromEntries(modules.map(({ symbol }) => [symbol, signature])),
+      ...Object.fromEntries(
+        inRegisters.map(({ symbol, count }) => [
+          symbol,
+          {
+            parameters: Array.from({ length: count }, () => "f64" as const),
+            result: "f64",
+          },
+        ]),
+      ),
+    },
     {
       native_boundary: { invoke, now },
       wasi_snapshot_preview1: systemCalls(() => {
@@ -193,7 +254,7 @@ export function wasmCallsBinding<T extends object>(
     (_, instance, exports, guard) => {
       const { memory } = instance;
       if (!memory) throw explained("The module does not export its memory.");
-      const entries = modules.map(({ symbol }) => entryOf(exports, symbol));
+      const entries = modules.map(({ symbol }) => functionOf<Entry>(exports, symbol));
       let own: PortHooks["invoke"] | undefined;
       function entered<A>(work: () => A): A {
         const outer = { running, reachable };
@@ -211,10 +272,31 @@ export function wasmCallsBinding<T extends object>(
       const raw = entered(() => checkedEntry(table, entries, 0));
       const entry: Entry = (call, from, length, to, capacity) =>
         entered(() => raw(call, from, length, to, capacity));
-      const service = openService(table, wasmLanes(entry, memory), (hooks) => {
-        own = hooks.invoke;
-        return wasmPort(hooks);
-      });
+      const service = openService(
+        table,
+        wasmLanes(entry, memory),
+        (hooks) => {
+          own = hooks.invoke;
+          return wasmPort(hooks);
+        },
+        undefined,
+        undefined,
+        // A trap ends the whole instance, as in every lane.
+        (owner) => {
+          const guarded = [...registersOf(exports, inRegisters)].map(([number, enter]) => {
+            const trapped: RegisterEntry = (...values) => {
+              try {
+                return entered(() => enter(...values));
+              } catch (trap) {
+                owner.interrupt(trap);
+                throw trap;
+              }
+            };
+            return [number, trapped] as const;
+          });
+          return new Map(guarded);
+        },
+      );
       instance.release = service.release;
       return service.exports;
     },

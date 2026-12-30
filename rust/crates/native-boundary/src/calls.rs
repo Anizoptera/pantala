@@ -92,7 +92,7 @@ impl<Value, Error> Fallible for Result<Value, Error> {
 use wire::RESERVE;
 use wire::{
     ANSWER, ANSWERED, BESIDE, CALL_BITS, CANCEL, CLOSE_PORT, COLLECT, CONNECT, NAMES, NEXT_EVENT,
-    OPEN_PORT, PACKED, PROTOCOL, RELEASE_OBJECT, STAY, TYPES,
+    OPEN_PORT, PACKED, PROTOCOL, RELEASE_OBJECT, STAY, TYPES, WHY_NAN,
 };
 
 mod by_caller;
@@ -390,11 +390,7 @@ impl Reply<'_> {
 
     /// Write a single number or boolean.
     pub fn single(&mut self, value: impl Single) -> Result<(), Failure> {
-        let double = value.into_double().map_err(|reason| Failure {
-            outcome: Outcome::Lost,
-            reason,
-        })?;
-        self.bytes(&double.to_le_bytes());
+        self.bytes(&double(value)?.to_le_bytes());
         Ok(())
     }
 
@@ -454,6 +450,11 @@ impl Reply<'_> {
         self.length = 0;
         self.spilled.clear();
     }
+}
+
+#[inline]
+fn double(value: impl Single) -> Result<f64, Failure> {
+    value.into_double().map_err(lost)
 }
 
 impl io::Write for Reply<'_> {
@@ -573,6 +574,18 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
         OPEN_PORT => reply.single(port::open(request)?)?,
         CLOSE_PORT => port::close(id),
         CONNECT => self::port(port.as_ref())?.connect(request)?,
+        WHY_NAN => {
+            if let Some(Settled {
+                outcome,
+                bytes,
+                given,
+            }) = UNTOLD.take()
+            {
+                reply.bytes(&bytes);
+                reply.given = given;
+                return Ok(outcome);
+            }
+        }
         NEXT_EVENT => {
             let port = self::port(port.as_ref())?;
             if request.first() == Some(&1) {
@@ -686,6 +699,8 @@ thread_local! {
     // Reporting a length transfers no objects. Their grants travel with
     // the bytes until collection succeeds or the next call discards them.
     static HELD: RefCell<Option<Reply<'static>>> = const { RefCell::new(None) };
+    // Why `in_registers` returned `NaN`. JavaScript asks right after it.
+    static UNTOLD: RefCell<Option<Settled>> = const { RefCell::new(None) };
 }
 
 /// Whether this thread is ending and has already given up what a call needs. Something the producer
@@ -805,7 +820,7 @@ pub unsafe fn answer(
     // A panic must not unwind into the host. State it left behind belongs to the producer.
     let result = contained(|| {
         drop(HELD.take());
-        if call >= TYPES {
+        if call >= WHY_NAN {
             return serve(call, id, request, &mut reply);
         }
         let port = if id == 0 { None } else { port::find(id) };
@@ -826,6 +841,105 @@ pub unsafe fn answer(
         reply.given.arrived();
     }
     length as f64 * 4.0 + f64::from(outcome as u8)
+}
+
+/// The same as [`answer`] with every argument as a float, addresses included. Node converts integers
+/// and buffers in JavaScript before each call, which took 40 times as long as the call.
+///
+/// # Safety
+/// As for [`answer`]. Both addresses must come from the host for live buffers.
+#[doc(hidden)]
+#[cfg(not(target_family = "wasm"))]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub unsafe fn answer_at(
+    call: f64,
+    request: f64,
+    request_length: f64,
+    reply: f64,
+    capacity: f64,
+    served: &Served,
+) -> f64 {
+    let request = std::ptr::with_exposed_provenance(request as usize);
+    let reply = std::ptr::with_exposed_provenance_mut(reply as usize);
+    // SAFETY: the caller promised it.
+    unsafe {
+        answer(
+            call as u32,
+            request,
+            request_length as u32,
+            reply,
+            capacity as u32,
+            served,
+        )
+    }
+}
+
+/// Where a function whose answer fits in a register leaves it. The generated code writes to this as it
+/// would to a [`Reply`].
+#[doc(hidden)]
+#[derive(Default)]
+pub struct Register {
+    answer: f64,
+    error: Option<Reply<'static>>,
+}
+
+impl Register {
+    #[inline]
+    pub fn single(&mut self, value: impl Single) -> Result<(), Failure> {
+        self.answer = double(value)?;
+        Ok(())
+    }
+
+    pub fn json(
+        &mut self,
+        port: Option<&Arc<Port>>,
+        error: &(impl Serialize + ?Sized),
+    ) -> Result<(), Failure> {
+        self.error.insert(Reply::detached()).json(port, error)
+    }
+}
+
+/// Run one call that takes and returns nothing but [`Single`] values, or returns nothing. Its
+/// arguments and its answer stay in registers, because taking them through memory and the common
+/// dispatch took many times as long as such a function.
+///
+/// `NaN` asks JavaScript to call `WHY_NAN`. Any other number can be an answer, and a function that
+/// did answer `NaN` pays for one more call.
+#[doc(hidden)]
+#[inline]
+pub fn in_registers(
+    port: f64,
+    withhold: bool,
+    run: impl FnOnce(Option<&Arc<Port>>, &mut Register) -> Result<Outcome, Failure>,
+) -> f64 {
+    let mut register = Register::default();
+    let result = contained(|| {
+        let port = if port == 0.0 {
+            None
+        } else {
+            port::find(single(port)?)
+        };
+        run(port.as_ref(), &mut register)
+    });
+    match result {
+        Ok(Outcome::Value) if !register.answer.is_nan() => register.answer,
+        result => {
+            explain_nan(result, register.error, withhold);
+            f64::NAN
+        }
+    }
+}
+
+#[cold]
+fn explain_nan(result: Result<Outcome, Failure>, error: Option<Reply<'static>>, withhold: bool) {
+    UNTOLD.set(match result {
+        Ok(Outcome::Value) => None,
+        result => Some(settle(
+            result,
+            error.unwrap_or_else(Reply::detached),
+            withhold,
+        )),
+    });
 }
 
 /// Run one call that arrived through something other than the C symbol, such as a Node-API function.
