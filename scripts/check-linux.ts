@@ -17,7 +17,7 @@ if (uncommitted) console.warn(`Not in this run, because it is not committed:\n${
 await using scratch = await mkdtempDisposable(join(tmpdir(), "native-boundary-linux-"));
 const dir = scratch.path;
 await $`git archive --mtime=2000-01-01T00:00:00Z HEAD -o ${join(dir, "src.tar")}`;
-await $`tar xf src.tar .tool-versions rust-toolchain.toml package.json bun.lock scripts/blood-crash.blood`.cwd(
+await $`tar xf src.tar .tool-versions rust-toolchain.toml package.json bun.lock scripts/blood-crash`.cwd(
   dir,
 );
 const [tools, toolchain] = await Promise.all([
@@ -55,7 +55,7 @@ RUN unzip -q /kotlin.zip -d /
 # Blood starts Clang to link, so it runs whole on the target's processor. An emulator lacks some
 # instructions of the newest ones.
 FROM debian:bookworm-slim AS blood-tools
-RUN apt-get update && apt-get install -y --no-install-recommends clang-16 lld-16 libc6-dev && \\
+RUN apt-get update && apt-get install -y --no-install-recommends clang-16 lld-16 libc6-dev git ca-certificates && \\
     ln -s clang-16 /usr/bin/clang && ln -s wasm-ld-16 /usr/bin/wasm-ld
 FROM blood-tools AS blood-arm64
 ADD --checksum=sha256:${blood.arm64} ${blood.url}-arm64.tar.gz /blood.tar.gz
@@ -64,9 +64,8 @@ ADD --checksum=sha256:${blood.amd64} ${blood.url}-x86_64.tar.gz /blood.tar.gz
 FROM blood-$TARGETARCH AS blood
 RUN mkdir /compiler && tar -xzf /blood.tar.gz -C /compiler && rm /blood.tar.gz
 WORKDIR /built
-COPY scripts/blood-crash.blood crash.blood
-RUN echo 'Package { name: "crash", ffi: Ffi { symbols: ["crash_*", "@indirect"] } }' > package.blood && \\
-    export BLOOD_CPU=generic BLOOD_WASM_LD=/usr/bin/wasm-ld && \\
+COPY scripts/blood-crash .
+RUN export BLOOD_CPU=generic BLOOD_WASM_LD=/usr/bin/wasm-ld && \\
     /compiler/blood build crash --emit cdylib -o crash.so && \\
     /compiler/blood build crash --emit cdylib --target wasm32-unknown-unknown -o crash.wasm
 

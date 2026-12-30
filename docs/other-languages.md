@@ -132,7 +132,7 @@ Generate from the single entry, because it already does the jobs that Diplomat l
 | A passed function that fails | Entry: ran, Rust gets an error. C: ran, an exception ends the JVM | C: ran, a crash ends the program. Entry: ran, a failure that Blood reports becomes an error in Rust | A panic ends the program. Ran with `catch_unwind` inside the function |
 | Long work | Ran, entry | Ran, entry, with questions from Rust | Nothing. Call it on a thread of its own |
 | Streams, cancelling | Ran, entry | Ran, entry | Nothing |
-| Another build of the library | Ran, entry. The symbol is missing, and the fingerprint can be compared | Ran, entry. The program does not link | A missing symbol does not link. Blood has no fingerprint, so changed types go unnoticed |
+| Another build of the library | Ran, entry. The symbol is missing, and the fingerprint can be compared | Ran, entry. The program does not link | A missing symbol does not link. Blood has no fingerprint, so changed types go unnoticed. Export the text of `abi.c_header` and compare it, as [JavaScript does](foreign-libraries.md#call-a-blood-library-experimental) |
 | Threads | Ran, entry, from any thread and with virtual ones | Rust checks its side only | Ran on eight threads. [Blood's example](https://github.com/anomalyco/blood/tree/v0.0.25/examples/c-host) says that `blood_thread_enter()` is optional, while the emitted header describes it as registering the thread |
 | Constructors, properties, operators, documentation, renaming, tests, trying out | Records, documentation and renaming ran, entry. A constructor is an ordinary function. No operators and nothing to try out | Needs a generator | The compiler writes a C header and nothing for Rust |
 

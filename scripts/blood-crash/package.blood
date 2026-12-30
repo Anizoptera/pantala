@@ -1,0 +1,6 @@
+Package {
+    name: "crash"
+    ffi: Ffi { symbols: ["crash_*", "@indirect"] }
+    // It writes the C declarations that the library gives its callers.
+    deps: [Dep { name: "abi", source: .Blood }]
+}

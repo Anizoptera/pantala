@@ -61,7 +61,34 @@ opened.value.crash_divide(0, 3); // 0
 opened.value.crash_divide(1, 0); // throws, effect: "uncertain", code: 2
 ```
 
-Copy the declarations from the header Blood writes. Nothing can check them, and a wrong one can corrupt memory. They follow the same rules as [a C library](#call-a-c-library), and a slice `[u8]` is `bytes+usize`. After a crash, whatever the function already changed stays changed, and the next call works.
+After a crash, whatever the function already changed stays changed, and the next call works.
+
+**Let the library write its declarations.** A wrong one can corrupt memory, and a native library cannot tell. Add the `abi` package of Blood to yours, put `@derive(abi.C)` on every `@export` function and on every `@repr(C)` struct it uses, and export their text:
+
+```rust
+// package.blood: deps: [Dep { name: "abi", source: .Blood }], then run `blood pkg lock`
+@export("crash_signatures")
+pub fn signatures(mut out: [u8]) -> u64 {
+    let text = abi.c_header("CRASH", [abi.C.c_decl(Option<Spot>.None), C_for_divide()])
+    let i: u64 = 0
+    while i < text.len() && i < out.len() { out[i] = text.byte(i); i = i + 1 }
+    text.len()
+}
+```
+
+```ts
+import { bloodTable } from "native-boundary/blood";
+await Bun.write("crashTable.ts", await bloodTable("/abs/libcrash.dylib", "crash_signatures"));
+// Then: import { declarations } from "./crashTable";
+```
+
+Every opening with that table compares the text of the library with the one in the table, natively and in Wasm. A changed function or struct is refused by name before your first call. Without `crash_signatures` among the declarations nothing is compared.
+
+- **A function you leave out of the list** is missing from the table, so nobody calls it unchecked.
+- **A struct argument** takes the bytes of `Spot.write({..})`. A struct answer comes back as an object, in a native library only.
+- **A slice `[u8]`** is one argument. A slice of anything wider is two: its memory and the number of its elements.
+- **A callback that throws** answers 0 or `false`. Change `failure` where your library reads that as a success.
+- **By hand** the declarations follow the rules of [a C library](#call-a-c-library), and nothing checks them.
 
 - **Both builds capture the declaration when you create the binding.** Set `symbol` to call an export under a different method name. Give every alias of that export the same signature. Keep the runtime's thread, allocator and crash functions out of the declarations. Create a new binding to change a signature.
 - **Wasm memory.** Overlapping byte views of the same buffer see one another's writes. Changes are copied back even after a trap. A returned `cstring` must be valid UTF-8 ending in a zero byte. Invalid text loses the answer after the call ran.
@@ -80,7 +107,7 @@ const binding = prefer(bloodLibrary(file, declarations), bloodModule(readModule,
 ```
 
 - **A crash ends that module.** The error carries the same `code`, and later calls throw with `effect: "none"` until you open it again.
-- **A wrong declaration does not open** when you pass the bytes. A native library cannot tell.
+- **A wrong declaration does not open** when you pass the bytes, also without `bloodTable`.
 - **Bytes are copied in and back,** also after a crash, so the caller sees what the function changed. `usize` and `pointer` have 32 bits there.
 - **It uses SIMD.** Bun cannot compile that on an x64 processor without AVX, so the module does not open there.
 

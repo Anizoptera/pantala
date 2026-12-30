@@ -1,19 +1,28 @@
-// The module of scripts/blood-crash.blood, on every host with WebAssembly. blood-build.ts limits its
+// The module of scripts/blood-crash, on every host with WebAssembly. blood-build.ts limits its
 // memory, so that bytes nobody gives back run out instead of growing it.
 import { strict as assert } from "node:assert";
 import { openService, prefer } from "native-boundary/binding";
 import type { WasmSource } from "native-boundary/binding";
 import { bloodLibrary, bloodModule } from "native-boundary/blood";
 import type { BloodCrash } from "native-boundary/blood";
+// @ts-ignore `bloodTable` writes it there from the native library.
+import { declarations as written, Spot } from "./crashTable.ts";
 
+/** Only a native library can call a function of its caller. */
+export const { crash_ask: asking, ...both } = written;
 /** The same for both builds, the native one included. */
 export const declarations = {
-  crash_divide: { args: ["i32", "i32"], returns: "i32" },
-  crash_half: { args: ["f64"], returns: "f64" },
-  half: { symbol: "crash_half", args: ["f64"], returns: "f64" },
-  crash_fill: { args: ["bytes+usize", "u8", "u64"], returns: "void" },
-  crash_heap: { args: ["u64"], returns: "u64" },
+  ...both,
+  half: { ...both.crash_half, symbol: "crash_half" },
 } as const;
+
+/** What the table would hold had a parameter of the library changed since. */
+const { crash_signatures: given } = declarations;
+export const outdated = {
+  ...declarations,
+  crash_signatures: { ...given, signatures: given.signatures.replace("int32_t a,", "int64_t a,") },
+};
+assert.notEqual(outdated.crash_signatures.signatures, given.signatures);
 
 export function crashed(run: () => unknown): BloodCrash {
   try {
@@ -45,6 +54,10 @@ export async function checkBloodModule(source: WasmSource, native?: string) {
   assert.equal(first.crash_half(5), 2.5);
   assert.equal(first.half(5), 2.5);
   assert.equal(first.crash_heap(100n), 100n);
+  assert.equal(first.crash_reach(Spot.write({ id: 1, at: [2, 3] })), 5);
+  const stale = await openService(bloodModule(source, outdated));
+  assert(!stale.ok);
+  assert.match(String(stale.error.causes[0]), /other signatures.*crash_divide/);
   const bytes = new Uint8Array(8).subarray(2, 6);
   Object.defineProperty(bytes, "length", { value: 1 });
   // Four unreturned loans exceed the entire 3 MB module even without its stack.

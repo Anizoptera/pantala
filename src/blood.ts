@@ -1,6 +1,6 @@
 import { adapted } from "./acquire";
 import type { Binding, WasmSource } from "native-boundary/binding";
-import type { WasmSignature } from "./binding";
+import { openService, type WasmSignature } from "./binding";
 import { cSpan } from "./c-arguments";
 import { cLibrary } from "./c";
 import type {
@@ -12,7 +12,8 @@ import type {
   Scalar,
 } from "native-boundary/c";
 import { byteSpan } from "./brands";
-import { withEffect } from "./explained";
+import { bloodDeclarations } from "./blood-table";
+import { explained, withEffect } from "./explained";
 import { rollBack } from "./release";
 import { fromC, toC } from "./layout";
 import { moduleBinding, type WasmInstance } from "./wasm";
@@ -23,6 +24,8 @@ export type BloodFunction = {
   readonly args: readonly CArgument[];
   /** A `cstring` is copied. The library still owns the original. */
   readonly returns: CFunction["returns"];
+  /** The text this function has to give, as `bloodTable` read it. Another one stops the opening. */
+  readonly signatures?: string;
   readonly later?: never;
 };
 export type BloodDeclarations = Readonly<Record<string, BloodFunction>>;
@@ -50,10 +53,10 @@ const runtime = {
 // A getter can change the ABI even between two reads during construction.
 // Check the same private argument list that dispatch will use.
 function captureFunctions(declarations: BloodDeclarations, module: boolean) {
-  const signatures = new Map<string, BloodFunction>();
+  const declared = new Map<string, BloodFunction>();
   return Object.entries(declarations).map(([name, form]) => {
     const args = [...form.args];
-    const { symbol = name, returns } = form;
+    const { symbol = name, returns, signatures } = form;
     // The adapter and the user's methods share one library. Shadowing
     // either end could turn a user call into a runtime operation.
     for (const key of [name, symbol]) {
@@ -78,7 +81,7 @@ function captureFunctions(declarations: BloodDeclarations, module: boolean) {
       );
     // Wasm checks one signature per export. An alias must never replace
     // another method's validation, even when both accept JS numbers.
-    const previous = signatures.get(symbol);
+    const previous = declared.get(symbol);
     if (
       previous &&
       (returns !== previous.returns ||
@@ -86,8 +89,8 @@ function captureFunctions(declarations: BloodDeclarations, module: boolean) {
         args.some((type, i) => !sameArgument(type, previous.args[i]!)))
     )
       throw new TypeError("Use one Blood signature for " + symbol + ".");
-    const captured = { args, returns, symbol };
-    signatures.set(symbol, captured);
+    const captured = { args, returns, symbol, ...(signatures !== undefined && { signatures }) };
+    declared.set(symbol, captured);
     return [name, captured] as const;
   });
 }
@@ -106,8 +109,8 @@ function sameArgument(one: CArgument, other: CArgument) {
 }
 
 /**
- * Experimental. Bind functions of a library built with `blood build --emit cdylib`. The declarations
- * must match its header: a wrong one can corrupt memory, and nothing can check it.
+ * Experimental. Bind functions of a library built with `blood build --emit cdylib`. A wrong
+ * declaration can corrupt memory. Those that `bloodTable` writes are compared at every opening.
  */
 export function bloodLibrary<const D extends BloodDeclarations>(
   file: string,
@@ -142,6 +145,12 @@ export function bloodLibrary<const D extends BloodDeclarations>(
         return answer;
       };
     }
+    try {
+      requireSignatures(functions, methods);
+    } catch (failure) {
+      // The caller of this releases the library itself.
+      return rollBack(failure, () => calls.blood_thread_leave());
+    }
     return {
       exports: methods,
       release() {
@@ -153,6 +162,47 @@ export function bloodLibrary<const D extends BloodDeclarations>(
       },
     };
   }) as Binding<CLibrary<D>>;
+}
+
+type Functions = ReturnType<typeof captureFunctions>;
+
+/** Before the first call of the user. A changed signature would send values to the wrong places. */
+function requireSignatures(functions: Functions, methods: Record<string, unknown>) {
+  for (const [name, { signatures }] of functions) {
+    if (signatures === undefined) continue;
+    const given = readSignatures(methods[name] as SignatureReader);
+    if (given === signatures) continue;
+    const known = new Set(signatures.split("\n"));
+    const changed = given.split("\n").find((line) => !known.has(line));
+    throw explained(
+      `This library has other signatures than its declarations${changed ? `: ${changed}` : "."} Generate them again with bloodTable.`,
+    );
+  }
+}
+
+type SignatureReader = (into: Uint8Array) => bigint;
+function readSignatures(read: SignatureReader) {
+  for (let into = new Uint8Array(4096); ;) {
+    const length = Number(read(into));
+    if (length <= into.length) return utf8.decode(into.subarray(0, length));
+    into = new Uint8Array(length);
+  }
+}
+
+/**
+ * Experimental. Write the TypeScript declarations of a Blood library, for a file of your project.
+ * `symbol` names the exported function that gives the text of `abi.c_header`.
+ */
+export async function bloodTable(file: string, symbol: string) {
+  const opened = await openService(
+    bloodLibrary(file, { read: { symbol, args: ["bytes+usize"], returns: "u64" } }),
+  );
+  if (!opened.ok) throw opened.error;
+  try {
+    return bloodDeclarations(readSignatures(opened.value.read), symbol);
+  } finally {
+    opened.value.close();
+  }
 }
 
 function crash(name: string, code: number, message: string | null, cause?: unknown): BloodCrash {
@@ -332,7 +382,9 @@ export function bloodModule<const D extends BloodModuleDeclarations>(
         }
       };
     }
-    return Object.fromEntries(functions.map(([name, form]) => [name, method(name, form)]));
+    const methods = Object.fromEntries(functions.map(([name, form]) => [name, method(name, form)]));
+    requireSignatures(functions, methods);
+    return methods;
   }
 }
 

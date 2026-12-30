@@ -1,16 +1,25 @@
 // What the Blood clients call. blood-build.ts compiles it with the pinned compiler.
 namespace crash
 
+@repr(C) @derive(abi.C, Copy)
+pub struct Spot {
+    id: u8
+    at: [f64; 2]
+}
+
+@derive(abi.C)
 @export("crash_divide")
 pub fn divide(a: i32, b: i32) -> i32 {
     a / b
 }
 
+@derive(abi.C)
 @export("crash_half")
 pub fn half(value: f64) -> f64 {
     value / 2.0
 }
 
+@derive(abi.C)
 @export("crash_fill")
 pub fn fill(mut out: [u8], value: u8, crash_at: u64) {
     let i: u64 = 0
@@ -21,6 +30,7 @@ pub fn fill(mut out: [u8], value: u8, crash_at: u64) {
     }
 }
 
+@derive(abi.C)
 @export("crash_heap")
 pub fn heap(count: u64) -> u64 {
     let values: Vec<u64> = Vec.new()
@@ -38,6 +48,7 @@ priv extern service Listener {
 }
 
 /// The caller's function can call this library again before the division crashes.
+@derive(abi.C)
 @export("crash_ask")
 pub fn ask(value: i32, divisor: i32, listen: std.ffi.CFn<fn(i32) -> i32>) -> i32 {
     provide { std.Unsafe } {
@@ -45,4 +56,25 @@ pub fn ask(value: i32, divisor: i32, listen: std.ffi.CFn<fn(i32) -> i32>) -> i32
             Listener.tell(std.ffi.CFn.raw(listen), value) / divisor
         }
     }
+}
+
+@derive(abi.C)
+@export("crash_reach")
+pub fn reach(spot: Spot) -> f64 {
+    spot.at[0] + spot.at[1]
+}
+
+/// What `bloodTable` reads, and what an opening compares. It names every function above.
+@export("crash_signatures")
+pub fn signatures(mut out: [u8]) -> u64 {
+    let text = abi.c_header("CRASH", [
+        abi.C.c_decl(Option<Spot>.None),
+        C_for_divide(), C_for_half(), C_for_fill(), C_for_heap(), C_for_ask(), C_for_reach(),
+    ])
+    let i: u64 = 0
+    while i < text.len() && i < out.len() {
+        out[i] = text.byte(i)
+        i = i + 1
+    }
+    text.len()
 }

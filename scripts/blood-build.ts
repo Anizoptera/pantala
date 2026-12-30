@@ -1,5 +1,5 @@
 import { $ } from "bun";
-import { copyFile, mkdir } from "node:fs/promises";
+import { cp } from "node:fs/promises";
 import { suffix } from "bun:ffi";
 import { join } from "node:path";
 
@@ -8,7 +8,7 @@ import { join } from "node:path";
 const pages = 48;
 
 /**
- * Build blood-crash.blood with the pinned Blood compiler, as a native library and as a module.
+ * Build blood-crash with the pinned Blood compiler, as a native library and as a module.
  * `BLOOD_BUILDS` names a folder that already holds both, for a machine that cannot run the compiler.
  */
 export async function buildBlood(dir: string) {
@@ -16,12 +16,7 @@ export async function buildBlood(dir: string) {
   const from = given ?? join(dir, "blood");
   if (!given) {
     await requireCompiler();
-    await mkdir(from);
-    await copyFile("scripts/blood-crash.blood", join(from, "crash.blood"));
-    await Bun.write(
-      join(from, "package.blood"),
-      `Package { name: "crash", ffi: Ffi { symbols: ["crash_*", "@indirect"] } }`,
-    );
+    await cp("scripts/blood-crash", from, { recursive: true });
     // Rust brings the linker that the module needs. Blood refuses a cache inside its package.
     const rust = await $`rustc --print sysroot --print host-tuple`.cwd("rust").text();
     const [sysroot, host] = rust.trim().split("\n");

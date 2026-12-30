@@ -140,6 +140,8 @@ try {
   ]);
   await $`tar -xzf ${archive} -C ${installed} --strip-components 1`;
   const { library: bloodLibrary, module: bloodModule } = await blood;
+  const { bloodTable } = await import(join(installed, "dist/blood.js"));
+  await Bun.write(join(dir, "crashTable.ts"), await bloodTable(bloodLibrary, "crash_signatures"));
   const builds = [service, serviceWasm, serviceAddon];
   const restricted = `--permission --allow-fs-read=${dir} --allow-fs-write=${dir}`.split(" ");
   const hardened = `Object.freeze(Object.prototype); await import("./service-client.mts");`;

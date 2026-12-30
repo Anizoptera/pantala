@@ -130,7 +130,7 @@ opened.value.version(); // reads the variable now
 await opened.value.render(pixels); // runs on another thread
 ```
 
-**The declarations must match the library.** Nothing can check them, and a wrong one can corrupt memory. [Libraries you did not write](docs/foreign-libraries.md) covers structs, callbacks, `errno`, variadic functions, permissions, [Blood](docs/foreign-libraries.md#call-a-blood-library-experimental) and [WebAssembly modules](docs/foreign-libraries.md#bind-a-wasm-module).
+**The declarations must match the library.** Nothing can check them, and a wrong one can corrupt memory. Only a Blood library [can write its own](docs/foreign-libraries.md#call-a-blood-library-experimental). [Libraries you did not write](docs/foreign-libraries.md) covers structs, callbacks, `errno`, variadic functions, permissions, [Blood](docs/foreign-libraries.md#call-a-blood-library-experimental) and [WebAssembly modules](docs/foreign-libraries.md#bind-a-wasm-module).
 
 ## Generate TypeScript from Rust
 

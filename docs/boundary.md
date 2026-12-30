@@ -14,7 +14,7 @@ One Rust attribute describes a service. Everything else is derived from it.
 | Host | How bytes and wake-ups move on Bun FFI, Node FFI, Deno FFI, Node-API and WebAssembly | `calls-hosts.ts`, `calls-lanes.ts`, `native.ts`, `wasm.ts` |
 | Opening | Which build answers, and who releases it | `acquire.ts`, `first-use.ts`, `ownership.ts` |
 | Kotlin and Java | The same crossing, port and errors, with threads | `java/src`, `java/kotlin`, `calls/java.rs` |
-| Libraries we did not write | Declared C functions and Blood | `c.ts`, `c-hosts.ts`, `layout.ts`, `blood.ts` |
+| Libraries we did not write | Declared C functions and Blood | `c.ts`, `c-hosts.ts`, `layout.ts`, `blood.ts`, `blood-table.ts` |
 
 All hosts share the crossing, the port protocol, the queue and the errors. A host adds only how it calls and how it is woken. A rule fixed once is therefore fixed on every route.
 

@@ -1,10 +1,18 @@
-// Runs on each host against scripts/blood-crash.blood, built by the pinned compiler.
+// Runs on each host against scripts/blood-crash, built by the pinned compiler.
 import assert from "node:assert/strict";
 import { isMainThread, Worker } from "node:worker_threads";
 import { readFileSync } from "node:fs";
 import { openService, prefer } from "native-boundary/binding";
 import { bloodLibrary, bloodModule, type BloodCrash } from "native-boundary/blood";
-import { checkBloodModule, crashed, declarations } from "./blood-module-client.mts";
+import {
+  asking,
+  checkBloodModule,
+  crashed,
+  declarations,
+  outdated,
+} from "./blood-module-client.mts";
+// @ts-ignore `bloodTable` writes it there from the native library.
+import { Spot } from "./crashTable.ts";
 
 // A host can end quietly while something is still awaited. Only the last line clears this.
 process.exitCode = 1;
@@ -30,6 +38,12 @@ assert.match(byZero.message, /crash_divide.*division_by_zero/s);
 assert.equal(second.crash_divide(7, 2), 3);
 assert.equal(first.crash_half(5), 2.5);
 assert.equal(first.half(5), 2.5);
+assert.equal(first.crash_reach(Spot.write({ id: 1, at: [2, 3] })), 5);
+// A changed parameter would read the wrong register. It is refused before any call of the user.
+const stale = await openService(bloodLibrary(file, outdated));
+assert(!stale.ok);
+assert.match(String(stale.error.causes[0]), /other signatures.*crash_divide/);
+assert.equal(first.crash_divide(7, 2), 3);
 // A function without an answer can crash too, after changing the caller's bytes.
 const bytes = new Uint8Array(4);
 assert.equal(crashed(() => first.crash_fill(bytes, 7, 2)).effect, "uncertain");
@@ -64,9 +78,8 @@ const guarded = bloodLibrary(file, {
 assert.throws(() => bloodLibrary(file, { crash_half: { ...half, later: true } }), /Worker/);
 
 // A caller's function runs between the start of a call and its end, and can crash the library itself.
-const listener = { callback: ["i32"], returns: "i32", failure: 0 } as const;
-const asking = { crash_ask: { args: ["i32", "i32", listener], returns: "i32" } } as const;
-const listening = await openService(bloodLibrary(file, { ...declarations, ...asking }));
+const withListener = { ...declarations, crash_ask: asking };
+const listening = await openService(bloodLibrary(file, withListener));
 if (!listening.ok) throw new AggregateError(listening.error.causes, listening.error.message);
 const { crash_ask: ask, crash_divide: divide, crash_heap: heap } = listening.value;
 assert.equal(
@@ -102,7 +115,7 @@ assert.equal(refusedCall.effect, "none");
 assert(!("code" in refusedCall));
 listening.value.close();
 // @ts-expect-error A module can only reach functions it imports.
-assert.throws(() => bloodModule(new Uint8Array(), asking), /callback/);
+assert.throws(() => bloodModule(new Uint8Array(), withListener), /callback/);
 
 // The other build of the same library. It takes the same declarations and stands in for the first.
 const build = readFileSync(moduleFile);

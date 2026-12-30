@@ -72,7 +72,7 @@ The [module client](../scripts/wasm-client.mts) settles signatures, shared memor
 
 ## Blood
 
-Experimental. The [installed check](../scripts/check-installed.ts) builds [a small library](../scripts/blood-crash.blood) with the Blood release that [.tool-versions](../.tool-versions) pins, for native code and for Wasm. The [native client](../scripts/blood-client.mts) and the [Wasm client](../scripts/blood-module-client.mts) then call both on Bun, Node.js and Deno, and the Wasm one in browsers and `workerd` too. The language changes often, so another release can behave differently.
+Experimental. The [installed check](../scripts/check-installed.ts) builds [a small library](../scripts/blood-crash/crash.blood) with the Blood release that [.tool-versions](../.tool-versions) pins, for native code and for Wasm. The [native client](../scripts/blood-client.mts) and the [Wasm client](../scripts/blood-module-client.mts) then call both on Bun, Node.js and Deno, and the Wasm one in browsers and `workerd` too. The clients take their declarations from the library, and one with a changed parameter must not open. The language changes often, so another release can behave differently.
 
 The check gives the module [a limit of memory](../scripts/blood-build.ts) that Blood does not set itself. Without one, bytes that are never given back only make it grow, and the check stays green.
 

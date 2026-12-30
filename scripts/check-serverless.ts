@@ -74,7 +74,7 @@ export default { test: () => checkWithoutServer(service, blood) };`,
     const wasm = name.endsWith(".wasm");
     // The package's own files keep their place next to each other.
     const called = modules.includes(name)
-      ? "native-boundary/" + name.replace(/^(binding|blood)\.js$/, "$1")
+      ? "native-boundary/" + name.replace(/^(binding|blood|c)\.js$/, "$1")
       : name;
     return `(name = "${called}", ${wasm ? "wasm" : "esModule"} = embed "${name}")`;
   });
@@ -141,7 +141,7 @@ async function inBrowser(own: string, ...target: ["webkit"] | ["chrome" | "firef
       }
       if (pathname === "/")
         return new Response(
-          `<script type="importmap">{"imports":{"native-boundary/binding":"/binding.js","native-boundary/blood":"/blood.js"}}</script>` +
+          `<script type="importmap">{"imports":{"native-boundary/binding":"/binding.js","native-boundary/blood":"/blood.js","native-boundary/c":"/c.js"}}</script>` +
             (!command
               ? ""
               : `<script type="module">fetch("/outcome", { method: "POST", body: await ${visit} })</script>`),
