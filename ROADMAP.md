@@ -4,9 +4,9 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 **Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name and a deployment still need a ruling.
 
-## Limits that need a ruling
+## Limits that stay
 
-A cold process on an old Windows laptop, a large plain list and a long poll of a producer miss the [frame goal](docs/measurements.md#turns-of-about-2-ms). Changing initialization threads, requiring a prestarted worker or leaving out the time spent waiting for a core needs a maintainer ruling.
+A cold process on an old Windows laptop, a large plain list and a long poll of a producer miss the [frame goal](docs/measurements.md#turns-of-about-2-ms). The goal stays as it is. The maintainer did not approve changing who initializes, requiring a prestarted worker or leaving out the time spent waiting for a core, so do none of them to meet it.
 
 ## First release
 
