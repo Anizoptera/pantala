@@ -2,6 +2,7 @@ package nativeboundary;
 
 import com.sun.jna.Callback;
 import com.sun.jna.CallbackReference;
+import com.sun.jna.CallbackThreadInitializer;
 import com.sun.jna.Function;
 import com.sun.jna.Native;
 import com.sun.jna.NativeLibrary;
@@ -23,6 +24,11 @@ final class JnaCarrier extends Carrier {
           Functions.invoke(slot, length);
         }
       };
+
+  static {
+    // Otherwise JNA makes a thread of Rust known to Java and forgets it again around every call.
+    Native.setCallbackThreadInitializer(INVOKE, new CallbackThreadInitializer(true, false));
+  }
 
   private final Function entry;
 

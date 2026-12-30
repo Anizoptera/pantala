@@ -69,6 +69,11 @@ final class Lending {
     }
   }
 
+  /** A number that no function has. */
+  static int unused() {
+    return LAST.incrementAndGet();
+  }
+
   long lend(Passed function, Passed.Signature signature) {
     if (function == null) throw new Mismatch("pass a function, not null");
     int slot = LAST.incrementAndGet();
@@ -115,8 +120,11 @@ final class Lending {
   /** Rust calls this through {@link Functions}. Nothing may be thrown through it. */
   static void invoke(int slot, int length) {
     Lent lent = ALL.get(slot);
-    // Rust reports that nobody answered.
-    if (lent == null) return;
+    if (lent == null) {
+      // Otherwise Rust reports that nobody answered.
+      Library.bring(slot, length);
+      return;
+    }
     Lending lending = lent.lending;
     Room room = null;
     try {

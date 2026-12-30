@@ -31,6 +31,10 @@ public final class Library implements AutoCloseable {
   private static final int CLOSING = 1;
   private static final int CLOSED = 2;
 
+  /** Who takes an answer that a thread of Rust brings, by the number Rust knows. */
+  private static final ConcurrentHashMap<Integer, Library> BROUGHT =
+      new ConcurrentHashMap<Integer, Library>();
+
   private final String file;
   private final String name;
   private Route[] routes = Route.values();
@@ -66,6 +70,9 @@ public final class Library implements AutoCloseable {
       new ConcurrentHashMap<Integer, Lending.Question>();
   private volatile boolean listening;
   private volatile boolean connected;
+  private int bringer;
+  /** What the program's own threads have. One of Rust starts without it. */
+  private ClassLoader loader;
 
   private Library(String file, String name) {
     this.file = file;
@@ -252,8 +259,11 @@ public final class Library implements AutoCloseable {
       try {
         long address = by.invoker(Functions.class);
         if (address == 0) throw CallFailed.refused("This machine lets no function be called from Rust.");
-        room.request(8).putLong(address);
-        send(by, room, CONNECT, 8);
+        loader = Thread.currentThread().getContextClassLoader();
+        bringer = Lending.unused();
+        BROUGHT.put(bringer, this);
+        room.request(12).putLong(address).putInt(bringer);
+        send(by, room, CONNECT, 12);
         connected = true;
       } finally {
         room.give();
@@ -335,6 +345,7 @@ public final class Library implements AutoCloseable {
     } finally {
       room.give();
     }
+    if (connected) BROUGHT.remove(bringer);
     for (Integer object : kept) Lending.forget(this, object);
     for (Integer question : asked.keySet()) withdraw(question);
   }
@@ -369,11 +380,35 @@ public final class Library implements AutoCloseable {
 
   // Answers that come later.
 
-  /** Start the thread that waits for Rust. */
+  /** Rust calls this on the thread that has just finished the work of call {@code id}. */
+  static void bring(int bringer, int id) {
+    Library library = BROUGHT.get(bringer);
+    if (library == null) return;
+    try {
+      Thread here = Thread.currentThread();
+      if (here.getContextClassLoader() != library.loader) here.setContextClassLoader(library.loader);
+      Room room = Room.take(library.carrier);
+      try {
+        room.request(5).put((byte) 2).putInt(id);
+        library.takeEvent(room, 5);
+      } finally {
+        room.give();
+      }
+    } catch (Throwable lost) {
+      library.stop(lost);
+    }
+  }
+
+  /** Start the thread that waits for Rust. It brings whatever the thread that has it cannot. */
   void listen() {
     if (listening) return;
     synchronized (this) {
       if (listening) return;
+      try {
+        connect(carrier);
+      } catch (CallFailed unsupported) {
+        // Then the thread below brings every answer.
+      }
       daemon("native-boundary answers", new Runnable() {
         @Override
         public void run() {
@@ -395,20 +430,20 @@ public final class Library implements AutoCloseable {
       room.request(2).put((byte) 1).put((byte) 0);
       // Refused once the port is closed.
       if (exchange(carrier, room, NEXT_EVENT, 2) != 0) return;
-      while (takeEvent(room)) {}
+      do room.request(1).put((byte) 0);
+      while (takeEvent(room, 1));
     }
   }
 
-  /** Returns false when none is left. */
-  private boolean takeEvent(Room room) {
+  /** Send the request in the room for an event. Returns false when there is none. */
+  private boolean takeEvent(Room room, int asks) {
     byte[] event;
     int length;
     Service.Pending<?> call = null;
     Service.Pending<?> gone = null;
     events.lock();
     try {
-      room.request(1).put((byte) 0);
-      if (exchange(carrier, room, NEXT_EVENT, 1) != 0 || room.length == 0) return false;
+      if (exchange(carrier, room, NEXT_EVENT, asks) != 0 || room.length == 0) return false;
       length = room.length;
       event = room.read(length);
       int id = word(event, 4);

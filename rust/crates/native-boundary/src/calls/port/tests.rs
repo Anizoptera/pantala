@@ -326,3 +326,88 @@ fn a_panic_while_dropping_stays_inside() {
     }
     close(id);
 }
+
+// An answer that its own thread carries into a host with many threads must arrive there, or through
+// the waiting thread if the host turned this one away. After a cancellation in between nobody gets it.
+#[test]
+fn the_thread_that_has_an_answer_brings_it() {
+    use super::super::NEXT_EVENT;
+    use std::cell::Cell;
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Host {
+        Takes,
+        TurnsAway,
+        CancelsFirst,
+    }
+    thread_local! {
+        static PORT: Cell<u32> = const { Cell::new(0) };
+        static HOST: Cell<Host> = const { Cell::new(Host::Takes) };
+        static TAKEN: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    }
+    extern "C" fn invoke(slot: u32, id: u32) {
+        assert_eq!(slot, 9);
+        if HOST.get() == Host::TurnsAway {
+            return;
+        }
+        if HOST.get() == Host::CancelsFirst {
+            find(PORT.get()).unwrap().cancel(id, true);
+        }
+        let mut request = vec![2];
+        request.extend(id.to_le_bytes());
+        let mut reply = Reply::detached();
+        super::super::serve(NEXT_EVENT, PORT.get(), &request, &mut reply)
+            .map_err(|e| e.reason)
+            .unwrap();
+        let mut collected = Reply::detached();
+        reply.collect(&mut collected);
+        TAKEN.set(collected.spilled);
+    }
+
+    let id = open(&[0, 0, 0, 0, 0, 0, 0, 0, 1])
+        .map_err(|e| e.reason)
+        .unwrap();
+    let port = find(id).unwrap();
+    PORT.set(id);
+    let mut request = (invoke as *const () as u64).to_le_bytes().to_vec();
+    request.extend(9_u32.to_le_bytes());
+    port.connect(&request).map_err(|e| e.reason).unwrap();
+
+    for (host, sleeps, taken, waits) in [
+        (Host::Takes, true, true, false),
+        // One thread takes many answers fastest, and it is awake already.
+        (Host::Takes, false, false, true),
+        (Host::TurnsAway, true, false, true),
+        (Host::CancelsFirst, true, false, false),
+    ] {
+        HOST.set(host);
+        TAKEN.take();
+        unpoisoned(&port.state).asleep = sleeps;
+        let mut reply = Reply::detached();
+        let value = Arc::new(42_u32);
+        let alive = Arc::downgrade(&value);
+        reply.given.keep(&port, value);
+        let call = port.start(
+            // Work ends on this very thread.
+            Some(|mut turn| {
+                assert!(
+                    turn.as_mut()
+                        .poll(&mut Context::from_waker(Waker::noop()))
+                        .is_ready()
+                );
+            }),
+            false,
+            None,
+            async move { (Ok(Outcome::Value), reply) },
+        );
+        let answer = |event: &[u8]| event[0] == DONE && event[4..8] == call.to_le_bytes();
+        assert_eq!(
+            TAKEN.with_borrow(|event| !event.is_empty() && answer(event)),
+            taken
+        );
+        assert_eq!(next(&port).is_some_and(|event| answer(&event)), waits);
+        assert_eq!(alive.upgrade().is_some(), taken || waits);
+        unpoisoned(&port.state).rung = false;
+    }
+    close(id);
+}

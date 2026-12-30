@@ -93,6 +93,13 @@ struct State {
     /// Counts up and is never reused while the port lives, so a stale number finds nothing.
     last_id: u32,
     events: Events,
+    /// The function of a host with many threads that takes one answer on the thread that has it.
+    bringer: Option<u32>,
+    /// The answer on its way through it.
+    brought: Option<Event>,
+    /// The waiting thread sleeps. Awake it takes whatever comes, and many answers at once are taken
+    /// fastest by one thread.
+    asleep: bool,
     /// Set when the queue stops being empty or a call was cancelled, until the waiting thread
     /// noticed.
     rung: bool,
@@ -280,6 +287,14 @@ impl Drop for Owned {
     }
 }
 
+/// Whether a host with many threads can run on this stack. Only Java is one.
+fn room_for_host() -> bool {
+    #[cfg(windows)]
+    return super::stack::make_room_for_java();
+    #[cfg(not(windows))]
+    true
+}
+
 thread_local!(static OWNED: RefCell<Owned> = RefCell::default());
 
 /// How long a thread that its host may end stays inside Rust. Ending it takes this long at most, and
@@ -422,6 +437,12 @@ impl Events {
 }
 
 impl State {
+    /// Take back an answer or a question that nobody has read.
+    fn withdraw(&mut self, id: u32) -> Option<Event> {
+        let brought = self.brought.take_if(|it| it.id() == id && it.removable());
+        brought.or_else(|| self.events.withdraw(id))
+    }
+
     fn next_id(&mut self) -> u32 {
         self.last_id = self
             .last_id
@@ -465,8 +486,39 @@ impl Port {
         // SAFETY: the TypeScript runtime passes a callback of this type and keeps it alive until
         // `close` returned.
         let invoke = unsafe { std::mem::transmute::<usize, Option<Invoke>>(address(request)?) };
-        unpoisoned(&self.state).invoke = invoke;
+        let bringer = request.get(8..).and_then(|rest| rest.first_chunk());
+        let mut state = unpoisoned(&self.state);
+        state.invoke = invoke;
+        state.bringer = bringer.map(|slot| u32::from_le_bytes(*slot));
         Ok(())
+    }
+
+    /// Hand over the answer of finished work. Where the host has many threads this one carries it
+    /// in rather than wake another, which takes longer than most answers.
+    fn bring(&self, mut state: MutexGuard<'_, State>, id: u32, answer: Event) {
+        let idle = state.asleep && !state.rung && state.brought.is_none();
+        let (true, Some(invoke), Some(slot)) = (idle, state.invoke, state.bringer) else {
+            return self.announce(&mut state, answer);
+        };
+        state.brought = Some(answer);
+        // The host takes the answer through this port and may run anything after it.
+        drop(state);
+        if room_for_host() {
+            invoke(slot, id);
+        }
+        // Its machine may have refused this thread. Then the waiting one has to bring it.
+        let mut state = unpoisoned(&self.state);
+        if let Some(left) = state.brought.take_if(|it| it.id() == id) {
+            self.announce(&mut state, left);
+        }
+    }
+
+    /// Take the answer that this thread brings. Nothing if the call was cancelled meanwhile.
+    pub(super) fn take_brought(&self, id: u32, reply: &mut Reply<'_>) {
+        let answer = unpoisoned(&self.state).brought.take_if(|it| it.id() == id);
+        if let Some(answer) = answer {
+            answer.write(reply);
+        }
     }
 
     /// Take the oldest event.
@@ -495,7 +547,8 @@ impl Port {
     /// in for a signal. With `looks_up` it returns false after a while without news.
     pub(super) fn wait(&self, looks_up: bool) -> Result<bool, Failure> {
         let quiet = |state: &mut State| !state.rung && !state.closed;
-        let state = unpoisoned(&self.state);
+        let mut state = unpoisoned(&self.state);
+        state.asleep = true;
         let mut state = if looks_up {
             let waited = self.ready.wait_timeout_while(state, LOOK_UP, quiet);
             waited.unwrap_or_else(PoisonError::into_inner).0
@@ -503,6 +556,7 @@ impl Port {
             let waited = self.ready.wait_while(state, quiet);
             waited.unwrap_or_else(PoisonError::into_inner)
         };
+        state.asleep = false;
         if state.closed {
             return Err(refused("the service is closed"));
         }
@@ -534,14 +588,12 @@ impl Port {
                 };
                 let mut state = unpoisoned(&port.state);
                 if state.tasks.remove(&id).is_some() {
-                    port.announce(
-                        &mut state,
-                        Event::Answer {
-                            id,
-                            required: owes_answer,
-                            reply: settled,
-                        },
-                    );
+                    let answer = Event::Answer {
+                        id,
+                        required: owes_answer,
+                        reply: settled,
+                    };
+                    return port.bring(state, id, answer);
                 }
                 // A withdrawn reply releases its handles through this same lock.
                 drop(state);
@@ -571,7 +623,7 @@ impl Port {
         }
         // Nobody will read an answer that is already on its way.
         let unread = match action {
-            None => state.events.withdraw(id),
+            None => state.withdraw(id),
             Some(RequestCleanup(_)) => None,
             Some(_) => {
                 state.tasks.remove(&id);
@@ -653,8 +705,7 @@ impl Port {
                 "this thread cannot run JavaScript. Wait for the answer in an async function: `request` asks a callback, and an `async fn` of a trait asks an object".into(),
             );
         };
-        #[cfg(windows)]
-        if self.home.is_none() && !super::stack::make_room_for_java() {
+        if self.home.is_none() && !room_for_host() {
             return Err("this thread has too little stack left to run Java".into());
         }
         let length = arguments.spilled.len() as u32;

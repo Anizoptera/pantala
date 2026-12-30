@@ -73,10 +73,10 @@ This decides the order JNI, `java.lang.foreign`, JNA, and that JNI passes addres
 | The same in | 4,517 | 24,000 | 368,729 |
 | 100 records with text and lists out | 27,495 | 42,256 | 61,754 |
 | The same in | 18,700 | 38,810 | 79,050 |
-| An `async fn` that is ready at once | 284 | 10,368 | 9,858 |
+| An `async fn` that is ready at once | 284 | 6,000 | 9,858 |
 
 - **Records of plain numbers in a list** cross as [rows](boundary.md#kotlin-and-java). Without them the two jobs took 79,115 and 62,990 ns. The figures with them are from 2026-12-30, on a like record, where the old form took 76,000 and 54,000 in turns with the new one. The rest of the distance is one look at each field on either side: Rust takes 10 ns to write a record of six and 14 to read it, all through the serde code of the type. A fixed layout skips that, and with it whatever a hand-written `Deserialize` checks. A call with a missing optional number takes 3 ns more since, because every list now asks for rows. For more speed, pass each field as a list of numbers, which crosses as memory.
-- **An `async fn` starts on a thread of the pool** and its answer comes back through another one, so a caller never runs or waits for its work. BoltFFI runs the function on the thread of the caller up to its first wait.
+- **An `async fn` starts on a thread of the pool**, which brings the answer back itself, so a caller never runs or waits for its work. The figure is two threads waking each other. With a third thread that brought the answers it was 10,368, and the new one was measured in turns with that form on 2026-12-30. BoltFFI runs the function on the thread of the caller up to its first wait, and whatever blocks there blocks the caller.
 - **Reading and writing fields without an object for each number** took a quarter off records in and an eighth off records out. Code that reads each class directly would take another quarter off records out. It would need a second path for flattened and optional fields in both languages.
 
 ## How answers cross
@@ -190,6 +190,17 @@ The caller's CPU fell from 9–21 to 2–5 µs. On a quiet machine the first row
 Reads above 1,024 rows gained nothing more. Part of the gain is that an item which already arrived no longer runs an async function.
 
 **On WebAssembly** a poll runs to its end on the caller's thread. Packing a large list across polls took the longest gap for two replies from 4.1 to 2.4 ms on Bun and from 5.1 to 2.5 on Node. Rows the function builds in one go stay one block of 4 to 5 ms for 10,000. Only a stream helps there.
+
+**Many async calls at once.** A function that is ready at once, µs per call and CPU of the whole process per call. Before, every call woke a worker or started one. Now [one comes at a time](boundary.md#work-that-takes-time). Medians of three processes each, in turns on a busy machine, 2026-12-30:
+
+| | Java 25, JNI | Bun FFI | Node FFI |
+|---|---:|---:|---:|
+| 8 callers, before | 9.4, CPU 80 | 5.5, CPU 18 | 5.5, CPU 18 |
+| 8 callers, now | 4.3, CPU 18 | 2.4, CPU 4 | 3.1, CPU 5 |
+| 1,000 at once (Java 2,000), before | 5.9, CPU 26 | 5.2, CPU 20 | 6.3, CPU 23 |
+| 1,000 at once (Java 2,000), now | 1.9, CPU 9 | 2.0, CPU 6 | 1.9, CPU 5 |
+
+One call after another costs JavaScript the same as before.
 
 ## What the hosts do
 

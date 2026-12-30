@@ -519,6 +519,23 @@ public final class Client {
     });
     answer.whenDone((value, failure) -> heard.countDown());
     until("somebody told the listeners", heard);
+    // A thread of Rust can tell them. Whatever a program looks up by name depends on this loader.
+    Thread here = Thread.currentThread();
+    ClassLoader own = here.getContextClassLoader();
+    here.setContextClassLoader(new ClassLoader(own) {});
+    try (Library other = open()) {
+      Shapes away = new Shapes(other);
+      for (int count = 0; count < 20; count++) {
+        AtomicReference<Object> loader = new AtomicReference<Object>();
+        // Long enough for the thread that waits to fall asleep.
+        Thread.sleep(2);
+        away.sameLater("c").onAnswer((value, failure) -> loader.set(Thread.currentThread().getContextClassLoader()));
+        until("somebody told the listener", () -> loader.get() != null);
+        same(here.getContextClassLoader(), loader.get());
+      }
+    } finally {
+      here.setContextClassLoader(own);
+    }
 
     says("stopped on purpose", fails(Effect.UNCERTAIN, () -> search.stopAfterStart().join()));
     try {

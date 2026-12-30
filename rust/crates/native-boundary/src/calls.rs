@@ -588,7 +588,13 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
         }
         NEXT_EVENT => {
             let port = self::port(port.as_ref())?;
-            if request.first() == Some(&1) {
+            if let Some((2, id)) = request.split_first() {
+                let id = id.first_chunk().map(|id| u32::from_le_bytes(*id));
+                port.take_brought(
+                    id.ok_or_else(|| refused("the request is incomplete"))?,
+                    reply,
+                );
+            } else if request.first() == Some(&1) {
                 // Asked for by a thread that its host may end. It must come back to notice that.
                 if !port.wait(request.get(1) == Some(&1))? {
                     reply.bytes(b"0");

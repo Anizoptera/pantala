@@ -169,6 +169,33 @@ impl Wake for Task {
     }
 }
 
+/// The worker to call once the queue is unlocked. Woken earlier it would only wait for the lock.
+#[cfg(not(target_family = "wasm"))]
+#[derive(Debug, PartialEq)]
+enum Called {
+    Nobody,
+    Idle,
+    New,
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl Called {
+    fn come(self) {
+        match self {
+            Self::Nobody => {}
+            Self::Idle => WAITING.notify_one(),
+            Self::New => {
+                let started = std::thread::Builder::new()
+                    .name("native-boundary".into())
+                    .spawn(serve);
+                if started.is_err() {
+                    worker_start_failed(&QUEUE);
+                }
+            }
+        }
+    }
+}
+
 struct Queue {
     waiting: VecDeque<Arc<Task>>,
     #[cfg(not(target_family = "wasm"))]
@@ -177,6 +204,10 @@ struct Queue {
     // Includes starts in flight. Reserve under the same lock as insertion so that
     // another failed start cannot refuse a call that still has a worker coming.
     threads: usize,
+    /// A worker was woken or started and has not looked at the queue yet. It calls the next one if
+    /// more is left. Waking one for every call made them fight over this lock.
+    #[cfg(not(target_family = "wasm"))]
+    coming: bool,
 }
 
 impl Queue {
@@ -187,20 +218,27 @@ impl Queue {
             idle: 0,
             #[cfg(not(target_family = "wasm"))]
             threads: 0,
+            #[cfg(not(target_family = "wasm"))]
+            coming: false,
         }
     }
 
+    /// Pick one more worker if something waits.
     #[cfg(not(target_family = "wasm"))]
-    fn reserve_worker(&mut self) -> bool {
-        if self.idle >= self.waiting.len() {
-            WAITING.notify_one();
-            return false;
+    fn call_worker(&mut self) -> Called {
+        if self.coming || self.waiting.is_empty() {
+            return Called::Nobody;
         }
-        if self.threads >= limit() {
-            return false;
-        }
-        self.threads += 1;
-        true
+        let called = if self.idle != 0 {
+            Called::Idle
+        } else if self.threads < limit() {
+            self.threads += 1;
+            Called::New
+        } else {
+            return Called::Nobody;
+        };
+        self.coming = true;
+        called
     }
 }
 
@@ -228,14 +266,10 @@ fn enqueue(task: Arc<Task>) {
     let mut queue = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
     queue.waiting.push_back(task);
     #[cfg(not(target_family = "wasm"))]
-    if queue.reserve_worker() {
+    {
+        let called = queue.call_worker();
         drop(queue);
-        let spawned = std::thread::Builder::new()
-            .name("native-boundary".into())
-            .spawn(serve);
-        if spawned.is_err() {
-            worker_start_failed(&QUEUE);
-        }
+        called.come();
     }
 }
 
@@ -243,6 +277,7 @@ fn enqueue(task: Arc<Task>) {
 fn worker_start_failed(pool: &Mutex<Queue>) {
     let mut queue = pool.lock().unwrap_or_else(PoisonError::into_inner);
     queue.threads -= 1;
+    queue.coming = false;
     // Workers never retire. Zero means no worker has ever polled these calls and
     // no other start can still take them. A later submission gets a fresh queue.
     if queue.threads != 0 {
@@ -267,15 +302,20 @@ fn limit() -> usize {
 #[cfg(not(target_family = "wasm"))]
 fn serve() {
     let mut queue = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
+    queue.coming = false;
     loop {
         if let Some(task) = queue.waiting.pop_front() {
+            // Before the work, because that can block.
+            let called = queue.call_worker();
             drop(queue);
+            called.come();
             task.run();
             queue = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
         } else {
             queue.idle += 1;
             queue = WAITING.wait(queue).unwrap_or_else(PoisonError::into_inner);
             queue.idle -= 1;
+            queue.coming = false;
         }
     }
 }
@@ -349,6 +389,31 @@ mod tests {
         assert_eq!(TURNS.with_borrow(VecDeque::len), 0);
     }
 
+    // Only one worker comes at a time. If it did not call the next one, calls that wait for each
+    // other would never all run.
+    #[test]
+    fn blocked_calls_do_not_hold_up_the_others() {
+        let together = Arc::new(std::sync::Barrier::new(4));
+        let (answers, received) = mpsc::channel();
+        for _ in 0..4 {
+            let (together, answers) = (together.clone(), answers.clone());
+            submit(Task::new(
+                Box::pin(async move {
+                    together.wait();
+                    (Ok(Outcome::Value), Reply::detached())
+                }),
+                Box::new(move |_| answers.send(()).unwrap()),
+                None,
+                false,
+                None,
+            ));
+        }
+        for _ in 0..4 {
+            let frozen = std::time::Duration::from_secs(20);
+            received.recv_timeout(frozen).expect("a call never ran");
+        }
+    }
+
     #[test]
     fn last_failed_start_answers_every_waiter_without_polling() {
         // Hold worker starts in flight without exhausting the machine's threads.
@@ -377,12 +442,14 @@ mod tests {
             );
             let mut queue = pool.lock().unwrap();
             queue.waiting.push_back(task);
-            assert!(queue.reserve_worker());
+            queue.call_worker()
         };
-        for id in 0..3 {
-            enqueue(id);
-        }
-        worker_start_failed(&pool);
+        // One worker is on its way, so nobody starts another for these.
+        let first = [Called::New, Called::Nobody, Called::Nobody];
+        assert_eq!([0, 1, 2].map(enqueue), first);
+        // It arrives and calls the next. That start fails, and the first still finds them.
+        pool.lock().unwrap().coming = false;
+        assert_eq!(pool.lock().unwrap().call_worker(), Called::New);
         worker_start_failed(&pool);
         assert_eq!(pool.lock().unwrap().waiting.len(), 3);
         assert!(received.try_recv().is_err());
@@ -394,11 +461,8 @@ mod tests {
             assert_eq!(outcome, Outcome::Refused as u8);
             assert!(String::from_utf8(reason).unwrap().contains("worker"));
         }
-        // A later pair of submissions can start again. One surviving worker
-        // must still find both requests after the other start fails.
-        enqueue(3);
-        enqueue(4);
-        worker_start_failed(&pool);
+        // Later submissions start again.
+        assert_eq!([3, 4].map(enqueue), [Called::New, Called::Nobody]);
         std::thread::spawn(move || {
             loop {
                 let Some(task) = pool.lock().unwrap().waiting.pop_front() else {

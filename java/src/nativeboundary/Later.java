@@ -53,8 +53,8 @@ public final class Later<T> implements Future<T> {
       try {
         listener.ended(value, failure);
       } catch (Throwable careless) {
-        // Its own mistake, reported like any that a thread does not catch. This thread has the
-        // answers of everybody else to bring.
+        // Its own mistake, reported like any that a thread does not catch. This thread has other
+        // work to do.
         Thread here = Thread.currentThread();
         here.getUncaughtExceptionHandler().uncaughtException(here, careless);
       }
@@ -64,7 +64,7 @@ public final class Later<T> implements Future<T> {
 
   /**
    * Run this when the call has ended, on the thread that brings the answer. It must return at once,
-   * because every other answer of the library waits behind it.
+   * because that thread belongs to Rust or brings the other answers of the library too.
    */
   public void onAnswer(Listener<? super T> listener) {
     synchronized (this) {
