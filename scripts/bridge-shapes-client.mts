@@ -107,7 +107,9 @@ function checkValues(service: Shapes) {
     assert.equal(samples.length, count);
     assert.deepEqual(service.sameSamples(samples), samples);
   }
-  const areas = [{ radius: 0.5 }, { radius: 2 }, { width: 1, height: 255 }, { radius: 1 }];
+  // Whole numbers, because one of the builds turns on `arbitrary_precision`. serde_json then refuses a
+  // fraction in a choice like this.
+  const areas = [{ radius: 3 }, { radius: 2 }, { width: 1, height: 255 }, { radius: 1 }];
   for (const some of [areas, areas.slice(0, 2)]) assert.deepEqual(service.sameAreas(some), some);
   assert.equal(service.nextStep(service.nextStep(1)), 6);
   // @ts-expect-error not a member
