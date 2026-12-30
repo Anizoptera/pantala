@@ -182,6 +182,54 @@ function errnoOf({ dlopen }: typeof import("bun:ffi")): readonly [clear: string,
   return ["int *place = ((int *(*)(void))" + place + ")(); *place = 0; ", "*place"];
 }
 
+/** Whether only a function from Bun's C compiler can make this call. */
+export const needsCompiler = ({ args, returns }: RawSignature, errno?: boolean): boolean =>
+  typeof Bun !== "undefined" && (errno === true || isStruct(returns) || args.some(isStruct));
+
+const compileNothing = `
+const { parentPort, workerData } = require("node:worker_threads");
+const symbols = { ready: { args: [], returns: "void" } };
+require("bun:ffi").cc({ source: workerData, flags: ["-nostdlib"], symbols });
+parentPort.postMessage(0);`;
+
+let compilerReady: Promise<void> | undefined;
+/**
+ * The first compilation of a process makes Bun run `xcrun` on macOS and wait 13 to 30 ms for the
+ * place of headers we never use. No option prevents that (read in Bun 1.5.0, `ffi_body.rs`), but the
+ * whole process remembers the answer, so let another thread ask first.
+ */
+export async function readyCompiler(): Promise<void> {
+  if (process.platform !== "darwin") return;
+  return (compilerReady ??= inFile("void ready(void) {}\n", (file, remove) => {
+    const { Worker } = process.getBuiltinModule("node:worker_threads");
+    return new Promise<void>((resolve) => {
+      const worker = new Worker(compileNothing, { eval: true, workerData: file });
+      // A failure costs nothing: the caller's own compilation then waits, or says what is wrong.
+      const done = () => (remove(), resolve());
+      worker.once("message", done);
+      worker.once("error", done);
+      worker.once("exit", done);
+    });
+  }));
+}
+
+/** Bun compiles only what lies in a file. */
+function inFile<T>(source: string, use: (file: string, remove: () => void) => T): T {
+  const { mkdtempSync, rmSync, writeFileSync } = process.getBuiltinModule("node:fs");
+  const { join } = process.getBuiltinModule("node:path");
+  const { tmpdir } = process.getBuiltinModule("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "native-boundary-c-"));
+  const remove = () => rmSync(dir, { recursive: true, force: true });
+  try {
+    const file = join(dir, "call.c");
+    writeFileSync(file, source);
+    return use(file, remove);
+  } catch (error) {
+    remove();
+    throw error;
+  }
+}
+
 /**
  * Bun passes no struct by value and gives no errno, but its C compiler can do both. With `saved` the
  * function also stores errno there, 0 if C did not set it.
@@ -291,13 +339,7 @@ function compiled(
           after +
           (answers ? "memmove(out, &r, sizeof r);" : "return r;");
   source += " }\n";
-  const { mkdtempSync, rmSync, writeFileSync } = process.getBuiltinModule("node:fs");
-  const { join } = process.getBuiltinModule("node:path");
-  const { tmpdir } = process.getBuiltinModule("node:os");
-  const dir = mkdtempSync(join(tmpdir(), "native-boundary-c-"));
-  try {
-    const file = join(dir, "call.c");
-    writeFileSync(file, source);
+  return inFile(source, (file, remove) => {
     const type = {
       args: [...args.map(bunType), ...(answers ? (["ptr"] as const) : [])],
       returns: answers ? "void" : bunType(returns),
@@ -307,6 +349,7 @@ function compiled(
       flags: ["-nostdlib"],
       symbols: { call: type },
     });
+    remove();
     // Bun 1.5.0 reads only the low half of a small integer here. The engine may store 7 as a fraction,
     // and C then gets 0. A function made from the address converts its arguments first.
     const { ptr } = symbols.call as unknown as { ptr?: number };
@@ -323,9 +366,7 @@ function compiled(
       // Collecting the compiled library would free its code.
       { symbols },
     );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 }
 
 function nodeType(type: RawType | Struct<object>) {

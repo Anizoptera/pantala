@@ -56,6 +56,7 @@ try {
   const idleClient = join(dir, "idle-client.mts");
   const shapes = join(dir, "shapes." + suffix);
   const cClient = join(dir, "c-client.mts");
+  const compilerClient = join(dir, "c-compiler-client.mts");
   const firstUse = join(dir, "first-use-client.mts");
   const wasmClient = join(dir, "wasm-client.mts");
   const workerClient = join(dir, "worker-client.mts");
@@ -80,6 +81,7 @@ try {
     copyFile("scripts/every-choice.mts", join(dir, "every-choice.mts")),
     copyFile("scripts/withheld-client.mts", withheldClient),
     copyFile("scripts/c-client.mts", cClient),
+    copyFile("scripts/c-compiler-client.mts", compilerClient),
     copyFile("scripts/first-use-client.mts", firstUse),
     copyFile("scripts/wasm-client.mts", wasmClient),
     copyFile("scripts/worker-client.mts", workerClient),
@@ -156,6 +158,8 @@ try {
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi --allow-read ${workerClient} FFI ${service}`,
     $`deno run ${isolated} --allow-read --allow-ffi ${workerClient} Node-API ${serviceAddon}`,
     $`bun ${cClient} ${shapes}`,
+    // Only there does the first compilation wait for another program.
+    ...(process.platform === "darwin" ? [$`bun ${compilerClient} ${shapes} ${dir}`] : []),
     $`node ${cClient} ${shapes}`,
     unused("bun").then((files) => $`bun ${firstUse} ${files}`),
     unused("node").then((files) => $`node ${firstUse} ${files}`),

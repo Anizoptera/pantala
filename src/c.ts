@@ -2,11 +2,18 @@ import { elementCount, isPromise, spanOf } from "./brands";
 import { cSpan } from "./c-arguments";
 import { hostBinding, unavailableBinding } from "./acquire";
 import type { Binding, Closable } from "native-boundary/binding";
-import { awayFromLoop, cHost } from "./c-hosts";
+import { awayFromLoop, cHost, needsCompiler, readyCompiler } from "./c-hosts";
 import type { RawFunction, RawSignature, RawType, RawValue } from "./c-hosts";
 import { withEffect } from "./explained";
 import { captureField, fromC, layout, load, sizeOf, toC } from "./layout";
-import { hasNativeLoader, library, nativeAccess, nodeFfi, prepareLibrary } from "./native";
+import {
+  checkFiles,
+  hasNativeLoader,
+  library,
+  nativeAccess,
+  nodeFfi,
+  prepareLibrary,
+} from "./native";
 import { closedByUsing, requireAccess, selfContained } from "./ownership";
 import type { NativeSymbols, OpenLibrary } from "./native";
 
@@ -727,12 +734,19 @@ export function cLibrary<const D extends CDeclarations>(
       }
     };
   }
-  return hostBinding<CLibrary<D>>(
-    "FFI",
-    acquire,
-    (methods) => methods as never,
-    nativeAccess(opener, away.length > 0),
-  );
+  const access = nativeAccess(opener, away.length > 0);
+  const compiles = plan.some((it) => it.wanted && needsCompiler(it.signature, it.wanted.errno));
+  return hostBinding<CLibrary<D>>("FFI", acquire, (methods) => methods as never, {
+    ...access,
+    ...(compiles && {
+      async checkAsync() {
+        const blocked = await checkFiles(access.check);
+        // Without it the compilation while opening waits, or says what is wrong.
+        if (blocked === undefined) await readyCompiler().catch(() => {});
+        return blocked;
+      },
+    }),
+  });
 }
 
 async function laterAnswer(finish: Finish | undefined, result: Promise<unknown>) {

@@ -217,6 +217,7 @@ Reads above 1,024 rows gained nothing more. Part of the gain is that an item whi
 **C**
 
 - A function from `cc` in Bun 1.5.0 reads only the low 32 bits of an `i32` or a smaller integer. The engine may store 7 as a fraction, and C then gets 0. A `u32` of 3,000,000,000 arrived as 3,221,225,472. Functions from `dlopen` and `CFunction` convert first and are right, so compiled ones are called through `CFunction`.
+- **The first compilation of a process on macOS waits for `xcrun`,** 13 to 17 ms on a quiet run and 30 on a busy one. Bun asks it for the place of the headers whatever the options say, and then remembers the answer for all threads. A thread that compiles an empty function first leaves the caller 0.5 to 0.7 ms per function. The longest gap fell to 2.2 to 3.7 ms, read 2026-12-30.
 - The same compiler needs a C library and its headers unless told otherwise, and the images `oven/bun:1.5.0-slim` and `-alpine` have neither. On x64 it cuts an address written as a constant to 32 bits when it stores there.
 - On Apple silicon C takes the arguments after `...` from the stack and every host passes them in registers. `ioctl` and `fcntl` declared without the marker then report success and write their answer to an unrelated address.
 - Bun moves a small typed array when something first asks for its buffer. C that got the address before writes into memory nobody reads.
