@@ -6,6 +6,7 @@ import com.sun.jna.CallbackThreadInitializer;
 import com.sun.jna.Function;
 import com.sun.jna.Native;
 import com.sun.jna.NativeLibrary;
+import com.sun.jna.Platform;
 import com.sun.jna.Pointer;
 import java.nio.ByteBuffer;
 
@@ -16,18 +17,25 @@ final class JnaCarrier extends Carrier {
     void invoke(int slot, int length);
   }
 
+  private static final boolean ANDROID = Platform.isAndroid();
+
   /** JNA frees the C function with this object, and Rust may call it as long as the program runs. */
   private static final Invoke INVOKE =
       new Invoke() {
         @Override
         public void invoke(int slot, int length) {
+          if (ANDROID) Native.detach(false);
           Functions.invoke(slot, length);
         }
       };
 
   static {
     // Otherwise JNA makes a thread of Rust known to Java and forgets it again around every call.
-    Native.setCallbackThreadInitializer(INVOKE, new CallbackThreadInitializer(true, false));
+    // Android 6 cannot load the class that JNA hands these settings over in, and ends the program.
+    // There `invoke` asks to stay known. Only a daemon lets a program end, and Android ends apps itself.
+    if (!ANDROID) {
+      Native.setCallbackThreadInitializer(INVOKE, new CallbackThreadInitializer(true, false));
+    }
   }
 
   private final Function entry;
