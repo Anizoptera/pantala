@@ -57,7 +57,8 @@ fn leave(home: &Path, class_path: &str) -> Result<(), String> {
 }
 
 /// A thread can call Java for the last time while it ends, as a buffer of its log does when it writes
-/// out what is left. It hears that this is too late, and the program goes on.
+/// out what is left. Systems clear a thread in different orders, so Java answers or the thread hears that
+/// this is too late. The program goes on either way.
 fn ends_with_a_call(ending: Arc<Translator>) -> Result<(), String> {
     struct Buffer(
         Arc<Translator>,
@@ -71,14 +72,16 @@ fn ends_with_a_call(ending: Arc<Translator>) -> Result<(), String> {
     thread_local!(static BUFFER: RefCell<Option<Buffer>> = const { RefCell::new(None) });
     let (sender, last) = mpsc::channel();
     thread::spawn(move || {
-        // Dropped after everything the first call leaves with this thread.
+        // Made first, so most systems drop it after everything a call leaves with this thread.
         BUFFER.set(Some(Buffer(ending.clone(), sender)));
         assert_eq!(ending.call(("on".into(), 1)).as_deref().ok(), Some("ON"));
     })
     .join()
     .map_err(|_| "the thread failed")?;
-    let refused = last.recv().map_err(|error| error.to_string())?;
-    assert!(refused.is_err_and(|why| why.to_string().contains("ending")));
+    match last.recv().map_err(|error| error.to_string())? {
+        Ok(answer) => assert_eq!(answer, "LAST"),
+        Err(refused) => assert!(refused.to_string().contains("ending"), "{refused}"),
+    }
     Ok(())
 }
 

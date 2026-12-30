@@ -189,9 +189,24 @@ A reference shows what callers need. It never makes its interface a requirement.
 A freed pointer or a race can still give the right answer, so tests alone do not show one.
 
 - `bun run check:memory` runs the Rust unit tests in Miri with four orders of threads. One test is left out: it reads every damaged request, takes minutes there, and its module has no `unsafe`.
-- Miri has no Bun, Node.js or Java. For those, build the example with nightly, `-Zbuild-std` and `-Zsanitizer=address` or `-Zsanitizer=thread`, add `-Cllvm-args=-asan-globals=0` for the first or the addon does not link on a Mac, and start the host with that toolchain's runtime from `lib/rustlib/<target>/lib` in `DYLD_INSERT_LIBRARIES`. The hosts use some signals themselves, so set `handle_segv=0:handle_sigbus=0` in `ASAN_OPTIONS` and `TSAN_OPTIONS`, with `detect_leaks=0:use_sigaltstack=0:detect_container_overflow=0` for the first and `report_thread_leaks=0` for the second, which otherwise stops at an idle thread of Tokio in the example. First plant a freed pointer and an unlocked counter and see both reported.
+- Miri has no Bun, Node.js or Java. For those, build the example with nightly, `-Zbuild-std` and `-Zsanitizer=address` or `-Zsanitizer=thread`, add `-Cllvm-args=-asan-globals=0` for the first or the addon does not link on a Mac, and start the host with that toolchain's runtime from `lib/rustlib/<target>/lib` in `DYLD_INSERT_LIBRARIES`. The hosts use some signals themselves, so set `handle_segv=0:handle_sigbus=0` in `ASAN_OPTIONS` and `TSAN_OPTIONS`, with `detect_leaks=0:use_sigaltstack=0:detect_container_overflow=0` for the first and `report_thread_leaks=0` for the second, which otherwise stops at an idle thread of Tokio in the example. First plant a freed pointer and an unlocked counter and see both reported. Read the output, because Bun ends with 0 after a report of `tsan`.
 
-Seen on macOS for ARM with `asan`: the service client and the worker client in Bun and Node.js, the Java client through JNI on Java 17, JNA on 21 and `java.lang.foreign` on 25, and Rust starting Java 25. With `tsan`: both JavaScript clients in Node.js. Neither reported a fault of the library. Java 17 cannot start inside a program built with `asan`, which takes the addresses it wants. Deno, Linux, Windows and Android were not run this way.
+Neither tool reported a fault of the library in these runs of the service, worker and Java clients:
+
+| System | `address` | `thread` |
+| --- | --- | --- |
+| macOS, ARM | Bun, Node.js, Deno, Java 17 JNI, 21 JNA and 25 `java.lang.foreign`, Rust starting Java 25 | Bun, Node.js, Deno |
+| Linux, ARM | Bun, Node.js, Deno, Java 25 by all three routes | Node.js, Deno, and Bun as below |
+| Windows, x64 | Bun, Node.js, Deno, Java 21 JNI and JNA | No such tool |
+| Android 11 | JNI and JNA | Not run |
+
+What stops a run there without a fault of the library:
+
+- **Linux** preloads `libasan.so.8` or `libtsan.so.2` of GCC. The second needs `setarch -R` and `ignore_noninstrumented_modules=1`, or it reports the locks of the hosts as races.
+- **Bun on Linux.** `tsan` often stops it while it ends any worker, also without this library, so repeat the worker client. `asan` rejects its signal stack at the first panic, also from five lines of C. Preload an empty `__asan_handle_no_return` and set `verify_asan_link_order=0`.
+- **Windows** needs the MSVC target, the runtime from the ASAN part of Visual Studio, `-Zexternal-clangrt` and that runtime beside the library. Frames grow, so Deno needs a larger stack than its 4 MB.
+- **Android.** Java itself dies under `asan` on Android 12 and 17. Rust brings its own unwinder there and clears frames `asan` still marks, so add `-Cllvm-args=-asan-stack=0`. That leaves the heap checks.
+- **Java 17 on macOS** cannot start inside a program built with `asan`, which takes the addresses it wants.
 
 ## Before you call something covered
 

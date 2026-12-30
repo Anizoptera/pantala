@@ -37,8 +37,8 @@ impl<Arguments: Serialize, Value: DeserializeOwned> Callback<Arguments, Value> {
     /// on one of Rust, for as long as the exported function goes on.
     ///
     /// # Errors
-    /// Fails when the function throws, returns a promise or answers with another type, and in a
-    /// destructor that runs while its thread ends.
+    /// Fails when the function throws, returns a promise or answers with another type, and
+    /// sometimes in a destructor that runs while its thread ends.
     pub fn call(&self, arguments: Arguments) -> Result<Value, CallbackFailed> {
         let arguments = write(&self.port, &arguments)?;
         read(&self.port, self.port.call_now(self.slot, arguments))

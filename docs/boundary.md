@@ -118,7 +118,7 @@ Only `Carrier` knows how a call reaches Rust: a number, a request, room for the 
 - **Types.** The tree says what JSON holds: records, choices with serde's tagging, lists and widths. TypeScript keeps its own printer, because it prints generic types and what the author wrote in `ts(type)`, while a reader in Java needs each filling with its fields. Both ask the same functions for serde's rules.
 - **One Java object per Rust object.** Two would close one number twice.
 - **Shrinking.** R8 moves classes to other packages. Whatever is found by name needs a rule in `java/META-INF` and may not rely on sharing a package. Only the shrunk run of `check:android` can show it.
-- **A Rust thread that calls Java** stays attached until it ends, as a daemon. Attaching takes far longer than a call, and Android ends the program if a thread ends attached. Something the thread keeps can be dropped after that and still call. It gets an error, because nothing would detach the thread again.
+- **A Rust thread that calls Java** stays attached until it ends, as a daemon. Attaching takes far longer than a call, and Android ends the program if a thread ends attached. Something the thread keeps can be dropped after that and still call. It gets an error, because nothing would detach the thread again. The GNU build for Windows drops it earlier, and Java still answers.
 
 ## Refuse, never guess
 
