@@ -6,7 +6,6 @@ Take the first open task. The order follows [what comes first](HLD.md). Finished
 
 ## 1. Rust through Bun FFI
 
-- [ ] **Bring Service to the current library.** It calls Rust through Bun FFI all day and pins a revision hundreds of commits old, so its users have none of the fixes since. Follow "Upgrade the service" in `.private/consumers.md`. Done when its own checks pass and its ordinary command answers through the new library.
 - [ ] **Check the oldest versions we promise.** The [README](README.md) names an oldest Bun, Node.js and Deno, but the checks run only the pinned ones, so a break there reaches callers unseen. Done when one command runs the installed clients on each oldest version and a feature missing there fails it.
 - [ ] **Decide whether text can cross faster on Bun.** Text crosses only as UTF-8, and the recovering parser asks for ASCII and UTF-16 without a conversion. Measure whole calls with short and long text of both kinds. Build it if it is faster, else put the figures in [measurements](docs/measurements.md#how-answers-cross).
 

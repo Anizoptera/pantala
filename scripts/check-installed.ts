@@ -57,7 +57,12 @@ try {
   const permissions = join(dir, "worker-permission.mts");
   const idleClient = join(dir, "idle-client.mts");
   const shapes = join(dir, "shapes." + suffix);
+  const shapesOnce = ["worker", "later"].map((use) => join(dir, `shapes-${use}.${suffix}`));
   const cClient = join(dir, "c-client.mts");
+  // A Deno worker reads what it imports. The library itself stays unreadable, as many programs run.
+  const scriptsOnly = ["c-client.mts", "deepest.mts", "until.mts", "node_modules"]
+    .map((entry) => join(dir, entry))
+    .join(",");
   const compilerClient = join(dir, "c-compiler-client.mts");
   const firstUse = join(dir, "first-use-client.mts");
   const wasmClient = join(dir, "wasm-client.mts");
@@ -92,7 +97,9 @@ try {
     copyFile("scripts/blood-client.mts", bloodClient),
     copyFile("scripts/blood-module-client.mts", join(dir, "blood-module-client.mts")),
     copyFile("scripts/browser-client.mts", join(dir, "browser-client.mts")),
-    $`${cc} -shared -fPIC -O1 -Wall -Werror scripts/shapes.c -o ${shapes}`,
+    $`${cc} -shared -fPIC -O1 -Wall -Werror scripts/shapes.c -o ${shapes}`.then(() =>
+      Promise.all(shapesOnce.map((copy) => copyFile(shapes, copy))),
+    ),
     // Each host runs the service client with both Wasm targets below.
     // One Cargo call at a time, or each waits for the other's build lock.
     (async () => {
@@ -169,17 +176,17 @@ try {
     $`bun ${spentClient} Wasm ${serviceWasm}`,
     $`node ${spentClient} Wasm ${serviceWasm}`.quiet(),
     $`deno run ${isolated} --allow-read ${spentClient} Wasm ${serviceWasm}`,
-    $`bun ${cClient} ${shapes}`,
+    $`bun ${cClient} ${shapes} ${shapesOnce}`,
     // Only there does the first compilation wait for another program.
     ...(process.platform === "darwin" ? [$`bun ${compilerClient} ${shapes} ${dir}`] : []),
-    $`node ${cClient} ${shapes}`,
+    $`node ${cClient} ${shapes} ${shapesOnce}`,
     unused("bun").then((files) => $`bun ${firstUse} ${files}`),
     unused("node").then((files) => $`node ${firstUse} ${files}`),
     unused("deno").then(
       (files) => $`deno run ${isolated} --allow-ffi --allow-read ${firstUse} ${files}`,
     ),
     // C needs a pointer to call JavaScript, which Deno grants only for every library.
-    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi ${cClient} ${shapes}`,
+    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi --allow-read=${scriptsOnly} ${cClient} ${shapes} ${shapesOnce}`,
     // Printed, because it names what a machine could not run.
     $`bun ${bloodClient} ${bloodLibrary} ${shapes} ${bloodModule}`
       .text()

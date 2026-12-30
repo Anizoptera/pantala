@@ -166,6 +166,13 @@ int32_t slow_fill(uint8_t *bytes, size_t length, uint8_t with) {
   return (int32_t)length;
 }
 
+// Many libraries tidy up this way when a thread ends, which is after a host closed them.
+static pthread_key_t tidy_up;
+static void tidied(void *left) { (void)left; }
+_Bool tidy_up_later(void) {
+  return !pthread_key_create(&tidy_up, tidied) && !pthread_setspecific(tidy_up, &tidy_up);
+}
+
 // One place, read as an integer or as a double.
 union either {
   int64_t whole;

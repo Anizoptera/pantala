@@ -161,7 +161,7 @@ async function checkBothBuilds(library: string, module: Uint8Array) {
 }
 
 // A worker has its own record and ends without taking the process with it.
-if (isMainThread && !("Deno" in globalThis)) {
+if (isMainThread) {
   const code = await new Promise<number>((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), { argv: [file, notBlood, moduleFile] });
     worker.on("error", reject);

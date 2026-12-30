@@ -1,6 +1,7 @@
 // Runs on each host against scripts/shapes.c and the system's own C library.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { isMainThread, Worker } from "node:worker_threads";
 import { cachedBinding, openService } from "native-boundary/binding";
 import {
   addressOf,
@@ -17,8 +18,9 @@ import { until } from "./until.mts";
 // A host can end quietly while something is still awaited. Only the last line clears this.
 process.exitCode = 1;
 
-const [file] = process.argv.slice(2);
-assert(file);
+// The copies are for threads that end. A library this thread holds open stays loaded anyway.
+const [file, forWorker, forLater] = process.argv.slice(2);
+assert(file && forWorker && forLater);
 const platform: string = process.platform;
 const host =
   "Deno" in globalThis ? "deno" : typeof process.versions.bun === "string" ? "bun" : "node";
@@ -27,6 +29,23 @@ async function open<T extends object>(binding: Parameters<typeof openService<T>>
   if (!opened.ok) throw new AggregateError(opened.error.causes, opened.error.message);
   return opened.value;
 }
+
+const tidyUp = { args: [], returns: "bool" } as const;
+if (!isMainThread) {
+  const ending = await open(cLibrary(forWorker, { tidy_up_later: tidyUp }));
+  assert(ending.tidy_up_later());
+  ending.close();
+  process.exit(0);
+}
+const ended = await new Promise<number>((resolve, reject) => {
+  const worker = new Worker(new URL(import.meta.url), { argv: process.argv.slice(2) });
+  worker.on("error", reject);
+  worker.on("exit", resolve);
+});
+assert.equal(ended, 0);
+const away = await open(cLibrary(forLater, { tidy_up_later: { ...tidyUp, later: true } }));
+assert(await away.tidy_up_later());
+away.close();
 
 const pointFields = { x: "f64", y: "i32" } as const;
 const Point = struct(pointFields);

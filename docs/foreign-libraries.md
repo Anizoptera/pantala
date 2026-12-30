@@ -17,6 +17,8 @@ The methods are typed from the declarations. **The declarations must match the l
 - **Variables.** `{ data: type }` reads the value on every call. `{ data: "address" }` gives its place.
 - **Memory.** `copyMemory` and `viewMemory` read what an address points to, `addressOf` gives the address of a buffer and `cFunctionAt` calls a function pointer. You have to know that the memory is still valid.
 
+- **Closing.** `close()` ends this binding. A library opened on a worker, or one with `later` calls, stays in memory until the process ends, so opening its path again gives the same code and the same variables. Unloaded, it could crash the process when that thread ends. On Windows the host still unloads it.
+
 ### Functions and callbacks
 
 - **Variadic functions.** Write `"..."` where the C declaration has it, then what this call passes: `fcntl: { args: ["i32", "i32", "...", "bytes"], returns: "i32" }`. Without the marker C reads the wrong memory on Apple silicon and reports no error. After it only integers, pointers, text and buffers can follow. A float or a struct is refused, and on Windows for ARM so is a float before it.

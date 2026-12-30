@@ -4,7 +4,7 @@ import type { Field, Scalar, Struct } from "./c";
 import { withEffect } from "./explained";
 import { sizeOf } from "./layout";
 import type { NativeSymbols } from "./native";
-import { bunFfi, nodeFfi, workerAllowed } from "./native";
+import { bunFfi, library as opener, nodeFfi, workerAllowed } from "./native";
 
 /**
  * What crosses, in names every host shares. A pointer is passed as `u64` and a bool as `u8`, which
@@ -52,6 +52,37 @@ type Host = {
 
 const isStruct = (type: RawType | Struct<object>): type is Struct<object> =>
   typeof type !== "string";
+
+const pinned = new Set<string>();
+/**
+ * Keep the code of a library until the process ends. A library can leave a function to run when a
+ * thread ends, and a host unloads the library of a worker before that. Linux then ends the process.
+ */
+export function neverUnload(file: string) {
+  if (process.platform === "win32" || pinned.has(file)) return;
+  const lazyAndForGood = 1 | (process.platform === "darwin" ? 0x80 : 0x1000);
+  const signature = cHost().signature({ args: ["view", "i32"], returns: "u64" }, false);
+  // Asked through the library itself, the loader needs no grant for another file. Before glibc 2.34
+  // it has a file of its own, which not every library names.
+  for (const place of [file, "libdl.so.2"]) {
+    let loader;
+    try {
+      loader = opener(place, { dlopen: signature }, true).acquire();
+    } catch {
+      continue;
+    }
+    const { dlopen } = loader.exports as { dlopen: RawFunction };
+    dlopen(new TextEncoder().encode(file + "\0"), lazyAndForGood);
+    loader.release();
+    pinned.add(file);
+    return;
+  }
+}
+
+/** Deno calls a web worker the main thread, and only that worker has the other name. */
+export const onWorker = () =>
+  "WorkerGlobalScope" in globalThis ||
+  !process.getBuiltinModule("node:worker_threads").isMainThread;
 
 let known: Host | undefined;
 export function cHost(): Host {
@@ -420,7 +451,6 @@ function nodeHost(): Host {
 
 type DenoPointer = { readonly __pointer: never } | null;
 interface DenoFfi {
-  dlopen(file: string, symbols: object): { symbols: { dlopen: RawFunction } };
   UnsafePointer: {
     of(view: Uint8Array): DenoPointer;
     value(pointer: DenoPointer): bigint;
@@ -445,15 +475,7 @@ interface DenoCallback {
 function denoHost(): Host {
   const deno = Reflect.get(globalThis, "Deno") as DenoFfi;
   // Deno unloads every library when it exits, even while a thread of that library still returns from
-  // our callback. Ask the system loader to keep the code.
-  function neverUnload(file: string) {
-    if (process.platform === "win32") return;
-    const apple = process.platform === "darwin";
-    const { symbols } = deno.dlopen(apple ? "libSystem.B.dylib" : "libc.so.6", {
-      dlopen: { parameters: ["buffer", "i32"], result: "pointer" },
-    });
-    symbols.dlopen(new TextEncoder().encode(file + "\0"), 1 | (apple ? 0x80 : 0x1000));
-  }
+  // our callback.
   const files = new Set<string>();
   let anyFile = false;
   const flat = (field: Field): unknown[] => {

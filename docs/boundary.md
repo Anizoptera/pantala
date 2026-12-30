@@ -78,7 +78,8 @@ A loader's own error can name private paths. It stays in `error.causes`, and the
 
 ## Who owns what
 
-- **The library** stays loaded once its own threads run. A host unloads libraries when a worker ends, and a thread that wakes up afterwards would continue in code that is gone.
+- **A Rust service** stays loaded once its own threads run. A host unloads libraries when a worker ends, and a thread that wakes up afterwards would continue in code that is gone.
+- **A C or Blood library** stays loaded once a thread that can end before the process has entered it: a worker, or the one that makes `later` calls. Such a library can leave a function to run when that thread ends, as Blood does. The loader does not know of it, and on Linux the process then dies on all three hosts, also where nobody closed the library. Ask for the loader through the library itself, because Deno may allow that file alone.
 - **A service** refuses new calls, answers accepted ones and drops the objects. The generated service counts admissions through both the service and its objects. Let it start closing immediately. Waiting for promises on the outer view first would leave detached methods usable during shutdown.
 - **A Wasm opening** owns its instance, projection and release hook together. The reusable binding holds the compiled module and supplied imports. An imported memory can therefore outlive every opening.
 - **Service lifetime.** One phase per instance controls admission, dispatch and cached reuse. Open accepts calls. Closing drains admitted work. Stopped rejects submitted calls as uncertain and queued calls before entry. Any Wasm trap must notify the service immediately, even in a direct call. A pending callback may never wake it again.

@@ -2,7 +2,14 @@ import { elementCount, isPromise, spanOf } from "./brands";
 import { cSpan } from "./c-arguments";
 import { hostBinding, unavailableBinding } from "./acquire";
 import type { Binding, Closable } from "native-boundary/binding";
-import { awayFromLoop, cHost, needsCompiler, readyCompiler } from "./c-hosts";
+import {
+  awayFromLoop,
+  cHost,
+  needsCompiler,
+  neverUnload,
+  onWorker,
+  readyCompiler,
+} from "./c-hosts";
 import type { RawFunction, RawSignature, RawType, RawValue } from "./c-hosts";
 import { withEffect } from "./explained";
 import { captureField, fromC, layout, load, sizeOf, toC } from "./layout";
@@ -621,6 +628,8 @@ export function cLibrary<const D extends CDeclarations>(
   function prepareMethods(handle: OpenLibrary) {
     const opened = { ...handle, file };
     host.opened?.(file);
+    // Either way a thread enters the library that can end long before the process does.
+    if (onWorker() || plan.some((it) => it.wanted?.later)) neverUnload(file);
     const functions = opened.exports as Record<string, RawFunction>;
     const worker = away.length ? awayFromLoop(file, away) : undefined;
     const kept: { close(): void }[] = [];
