@@ -92,7 +92,7 @@ impl<Value, Error> Fallible for Result<Value, Error> {
 use wire::RESERVE;
 use wire::{
     ANSWER, ANSWERED, BESIDE, CALL_BITS, CANCEL, CLOSE_PORT, COLLECT, CONNECT, NAMES, NEXT_EVENT,
-    OPEN_PORT, PACKED, PROTOCOL, RELEASE_OBJECT, STAY, TYPES, WHY_NAN,
+    OPEN_PORT, PACKED, PROTOCOL, RELEASE_OBJECT, STACK, STAY, TYPES, WHY_NAN,
 };
 
 mod by_caller;
@@ -107,7 +107,7 @@ mod odd_numbers;
 mod packed;
 mod pool;
 mod port;
-#[cfg(windows)]
+#[cfg(not(target_family = "wasm"))]
 mod stack;
 mod stream;
 mod wire;
@@ -806,6 +806,10 @@ pub unsafe fn answer(
         // The caller adds its own protocol to the types it was generated with.
         return contained(|| Ok((served.types)() + f64::from(PROTOCOL))).unwrap_or(f64::NAN);
     }
+    #[cfg(not(target_family = "wasm"))]
+    if call == STACK {
+        return stack::left();
+    }
     // SAFETY: the caller promised both spans. Uninitialized bytes are allowed in the reply.
     let (request, buffer) = unsafe {
         (
@@ -826,7 +830,7 @@ pub unsafe fn answer(
     // A panic must not unwind into the host. State it left behind belongs to the producer.
     let result = contained(|| {
         drop(HELD.take());
-        if call >= WHY_NAN {
+        if call >= STACK {
             return serve(call, id, request, &mut reply);
         }
         let port = if id == 0 { None } else { port::find(id) };

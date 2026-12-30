@@ -19,6 +19,11 @@ public abstract class Carrier {
   /** Where the memory of a direct buffer starts. */
   public abstract long address(ByteBuffer direct);
 
+  /** Whether the program ends when the stack has no room for a function that Rust calls. */
+  boolean callbackCanKill() {
+    return false;
+  }
+
   /** A C function that runs {@code static void invoke(int, int)} of this class. */
   public abstract long invoker(Class<?> functions);
 }

@@ -6,6 +6,7 @@ import { awayFromLoop, cHost, needsCompiler, readyCompiler } from "./c-hosts";
 import type { RawFunction, RawSignature, RawType, RawValue } from "./c-hosts";
 import { withEffect } from "./explained";
 import { captureField, fromC, layout, load, sizeOf, toC } from "./layout";
+import { requireStack } from "./stack";
 import {
   checkFiles,
   hasNativeLoader,
@@ -700,7 +701,9 @@ export function cLibrary<const D extends CDeclarations>(
     // Reading a struct can run caller getters. Refuse before transferring
     // any callbacks if one withdrew the file grant during conversion.
     const recheck = prepared.types.some(isStruct) && opener.authorize;
+    const callsBack = prepared.types.some(isCallback);
     return (...args: unknown[]) => {
+      if (callsBack) requireStack(true);
       if (canSubmit && !canSubmit())
         return Promise.reject(
           withEffect(

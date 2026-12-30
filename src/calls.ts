@@ -40,6 +40,7 @@ import {
   RELEASE_OBJECT,
   STAY,
   STOPPED,
+  STACK,
   WHY_NAN,
   WITHDRAWN,
   address,
@@ -50,6 +51,7 @@ import { withEffect } from "./explained";
 import { rollBack } from "./release";
 import { closedByUsing, requireAccess, serviceState } from "./ownership";
 import type { ServiceState } from "./ownership";
+import { requireStack, stackGuard } from "./stack";
 import type { Withdrawal } from "./withdrawal";
 
 // Successful acknowledgements and empty polls carry no lane memory.
@@ -216,6 +218,12 @@ export function openService<T extends object>(
     if (keeping) host?.poke?.();
   }
   let connected = false;
+  const stackIsLeft = stackGuard(() => lane().enter(portCall(0, STACK), 0));
+  function requireRoom(lends: boolean) {
+    // A module without room for the question would trap and stop.
+    if (host?.poke) requireStack(lends);
+    else stackIsLeft();
+  }
   function connect(name: string) {
     if (connected || !host?.invoke) return;
     let invoker: bigint;
@@ -363,8 +371,9 @@ export function openService<T extends object>(
         const id = object.#id;
         if (id === undefined) return;
         object.#id = undefined;
-        registry.unregister(object);
         releaseObject(id);
+        // Last, so that the collector still lets go of it where the stack ended before Rust heard.
+        registry.unregister(object);
       }
       static bound(object: Kept, at: number, bind: (object: Kept) => Function) {
         return ((object.#methods ??= [])[at] ??= bind(object));
@@ -399,6 +408,7 @@ export function openService<T extends object>(
     const singles = takesSingles(form);
     return (...args: unknown[]) => {
       requireOpen();
+      if (lends) requireRoom(true);
       const object = identify?.();
       const current = lane();
       const outer = thrown;
@@ -438,13 +448,16 @@ export function openService<T extends object>(
       } catch (error) {
         throw withEffect(error, entered ? "uncertain" : "none");
       } finally {
+        // The stack can be spent here, and then a call would skip the rest. An ordinary one makes
+        // none, and one that lent something was sure of its stack before it began.
         depth--;
         // A trap ends every enclosing call, even if JS catches it and
         // returns a value. Release its cause with the outermost frame.
-        if (!depth || !stopped()) thrown = outer;
-        lent.reclaim(given, ran);
-        lookAfterwards();
-        ended();
+        if (!depth || state.phase !== "stopped") thrown = outer;
+        if (given) lent.reclaim(given, ran);
+        if (accepted > 1 || (!awake && state.phase === "open")) accepted--;
+        else ended();
+        if (keeping) lookAfterwards();
       }
     };
   }
@@ -563,6 +576,7 @@ export function openService<T extends object>(
     const reserve = form.unlimited ? undefined : part.reserve;
     // Reject instead of throwing, so a caller handles every failure in one place.
     return async (...args: unknown[]) => {
+      if (state.phase === "open") requireRoom(false);
       const source =
         args.length === position + 1 ? (args.pop() as AbortSignal | undefined) : undefined;
       let signal: Withdrawal | undefined;
@@ -890,6 +904,7 @@ export function openService<T extends object>(
   // The caller and the event source can both end this service. The
   // last admission owns shutdown if either requests it while busy.
   function release() {
+    if (state.phase === "open") requireRoom(false);
     for (const reach of reaches.values()) closeReach(reach);
     if (state.phase !== "open") return;
     state.phase = "closing";

@@ -52,6 +52,7 @@ try {
   const serviceWasm = join(dir, "service.wasm");
   const serviceWasi = join(dir, "service-wasi.wasm");
   const serviceClient = join(dir, "service-client.mts");
+  const spentClient = join(dir, "spent-client.mts");
   const permissions = join(dir, "worker-permission.mts");
   const idleClient = join(dir, "idle-client.mts");
   const shapes = join(dir, "shapes." + suffix);
@@ -76,6 +77,8 @@ try {
     copyFile("scripts/bridge-shapes-client.mts", join(dir, "bridge-shapes-client.mts")),
     copyFile("scripts/bridge-shapes-kept.mts", join(dir, "bridge-shapes-kept.mts")),
     copyFile("scripts/until.mts", join(dir, "until.mts")),
+    copyFile("scripts/deepest.mts", join(dir, "deepest.mts")),
+    copyFile("scripts/spent-client.mts", spentClient),
     copyFile("scripts/every-value.mts", join(dir, "every-value.mts")),
     copyFile("scripts/every-ending.mts", join(dir, "every-ending.mts")),
     copyFile("scripts/every-choice.mts", join(dir, "every-choice.mts")),
@@ -157,6 +160,12 @@ try {
     $`node ${workerClient} Node-API ${serviceAddon}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi --allow-read ${workerClient} FFI ${service}`,
     $`deno run ${isolated} --allow-read --allow-ffi ${workerClient} Node-API ${serviceAddon}`,
+    $`bun ${spentClient} FFI ${service}`,
+    $`bun ${spentClient} Node-API ${serviceAddon}`,
+    // Node prints each promise it could not track without stack.
+    $`node ${spentClient} FFI ${service}`.quiet(),
+    $`node ${spentClient} Node-API ${serviceAddon}`.quiet(),
+    $`deno run ${isolated} --allow-read --allow-ffi ${spentClient} FFI ${service}`,
     $`bun ${cClient} ${shapes}`,
     // Only there does the first compilation wait for another program.
     ...(process.platform === "darwin" ? [$`bun ${compilerClient} ${shapes} ${dir}`] : []),

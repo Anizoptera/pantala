@@ -47,8 +47,10 @@ public final class Service {
 
   /** Call a function that answers at once. */
   public <T> T call(Call<T> call, Object... arguments) {
-    int place = library.enter();
+    if (call.lends) library.requireStack();
+    // First, because from `enter` on the library waits for this call, and the stack can end in here.
     Room room = Room.take(carrier);
+    room.place = library.enter();
     Lending lending = null;
     boolean entered = false;
     boolean ran = false;
@@ -72,10 +74,21 @@ public final class Service {
           entered ? Effect.UNCERTAIN : Effect.NONE,
           failure);
     } finally {
-      if (lending != null) lending.reclaim(ran);
-      room.writer.giveUses();
+      boolean settled = false;
+      try {
+        if (lending != null) lending.reclaim(ran);
+        room.settle(library);
+        settled = true;
+      } finally {
+        // Storing needs no stack, and a guard would take half as long as a small call.
+        if (!settled)
+          synchronized (library) {
+            room.next = library.untidy;
+            library.untidy = room;
+          }
+      }
+      library.shutIfLast();
       room.give();
-      library.leave(place);
     }
   }
 
@@ -214,6 +227,7 @@ public final class Service {
 
   /** Call an {@code async fn}. Every failure arrives in the answer, so there is one place for it. */
   public <T> Later<T> start(Call<T> call, Object... arguments) {
+    library.requireStack();
     Pending<T> pending;
     try {
       pending = new Pending<T>(this, call);
@@ -263,9 +277,10 @@ public final class Service {
     Pending(Service service, Call<T> call) {
       this.service = service;
       this.call = call;
-      place = service.library.enter();
       later = new Later<T>(service.library.executor);
       later.cancel = this;
+      // Last, because from here the library waits for this call.
+      place = service.library.enter();
     }
 
     boolean endsItself() {

@@ -27,6 +27,7 @@ public abstract class RustObject implements AutoCloseable {
   /** Calls that already started finish. Closing again changes nothing. */
   @Override
   public void close() {
+    hold.library.requireStack();
     hold.close();
   }
 
@@ -63,7 +64,12 @@ public abstract class RustObject implements AutoCloseable {
     }
 
     void give() {
-      if (state.addAndGet(-2) == 1) library.release(id);
+      if (leave()) library.release(id);
+    }
+
+    /** Whether it was the last call of a closed object, which Rust can drop now. */
+    boolean leave() {
+      return state.addAndGet(-2) == 1;
     }
 
     void close() {

@@ -95,6 +95,8 @@ struct State {
     events: Events,
     /// The function of a host with many threads that takes one answer on the thread that has it.
     bringer: Option<u32>,
+    /// Its program ends where the stack has no room for a function that Rust calls.
+    callback_can_kill: bool,
     /// The answer on its way through it.
     brought: Option<Event>,
     /// The waiting thread sleeps. Awake it takes whatever comes, and many answers at once are taken
@@ -287,11 +289,11 @@ impl Drop for Owned {
     }
 }
 
-/// Whether a host with many threads can run on this stack. Only Java is one.
+/// Whether a host whose program would end there can run on this stack. Only Java is one.
 fn room_for_host() -> bool {
-    #[cfg(windows)]
+    #[cfg(all(feature = "java", not(target_family = "wasm")))]
     return super::stack::make_room_for_java();
-    #[cfg(not(windows))]
+    #[cfg(not(all(feature = "java", not(target_family = "wasm"))))]
     true
 }
 
@@ -489,9 +491,11 @@ impl Port {
         // `close` returned.
         let invoke = unsafe { std::mem::transmute::<*const (), Option<Invoke>>(address(request)?) };
         let bringer = request.get(8..).and_then(|rest| rest.first_chunk());
+        let callback_can_kill = request.get(12) == Some(&1);
         let mut state = unpoisoned(&self.state);
         state.invoke = invoke;
         state.bringer = bringer.map(|slot| u32::from_le_bytes(*slot));
+        state.callback_can_kill = callback_can_kill;
         Ok(())
     }
 
@@ -503,9 +507,10 @@ impl Port {
             return self.announce(&mut state, answer);
         };
         state.brought = Some(answer);
+        let callback_can_kill = state.callback_can_kill;
         // The host takes the answer through this port and may run anything after it.
         drop(state);
-        if room_for_host() {
+        if !callback_can_kill || room_for_host() {
             invoke(slot, id);
         }
         // Its machine may have refused this thread. Then the waiting one has to bring it.
@@ -692,9 +697,9 @@ impl Port {
 
     /// Run a JavaScript function now, inside the call that received it.
     pub(super) fn call_now(&self, slot: u32, arguments: Reply<'static>) -> Answer {
-        let (invoke, closed) = {
+        let (invoke, closed, callback_can_kill) = {
             let state = unpoisoned(&self.state);
-            (state.invoke, state.closed)
+            (state.invoke, state.closed, state.callback_can_kill)
         };
         if closed {
             return Err("the service is closed".into());
@@ -707,7 +712,7 @@ impl Port {
                 "this thread cannot run JavaScript. Wait for the answer in an async function: `request` asks a callback, and an `async fn` of a trait asks an object".into(),
             );
         };
-        if self.home.is_none() && !room_for_host() {
+        if callback_can_kill && !room_for_host() {
             return Err("this thread has too little stack left to run Java".into());
         }
         let length = arguments.spilled.len() as u32;

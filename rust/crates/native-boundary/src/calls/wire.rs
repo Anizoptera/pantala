@@ -25,7 +25,7 @@ numbers! {
     /// cannot protect a caller here: Rust writes both the library and the table, so they agree even
     /// beside an older npm package or jar. The library therefore says its number when it is opened,
     /// and the runtime expects its own.
-    PROTOCOL: u32 = 16;
+    PROTOCOL: u32 = 17;
 
     /// The low bits of the first argument name a function or one of the requests below. The rest name
     /// the port, or zero for a call that needs none.
@@ -56,8 +56,11 @@ numbers! {
     /// number itself, not a reply.
     TYPES: u32 = 0xff6;
     /// Request: why a call whose arguments came in registers returned `NaN`. An empty value means that
-    /// `NaN` was its answer. Every number from here up is a request.
+    /// `NaN` was its answer.
     WHY_NAN: u32 = 0xff5;
+    /// Request: how many bytes of the stack of this thread are left. Returns the number itself, or
+    /// `NaN` where the system does not say. Every number from here up is a request.
+    STACK: u32 = 0xff4;
 
     /// Outcome, in the two low bits of the returned number: the `Err` the function returned. Zero is
     /// its value.
@@ -240,7 +243,7 @@ mod tests {
         });
         assert_eq!(
             (PROTOCOL, sum),
-            (16, 13_420_567_740_890_894_759),
+            (17, 2_454_465_235_169_770_884),
             "The bytes on the wire changed. Raise PROTOCOL, then record both numbers here"
         );
     }

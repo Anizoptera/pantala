@@ -50,6 +50,11 @@ final class ForeignCarrier extends Carrier {
   }
 
   @Override
+  boolean callbackCanKill() {
+    return true;
+  }
+
+  @Override
   public long address(ByteBuffer direct) {
     return MemorySegment.ofBuffer(direct).address();
   }

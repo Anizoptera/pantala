@@ -11,6 +11,7 @@ import {
   struct,
   viewMemory,
 } from "native-boundary/c";
+import { atTheEnd } from "./deepest.mts";
 import { until } from "./until.mts";
 
 // A host can end quietly while something is still awaited. Only the last line clears this.
@@ -259,6 +260,21 @@ assert.throws(
 assert.equal(calls, 1);
 // @ts-expect-error C waits for a number
 assert.throws(() => c.each(async () => 1, 1), /threw/);
+// A program that goes too deep ends inside this call, its deepest place. Node would end the process
+// where it cannot enter the callback, so the call refuses before.
+{
+  const usual = c.each(() => 1, 3);
+  let wrong: unknown;
+  atTheEnd(() => {
+    let answer = usual;
+    try {
+      answer = c.each(() => 1, 3);
+    } finally {
+      if (answer !== usual) wrong = answer;
+    }
+  });
+  assert.equal(wrong, undefined);
+}
 
 const heard: number[] = [];
 c.listen((value) => heard.push(value));

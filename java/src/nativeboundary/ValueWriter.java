@@ -27,6 +27,8 @@ public final class ValueWriter {
   Lending lending;
   /** Every object that was named, held until its call has ended. */
   final List<RustObject.Hold> uses = new ArrayList<RustObject.Hold>();
+  /** How many of them were given back. */
+  private int given;
   final List<byte[]> beside = new ArrayList<byte[]>();
   int besideLength;
   byte[] bytes;
@@ -79,8 +81,15 @@ public final class ValueWriter {
   /** The call has ended, so the objects it named may go. */
   void giveUses() {
     if (uses.isEmpty()) return;
-    for (RustObject.Hold use : uses) use.give();
+    // The stack can end in here, and then this goes on later. So count before the next call.
+    while (given < uses.size()) {
+      RustObject.Hold use = uses.get(given);
+      boolean last = use.leave();
+      given++;
+      if (last) use.library.release(use.id);
+    }
     uses.clear();
+    given = 0;
   }
 
   void room(int more) {

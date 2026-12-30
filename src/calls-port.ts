@@ -364,8 +364,9 @@ function workerPort(
     idle: () => worker?.unref(),
     await() {
       if (!canClose || waiting || !hooks.expectsSignal()) return;
-      waiting = true;
       worker?.postMessage(true, noTransfers);
+      // Only now, or a stack that ends there would leave nobody waiting and nobody trying again.
+      waiting = true;
     },
     close() {
       look?.(false);

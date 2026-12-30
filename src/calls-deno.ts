@@ -115,8 +115,9 @@ function denoWait(hooks: PortHooks, exports: unknown, release?: () => void): Por
       if (!call || waiting || !hooks.expectsSignal()) return;
       // Answer reactions already queued by the drain can wake Rust.
       // Let them run first. All submissions in this turn share one wait.
-      waiting = true;
       queueMicrotask(wait);
+      // Only now, or a stack that ends there would leave nobody waiting and nobody trying again.
+      waiting = true;
     },
     close() {
       look(false);

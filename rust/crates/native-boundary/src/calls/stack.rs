@@ -1,20 +1,68 @@
-//! Room below the caller for Java on Windows.
+//! How much stack is left. Both clients ask before they begin what must not stop half way, and Rust
+//! before it calls into Java.
 //!
-//! Windows gives a stack its memory page by page: touching the page below the last one adds the
-//! next. Compiled Java first touches a page 32 KB below itself. Where Rust called it through
-//! `java.lang.foreign` nobody touched the pages between, and Java 22 to 27 repair that in a way that
-//! leaves the stack broken. The program ends later, at any place that needs more of it
-//! ([JDK-8394484](https://bugs.openjdk.org/browse/JDK-8394484), fixed in Java 28).
+//! Java that runs out of stack in a function called through `java.lang.foreign` ends the program,
+//! because nothing can be thrown through Rust. So Rust looks first, and a function that cannot run
+//! becomes an error of the call. JNI and JNA survive it and are never asked.
+//!
+//! Windows needs one thing more. It gives a stack its memory page by page: touching the page below
+//! the last one adds the next. Compiled Java first touches a page 32 KB below itself. Where Rust
+//! called it through `java.lang.foreign` nobody touched the pages between, and Java 22 to 27 repair
+//! that in a way that leaves the stack broken. The program ends later, at any place that needs more
+//! of it ([JDK-8394484](https://bugs.openjdk.org/browse/JDK-8394484), fixed in Java 28).
 
-use std::{hint::black_box, mem::MaybeUninit};
+use std::cell::Cell;
 
-/// What compiled Java reaches, and as much again for the frames in between.
+/// What compiled Java reaches at once, and as much again for the frames in between.
+#[cfg(feature = "java")]
 const ROOM: usize = 64 * 1024;
-/// Java guards the last pages of a stack. Touching one of those from Rust ends the program.
-const GUARDED: usize = 64 * 1024;
+/// Java guards the last pages of a stack and throws well before them. With pages of 16 KB 128 KB were
+/// enough and 112 were not. A program can give its threads as little as 256 KB, so ask for no more.
+#[cfg(feature = "java")]
+const GUARDED: usize = 80 * 1024;
 
-/// Add the pages Java is about to reach. False if the stack has too few left.
+thread_local!(static LOWEST: Cell<Option<usize>> = const { Cell::new(None) });
+
+/// How many bytes of the stack of this thread are left, or `NaN` where nobody knows.
+pub(super) fn left() -> f64 {
+    // The system answers slowly for the first thread of a program, and a stack never moves.
+    let low = LOWEST.get().unwrap_or_else(|| {
+        let low = lowest();
+        LOWEST.set(Some(low));
+        low
+    });
+    let here = (&raw const low).addr();
+    // Zero where the system does not say. Whoever runs on a stack of its own is outside this one.
+    if low == 0 || here < low {
+        f64::NAN
+    } else {
+        (here - low) as f64
+    }
+}
+
+/// Whether Java can run here. On Windows this also adds the pages it is about to reach.
+#[cfg(feature = "java")]
 pub(super) fn make_room_for_java() -> bool {
+    let left = left();
+    let enough = left.is_nan() || left >= (ROOM + GUARDED) as f64;
+    #[cfg(windows)]
+    if enough {
+        touch();
+    }
+    enough
+}
+
+/// A function with this much of its own touches every page in order before it starts, because every
+/// compiler for Windows has to do that.
+#[cfg(windows)]
+#[inline(never)]
+fn touch() {
+    std::hint::black_box(&mut std::mem::MaybeUninit::<[u8; ROOM]>::uninit());
+}
+
+/// Where the stack of this thread ends.
+#[cfg(windows)]
+fn lowest() -> usize {
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn GetCurrentThreadStackLimits(low: *mut usize, high: *mut usize);
@@ -22,17 +70,58 @@ pub(super) fn make_room_for_java() -> bool {
     let (mut low, mut high) = (0, 0);
     // SAFETY: it writes both numbers and nothing else.
     unsafe { GetCurrentThreadStackLimits(&raw mut low, &raw mut high) };
-    let left = (&raw const low).addr() - low;
-    if left < ROOM + GUARDED {
-        return false;
-    }
-    touch();
-    true
+    low
 }
 
-/// A function with this much of its own touches every page in order before it starts, because every
-/// compiler for Windows has to do that.
-#[inline(never)]
-fn touch() {
-    black_box(&mut MaybeUninit::<[u8; ROOM]>::uninit());
+#[cfg(target_vendor = "apple")]
+fn lowest() -> usize {
+    unsafe extern "C" {
+        fn pthread_self() -> usize;
+        fn pthread_get_stackaddr_np(thread: usize) -> usize;
+        fn pthread_get_stacksize_np(thread: usize) -> usize;
+    }
+    // SAFETY: both only read what the system noted about this running thread.
+    unsafe {
+        let thread = pthread_self();
+        pthread_get_stackaddr_np(thread).saturating_sub(pthread_get_stacksize_np(thread))
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn lowest() -> usize {
+    use std::ffi::{c_int, c_void};
+    /// Larger than `pthread_attr_t` of glibc, musl and Android, which need 32 to 64 bytes.
+    type Attributes = [u64; 16];
+    unsafe extern "C" {
+        fn pthread_self() -> usize;
+        fn pthread_getattr_np(thread: usize, attributes: *mut Attributes) -> c_int;
+        fn pthread_attr_getstack(
+            attributes: *const Attributes,
+            low: *mut *mut c_void,
+            size: *mut usize,
+        ) -> c_int;
+        fn pthread_attr_destroy(attributes: *mut Attributes) -> c_int;
+    }
+    let mut attributes: Attributes = [0; 16];
+    let (mut low, mut size) = (std::ptr::null_mut(), 0);
+    // SAFETY: the first fills the attributes of this running thread, the others only use them, and
+    // each has room for what it writes.
+    unsafe {
+        if pthread_getattr_np(pthread_self(), &raw mut attributes) != 0 {
+            return 0;
+        }
+        let failed = pthread_attr_getstack(&raw const attributes, &raw mut low, &raw mut size);
+        pthread_attr_destroy(&raw mut attributes);
+        if failed == 0 { low.addr() } else { 0 }
+    }
+}
+
+#[cfg(not(any(
+    windows,
+    target_vendor = "apple",
+    target_os = "linux",
+    target_os = "android"
+)))]
+fn lowest() -> usize {
+    0
 }

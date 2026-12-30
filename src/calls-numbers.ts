@@ -6,7 +6,7 @@
  * beside an older npm package or jar. The library therefore says its number when it is opened,
  * and the runtime expects its own.
  */
-export const PROTOCOL = 16;
+export const PROTOCOL = 17;
 /**
  * The low bits of the first argument name a function or one of the requests below. The rest name
  * the port, or zero for a call that needs none.
@@ -46,9 +46,14 @@ export const CONNECT = 0xff7;
 export const TYPES = 0xff6;
 /**
  * Request: why a call whose arguments came in registers returned `NaN`. An empty value means that
- * `NaN` was its answer. Every number from here up is a request.
+ * `NaN` was its answer.
  */
 export const WHY_NAN = 0xff5;
+/**
+ * Request: how many bytes of the stack of this thread are left. Returns the number itself, or
+ * `NaN` where the system does not say. Every number from here up is a request.
+ */
+export const STACK = 0xff4;
 /**
  * Outcome, in the two low bits of the returned number: the `Err` the function returned. Zero is
  * its value.

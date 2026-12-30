@@ -144,7 +144,9 @@ async function checkListener(service: Shapes) {
 
   let open: AbortSignal | undefined;
   const silent: Listener = { heard: (_, signal) => ((open = signal), new Promise(() => {})) };
-  service.tune(silent, 1);
+  // Rust ends it once nobody holds it any more.
+  const held = service.tune(silent, 1);
   await until("Rust asked", () => open !== undefined);
+  assert(held.isOn());
   return open;
 }

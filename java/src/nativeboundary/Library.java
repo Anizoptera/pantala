@@ -31,6 +31,9 @@ public final class Library implements AutoCloseable {
   private static final int CLOSING = 1;
   private static final int CLOSED = 2;
 
+  /** Java guards up to 80 KB at the end of a stack. The rest is for a call and its clean-up. */
+  private static final int NEEDED = 112 << 10;
+
   /** Who takes an answer that a thread of Rust brings, by the number Rust knows. */
   private static final ConcurrentHashMap<Integer, Library> BROUGHT =
       new ConcurrentHashMap<Integer, Library>();
@@ -52,6 +55,8 @@ public final class Library implements AutoCloseable {
    * count in different places, far enough apart that they do not slow each other down.
    */
   private final AtomicIntegerArray running = new AtomicIntegerArray(16 * 32);
+  /** Calls whose stack ended before they could clean up. The next call does it, or closing. */
+  volatile Room untidy;
 
   /**
    * Calls Rust still answers, by their number. An answer can arrive before its caller has noted the
@@ -262,8 +267,8 @@ public final class Library implements AutoCloseable {
         loader = Thread.currentThread().getContextClassLoader();
         bringer = Lending.unused();
         BROUGHT.put(bringer, this);
-        room.request(12).putLong(address).putInt(bringer);
-        send(by, room, CONNECT, 12);
+        room.request(13).putLong(address).putInt(bringer).put((byte) (by.callbackCanKill() ? 1 : 0));
+        send(by, room, CONNECT, 13);
         connected = true;
       } finally {
         room.give();
@@ -303,10 +308,24 @@ public final class Library implements AutoCloseable {
     return (int) (both & 3);
   }
 
+  /**
+   * Throws where the stack is nearly spent, before anything has changed. A program that goes too deep
+   * mostly runs out inside a call, its deepest place. Without this the stack could end between noting
+   * a call and clearing that up, and the library would wait for that call for good. Counting frames
+   * would not do, because compiled code needs a fraction of the stack for them.
+   */
+  void requireStack() {
+    Carrier by = carrier;
+    // Null where the library never loaded, and then no call can be left half done.
+    if (by != null && by.call(STACK, 0, 0, 0, 0) < NEEDED)
+      throw new StackOverflowError("too little stack is left to call Rust");
+  }
+
   /** Let a call in. Every one that gets past this has to {@link #leave}. */
   int enter() {
+    if (untidy != null) tidy();
     int place = (Room.place() & 15) * 32;
-    running.incrementAndGet(place);
+    count(place, 1);
     if (phase == OPEN) return place;
     leave(place);
     Throwable cause = stopped;
@@ -315,13 +334,26 @@ public final class Library implements AutoCloseable {
   }
 
   void leave(int place) {
-    running.decrementAndGet(place);
+    count(place, -1);
+    shutIfLast();
+  }
+
+  void count(int place, int calls) {
+    running.addAndGet(place, calls);
+  }
+
+  void shutIfLast() {
     if (phase == CLOSING) shut();
+  }
+
+  private synchronized void tidy() {
+    for (Room room; (room = untidy) != null; untidy = room.next) room.settle(this);
   }
 
   /** Refuses new calls now. Rust lets go of everything once the running ones have ended. */
   @Override
   public void close() {
+    requireStack();
     synchronized (this) {
       if (phase != OPEN) return;
       phase = CLOSING;
@@ -330,6 +362,7 @@ public final class Library implements AutoCloseable {
   }
 
   private void shut() {
+    if (untidy != null) tidy();
     // Nobody can come in any more, so whoever leaves last finds zero.
     int sum = 0;
     for (int place = 0; place < running.length(); place += 32) sum += running.get(place);

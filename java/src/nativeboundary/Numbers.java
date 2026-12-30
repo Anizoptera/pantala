@@ -8,7 +8,7 @@ final class Numbers {
    * beside an older npm package or jar. The library therefore says its number when it is opened,
    * and the runtime expects its own.
    */
-  static final int PROTOCOL = 16;
+  static final int PROTOCOL = 17;
   /**
    * The low bits of the first argument name a function or one of the requests below. The rest name
    * the port, or zero for a call that needs none.
@@ -48,9 +48,14 @@ final class Numbers {
   static final int TYPES = 0xff6;
   /**
    * Request: why a call whose arguments came in registers returned `NaN`. An empty value means that
-   * `NaN` was its answer. Every number from here up is a request.
+   * `NaN` was its answer.
    */
   static final int WHY_NAN = 0xff5;
+  /**
+   * Request: how many bytes of the stack of this thread are left. Returns the number itself, or
+   * `NaN` where the system does not say. Every number from here up is a request.
+   */
+  static final int STACK = 0xff4;
   /**
    * Outcome, in the two low bits of the returned number: the `Err` the function returned. Zero is
    * its value.

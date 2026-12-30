@@ -30,6 +30,10 @@ final class Room {
   int capacity;
   /** How much of it the last call wrote. */
   int length;
+  /** Where its call counts as running, or -1. */
+  int place = -1;
+  /** The next one that {@link Library#untidy} waits for. */
+  Room next;
   /** The last reply, copied to where Java reads fastest. */
   byte[] bytes = new byte[256];
 
@@ -84,6 +88,14 @@ final class Room {
       if (room != null && IDLE.compareAndSet(index, room, null)) return room;
     }
     return new Room(carrier);
+  }
+
+  /** End a call. Where the stack ends in here, calling it again does what is left. */
+  void settle(Library library) {
+    writer.giveUses();
+    if (place < 0) return;
+    library.count(place, -1);
+    place = -1;
   }
 
   void give() {
