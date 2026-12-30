@@ -69,11 +69,13 @@ export function spanOf(value: unknown): Uint8Array | undefined {
 }
 
 /**
- * Whether this lends its own bytes as they are. On Bun a small array can move when something first
- * asks for its buffer. Asking now keeps the address if a callback asks during the call.
+ * Whether this lends its own bytes as they are, which saves making a view of them. On Bun a small
+ * array can move when something first asks for its buffer. Asking now keeps the address if a callback
+ * asks during the call. Named after bytes because whoever takes it uses only its address and size.
  */
-export function lendable(value: unknown): value is Uint8Array {
-  if (arrayKind(value) !== "Uint8Array") return false;
+export function lendable(value: unknown, ofAnyKind: boolean): value is Uint8Array {
+  const named = arrayKind(value);
+  if (named !== "Uint8Array" && (named === undefined || !ofAnyKind)) return false;
   buffer.call(value);
   liveSize(value as Uint8Array, extent);
   return true;

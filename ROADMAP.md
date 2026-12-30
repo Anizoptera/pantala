@@ -8,12 +8,6 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 A cold process on an old Windows laptop, a large plain list and a long poll of a producer miss the [frame goal](docs/measurements.md#turns-of-about-2-ms). Changing initialization threads, requiring a prestarted worker or leaving out the time spent waiting for a core needs a maintainer ruling.
 
-## Losses against the goals
-
-Each was found by holding the [HLD](HLD.md) against [the figures](docs/measurements.md), the [job tables](docs/other-languages.md#the-jobs) and what callers bind. None is a decision to leave it so.
-
-- [ ] **The terminal library on Node, and its frame times.** Its suite ran through `cLibrary` on Bun alone. Done when both ran on a copy beside its own binding.
-
 ## First release
 
 Held until the maintainer names it. Apply the [coverage rules](docs/compatibility.md#before-you-call-something-covered) to the exact candidate. Package checks alone cannot establish consumer compatibility or [frame times](docs/measurements.md#turns-of-about-2-ms).

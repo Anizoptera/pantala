@@ -37,7 +37,7 @@ In the older run a number took 0.04 µs on Bun when it crossed in a buffer and 0
 | two `bytes` and a `usize` | 50 (3) | 173 (113) | 581 (54) |
 
 - **These are for a library opened with `cachedBinding`.** One from `openService` can be closed, so each call first asks whether it still is open. That took about 20 ns more on Bun and 20 to 100 on Node.
-- **A buffer costs most** because its kind, place and length are read past anything the caller could have put over them. A length the caller can fake lets C leave the array.
+- **A buffer costs most** because its kind, place and length are read past anything the caller could have put over them. A length the caller can fake lets C leave the array. Every typed array costs the same, about 22 ns for one `bytes` on Bun and 41 on Node. A `DataView` or `ArrayBuffer` first needs a view of its own.
 - **On Deno the rest is the [question for the grant](#what-the-hosts-do).**
 - **One function per number of arguments.** A single one for all of them took two to four times as long on Node, and layers around the call, each a few nanoseconds, took most of the time on Bun. Wrappers written as text at run time gained 1 to 3 ns more and fail wherever a program forbids that.
 
@@ -250,7 +250,7 @@ These ran on copies, partly with older versions of this library. They prove neit
 |---|---|
 | Service | 48 joined groups on Bun FFI and the development addon: the digest after the input was changed at once, refusal after finalization and close, highlighting, and refusal without the binary |
 | UUID bridge | The parity suite on Bun FFI and the addon on Node and Deno, with missing builds and a lost batch reply followed by the next ID. Its Wasm worker was not part of it |
-| Terminal library | Its own test suite on Bun with `cLibrary` and `cCallback` in place of `bun:ffi` for all its functions. 7,860 of the 7,861 tests that pass with its own binding pass, and no value was refused. The other one compares the message of an error thrown in a callback, which arrives here as the `cause` |
+| Terminal library | Its own test suite with `cLibrary` and `cCallback` for all its functions. On Bun 7,888 of the 7,889 tests that pass with its own binding pass. The other one compares the message of an error thrown in a callback, which arrives here as the `cause`. On Node the same 6,914 pass. Frames of 14 scenes with up to 10,000 elements take as long as with its own binding on both, at most 5 ms. Only a loop of 10,000 bare calls, each with an address and two buffers, shows the checks: 1.6 ms against 0.7 on Bun, 5.6 against 5.2 on Node, read 2026-12-30 |
 | Terminal patch | Typecheck and 138 tests on Bun: equal-length changes, refused writeback and a random walk |
 | Recovering parser | FFI on all three servers: eight inputs by nine operations, and an abort during work followed by the next parse |
 | Inspector and number codec | Bun FFI: an error text, frees after an interrupted decode, five inputs each way with a retry at the exact size |

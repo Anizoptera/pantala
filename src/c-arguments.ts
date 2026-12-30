@@ -17,7 +17,7 @@ export function cSpan(
       );
     return encoder.encode(value + "\0");
   }
-  if (lendable(value)) return value;
+  if (lendable(value, type === "bytes")) return value;
   if (type !== "bytes")
     // C counts the elements of a wider array in some functions and its bytes in others. Too large a
     // length lets it leave the array.
