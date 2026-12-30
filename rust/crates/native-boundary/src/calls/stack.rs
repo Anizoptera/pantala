@@ -54,7 +54,7 @@ pub(super) fn make_room_for_java() -> bool {
 
 /// A function with this much of its own touches every page in order before it starts, because every
 /// compiler for Windows has to do that.
-#[cfg(windows)]
+#[cfg(all(windows, feature = "java"))]
 #[inline(never)]
 fn touch() {
     std::hint::black_box(&mut std::mem::MaybeUninit::<[u8; ROOM]>::uninit());

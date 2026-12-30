@@ -25,6 +25,10 @@ These generate their own cases:
 
 Add a kind of value, a route, an owner or a way to end to the law first and plant the defect it must catch. The other [clients](../scripts) hold what a law cannot derive: permissions, workers, browsers and foreign libraries. They run against the packed archive in an outside folder, because an import inside the repository hides packaging errors.
 
+## Other systems
+
+`bun run check` [compiles the crate](../scripts/check-systems.ts) for Windows, Linux and Android, with `calls` alone and with all features. Code for one system or one feature is invisible on every other machine, so a whole system can stop building while each check passes. Compiling shows no wrong answer: `check:linux` and `check:android` run the clients, and Windows has [no such command](compatibility.md#windows). Run them there by hand after changing code that only Windows uses.
+
 ## Memory and threads
 
 A freed pointer or a race can still give the right answer, so tests alone do not show one.
