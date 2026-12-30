@@ -8,11 +8,7 @@ Take the first open task. The order follows [what comes first](HLD.md). Finished
 
 - [ ] **Decide whether text can cross faster on Bun.** Text crosses only as UTF-8, and the recovering parser asks for ASCII and UTF-16 without a conversion. Measure whole calls with short and long text of both kinds. Build it if it is faster, else put the figures in [measurements](docs/measurements.md#how-answers-cross).
 
-## 2. Blood
-
-- [ ] **Close what a Blood caller loses next to a Rust one:** long work without a worker of their own, records, errors, objects and text as answers, callbacks in Wasm, a library built with `--rt-prefix`, and a stale build that nobody notices. Each one works, or is refused with a reason in the [Blood guide](docs/foreign-libraries.md#call-a-blood-library-experimental).
-
-## 3. First release
+## 2. First release
 
 Held until the maintainer names it. Apply the [coverage rules](docs/checks.md#before-you-call-something-covered) to the exact candidate. Package checks alone cannot establish consumer compatibility or [frame times](docs/measurements.md#turns-of-about-2-ms).
 

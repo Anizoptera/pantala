@@ -60,20 +60,28 @@ export function unavailableBinding<T extends object>(label: string, reason: stri
   return hostBinding<T>(label, unavailable, unavailable, { check: () => reason });
 }
 
-/** The same routes, with `adapt` run on each opened instance. It then owns the release. */
+/**
+ * The same routes, with `adapt` run on each opened instance. It then owns the release. `explain` can
+ * say more about a build that did not load.
+ */
 export function adapted<T extends object>(
   binding: Binding<T>,
   adapt: (exports: unknown, release: () => void) => Acquisition & { release: () => void },
+  explain: (cause: unknown) => unknown = (cause) => cause,
 ) {
   return plan(
     routesOf(binding).map((route) => ({
       ...route,
       acquire() {
+        let opened;
+        try {
+          opened = route.acquire();
+        } catch (cause) {
+          throw explain(cause);
+        }
         // The selector cannot clean up an owner it never received. Keep
         // projection and thread registration inside the same rollback scope.
-        return prepareLibrary(route.acquire(), ({ exports, release = () => {} }) =>
-          adapt(exports, release),
-        );
+        return prepareLibrary(opened, ({ exports, release = () => {} }) => adapt(exports, release));
       },
     })),
   );

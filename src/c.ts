@@ -574,6 +574,13 @@ function report(cause: unknown) {
 export function cLibrary<const D extends CDeclarations>(
   file: string,
   declarations: D,
+): Binding<CLibrary<D>>;
+// Only our own callers see the third parameter. Deno gives each `later` call any free thread. With
+// `oneThread` they share one there too, so that a call finds what the one before left on it.
+export function cLibrary<const D extends CDeclarations>(
+  file: string,
+  declarations: D,
+  oneThread = false,
 ): Binding<CLibrary<D>> {
   const deno = "Deno" in globalThis;
   if (!hasNativeLoader() || (!deno && typeof Bun === "undefined" && !nodeFfi()))
@@ -611,10 +618,11 @@ export function cLibrary<const D extends CDeclarations>(
     if (later && prepared.types.some((type) => isCallback(type) && !type.keep))
       throw new TypeError("Add `keep: true` to the callback of " + name + ". C outlives the call.");
     const signature = rawSignature(prepared, returns);
-    // Bun and Node make a later call elsewhere, but a wrong name should fail here, while opening.
+    // A worker can make the later call, but a wrong name should fail here, while opening.
     register(host.signature(signature, later === true));
     // One slot per declaration. Aliases can differ in signature and execution mode.
-    const slot = !deno && later ? away.push({ name, symbol, signature }) - 1 : undefined;
+    const slot =
+      later && (!deno || oneThread) ? away.push({ name, symbol, signature }) - 1 : undefined;
     return { name, symbol, wanted: { returns, prepared, later, errno }, signature, slot };
   });
   // macOS keeps its own libraries in one cache, so their paths lead to no file.

@@ -532,7 +532,7 @@ function denoHost(): Host {
 // The worker opens the library again. Both opens share its code and its data.
 const waiting = `
 const { parentPort, workerData } = process.getBuiltinModule("node:worker_threads");
-const { file, symbols, bun } = workerData;
+const { file, symbols } = workerData;
 // Each open accepts one signature per symbol. Only another occurrence
 // of the same symbol needs another open. Keep caller slots in their original order.
 const batches = [];
@@ -543,10 +543,10 @@ const slots = symbols.map(({ symbol, signature }) => {
   (batches[index] ??= Object.create(null))[symbol] = signature;
   return index;
 });
-const ffi = bun ? require("bun:ffi") : process.getBuiltinModule("node:ffi");
+const ffi = globalThis.Deno ?? (globalThis.Bun ? require("bun:ffi") : process.getBuiltinModule("node:ffi"));
 const loaded = batches.map(wanted => {
   const library = ffi.dlopen(file, wanted);
-  return bun ? library.symbols : library.functions;
+  return library.symbols ?? library.functions;
 });
 const functions = symbols.map(({ symbol }, slot) => loaded[slots[slot]][symbol]);
 parentPort.on("message", ({ id, slot, args }) => {
@@ -559,7 +559,8 @@ parentPort.on("message", ({ id, slot, args }) => {
 `;
 
 /**
- * Run calls on another thread, one after the other. Bun and Node have no such call of their own.
+ * Run calls on another thread, one after the other. Bun and Node have no such call of their own, and
+ * Deno's own picks any thread.
  * Buffers cross as addresses, so C writes into the caller's memory.
  */
 export function awayFromLoop(
@@ -572,7 +573,7 @@ export function awayFromLoop(
     if (isStruct(returns) || args.some(isStruct))
       throw new TypeError("Pass a pointer to the struct. " + name + " runs on another thread.");
     const passed = args.map((type) => (type === "view" ? "u64" : type));
-    return { symbol, signature: host.signature({ args: passed, returns }, true) };
+    return { symbol, signature: host.signature({ args: passed, returns }, false) };
   });
   type Waiting = { resolve(value: unknown): void; reject(error: unknown): void; kept: RawValue[] };
   const calls = new Map<number, Waiting>();
@@ -581,7 +582,7 @@ export function awayFromLoop(
   function start() {
     const started = new (process.getBuiltinModule("node:worker_threads").Worker)(waiting, {
       eval: true,
-      workerData: { file, symbols, bun: typeof Bun !== "undefined" },
+      workerData: { file, symbols },
     });
     started.on("message", (reply: { id: number; value?: unknown; error?: unknown }) => {
       const call = calls.get(reply.id);

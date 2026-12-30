@@ -64,6 +64,8 @@ reopened.close();
 const refused = await openService(bloodLibrary(notBlood, { bump: { args: [], returns: "void" } }));
 assert(!refused.ok);
 assert.equal(refused.error.effect, "uncertain");
+// A build that renamed these functions fails in the same way, and nothing else would name the option.
+assert.match(refused.error.message, /--rt-prefix/);
 
 const half = declarations.crash_half;
 // A second read could replace a checked declaration with a thread-hopping call.
@@ -74,8 +76,53 @@ const guarded = bloodLibrary(file, {
     return half;
   },
 });
-// @ts-expect-error A call on another thread would lose the record.
-assert.throws(() => bloodLibrary(file, { crash_half: { ...half, later: true } }), /Worker/);
+
+// Long work on another thread, which has a crash record of its own.
+const later = <const F extends object>(form: F) => ({ ...form, later: true }) as const;
+const { crash_divide, crash_fill, crash_heap } = declarations;
+const working = await openService(
+  bloodLibrary(file, {
+    crash_divide,
+    divide: later({ ...crash_divide, symbol: "crash_divide" }),
+    paint: later({ ...crash_fill, symbol: "crash_fill" }),
+    heap: later({ ...crash_heap, symbol: "crash_heap" }),
+  }),
+);
+if (!working.ok) throw new AggregateError(working.error.causes, working.error.message);
+const work = working.value;
+const written = new Uint8Array(4);
+// @ts-expect-error Text is no number.
+const noNumber = work.divide("8", 2);
+const outcomes = Promise.allSettled([
+  work.divide(1, 0),
+  work.heap(13n),
+  work.divide(7, 2),
+  work.paint(written, 7, 2),
+  noNumber,
+  work.heap(5n),
+]);
+// Neither thread sees the crash of the other, and closing waits for what was asked before it.
+assert.equal(work.crash_divide(9, 3), 3);
+assert.equal(crashed(() => work.crash_divide(1, 0)).code, 2);
+work.close();
+assert.throws(() => work.heap(5n), { effect: "none" });
+const [zero, thirteen, quotient, filled, unasked, five] = await outcomes;
+function lateCrash(outcome: PromiseSettledResult<unknown>) {
+  assert(outcome.status === "rejected", "The crash came back as an answer.");
+  return outcome.reason as BloodCrash;
+}
+assert.deepEqual([lateCrash(zero).code, lateCrash(zero).effect], [2, "uncertain"]);
+assert.match(lateCrash(zero).message, /^divide crashed.*division_by_zero/s);
+assert.equal(lateCrash(thirteen).code, 9);
+assert.match(lateCrash(thirteen).message, /^heap crashed.*assertion_failed/s);
+assert.deepEqual(quotient, { status: "fulfilled", value: 3 });
+assert.equal(lateCrash(filled).code, 9);
+assert.deepEqual([...written], [7, 7, 0, 0]);
+assert.equal(lateCrash(unasked).effect, "none");
+assert(!("code" in lateCrash(unasked)));
+assert.deepEqual(five, { status: "fulfilled", value: 5n });
+// @ts-expect-error A module has no other thread.
+assert.throws(() => bloodModule(new Uint8Array(), { crash_half: later(half) }), /Worker/);
 
 // A caller's function runs between the start of a call and its end, and can crash the library itself.
 const withListener = { ...declarations, crash_ask: asking };

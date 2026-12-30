@@ -26,12 +26,22 @@ export type BloodFunction = {
   readonly returns: CFunction["returns"];
   /** The text this function has to give, as `bloodTable` read it. Another one stops the opening. */
   readonly signatures?: string;
-  readonly later?: never;
+  /**
+   * Run it on another thread and return a promise. The `later` calls of one opening run one after
+   * the other. Leave the buffers alone until then.
+   */
+  readonly later?: true;
 };
 export type BloodDeclarations = Readonly<Record<string, BloodFunction>>;
 /** A module reaches only functions it imports, and Blood exports no table to add others to. */
 export type BloodModuleDeclarations = Readonly<
-  Record<string, BloodFunction & { readonly args: readonly Exclude<CArgument, CCallback>[] }>
+  Record<
+    string,
+    BloodFunction & {
+      readonly args: readonly Exclude<CArgument, CCallback>[];
+      readonly later?: never;
+    }
+  >
 >;
 
 /** The function started and crashed. What it did before that stays done. */
@@ -50,31 +60,53 @@ const runtime = {
   blood_last_trap_msg: { args: [], returns: "cstring" },
 } as const satisfies CDeclarations;
 
+// The same functions for the thread of the `later` calls, which has a crash record of its own.
+const runtimeLater = {
+  "later blood_thread_enter": {
+    symbol: "blood_thread_enter",
+    args: [],
+    returns: "i32",
+    later: true,
+  },
+  "later blood_last_trap_code": {
+    symbol: "blood_last_trap_code",
+    args: [],
+    returns: "i32",
+    later: true,
+  },
+  "later blood_last_trap_msg": {
+    symbol: "blood_last_trap_msg",
+    args: [],
+    returns: "cstring",
+    later: true,
+  },
+} as const satisfies CDeclarations;
+
 // A getter can change the ABI even between two reads during construction.
 // Check the same private argument list that dispatch will use.
 function captureFunctions(declarations: BloodDeclarations, module: boolean) {
   const declared = new Map<string, BloodFunction>();
   return Object.entries(declarations).map(([name, form]) => {
     const args = [...form.args];
-    const { symbol = name, returns, signatures } = form;
+    const { symbol = name, returns, signatures, later } = form;
     // The adapter and the user's methods share one library. Shadowing
     // either end could turn a user call into a runtime operation.
     for (const key of [name, symbol]) {
       if (typeof key !== "string" || !key || key.includes("\0"))
         throw new TypeError("Pass a nonempty Blood name without a zero character.");
-      if (Object.hasOwn(runtime, key) || Object.hasOwn(moduleRuntime, key))
+      if ([runtime, runtimeLater, moduleRuntime].some((own) => Object.hasOwn(own, key)))
         throw new TypeError(key + " belongs to the Blood runtime.");
     }
     if (name === "close" || name === "then")
       throw new TypeError("Use another method name and set symbol to " + name + ".");
-    // Blood keeps the record of a crash on the thread that ran the call. A `later` call runs on
-    // another thread, where nobody could read it.
-    if (form.later)
+    if (later && module)
       throw new TypeError(
-        "Blood functions take no `later`. To keep the event loop free, open the library in a Worker and call " +
+        "A module runs on the thread that opened it, so " +
           name +
-          " there.",
+          " cannot take `later`. To keep the event loop free, open the module in a Worker.",
       );
+    if (later && signatures !== undefined)
+      throw new TypeError("Take `later` off " + name + ". Opening waits for its answer.");
     if (module && args.some(isCallback))
       throw new TypeError(
         name + " takes a callback, which only a native Blood library can call. Use `bloodLibrary`.",
@@ -89,7 +121,13 @@ function captureFunctions(declarations: BloodDeclarations, module: boolean) {
         args.some((type, i) => !sameArgument(type, previous.args[i]!)))
     )
       throw new TypeError("Use one Blood signature for " + symbol + ".");
-    const captured = { args, returns, symbol, ...(signatures !== undefined && { signatures }) };
+    const captured = {
+      args,
+      returns,
+      symbol,
+      ...(signatures !== undefined && { signatures }),
+      ...(later && { later }),
+    };
     declared.set(symbol, captured);
     return [name, captured] as const;
   });
@@ -117,15 +155,48 @@ export function bloodLibrary<const D extends BloodDeclarations>(
   declarations: D,
 ): Binding<CLibrary<D>> {
   const functions = captureFunctions(declarations, false);
-  const library = cLibrary(file, { ...Object.fromEntries(functions), ...runtime });
-  return adapted(library, (exports, release) => {
-    const calls = exports as CLibrary<typeof runtime> &
+  const away = functions.some(([, { later }]) => later);
+  const all = { ...Object.fromEntries(functions), ...runtime, ...(away && runtimeLater) };
+  const library = (cLibrary as (...given: [string, CDeclarations, boolean]) => Binding<object>)(
+    file,
+    all,
+    true,
+  );
+  function adapt(exports: unknown, release: () => void) {
+    const calls = exports as CLibrary<typeof runtime & typeof runtimeLater> &
       Record<string, (...args: never[]) => unknown>;
     // Blood asks every foreign thread to register before its first call, and to flush its
     // allocator caches when it is done.
     calls.blood_thread_enter();
     const methods: Record<string, unknown> = Object.create(null);
-    for (const [name] of functions) {
+    // The next call could replace the text of a crash while it is read here.
+    let last: Promise<unknown> = Promise.resolve();
+    async function askLater(name: string, args: never[]) {
+      // All three are sent in one turn, so nothing gets between them. A thread that had to be
+      // replaced is registered again, and one that is registered stays so.
+      const [, ran, trapped] = await Promise.allSettled([
+        calls["later blood_thread_enter"](),
+        (async () => calls[name]!(...args))(),
+        calls["later blood_last_trap_code"](),
+      ]);
+      const failure = ran.status === "rejected" ? (ran.reason as { effect?: unknown }) : undefined;
+      if (failure?.effect === "none") throw failure;
+      // Without the record nobody knows whether the answer is one.
+      if (trapped.status === "rejected") throw failure ?? trapped.reason;
+      if (trapped.value)
+        throw crash(name, trapped.value, await calls["later blood_last_trap_msg"](), failure);
+      if (ran.status === "rejected") throw failure;
+      return ran.value;
+    }
+    for (const [name, { later }] of functions) {
+      if (later) {
+        methods[name] = (...args: never[]) => {
+          const answer = last.then(() => askLater(name, args));
+          last = answer.catch(() => {});
+          return answer;
+        };
+        continue;
+      }
       const call = calls[name]!;
       methods[name] = (...args: never[]) => {
         let answer: unknown;
@@ -161,7 +232,17 @@ export function bloodLibrary<const D extends BloodDeclarations>(
         }
       },
     };
-  }) as Binding<CLibrary<D>>;
+  }
+  return adapted(library, adapt, (cause) =>
+    // Each host words it differently and names one missing symbol, Deno any of them.
+    Object.keys(runtime).some((own) => String(cause).includes(own))
+      ? explained(
+          "This is no library from `blood build --emit cdylib`, or it was built with `--rt-prefix`. Leave that option out: each library is opened on its own, so the names never meet.",
+          undefined,
+          { cause },
+        )
+      : cause,
+  ) as Binding<CLibrary<D>>;
 }
 
 type Functions = ReturnType<typeof captureFunctions>;
@@ -279,8 +360,14 @@ export function bloodModule<const D extends BloodModuleDeclarations>(
   const abi = { ...required, ...moduleRuntime };
   return moduleBinding(source, abi, {}, project, { memory: true }) as Binding<CLibrary<D>>;
 
-  function project(exports: unknown, { memory }: WasmInstance) {
+  function project(
+    exports: unknown,
+    { memory }: WasmInstance,
+    { __wasm_call_ctors: construct }: WebAssembly.Instance["exports"],
+  ) {
     if (!memory) throw new Error("The module does not export its memory.");
+    // C code that a package links in can need them. Blood leaves them to whoever makes the instance.
+    if (typeof construct === "function") construct();
     const calls = exports as Record<string, (...raw: unknown[]) => number | bigint | undefined>;
     const { __blood_last_trap_ptr: lastCrash } = calls;
     // Both allocation and the function itself can grow memory, detaching earlier views.

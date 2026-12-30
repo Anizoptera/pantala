@@ -290,9 +290,9 @@ export function rejectNarrowFallback(
 
 // Blood ABI fixture. The bump allocator traps on length 13 and free traps
 // on 17. write stores 42 at p+1 then traps or reads q. echo and bad return
-// their pointer unchanged. Memory ends in ff 00 61 62.
+// their pointer unchanged. Memory ends in ff 00 61 62, and the constructors write the last two.
 const loanBytes = Buffer.from(
-  "AGFzbQEAAAABHAVgAn9/AX9gAn9/AGAAAX9gA39/fwF/YAF/AX8DBwYAAQIDBAQFAwEAAQYHAX8BQcAACwdSBwZtZW1vcnkCAAtibG9vZF9hbGxvYwAACmJsb29kX2ZyZWUAARVfX2Jsb29kX2xhc3RfdHJhcF9wdHIAAgV3cml0ZQADBGVjaG8ABANiYWQABQpJBhQAIABBDUYEQAALIwAjACAAaiQACwsAIAFBEUYEQAALCwQAQQQLFwAgAEEBakEqOgAAIAIEQAALIAEtAAALBAAgAAsEACAACwsSAgBBBAsBCQBB/P8DCwT/AGFiAA4EbmFtZQcHAQAEbmV4dA==",
+  "AGFzbQEAAAABHwZgAn9/AX9gAn9/AGAAAX9gA39/fwF/YAF/AX9gAAADCAcAAQIDBAQFBQMBAAEGBwF/AUHAAAsHZggGbWVtb3J5AgALYmxvb2RfYWxsb2MAAApibG9vZF9mcmVlAAEVX19ibG9vZF9sYXN0X3RyYXBfcHRyAAIRX193YXNtX2NhbGxfY3RvcnMABgV3cml0ZQADBGVjaG8ABANiYWQABQpXBxQAIABBDUYEQAALIwAjACAAaiQACwsAIAFBEUYEQAALCwQAQQQLFwAgAEEBakEqOgAAIAIEQAALIAEtAAALBAAgAAsEACAACw0AQf7/A0HhxAE7AQALCw8CAEEECwEJAEH8/wMLAf8ADgRuYW1lBwcBAARuZXh0",
   "base64",
 );
 const loanFunctions = {
