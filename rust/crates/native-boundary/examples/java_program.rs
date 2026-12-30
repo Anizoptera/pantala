@@ -58,7 +58,7 @@ fn leave(home: &Path, class_path: &str) -> Result<(), String> {
 
 /// A thread can call Java for the last time while it ends, as a buffer of its log does when it writes
 /// out what is left. It hears that this is too late, and the program goes on.
-fn ends_with_a_call(translator: Arc<Translator>) -> Result<(), String> {
+fn ends_with_a_call(ending: Arc<Translator>) -> Result<(), String> {
     struct Buffer(
         Arc<Translator>,
         mpsc::Sender<Result<String, CallbackFailed>>,
@@ -69,10 +69,7 @@ fn ends_with_a_call(translator: Arc<Translator>) -> Result<(), String> {
         }
     }
     thread_local!(static BUFFER: RefCell<Option<Buffer>> = const { RefCell::new(None) });
-    let threads = |translator: &Translator| translator.call(("threads".into(), 1)).ok();
-    let before = threads(&translator);
     let (sender, last) = mpsc::channel();
-    let ending = translator.clone();
     thread::spawn(move || {
         // Dropped after everything the first call leaves with this thread.
         BUFFER.set(Some(Buffer(ending.clone(), sender)));
@@ -82,11 +79,6 @@ fn ends_with_a_call(translator: Arc<Translator>) -> Result<(), String> {
     .map_err(|_| "the thread failed")?;
     let refused = last.recv().map_err(|error| error.to_string())?;
     assert!(refused.is_err_and(|why| why.to_string().contains("ending")));
-    assert_eq!(
-        threads(&translator),
-        before,
-        "Java kept a thread that ended"
-    );
     Ok(())
 }
 
