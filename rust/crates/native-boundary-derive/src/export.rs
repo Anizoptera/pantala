@@ -59,7 +59,7 @@ struct Argument {
     optional: bool,
 }
 
-pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStream> {
+pub(crate) fn export(options: TokenStream, module: ItemMod, package: &str) -> Result<TokenStream> {
     let again = quote!(::native_boundary::calls::export(#options));
     if let Some(both) = conditional::split(&module, &again) {
         return Ok(both);
@@ -201,8 +201,10 @@ pub(crate) fn export(options: TokenStream, module: ItemMod) -> Result<TokenStrea
             reads.push(form);
         }
     }
-    // Two services of one library can have the same signatures, so the name still counts.
+    // Two services of one library can have the same signatures, so the name still counts. So does the
+    // package: of two equal symbols the linker keeps one without a word.
     fingerprint.add(&service);
+    fingerprint.add(package);
     // JavaScript reads the same 52 bits out of the symbol. Making a string of the whole symbol for
     // every call took an addon a tenth of a small one.
     let number = (fingerprint.0 & 0xf_ffff_ffff_ffff) as f64;
@@ -861,4 +863,43 @@ fn write(krate: &TokenStream, wire: &Wire, always: bool, later: bool) -> TokenSt
 pub(crate) fn docs(attrs: &[Attribute]) -> TokenStream {
     let docs = extract_docs(attrs);
     quote!(&[#(#docs),*])
+}
+
+#[cfg(test)]
+mod tests {
+    use quote::quote;
+
+    /// Everything that names the service: the symbol, the number an addon compares and the Java class.
+    fn names(package: &str) -> Vec<String> {
+        let module = syn::parse_quote!(
+            pub mod birds {
+                pub fn count(n: u32) -> u32 {
+                    n + 1
+                }
+            }
+        );
+        let written = super::export(quote!(), module, package)
+            .unwrap()
+            .to_string();
+        let after = |start: &str| {
+            let rest = written.split_once(start).unwrap().1.trim_start();
+            rest[..rest.find([']', ',', ')']).unwrap()].to_owned()
+        };
+        vec![
+            after("export_name ="),
+            after("carried (service =="),
+            after("__SERVED ,"),
+        ]
+    }
+
+    #[test]
+    fn the_same_module_of_two_packages_is_two_services() {
+        // The linker keeps one of two equal symbols without a word, and the calls for the other then
+        // run the wrong function.
+        let (ours, theirs) = (names("ours"), names("theirs"));
+        assert_eq!(ours, names("ours"));
+        for (ours, theirs) in ours.iter().zip(&theirs) {
+            assert_ne!(ours, theirs);
+        }
+    }
 }

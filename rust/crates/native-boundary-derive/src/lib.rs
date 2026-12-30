@@ -648,7 +648,11 @@ pub fn export(
 ) -> proc_macro::TokenStream {
     syn::parse::<syn::ItemMod>(input)
         .and_then(filled_in::settled)
-        .and_then(|module| export::export(filled_in::printed(options.into()), module))
+        .and_then(|module| {
+            // Only Cargo knows it. Another build tool gives none, and then the name of the module counts.
+            let package = std::env::var("CARGO_PKG_NAME").unwrap_or_default();
+            export::export(filled_in::printed(options.into()), module, &package)
+        })
         .unwrap_or_else(|error| error.to_compile_error())
         .into()
 }
