@@ -68,7 +68,7 @@ Copy the declarations from the header Blood writes. Nothing can check them, and 
 - **No `later`.** The note stays on the thread that ran the call. For long work open the library in a `Worker`.
 - **Keep the default runtime names.** A library built with `--rt-prefix` does not open.
 - **Some crashes still end the process,** for example a second crash while Blood cleans up after the first.
-- **[Compiler check](compatibility.md#blood).** Blood 0.0.26 native and Wasm on macOS arm64, on Bun, Node.js and Deno. The installed check keeps the capped 0.0.23 module to test memory reuse.
+- **Tried by hand with one version.** [What is covered](compatibility.md#blood) names it. No automatic check runs a Blood compiler, so try your own version first.
 
 The WebAssembly build uses the same declarations in browsers and Cloudflare Workers. Check pointer width, writeback and crash recovery before substituting it for native code. A trapped instance cannot serve the next call.
 

@@ -135,16 +135,4 @@ Print the checked fields and list elements from an owned copy. Printing the orig
 
 ## Revealing less
 
-`withhold` keeps the module name out of the C symbol and producer failure text out of JS replies. Check the [combined exposure](measurements.md#consumer-trials) of the generated client, native and Wasm builds. The installed check rejects internal names in these fixtures. It cannot hide public JS names, shared identifiers, panic literals, stderr or source paths. Keep sensitive data out of diagnostics on the producer side.
-
-## Checks
-
-Use these checks for the cases their drivers generate:
-
-- [Each value](../scripts/every-value.mts) arrives as itself or is refused. The kinds of value come from the host's own list of classes.
-- [Lifetimes](../scripts/every-ending.mts) exercise sequences of calls and endings. Add a direct race test when a sequence needs to stop inside a call.
-- [Build choices](../scripts/every-choice.mts) check availability and order for a stateless word service and require a callback answer without FFI. The [service client](../scripts/service-client.mts) checks a joined service under a file grant.
-
-[Kotlin and Java](../java) have the same two laws in their clients: drawn values that must come back equal, and threads that call, cancel and close in random order.
-
-Add a kind of value, a route, an owner or a way to end to the law first and plant the defect it must catch. The other [clients](../scripts) hold what a law cannot derive: permissions, workers, browsers and foreign libraries. They run against the packed archive in an outside folder, because an import inside the repository hides packaging errors.
+`withhold` keeps the module name out of the C symbol and producer failure text out of JS replies. Check the generated client, the native and the Wasm build together. In the minified table and both stripped builds of a withheld service, the public export names stayed in JavaScript and panic texts stayed in native and Wasm. The module name was in neither. Unstripped builds contained it. Bun prints a panic to stderr on both native routes, and Wasm traps. The installed check rejects internal names in these fixtures. It cannot hide public JS names, shared identifiers, panic literals, stderr or source paths. Keep sensitive data out of diagnostics on the producer side.

@@ -91,8 +91,8 @@ try {
     copyFile("scripts/blood-client.mts", bloodClient),
     copyFile("scripts/blood-module-client.mts", join(dir, "blood-module-client.mts")),
     copyFile("scripts/browser-client.mts", join(dir, "browser-client.mts")),
-    copyFile("scripts/crash.wasm", bloodModule),
-    $`${cc} -shared -fPIC -O1 -Wall -Werror scripts/blood.c -o ${blood}`,
+    copyFile("scripts/blood-0.0.23.wasm", bloodModule),
+    $`${cc} -shared -fPIC -O1 -Wall -Werror scripts/blood-imitation.c -o ${blood}`,
     $`${cc} -shared -fPIC -O1 -Wall -Werror scripts/shapes.c -o ${shapes}`,
     // Each host runs the service client with both Wasm targets below.
     // One Cargo call at a time, or each waits for the other's build lock.

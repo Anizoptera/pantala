@@ -33,7 +33,7 @@ export async function checkServerless(dir: string, installed: string, serviceMod
   const parts = {
     "client.js": await bundle.text(),
     "service.wasm": open(serviceModule),
-    "blood.wasm": open("scripts/crash.wasm"),
+    "blood.wasm": open("scripts/blood-0.0.23.wasm"),
   };
   for (const [name, content] of Object.entries(parts)) await Bun.write(join(own, name), content);
   const library = join(installed, "dist");

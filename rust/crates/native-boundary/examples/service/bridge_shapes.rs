@@ -1,5 +1,5 @@
 //! The values and lifetimes that the examples of napi-rs, wasm-bindgen, UniFFI and Neon show and that the rest of this
-//! service does not. `docs/compatibility.md` tells which of them behave differently here.
+//! service does not. `docs/other-bridges.md` tells which of them behave differently here.
 
 use std::{
     collections::{BTreeMap, BTreeSet},

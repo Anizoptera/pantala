@@ -4,7 +4,7 @@ Check any binding between Rust and another language against this page, so that n
 
 The list of jobs comes from [Diplomat at `17161af9`](https://github.com/rust-diplomat/diplomat/tree/17161af9), read from its code on 2026-12-29, with the APIs in `feature_tests/src/`, which show the odd cases. Of the steps in `core/src/hir/` that turn a module into the description, what they refuse was read. It generates bindings to one Rust library for many languages. It shows what callers need and never prescribes an interface.
 
-**What runs here today:** Rust with JavaScript, [Kotlin and Java](compatibility.md#kotlin-and-java) in both directions, and JavaScript calling [Blood](compatibility.md#blood) as an experiment. Nothing here generates Blood. A program written by hand in Blood can [call a generated service](#two-designs-for-the-c-side) as it is.
+**What runs here today:** Rust with JavaScript, [Kotlin and Java](compatibility.md#kotlin-and-java) in both directions, and JavaScript calling [Blood](compatibility.md#blood) as an experiment. Nothing here generates Blood, and no check repeats the runs between Rust and Blood below. A program written by hand in Blood can [call a generated service](#two-designs-for-the-c-side) as it is.
 
 ## How Diplomat works
 
@@ -161,11 +161,3 @@ Diplomat plans a Java generator and has none. Its Kotlin generator is experiment
 - **Do not copy** [reading a list of texts](https://github.com/rust-diplomat/diplomat/blob/17161af9/tool/templates/kotlin/init.kt.jinja#L516-L536): it counts from 0 to the length inclusive and reads one entry past the end. Making an iterator also takes its first item at once.
 
 Android lacks `java.lang.foreign`, so only JNA or JNI reach Rust there. Apps on Android already do this through UniFFI, which uses JNA, and through JNI written by hand.
-
-## Before you call a pair covered
-
-1. Take every row of [the jobs](#the-jobs) and of [what Diplomat does not answer](#what-diplomat-does-not-answer), once for each direction. Write what the caller gets, or that it is refused and why. Every "open" and "read" in [the table](#every-job-in-each-direction) is a run you owe.
-2. Run each row against a real library in both languages, including the failure: a panic, an exception in a passed function, an object used after it was closed, a stale library, a call from a thread that did not open it.
-3. Follow the [coverage rules](compatibility.md#before-you-call-something-covered). They apply to every language.
-
-When Diplomat moves, compare `BackendAttrSupport` in `core/src/hir/attrs.rs` and each `attr_support()` under `tool/src` with the table above, then the chapters of its book. A new switch is a job this page lacks. Update the revision only after that.

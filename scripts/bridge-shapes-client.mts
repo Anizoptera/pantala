@@ -1,5 +1,5 @@
 // What the examples of napi-rs, wasm-bindgen, UniFFI and Neon do, asked of one generated service.
-// Where a value comes back differently from theirs, docs/compatibility.md tells it too.
+// Where a value comes back differently from theirs, docs/other-bridges.md tells it too.
 import { strict as assert } from "node:assert";
 import { addonCalls, nativeCalls, openService, wasmCalls } from "native-boundary/binding";
 import { checkClosedInside, checkKeptObjects } from "./bridge-shapes-kept.mts";

@@ -106,7 +106,7 @@ If only the last row has no column, the list is written twice. The function then
 
 ## Turns of about 2 ms
 
-The goal is less than 4 ms of the caller's thread at a time. Run [compare-routes.mts](../scripts/compare-routes.mts) once per route, each in a fresh process, with release builds and the packed runtime. It checks every answer first. Exit 2 means right answers and a gap over 32 ms. On exit 0 read each job's `level`, which also reports gaps over 4 and 8 ms.
+The goal is less than 4 ms of the caller's thread at a time. A cold process on an old Windows laptop, a large plain list and a long poll of a producer miss it, and the goal stays as it is. The maintainer did not approve changing who initializes, requiring a prestarted worker or leaving out the time spent waiting for a core, so do none of them to meet it. Run [compare-routes.mts](../scripts/compare-routes.mts) once per route, each in a fresh process, with release builds and the packed runtime. It checks every answer first. Exit 2 means right answers and a gap over 32 ms. On exit 0 read each job's `level`, which also reports gaps over 4 and 8 ms.
 
 **Where a gap goes.** A late timer alone does not say who held the thread. `cpuAtGap` is the work of the caller's thread in the longest gap. On macOS `waitAtGap` adds the time the process was ready but got no core. It can be off by a turn and includes the library's own threads. Thirteen rounds of all twelve routes made 2,028 jobs with right answers. Five missed 4 ms:
 
@@ -241,34 +241,3 @@ One call after another costs JavaScript the same as before.
 
 - `process.exit()` and an uncaught error skip Node-API cleanup hooks. Signals skip everything (Bun 1.4.5, Node 26).
 - An unreferenced pending answer does not keep a process alive, so a pending promise has to.
-
-## Consumer trials
-
-These ran on copies, partly with older versions of this library. They prove neither adoption nor the release candidate. Revisions and private patches belong in the private consumer index.
-
-| Caller | What was compared with its own binding |
-|---|---|
-| Service | 48 joined groups on Bun FFI and the development addon: the digest after the input was changed at once, refusal after finalization and close, highlighting, and refusal without the binary |
-| UUID bridge | The parity suite on Bun FFI and the addon on Node and Deno, with missing builds and a lost batch reply followed by the next ID. Its Wasm worker was not part of it |
-| Terminal library | Its own test suite with `cLibrary` and `cCallback` for all its functions. On Bun 7,888 of the 7,889 tests that pass with its own binding pass. The other one compares the message of an error thrown in a callback, which arrives here as the `cause`. On Node the same 6,914 pass. Frames of 14 scenes with up to 10,000 elements take at most 5 ms with either. One run per side on a busy machine cannot show a difference below about a tenth. Only a loop of 10,000 bare calls, each with an address and two buffers, shows the checks: 1.6 ms against 0.7 on Bun, 5.6 against 5.2 on Node, read 2026-12-30 |
-| Terminal patch | Typecheck and 138 tests on Bun: equal-length changes, refused writeback and a random walk |
-| Recovering parser | FFI on all three servers: eight inputs by nine operations, and an abort during work followed by the next parse |
-| Inspector and number codec | Bun FFI: an error text, frees after an interrupted decode, five inputs each way with a retry at the exact size |
-| System calls | Bun FFI: repeated disposal, two subscriptions at once and one dispatch source cancelled from its handler. A callback with `keep: true` costs one registration per call until close, one from `cCallback` a single registration |
-
-**Disclosure.** In the minified table and both stripped builds of a withheld service, the public export names stayed in JavaScript and panic texts stayed in native and Wasm. The module name was in neither. Unstripped builds contained it. Bun prints a panic to stderr on both native routes, and Wasm traps.
-
-## Against the originals
-
-Run the [consumer comparison](compatibility.md#before-you-call-something-covered) again before a release. These rows identify neither the candidate nor today's consumers.
-
-- **ts-rs.** [Its integration suite at `f4b8636`](https://github.com/Aleph-Alpha/ts-rs/tree/f4b8636/ts-rs/tests/integration) ran on this crate under its name. All 539 tests passed once the import of an unused `jiff` type and the expected banner were adapted. All 381 files had the same paths and differed only in their first line.
-- **Consumers.** The following comparisons used the caller's own binding as the control.
-
-| Caller | What ran | Result |
-|---|---|---|
-| Recovering parser | 48,376 answers, 6,910 of them again in the background, and 51,346 streams | Identical bytes on Bun and Node, through FFI and Wasm. Cancelled work stops at the same points |
-| System calls | 33 functions, with callbacks from system threads | All on Bun. Node refuses callbacks from another thread |
-| Inspector | Start, stop and read of text the caller frees | Same text |
-| Number codec | 2,999 rows each way | Same text |
-| Three TypeScript contracts | The project's own tests with this generator | Pass without a changed character |

@@ -1,4 +1,4 @@
-// A real Blood module, on every host with WebAssembly. scripts/crash.wasm is scripts/crash.blood
+// A real Blood module, on every host with WebAssembly. scripts/blood-0.0.23.wasm is scripts/crash.blood
 // built by Blood 0.0.23 with `--emit cdylib --target wasm32-unknown-unknown`.
 // Set the memory section maximum to 48 pages after compilation. Keep the
 // minimum and code unchanged. Without this cap the reuse check loses teeth.
