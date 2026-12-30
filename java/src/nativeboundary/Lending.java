@@ -126,7 +126,7 @@ final class Lending {
         room.reply(length);
         lending.carrier.call(Numbers.COLLECT, room.requestAddress, 0, room.replyAddress, room.capacity);
         byte[] bytes = room.read(length);
-        value = lent.function.run(lent.read(ValueReader.of(bytes, 0, length, lending.library)));
+        value = lent.function.run(lent.read(new ValueReader(bytes, 0, length, lending.library)));
         lending.answer(room, 0, lent.value, value);
       } catch (Throwable failure) {
         if (lending.thrown == null) lending.thrown = failure;
@@ -170,7 +170,7 @@ final class Lending {
 
     @Override
     public void run() {
-      ValueReader arguments = ValueReader.of(event, from, event.length, library);
+      ValueReader arguments = new ValueReader(event, from, event.length, library);
       if (lent == null) {
         arguments.abandon();
         library.refuse(number, "The call that lent this function has ended.");

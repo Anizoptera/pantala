@@ -69,7 +69,7 @@ public final class ChoiceCodec<T> extends Codec<T> {
   @Override
   @SuppressWarnings("unchecked")
   public T read(ValueReader from) {
-    Object start = from.mark();
+    int start = from.mark();
     try {
       Object found = tagged(from);
       if (found != null) return (T) found;

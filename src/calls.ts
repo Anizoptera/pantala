@@ -837,7 +837,7 @@ export function openService<T extends object>(
   if (table.port) {
     host = makePort({ drain, expectsSignal, invoke, interrupt });
     try {
-      port = JSON.parse(decode(request(OPEN_PORT, address(host.signal))));
+      port = singleIn(request(OPEN_PORT, address(host.signal)));
     } catch (error) {
       return rollBack(error, shut);
     }

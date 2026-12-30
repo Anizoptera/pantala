@@ -91,7 +91,7 @@ public abstract class RecordCodec<T> extends Codec<T> {
   @Override
   public final T read(ValueReader from) {
     Fields fields = new Fields(parts.length);
-    Object start = flat ? from.mark() : null;
+    int start = from.mark();
     from.startRecord();
     for (int at; (at = from.field(names)) != Names.END; ) {
       if (at < 0) from.skip();
@@ -111,7 +111,7 @@ public abstract class RecordCodec<T> extends Codec<T> {
     return make(fields);
   }
 
-  private static Object flat(Part part, ValueReader from, Object start) {
+  private static Object flat(Part part, ValueReader from, int start) {
     if (!part.is(Part.MAYBE)) return part.codec.read(from);
     try {
       return part.codec.read(from);

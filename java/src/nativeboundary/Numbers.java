@@ -8,7 +8,7 @@ final class Numbers {
    * beside an older npm package or jar. The library therefore says its number when it is opened,
    * and the runtime expects its own.
    */
-  static final int PROTOCOL = 13;
+  static final int PROTOCOL = 14;
   /**
    * The low bits of the first argument name a function or one of the requests below. The rest name
    * the port, or zero for a call that needs none.

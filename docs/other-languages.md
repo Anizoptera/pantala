@@ -104,7 +104,7 @@ Both ran on macOS arm64 with Java 25, Kotlin and [Blood 0.0.25](https://github.c
 - **A reply that did not fit waits on the native thread.** Fetch it at once. A virtual thread of Java that sleeps between the two calls wakes up on another native thread and gets no reply or a wrong length.
 - **A port belongs to the thread that opened it,** closes with it and runs immediate callbacks there alone, as JavaScript needs. The byte after the signal address opens one for every thread, and then the other side must close it.
 - **A lone `u64` above 2^53 is refused.** `calls::BigInt` crosses, as digits in text. Inside another value a port for every thread writes the exact number.
-- **Values arrive [packed](boundary.md#kotlin-and-java),** and as JSON where an answer holds raw JSON. Another language needs a reader for both, as `PackedReader` and `JsonReader` in `java/src` are. Arguments may cross in either form.
+- **Values arrive [packed](boundary.md#kotlin-and-java).** Another language needs one reader, as `ValueReader` in `java/src` is. Arguments may cross packed or as JSON.
 - **The table of calls** comes from `types/service.rs` and the types from `types/tree.rs`. A printer such as `types/classes/kotlin.rs` never reads the text of another language.
 
 Generate from the single entry, because it already does the jobs that Diplomat leaves out. Add C functions of their own only for calls where a measurement shows that packed values cost too much.

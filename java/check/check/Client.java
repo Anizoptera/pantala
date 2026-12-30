@@ -221,14 +221,16 @@ public final class Client {
     }
     for (Object wrong : list(Double.NaN, new Object(), list(Float.POSITIVE_INFINITY), new int[] {1}, Collections.singletonMap(1, 1)))
       fails(Effect.NONE, () -> shapes.sameJson(wrong));
-    // Rust draws values of any form. Columns and JSON have to say the same.
+    // Rust draws values of any form. Raw JSON has to say the same as the values it was printed from.
     for (int seed = 0; seed < 150; seed++) {
       List<Object> given = search.listAnything(seed, 60);
-      Object text = Peek.json(search.listAnythingJson(seed, 60));
+      Object text = shapes.sendJson(search.listAnythingJson(seed, 60)).join();
       for (int at = 0; at < 60; at++)
         if (!equal(((List<?>) text).get(at), given.get(at)))
           throw new AssertionError("seed " + seed + "\n" + given.get(at) + "\n" + ((List<?>) text).get(at));
     }
+    // JavaScript stores half a letter as an escape, and a number no other side can hold.
+    same(list("\ufffd", "😀\n", Double.POSITIVE_INFINITY), shapes.sendJson("[\"\\ud800\", \"\\ud83d\\ude00\\n\", 1e999]").join());
     Object nested = null;
     for (int depth = 0; depth < 100; depth++) nested = Collections.singletonMap("a", nested);
     same(nested, shapes.deepJson(100));
@@ -796,7 +798,10 @@ public final class Client {
       until("a listener without a thread heard", heard);
     }
 
-    Later<Object> deep = shapes.endlessDepth();
+    char[] brackets = new char[200_000];
+    Arrays.fill(brackets, 0, 100_000, '[');
+    Arrays.fill(brackets, 100_000, 200_000, ']');
+    Later<Object> deep = shapes.sendJson(new String(brackets));
     try {
       soon(deep);
       throw new AssertionError("an endlessly deep answer was read");

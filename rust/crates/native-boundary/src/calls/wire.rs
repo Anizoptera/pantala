@@ -25,7 +25,7 @@ numbers! {
     /// cannot protect a caller here: Rust writes both the library and the table, so they agree even
     /// beside an older npm package or jar. The library therefore says its number when it is opened,
     /// and the runtime expects its own.
-    PROTOCOL: u32 = 13;
+    PROTOCOL: u32 = 14;
 
     /// The low bits of the first argument name a function or one of the requests below. The rest name
     /// the port, or zero for a call that needs none.
@@ -233,7 +233,7 @@ mod tests {
         });
         assert_eq!(
             (PROTOCOL, sum),
-            (13, 11_016_493_385_946_447_527),
+            (14, 11_016_493_385_946_447_527),
             "The bytes on the wire changed. Raise PROTOCOL, then record both numbers here"
         );
     }

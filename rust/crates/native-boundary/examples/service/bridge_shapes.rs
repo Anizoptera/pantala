@@ -418,9 +418,8 @@ pub mod shapes {
         )
     }
 
-    /// Deeper than any stack can read. Rust needs none, because the text is ready.
-    pub async fn endless_depth() -> Ready {
-        let text = "[".repeat(100_000) + &"]".repeat(100_000);
+    /// Rust passes the text on without reading it, however deep it goes.
+    pub async fn send_json(text: String) -> Ready {
         Ready(serde_json::value::RawValue::from_string(text).expect("JSON"))
     }
 

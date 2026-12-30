@@ -363,7 +363,7 @@ fn read_stream(
         let port = ::core::clone::Clone::clone(owner);
         let id = owner.start(#spawn, ::core::option::Option::None, async move {
             let mut reply = #krate::calls::Reply::detached();
-            let result = stream.read(#most, &mut reply, |reply, values| #write).await;
+            let result = stream.read(&port, #most, &mut reply, |reply, values| #write).await;
             (result, reply)
         });
         reply.single(id)?;

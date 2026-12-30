@@ -235,8 +235,8 @@ public final class Library implements AutoCloseable {
       // No signal, because a thread waits here. The last byte says that this host has many threads
       // and reads whole numbers of 64 bits.
       room.request(16).putLong(0).put((byte) 1);
-      byte[] reply = room.read(send(carrier, room, OPEN_PORT, 9));
-      port = (int) ValueReader.of(reply, 0, room.length, this).whole();
+      send(carrier, room, OPEN_PORT, 9);
+      port = (int) room.reply.getDouble(0);
       this.carrier = carrier;
     } finally {
       room.give();
@@ -411,7 +411,7 @@ public final class Library implements AutoCloseable {
       if (exchange(carrier, room, NEXT_EVENT, 1) != 0 || room.length == 0) return false;
       length = room.length;
       event = room.read(length);
-      int id = JsonReader.word(event, 4);
+      int id = word(event, 4);
       if (event[0] == ASKED) event = Arrays.copyOf(event, length);
       else if (event[0] != FORGOTTEN && event[0] != WITHDRAWN) {
         gone = leaving.remove(id);
@@ -430,17 +430,24 @@ public final class Library implements AutoCloseable {
     // Out here, because these can run code of the program.
     if (gone != null) gone.releaseWork();
     else if (event[0] == ASKED) ask(event);
-    else if (event[0] == FORGOTTEN) Lending.forget(this, JsonReader.word(event, 4));
-    else if (event[0] == WITHDRAWN) withdraw(JsonReader.word(event, 4));
+    else if (event[0] == FORGOTTEN) Lending.forget(this, word(event, 4));
+    else if (event[0] == WITHDRAWN) withdraw(word(event, 4));
     else if (call != null) deliver(call, event, length);
     return true;
   }
 
+  private static int word(byte[] event, int at) {
+    return event[at] & 255
+        | (event[at + 1] & 255) << 8
+        | (event[at + 2] & 255) << 16
+        | (event[at + 3] & 255) << 24;
+  }
+
   private void ask(byte[] event) {
-    int number = JsonReader.word(event, 4);
+    int number = word(event, 4);
     // Noted before it runs, because Rust can stop waiting meanwhile.
     Lending.Question question =
-        Lending.asked(this, number, JsonReader.word(event, 8), event, 12);
+        Lending.asked(this, number, word(event, 8), event, 12);
     // Closing withdraws what it finds, and it can have looked just before this question was noted.
     if (phase == CLOSED) withdraw(number);
     try {

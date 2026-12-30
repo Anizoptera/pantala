@@ -6,13 +6,13 @@ use std::{
     pin::Pin,
     slice,
     sync::{
-        Mutex, MutexGuard, PoisonError,
+        Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicUsize, Ordering},
     },
     task::{Context, Poll},
 };
 
-use super::{Failure, Outcome, Reply, contained};
+use super::{Failure, Outcome, Port, Reply, contained};
 
 type Source<T> = Pin<Box<dyn futures_core::Stream<Item = T> + Send>>;
 
@@ -66,6 +66,7 @@ impl<T> Stream<T> {
     #[doc(hidden)]
     pub async fn read(
         &self,
+        port: &Arc<Port>,
         most: usize,
         reply: &mut Reply<'static>,
         write: impl Fn(&mut Reply<'static>, &[T]) -> Result<(), Failure>,
@@ -73,7 +74,7 @@ impl<T> Stream<T> {
         let limit = self.batch.load(Ordering::Relaxed);
         let values = self.batch(most.min(limit)).await?;
         if values.is_empty() {
-            reply.json(None, &())?;
+            reply.json(Some(port), &())?;
             return Ok(Outcome::Error);
         }
         let mut write = |values: &[T]| {

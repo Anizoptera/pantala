@@ -200,7 +200,7 @@ public final class Service {
   }
 
   private Object read(Codec<?> codec, byte[] bytes, int from, int length) {
-    ValueReader reader = ValueReader.of(bytes, from, from + length, library);
+    ValueReader reader = new ValueReader(bytes, from, from + length, library);
     try {
       Object value = codec.read(reader);
       reader.finish();

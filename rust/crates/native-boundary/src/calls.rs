@@ -345,34 +345,27 @@ impl Reply<'_> {
         self.length = end;
     }
 
-    /// Write JSON, or bytes where the caller has no fast JSON. Objects in it go to the port.
+    /// Write JSON for JavaScript and bytes for every other caller. Objects in it go to the port.
     pub fn json(
         &mut self,
         port: Option<&Arc<Port>>,
         value: &(impl Serialize + ?Sized),
     ) -> Result<(), Failure> {
-        let packs = port.is_some_and(|port| port.packs());
-        if packs {
+        if port.is_some_and(|port| port.packs()) {
             let (written, beside) = held::writing(port, || packed::write(self, value));
-            if written.is_ok() {
-                if let Some(beside) = beside {
-                    self.given = beside.given;
-                }
-                return Ok(());
+            written.map_err(|error| lost(error.to_string()))?;
+            if let Some(beside) = beside {
+                self.given = beside.given;
             }
-            self.restart();
+            return Ok(());
         }
-        let rounds = !packs;
         let (written, beside) = held::writing(port, || {
             value.serialize(WithOddNumbers(&mut serde_json::Serializer::with_formatter(
                 &mut *self,
-                SafeIntegers { rounds },
+                SafeIntegers,
             )))
         });
-        written.map_err(|error| Failure {
-            outcome: Outcome::Lost,
-            reason: error.to_string(),
-        })?;
+        written.map_err(|error| lost(error.to_string()))?;
         if let Some(beside) = beside {
             let json = self.written().to_vec();
             self.restart();
@@ -475,9 +468,7 @@ impl io::Write for Reply<'_> {
 }
 
 /// JavaScript would silently round a larger integer, so refuse to write one for it.
-struct SafeIntegers {
-    rounds: bool,
-}
+struct SafeIntegers;
 
 const MAX_SAFE: u128 = (1 << 53) - 1;
 
@@ -500,9 +491,7 @@ macro_rules! check_integers {
             {
                 return writer.write_all(marker.json().as_bytes());
             }
-            if self.rounds {
-                exact(magnitude)?;
-            }
+            exact(magnitude)?;
             CompactFormatter.$method(writer, value)
         })*
     };
@@ -581,7 +570,7 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
     };
     let port = port::find(id);
     match call {
-        OPEN_PORT => reply.json(None, &port::open(request)?)?,
+        OPEN_PORT => reply.single(port::open(request)?)?,
         CLOSE_PORT => port::close(id),
         CONNECT => self::port(port.as_ref())?.connect(request)?,
         NEXT_EVENT => {
