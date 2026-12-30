@@ -76,6 +76,14 @@ async function check() {
     await runNext();
   }
   await together(Array.from({ length: AT_ONCE }, runNext));
+  // Compiled code hides most places where a stack can end.
+  await together(
+    all.map(async (java) => {
+      const path = [jar, programs.java].join(":");
+      const said = await run(java, "java", ["-Xint"], "-cp", path, "nativeboundary.Spent").text();
+      console.log(`Java ${java.version}: ${said.trim()}`);
+    }),
+  );
   await together(
     all.map(async ({ version, home }) => {
       const path = [starter.classes, jar].join(":");

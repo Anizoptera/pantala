@@ -8,7 +8,8 @@ import java.util.concurrent.atomic.AtomicReferenceArray;
 /**
  * The native memory of one call: its request and its reply. A call borrows one, and a call inside a
  * callback borrows another. They are not tied to threads, because a program can have a million
- * virtual ones.
+ * virtual ones. A call that ran out of stack or memory gives its room back as well, so memory and its
+ * address are stored together, once both are there.
  */
 final class Room {
   /** Ordinary requests and replies fit without a second call. */
@@ -45,8 +46,9 @@ final class Room {
   /** Make room for a request and start writing it. */
   ByteBuffer request(int size) {
     if (request == null || request.capacity() < size) {
-      request = memory(size);
-      requestAddress = carrier.address(request);
+      ByteBuffer larger = memory(size);
+      requestAddress = carrier.address(larger);
+      request = larger;
     }
     ((Buffer) request).clear();
     return request;
@@ -54,8 +56,9 @@ final class Room {
 
   void reply(int size) {
     if (reply != null && capacity >= size) return;
-    reply = memory(size);
-    replyAddress = carrier.address(reply);
+    ByteBuffer larger = memory(size);
+    replyAddress = carrier.address(larger);
+    reply = larger;
     capacity = size;
   }
 

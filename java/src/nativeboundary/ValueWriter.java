@@ -9,7 +9,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** Writes arguments as calls/packed.rs reads them. Bytes stand beside them, and a pair names their place. */
+/**
+ * Writes arguments as calls/packed.rs reads them. Bytes stand beside them, and a pair names their place.
+ *
+ * <p>The next call takes this writer over, also after one that ran out of stack or memory. Either can
+ * happen in every call of a method here, so what belongs together is made first and then stored at once.
+ */
 public final class ValueWriter {
   /** From here Java's own way to make UTF-8 of a text beats a loop. */
   private static final int LONG_TEXT = 48;
@@ -43,8 +48,9 @@ public final class ValueWriter {
   }
 
   private void keep(byte[] bytes) {
+    ByteBuffer same = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
     this.bytes = bytes;
-    numbers = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+    numbers = same;
   }
 
   void clear() {
@@ -317,8 +323,9 @@ public final class ValueWriter {
     }
     if (named + names.texts.length > MOST_NAMES) return -1;
     if (count == crossed.length) {
-      crossed = Arrays.copyOf(crossed, 2 * count);
+      Names[] more = Arrays.copyOf(crossed, 2 * count);
       firsts = Arrays.copyOf(firsts, 2 * count);
+      crossed = more;
     }
     raw(names.packed);
     crossed[count] = names;
