@@ -1,14 +1,16 @@
 import { $ } from "bun";
-import { cp } from "node:fs/promises";
+import { copyFile, cp } from "node:fs/promises";
 import { suffix } from "bun:ffi";
 import { join } from "node:path";
+import { clientFiles } from "./installed-clients";
 
 // The first three pages belong to the stack and the data. What the client lends without getting it
 // back then runs into this limit, while a module without one would grow and hide the loss.
 const pages = 48;
 
 /**
- * Build blood-crash with the pinned Blood compiler, as a native library and as a module.
+ * Build blood-crash with the pinned Blood compiler, as a native library and as a module, under the
+ * names of `clientFiles`. Gives the library.
  * `BLOOD_BUILDS` names a folder that already holds both, for a machine that cannot run the compiler.
  */
 export async function buildBlood(dir: string) {
@@ -30,9 +32,10 @@ export async function buildBlood(dir: string) {
     await build("-o", "crash." + suffix);
     await build("--target", "wasm32-unknown-unknown", "-o", "crash.wasm");
   }
-  const module = join(dir, "blood.wasm");
-  await Bun.write(module, limited(await Bun.file(join(from, "crash.wasm")).bytes()));
-  return { library: join(from, "crash." + suffix), module };
+  const { bloodLibrary, bloodModule } = clientFiles(dir);
+  await copyFile(join(from, "crash." + suffix), bloodLibrary);
+  await Bun.write(bloodModule, limited(await Bun.file(join(from, "crash.wasm")).bytes()));
+  return bloodLibrary;
 }
 
 export async function requireCompiler() {
