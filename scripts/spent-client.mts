@@ -223,7 +223,9 @@ for (const [name, begin] of Object.entries(kinds)) {
     } catch (cause) {
       throw new Error("spent by " + name, { cause });
     }
-    await ends(() => "every promise of " + name + " settled", Promise.allSettled(later));
+    // One after the other, because so many together can need longer than any one may.
+    const settled = later.map((one) => Promise.allSettled([one]));
+    for (const one of settled) await ends(() => "every promise of " + name + " settled", one);
     try {
       await right();
     } catch (error) {
