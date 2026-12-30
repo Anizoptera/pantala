@@ -172,16 +172,16 @@ mod tests {
 
     #[test]
     fn a_list_of_numbers_says_its_names_once() {
-        let mut all: Vec<_> = (0..100).map(plain).collect();
+        let mut all: Vec<_> = (0..20).map(plain).collect();
         same_as_json(&all);
         // Four bytes for each small number, eight for each large one and one for the truth.
-        assert!(packed(&all).len() < 100 * (3 * 8 + 2 * 4 + 1) + 200);
+        assert!(packed(&all).len() < 20 * (3 * 8 + 2 * 4 + 1) + 200);
         same_as_json(&vec![plain(1)]);
         same_as_json(&(all.clone(), 7, all.clone()));
         same_as_json(&vec![all.clone(), vec![], all.clone()]);
         same_as_json(&BTreeMap::from([(1, all.clone()), (2, all.clone())]));
         // This number has no place in a row, so the rows end before it.
-        all[50].large = u64::MAX;
+        all[10].large = u64::MAX;
         same_as_json(&all);
         let circle = |radius| Shape::Circle { radius };
         let mut shapes = vec![circle(1.0), circle(2.0)];

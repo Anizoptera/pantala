@@ -304,10 +304,12 @@ const LOOK_UP: Duration = Duration::from_millis(250);
 /// Port numbers share a `u32` with the call number.
 const PORT_BITS: u32 = 32 - CALL_BITS;
 
-fn address(request: &[u8]) -> Result<usize, Failure> {
+fn address(request: &[u8]) -> Result<*const (), Failure> {
     let bytes = request.first_chunk::<8>();
     let bytes = bytes.ok_or_else(|| refused("the address is incomplete"))?;
-    Ok(u64::from_le_bytes(*bytes) as usize)
+    // The host knows it only as a number.
+    let address = u64::from_le_bytes(*bytes) as usize;
+    Ok(std::ptr::with_exposed_provenance(address))
 }
 
 /// Open a port and return its number. The request holds the address of its signal, or zero where
@@ -319,7 +321,7 @@ pub(super) fn open(request: &[u8]) -> Result<u32, Failure> {
         state: Mutex::new(State {
             // SAFETY: the TypeScript runtime passes a callback of this type and keeps it alive
             // until `close` returned.
-            signal: unsafe { std::mem::transmute::<usize, Option<Signal>>(address(request)?) },
+            signal: unsafe { std::mem::transmute::<*const (), Option<Signal>>(address(request)?) },
             #[cfg(target_family = "wasm")]
             invoke: Some(imported::invoke),
             ..State::default()
@@ -485,7 +487,7 @@ impl Port {
     pub(super) fn connect(&self, request: &[u8]) -> Result<(), Failure> {
         // SAFETY: the TypeScript runtime passes a callback of this type and keeps it alive until
         // `close` returned.
-        let invoke = unsafe { std::mem::transmute::<usize, Option<Invoke>>(address(request)?) };
+        let invoke = unsafe { std::mem::transmute::<*const (), Option<Invoke>>(address(request)?) };
         let bringer = request.get(8..).and_then(|rest| rest.first_chunk());
         let mut state = unpoisoned(&self.state);
         state.invoke = invoke;
