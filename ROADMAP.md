@@ -4,21 +4,9 @@ The [HLD](HLD.md) puts reusable Rust and JavaScript interop here. The library ch
 
 **Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name and a deployment still need a ruling.
 
-## Readiness before release
+## Limits that need a ruling
 
-Run the [packed comparison](scripts/compare-routes.mts) in a fresh process per host and route. Read [each job's result](docs/measurements.md) even on exit zero. On macOS `cpuAtGap` and `waitAtGap` say how much of a gap was work and how much was waiting for a core. A passing repeat cannot explain a stall. Keep actual answers, cancellation and natural exit in every comparison.
-
-### Synchronous startup on the caller
-
-On macOS direct opens [meet the budget](docs/measurements.md#turns-of-about-2-ms) apart from frameworks a producer links itself and a synchronous first use of a new file. Worker preloading moved constructors and registered addons twice. Keep direct calls direct and include scheduling gaps in elapsed time. Changing initialization threads, requiring a prestarted owner or excluding scheduler time needs a maintainer ruling.
-
-On an old Windows laptop [they do not](docs/measurements.md#turns-of-about-2-ms): a cold process needs 6 to 10 ms, most of it to load the library and to run each function for the first time. Splitting loading from binding would let a failure in between keep the library. A worker started before the first delayed call would shorten that call, and needs the ruling above.
-
-Deno blocks 10 to 14 ms to [construct a worker](docs/measurements.md#turns-of-about-2-ms), which only an addon that hides its symbols or whose exports the caller wrapped still needs. No option avoids it in the pinned version. Look again when the pin moves.
-
-### Delivery and input
-
-The [comparison](docs/measurements.md#turns-of-about-2-ms) splits each gap into the caller's CPU and time spent waiting for a core. The first is ours to shorten. The second still counts as a miss, and leaving it out needs a maintainer ruling. Copying a plain list and a producer's own poll grow with the data, so the README sends large ones to typed arrays and streams. Splitting the capture loop regressed Bun FFI, and yielding inside it lets the caller change unread values.
+A cold process on an old Windows laptop, a large plain list and a long poll of a producer miss the [frame goal](docs/measurements.md#turns-of-about-2-ms). Changing initialization threads, requiring a prestarted worker or leaving out the time spent waiting for a core needs a maintainer ruling.
 
 ## First release
 
