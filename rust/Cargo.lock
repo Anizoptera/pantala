@@ -983,6 +983,7 @@ dependencies = [
  "serde",
  "serde_core",
  "serde_json",
+ "simdutf8",
  "smol_str",
  "tokio",
  "url",

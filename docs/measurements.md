@@ -94,6 +94,20 @@ If only the last row has no column, the list is written twice. The function then
 
 **Records as arguments stay JSON.** Columns took 0.6 to 1.9 times the speed of JSON on Node and 0.6 to 2.4 on Bun, because writing them cost as much as the engine's own `JSON.stringify`. Try again only with a faster way to read objects than property access.
 
+**Text crosses as UTF-8, and Rust checks it with vector instructions.** The check of the standard library took most of a call with letters outside ASCII. Whole calls with one text, median µs with that check → with [`simdutf8`](https://crates.io/crates/simdutf8), which adds 18 KB to a library of 738 KB. Read 2026-12-30.
+
+| Text | Bun | Node | Deno |
+|---|---|---|---|
+| 8 letters of any script | 0.08 → 0.08 | 0.18 → 0.18 | 0.77 → 0.78 |
+| 100,000 ASCII | 4.2 → 3.5 | 10.8 → 9.9 | 10.1 → 9.3 |
+| 1,000 Cyrillic | 0.82 → 0.35 | 1.06 → 0.55 | 2.6 → 2.0 |
+| 100,000 Cyrillic | 81 → 34 | 97 → 47 | 264 → 217 |
+| 100,000 Japanese | 158 → 53 | 180 → 75 | 437 → 333 |
+| 100 records, each with 340 Cyrillic letters | 52 → 35 | 79 → 61 | 147 → 131 |
+
+- **UTF-16 was slower.** On Bun a copy of the UTF-16 units and a conversion in Rust lost to this for five scripts and six lengths from 8 to 1,000,000, for example 123 against 37 µs for 100,000 Cyrillic letters. Only Rust that reads the units itself would gain.
+- **Trying the shared 16 KB first does not pay.** It saves 0.1 to 0.3 µs on Bun for ASCII that fits, but costs up to 6 µs where 5,500 to 16,000 Japanese letters turn out not to.
+
 **Lists of numbers cross as memory.** On Bun 100 `f64` there and back took 4.8 to 6.3 µs as JSON, 0.6 to 0.7 from a plain list and 0.4 to 0.5 from a typed array. 10,000 took 413 to 584, 13 to 33 and 8 to 12.
 
 **Arguments are copied while they are checked.** Printing the caller's own object would read each getter twice and could send what nobody checked. The copy costs 0.02 to 0.06 µs per small record. Keep its objects ordinary and its lists untouched: with `Object.create(null)` and a replaced list prototype, 1,000 records took 281 µs on Bun, 406 on Node and 430 on Deno instead of 128, 176 and 164. Give a list element its index as a number, because making a text for each took a third of the time of a long list on V8.

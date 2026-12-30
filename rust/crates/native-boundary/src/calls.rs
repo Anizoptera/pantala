@@ -551,7 +551,8 @@ fn read_json<'de, T: Deserialize<'de>>(
     let (json, bytes) = held::split_beside(request)?;
     held::reading(port, named, bytes, || match json {
         [PACKED, packed @ ..] => packed::read(packed).map_err(refused),
-        json => serde_json::from_slice(json).map_err(refused),
+        // One check of everything is faster than one of each text inside.
+        json => serde_json::from_str(text(json)?).map_err(refused),
     })
 }
 
@@ -687,13 +688,27 @@ pub fn split_arrays<'request, const ARRAYS: usize>(
 
 #[doc(hidden)]
 pub fn text(request: &[u8]) -> Result<&str, Failure> {
-    std::str::from_utf8(request).map_err(refused)
+    utf8(request).map_err(refused)
+}
+
+/// Check that bytes are text, as `std::str::from_utf8` does and with its error. The check of the
+/// standard library reads letters outside ASCII one by one, which took most of the time of a call
+/// with such a text.
+fn utf8(bytes: &[u8]) -> Result<&str, std::str::Utf8Error> {
+    // Miri does not know the instructions it uses.
+    #[cfg(not(miri))]
+    if let Ok(text) = simdutf8::basic::from_utf8(bytes) {
+        return Ok(text);
+    }
+    std::str::from_utf8(bytes)
 }
 
 #[doc(hidden)]
 pub fn owned_text(request: Vec<u8>) -> Result<String, Failure> {
     // Validate on the executor and retain the original UTF-8 diagnostic.
-    String::from_utf8(request).map_err(|error| refused(error.utf8_error()))
+    utf8(&request).map_err(refused)?;
+    // SAFETY: These same bytes have just been checked, and nobody else can change them.
+    Ok(unsafe { String::from_utf8_unchecked(request) })
 }
 
 #[doc(hidden)]
@@ -1011,6 +1026,37 @@ fn reserve(size: usize, which: usize) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A text that Rust would not accept breaks promises of `str`, wherever in a request it stands.
+    #[test]
+    fn bytes_that_are_no_text_are_refused_like_the_standard_library_does() {
+        let broken: [&[u8]; 7] = [
+            &[0xff],
+            &[0x80],
+            &[0xc0, 0x80],
+            &[0xe5, 0x90],
+            &[0xed, 0xa0, 0x80],
+            &[0xf0, 0x9f, 0x91],
+            &[0xf4, 0x90, 0x80, 0x80],
+        ];
+        for before in (0..130).step_by(if cfg!(miri) { 43 } else { 1 }) {
+            for (after, wrong) in [(0, 0), (70, 0)].into_iter().chain((1..7).map(|n| (3, n))) {
+                let mut bytes = "é".repeat(before / 2).into_bytes();
+                bytes.resize(before, b'a');
+                assert!(text(&bytes).is_ok_and(|text| text.len() == before));
+                bytes.extend_from_slice(broken[wrong]);
+                bytes.resize(bytes.len() + after, b'z');
+                let said = std::str::from_utf8(&bytes).unwrap_err().to_string();
+                let refused = text(&bytes).err().unwrap();
+                assert!(refused.reason.contains(&said));
+                let refused = owned_text(bytes.clone()).err().unwrap();
+                assert!(refused.reason.contains(&said));
+                let json = [b"[\"", &bytes[..], b"\"]"].concat();
+                let refused = arguments::<(String,)>(None, &json).err().unwrap();
+                assert!(refused.reason.contains("invalid utf-8"));
+            }
+        }
+    }
 
     /// The same types with one change below `Page`.
     macro_rules! source {

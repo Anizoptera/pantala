@@ -4,11 +4,7 @@ Take the first open task. The order follows [what comes first](HLD.md). Finished
 
 **Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name and a deployment still need a ruling.
 
-## 1. Rust through Bun FFI
-
-- [ ] **Decide whether text can cross faster on Bun.** Text crosses only as UTF-8, and the recovering parser asks for ASCII and UTF-16 without a conversion. Measure whole calls with short and long text of both kinds. Build it if it is faster, else put the figures in [measurements](docs/measurements.md#how-answers-cross).
-
-## 2. First release
+## First release
 
 Held until the maintainer names it. Apply the [coverage rules](docs/checks.md#before-you-call-something-covered) to the exact candidate. Package checks alone cannot establish consumer compatibility or [frame times](docs/measurements.md#turns-of-about-2-ms).
 

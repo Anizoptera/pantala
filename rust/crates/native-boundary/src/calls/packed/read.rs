@@ -10,10 +10,13 @@ use serde_core::{
     forward_to_deserialize_any,
 };
 
-use super::super::wire::{
-    KEY_END, KEY_NAMES, KEY_TEXT, PACKED_DIGITS, PACKED_END, PACKED_FALSE, PACKED_INT, PACKED_LIST,
-    PACKED_NONE, PACKED_REAL, PACKED_RECORD, PACKED_ROWS, PACKED_SHORT, PACKED_TEXT, PACKED_TRUE,
-    PACKED_WHOLE,
+use super::super::{
+    utf8,
+    wire::{
+        KEY_END, KEY_NAMES, KEY_TEXT, PACKED_DIGITS, PACKED_END, PACKED_FALSE, PACKED_INT,
+        PACKED_LIST, PACKED_NONE, PACKED_REAL, PACKED_RECORD, PACKED_ROWS, PACKED_SHORT,
+        PACKED_TEXT, PACKED_TRUE, PACKED_WHOLE,
+    },
 };
 
 /// `serde_json` stops here too, long before the stack ends.
@@ -95,7 +98,7 @@ impl<'de> Unpacker<'de> {
         let length = u32::from_le_bytes(self.sized()?) as usize;
         let (bytes, rest) = self.rest.split_at_checked(length).ok_or_else(broken)?;
         self.rest = rest;
-        std::str::from_utf8(bytes).map_err(de::Error::custom)
+        utf8(bytes).map_err(de::Error::custom)
     }
 
     fn tag(&mut self) -> Result<u8, Error> {
