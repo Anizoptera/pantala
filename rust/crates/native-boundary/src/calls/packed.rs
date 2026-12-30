@@ -56,6 +56,12 @@ mod tests {
         Many(Vec<Any>),
     }
 
+    #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+    struct Id(u32);
+
+    #[derive(Debug, PartialEq, Serialize, Deserialize)]
+    struct Nothing;
+
     #[derive(Debug, PartialEq, Serialize, Deserialize)]
     struct Everything {
         choices: Vec<Choice>,
@@ -118,6 +124,11 @@ mod tests {
         same_as_json(&everything().any);
         same_as_json(&everything().more);
         same_as_json(&everything());
+        same_as_json(&(Id(u32::MAX), 'ü', Nothing));
+        same_as_json(&BTreeMap::from([(Id(7), 1)]));
+        same_as_json(&BTreeMap::from([(Some(7), 1)]));
+        // More of them than values may lie inside each other.
+        same_as_json(&vec![vec![1]; 1000]);
         for wide in [i128::MIN, 1 << 64] {
             let bytes = packed(&wide);
             assert_eq!(read::<i128>(&bytes).expect("fits"), wide);
@@ -125,6 +136,7 @@ mod tests {
             assert!(read::<Value>(&bytes).is_err());
         }
         assert_eq!(read::<u128>(&packed(&u128::MAX)).expect("fits"), u128::MAX);
+        assert_eq!(read::<Vec<u8>>(&packed(&c"ab")).expect("fits"), b"ab");
     }
 
     #[test]
@@ -159,6 +171,10 @@ mod tests {
                 Err(serde::ser::Error::custom("not today"))
             }
         }
+        #[derive(PartialEq, Eq, PartialOrd, Ord, Serialize)]
+        enum Holds {
+            It(u8),
+        }
         let refused =
             |value: &dyn Fn(&mut Reply<'_>) -> Result<(), serde_core::de::value::Error>| {
                 value(&mut Reply::detached())
@@ -167,6 +183,8 @@ mod tests {
             };
         assert_eq!(refused(&|reply| write(reply, &[Refuses])), "not today");
         let keys = BTreeMap::from([(vec![1], 1)]);
+        assert!(refused(&|reply| write(reply, &keys)).contains("key"));
+        let keys = BTreeMap::from([(Holds::It(1), 1)]);
         assert!(refused(&|reply| write(reply, &keys)).contains("key"));
     }
 
@@ -192,5 +210,8 @@ mod tests {
         assert!(read::<Value>(&packed(&deep)).is_err());
         assert!(read::<u8>(&packed(&256)).is_err());
         assert!(read::<(u8,)>(&packed(&(1, 2))).is_err());
+        let alone = |held: Option<u8>| packed(&BTreeMap::from([("Alone", held)]));
+        assert_eq!(read::<Choice>(&alone(None)).expect("fits"), Choice::Alone);
+        assert!(read::<Choice>(&alone(Some(1))).is_err());
     }
 }
