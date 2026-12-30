@@ -6,6 +6,7 @@
 
 mod raw;
 mod read;
+mod rows;
 mod write;
 
 pub(super) use read::read;
@@ -139,6 +140,61 @@ mod tests {
         assert_eq!(read::<Vec<u8>>(&packed(&c"ab")).expect("fits"), b"ab");
     }
 
+    #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+    struct Plain {
+        small: i8,
+        #[serde(rename = "other name")]
+        natural: u32,
+        large: u64,
+        exact: f64,
+        short: f32,
+        truth: bool,
+    }
+
+    #[derive(Debug, PartialEq, Serialize, Deserialize)]
+    #[serde(untagged)]
+    enum Shape {
+        Circle { radius: f64 },
+        Box { width: u8, height: u8 },
+        Named { radius: String },
+    }
+
+    fn plain(small: i8) -> Plain {
+        Plain {
+            small,
+            natural: u32::MAX,
+            large: 1 << 60,
+            exact: -0.1,
+            short: 0.1,
+            truth: small % 2 == 0,
+        }
+    }
+
+    #[test]
+    fn a_list_of_numbers_says_its_names_once() {
+        let mut all: Vec<_> = (0..100).map(plain).collect();
+        same_as_json(&all);
+        // Four bytes for each small number, eight for each large one and one for the truth.
+        assert!(packed(&all).len() < 100 * (3 * 8 + 2 * 4 + 1) + 200);
+        same_as_json(&vec![plain(1)]);
+        same_as_json(&(all.clone(), 7, all.clone()));
+        same_as_json(&vec![all.clone(), vec![], all.clone()]);
+        same_as_json(&BTreeMap::from([(1, all.clone()), (2, all.clone())]));
+        // This number has no place in a row, so the rows end before it.
+        all[50].large = u64::MAX;
+        same_as_json(&all);
+        let circle = |radius| Shape::Circle { radius };
+        let mut shapes = vec![circle(1.0), circle(2.0)];
+        same_as_json(&shapes);
+        shapes.push(Shape::Box {
+            width: 1,
+            height: 2,
+        });
+        shapes.push(Shape::Named { radius: "x".into() });
+        shapes.push(circle(3.0));
+        same_as_json(&shapes);
+    }
+
     #[test]
     fn raw_json_can_be_asked_for() {
         let value = serde_json::json!({"a": [1, -2.5, "\"", null, true, {}], "b": []});
@@ -146,6 +202,10 @@ mod tests {
         let (raw, digits): (Box<RawValue>, Box<RawValue>) = read(&bytes).expect("fits");
         assert_eq!(raw.get(), value.to_string());
         assert_eq!(digits.get(), u128::MAX.to_string());
+        let rows = vec![plain(1), plain(2)];
+        let raw: Box<RawValue> = read(&packed(&rows)).expect("fits");
+        let again: Vec<Plain> = serde_json::from_str(raw.get()).expect("JSON");
+        assert_eq!(again, rows);
     }
 
     #[test]
@@ -190,6 +250,18 @@ mod tests {
 
     #[test]
     fn bytes_that_do_not_fit_are_refused() {
+        let bytes = packed(&vec![plain(1); 3]);
+        for end in 0..bytes.len() {
+            assert!(read::<Vec<Plain>>(&bytes[..end]).is_err(), "cut at {end}");
+        }
+        for at in 0..bytes.len() {
+            for other in 0..=255 {
+                let mut changed = bytes.clone();
+                changed[at] = other;
+                drop(read::<Vec<Plain>>(&changed));
+                drop(read::<Value>(&changed));
+            }
+        }
         let bytes = packed(&everything());
         for end in 0..bytes.len() {
             assert!(read::<Everything>(&bytes[..end]).is_err(), "cut at {end}");

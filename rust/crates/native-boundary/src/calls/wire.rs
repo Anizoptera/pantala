@@ -25,7 +25,7 @@ numbers! {
     /// cannot protect a caller here: Rust writes both the library and the table, so they agree even
     /// beside an older npm package or jar. The library therefore says its number when it is opened,
     /// and the runtime expects its own.
-    PROTOCOL: u32 = 15;
+    PROTOCOL: u32 = 16;
 
     /// The low bits of the first argument name a function or one of the requests below. The rest name
     /// the port, or zero for a call that needs none.
@@ -119,6 +119,10 @@ numbers! {
     PACKED_RECORD: u8 = 14;
     /// Ends a packed list.
     PACKED_END: u8 = 15;
+    /// Inside a packed list: several records of numbers and truths. A key and a kind for each field up
+    /// to `KEY_END`, their count in four bytes, and then every record as nothing but its values. A
+    /// truth is the byte of its kind.
+    PACKED_ROWS: u8 = 16;
     /// Ends a packed record. A smaller key is the number of a name.
     KEY_END: u16 = 0xffff;
     /// Before a key: a count in two bytes and as many names, which get the next numbers.
@@ -236,7 +240,7 @@ mod tests {
         });
         assert_eq!(
             (PROTOCOL, sum),
-            (15, 12_022_717_444_636_822_567),
+            (16, 13_420_567_740_890_894_759),
             "The bytes on the wire changed. Raise PROTOCOL, then record both numbers here"
         );
     }

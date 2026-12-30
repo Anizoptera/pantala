@@ -12,7 +12,8 @@ use serde_core::{
 
 use super::super::wire::{
     KEY_END, KEY_NAMES, KEY_TEXT, PACKED_DIGITS, PACKED_END, PACKED_FALSE, PACKED_INT, PACKED_LIST,
-    PACKED_NONE, PACKED_REAL, PACKED_RECORD, PACKED_SHORT, PACKED_TEXT, PACKED_TRUE, PACKED_WHOLE,
+    PACKED_NONE, PACKED_REAL, PACKED_RECORD, PACKED_ROWS, PACKED_SHORT, PACKED_TEXT, PACKED_TRUE,
+    PACKED_WHOLE,
 };
 
 /// `serde_json` stops here too, long before the stack ends.
@@ -20,12 +21,16 @@ const DEEPEST: u8 = 128;
 /// Raw JSON crosses inside a type of this name.
 const RAW_JSON: &str = "$serde_json::private::RawValue";
 
+const TOO_MANY_FIELDS: &str = "the record has more fields than its type";
+
 /// Read what a caller wrote behind the first byte.
 pub fn read<'de, T: Deserialize<'de>>(bytes: &'de [u8]) -> Result<T, Error> {
     let mut unpacker = Unpacker {
         rest: bytes,
         names: Vec::new(),
         depth: 0,
+        said: None,
+        rows: None,
     };
     let value = T::deserialize(&mut unpacker)?;
     if unpacker.rest.is_empty() {
@@ -40,10 +45,43 @@ fn broken() -> Error {
     de::Error::custom("the bytes do not fit together")
 }
 
+/// As serde_json tells them apart, which also decides the words of a refusal.
+#[inline]
+fn whole<'de, V: Visitor<'de>>(whole: i64, visitor: V) -> Result<V::Value, Error> {
+    match u64::try_from(whole) {
+        Ok(natural) => visitor.visit_u64(natural),
+        Err(_) => visitor.visit_i64(whole),
+    }
+}
+
+/// 0.1 stays 0.1 where nobody asks for a short number.
+fn lengthened(short: f32) -> Result<f64, Error> {
+    short.to_string().parse().map_err(|_| broken())
+}
+
+/// Hand JSON to the type that keeps it as text.
+fn printed<'de, V: Visitor<'de>>(json: &str, visitor: V) -> Result<V::Value, Error> {
+    serde_json::Deserializer::from_reader(json.as_bytes())
+        .deserialize_newtype_struct(RAW_JSON, visitor)
+        .map_err(de::Error::custom)
+}
+
 struct Unpacker<'de> {
     rest: &'de [u8],
     names: Vec<&'de str>,
     depth: u8,
+    /// The kind of the next value, where the rows around it said so before.
+    said: Option<u8>,
+    /// Boxed, because every other value pays for the room this takes.
+    rows: Option<Box<Rows<'de>>>,
+}
+
+/// Records whose names and kinds stand before the first of them.
+struct Rows<'de> {
+    fields: Vec<(&'de str, u8)>,
+    /// The next field of the current one.
+    next: usize,
+    left: u32,
 }
 
 impl<'de> Unpacker<'de> {
@@ -60,12 +98,24 @@ impl<'de> Unpacker<'de> {
         std::str::from_utf8(bytes).map_err(de::Error::custom)
     }
 
-    fn next(&self) -> Result<u8, Error> {
-        self.rest.first().copied().ok_or_else(broken)
+    fn tag(&mut self) -> Result<u8, Error> {
+        if let Some(said) = self.said.take() {
+            return Ok(said);
+        }
+        let [tag] = self.sized()?;
+        Ok(tag)
     }
 
-    /// Pass the next byte if it is this one.
+    /// Pass the kind of the next value if it is this one.
+    #[inline]
     fn passes(&mut self, tag: u8) -> bool {
+        if let Some(said) = self.said {
+            let found = said == tag;
+            if found {
+                self.said = None;
+            }
+            return found;
+        }
         let found = self.rest.first() == Some(&tag);
         if found {
             self.rest = &self.rest[1..];
@@ -76,6 +126,15 @@ impl<'de> Unpacker<'de> {
     /// The name of the next field, or nothing at the end of the record.
     #[inline]
     fn key(&mut self) -> Result<Option<&'de str>, Error> {
+        if let Some(rows) = &mut self.rows {
+            let Some((name, kind)) = rows.fields.get(rows.next) else {
+                return Ok(None);
+            };
+            rows.next += 1;
+            // A truth says its kind itself.
+            self.said = (*kind != PACKED_TRUE).then_some(*kind);
+            return Ok(Some(name));
+        }
         if let Some((key, rest)) = self.rest.split_first_chunk()
             && let Some(name) = self.names.get(usize::from(u16::from_le_bytes(*key)))
         {
@@ -104,6 +163,51 @@ impl<'de> Unpacker<'de> {
         }
     }
 
+    /// Whether the list goes on. Each row then looks like any other record.
+    #[inline]
+    fn more(&mut self) -> Result<bool, Error> {
+        if self.rows.is_none() {
+            let next = *self.rest.first().ok_or_else(broken)?;
+            if next != PACKED_ROWS {
+                return Ok(next != PACKED_END);
+            }
+        }
+        self.more_with_rows()
+    }
+
+    #[inline(never)]
+    fn more_with_rows(&mut self) -> Result<bool, Error> {
+        loop {
+            if let Some(rows) = &mut self.rows {
+                if rows.left != 0 {
+                    rows.left -= 1;
+                    rows.next = 0;
+                    self.said = Some(PACKED_RECORD);
+                    return Ok(true);
+                }
+                self.rows = None;
+            }
+            if !self.passes(PACKED_ROWS) {
+                return Ok(*self.rest.first().ok_or_else(broken)? != PACKED_END);
+            }
+            let mut fields = Vec::new();
+            while let Some(name) = self.key()? {
+                let [kind] = self.sized()?;
+                fields.push((name, kind));
+            }
+            let left = u32::from_le_bytes(self.sized()?);
+            // Any number of empty records would need no bytes at all.
+            if fields.is_empty() {
+                return Err(broken());
+            }
+            self.rows = Some(Box::new(Rows {
+                fields,
+                next: 0,
+                left,
+            }));
+        }
+    }
+
     fn deeper<T>(&mut self, read: impl FnOnce(&mut Self) -> Result<T, Error>) -> Result<T, Error> {
         if self.depth == DEEPEST {
             return Err(de::Error::custom("recursion limit exceeded"));
@@ -119,12 +223,13 @@ impl<'de> Unpacker<'de> {
         let quoted = |text: &str| serde_json::to_string(text).map_err(de::Error::custom);
         if self.passes(PACKED_LIST) {
             out.push('[');
-            while !self.passes(PACKED_END) {
+            while self.more()? {
                 if !out.ends_with('[') {
                     out.push(',');
                 }
                 self.deeper(|inside| inside.print(out))?;
             }
+            self.passes(PACKED_END);
             out.push(']');
         } else if self.passes(PACKED_RECORD) {
             out.push('{');
@@ -156,7 +261,7 @@ impl<'de> SeqAccess<'de> for Inside<'_, 'de> {
         &mut self,
         seed: T,
     ) -> Result<Option<T::Value>, Error> {
-        if self.0.next()? == PACKED_END {
+        if !self.0.more()? {
             return Ok(None);
         }
         seed.deserialize(&mut *self.0).map(Some)
@@ -232,8 +337,7 @@ impl<'de> Deserializer<'de> for &mut Unpacker<'de> {
     type Error = Error;
 
     fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
-        let [tag] = self.sized()?;
-        let whole = match tag {
+        let whole = match self.tag()? {
             PACKED_NONE => return visitor.visit_unit(),
             PACKED_FALSE => return visitor.visit_bool(false),
             PACKED_TRUE => return visitor.visit_bool(true),
@@ -241,9 +345,7 @@ impl<'de> Deserializer<'de> for &mut Unpacker<'de> {
             PACKED_WHOLE => i64::from_le_bytes(self.sized()?),
             PACKED_REAL => return visitor.visit_f64(f64::from_le_bytes(self.sized()?)),
             PACKED_SHORT => {
-                // 0.1 stays 0.1 where nobody asks for a short number.
-                let short = f32::from_le_bytes(self.sized()?).to_string();
-                return visitor.visit_f64(short.parse().map_err(|_| broken())?);
+                return visitor.visit_f64(lengthened(f32::from_le_bytes(self.sized()?))?);
             }
             PACKED_TEXT => return visitor.visit_borrowed_str(self.run()?),
             PACKED_DIGITS => {
@@ -262,7 +364,7 @@ impl<'de> Deserializer<'de> for &mut Unpacker<'de> {
             PACKED_LIST => {
                 return self.deeper(|inside| {
                     let value = visitor.visit_seq(Inside(inside))?;
-                    if inside.passes(PACKED_END) {
+                    if !inside.more()? && inside.passes(PACKED_END) {
                         Ok(value)
                     } else {
                         Err(de::Error::custom("the list is longer than its type"))
@@ -280,19 +382,40 @@ impl<'de> Deserializer<'de> for &mut Unpacker<'de> {
                     if fields.ended || inside.key()?.is_none() {
                         Ok(value)
                     } else {
-                        Err(de::Error::custom(
-                            "the record has more fields than its type",
-                        ))
+                        Err(de::Error::custom(TOO_MANY_FIELDS))
                     }
                 });
             }
             _ => return Err(broken()),
         };
-        // As serde_json tells them apart, which also decides the words of a refusal.
-        match u64::try_from(whole) {
-            Ok(natural) => visitor.visit_u64(natural),
-            Err(_) => visitor.visit_i64(whole),
+        self::whole(whole, visitor)
+    }
+
+    #[inline]
+    fn deserialize_struct<V: Visitor<'de>>(
+        self,
+        _: &'static str,
+        _: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, Error> {
+        // The same as below, for the type that nearly every row belongs to.
+        if self.said == Some(PACKED_RECORD)
+            && let Some(rows) = &mut self.rows
+        {
+            self.said = None;
+            let mut fields = RowFields {
+                rest: &mut self.rest,
+                fields: rows.fields.iter(),
+                kind: PACKED_NONE,
+            };
+            let value = visitor.visit_map(&mut fields)?;
+            return if fields.fields.as_slice().is_empty() {
+                Ok(value)
+            } else {
+                Err(de::Error::custom(TOO_MANY_FIELDS))
+            };
         }
+        self.deserialize_any(visitor)
     }
 
     fn deserialize_f32<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
@@ -318,9 +441,7 @@ impl<'de> Deserializer<'de> for &mut Unpacker<'de> {
         if name == RAW_JSON {
             let mut json = String::new();
             self.print(&mut json)?;
-            return serde_json::Deserializer::from_reader(json.as_bytes())
-                .deserialize_newtype_struct(name, visitor)
-                .map_err(de::Error::custom);
+            return printed(&json, visitor);
         }
         visitor.visit_newtype_struct(self)
     }
@@ -359,7 +480,101 @@ impl<'de> Deserializer<'de> for &mut Unpacker<'de> {
 
     forward_to_deserialize_any! {
         bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f64 char str string unit unit_struct
-        seq tuple tuple_struct map struct identifier ignored_any
+        seq tuple tuple_struct map identifier ignored_any
+    }
+}
+
+/// The fields of one row.
+struct RowFields<'a, 'de> {
+    rest: &'a mut &'de [u8],
+    fields: std::slice::Iter<'a, (&'de str, u8)>,
+    kind: u8,
+}
+
+impl<'de> MapAccess<'de> for RowFields<'_, 'de> {
+    type Error = Error;
+
+    #[inline]
+    fn next_key_seed<K: DeserializeSeed<'de>>(
+        &mut self,
+        seed: K,
+    ) -> Result<Option<K::Value>, Error> {
+        let Some((name, kind)) = self.fields.next() else {
+            return Ok(None);
+        };
+        self.kind = *kind;
+        seed.deserialize(KeyText(name)).map(Some)
+    }
+
+    #[inline]
+    fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, Error> {
+        seed.deserialize(RowField {
+            rest: self.rest,
+            kind: self.kind,
+        })
+    }
+}
+
+/// One number or truth of a row.
+struct RowField<'a, 'de> {
+    rest: &'a mut &'de [u8],
+    kind: u8,
+}
+
+impl RowField<'_, '_> {
+    #[inline]
+    fn sized<const N: usize>(&mut self) -> Result<[u8; N], Error> {
+        let (bytes, rest) = self.rest.split_first_chunk().ok_or_else(broken)?;
+        *self.rest = rest;
+        Ok(*bytes)
+    }
+}
+
+impl<'de> Deserializer<'de> for RowField<'_, 'de> {
+    type Error = Error;
+
+    #[inline]
+    fn deserialize_any<V: Visitor<'de>>(mut self, visitor: V) -> Result<V::Value, Error> {
+        match self.kind {
+            PACKED_INT => whole(i32::from_le_bytes(self.sized()?).into(), visitor),
+            PACKED_WHOLE => whole(i64::from_le_bytes(self.sized()?), visitor),
+            PACKED_REAL => visitor.visit_f64(f64::from_le_bytes(self.sized()?)),
+            PACKED_SHORT => visitor.visit_f64(lengthened(f32::from_le_bytes(self.sized()?))?),
+            PACKED_TRUE => {
+                let [truth] = self.sized()?;
+                visitor.visit_bool(truth == PACKED_TRUE)
+            }
+            _ => Err(broken()),
+        }
+    }
+
+    #[inline]
+    fn deserialize_f32<V: Visitor<'de>>(mut self, visitor: V) -> Result<V::Value, Error> {
+        if self.kind == PACKED_SHORT {
+            return visitor.visit_f32(f32::from_le_bytes(self.sized()?));
+        }
+        self.deserialize_any(visitor)
+    }
+
+    fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
+        visitor.visit_some(self)
+    }
+
+    fn deserialize_newtype_struct<V: Visitor<'de>>(
+        self,
+        name: &'static str,
+        visitor: V,
+    ) -> Result<V::Value, Error> {
+        if name == RAW_JSON {
+            let json = serde_json::Value::deserialize(self)?.to_string();
+            return printed(&json, visitor);
+        }
+        visitor.visit_newtype_struct(self)
+    }
+
+    forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f64 char str string bytes byte_buf unit
+        unit_struct seq tuple tuple_struct map struct enum identifier ignored_any
     }
 }
 

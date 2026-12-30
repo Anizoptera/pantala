@@ -9,14 +9,18 @@ use serde_core::{
     },
 };
 
-use super::super::{
-    Reply,
-    held::{self, Marker},
-    wire::{
-        KEY_END, KEY_NAMES, KEY_TEXT, PACKED, PACKED_BIG, PACKED_BYTES, PACKED_DIGITS, PACKED_END,
-        PACKED_FALSE, PACKED_INT, PACKED_LIST, PACKED_NONE, PACKED_OBJECT, PACKED_REAL,
-        PACKED_RECORD, PACKED_SHORT, PACKED_TEXT, PACKED_TRUE, PACKED_WHOLE,
+use super::{
+    super::{
+        Reply,
+        held::{self, Marker},
+        wire::{
+            KEY_END, KEY_NAMES, KEY_TEXT, PACKED, PACKED_BIG, PACKED_BYTES, PACKED_DIGITS,
+            PACKED_END, PACKED_FALSE, PACKED_INT, PACKED_LIST, PACKED_NONE, PACKED_OBJECT,
+            PACKED_REAL, PACKED_RECORD, PACKED_ROWS, PACKED_SHORT, PACKED_TEXT, PACKED_TRUE,
+            PACKED_WHOLE,
+        },
     },
+    rows::Rows,
 };
 
 /// Write the value. Whatever JSON can say has a form here, so a client in another language needs one
@@ -138,6 +142,52 @@ impl Packer<'_, '_> {
     pub(super) fn end_record(&mut self) {
         self.reply.few(KEY_END.to_le_bytes());
     }
+
+    fn rows(&mut self, rows: &Rows) -> Result<(), Error> {
+        if rows.count == 0 {
+            return Ok(());
+        }
+        self.reply.few([PACKED_ROWS]);
+        for (name, kind) in &rows.fields {
+            self.key(name)?;
+            self.reply.few([*kind]);
+        }
+        self.end_record();
+        self.reply.few(rows.count.to_le_bytes());
+        self.reply.bytes(&rows.bytes);
+        Ok(())
+    }
+}
+
+/// A list. Its elements are tried as rows until one is something else.
+pub(super) struct List<'p, 'a, 'caller> {
+    packer: &'p mut Packer<'a, 'caller>,
+    rows: Option<Rows>,
+}
+
+impl SerializeSeq for List<'_, '_, '_> {
+    type Ok = ();
+    type Error = Error;
+
+    #[inline]
+    fn serialize_element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Error> {
+        if let Some(rows) = &mut self.rows {
+            if rows.take(value) {
+                return Ok(());
+            }
+            self.packer.rows(rows)?;
+            self.rows = None;
+        }
+        value.serialize(&mut *self.packer)
+    }
+
+    fn end(self) -> Result<(), Error> {
+        if let Some(rows) = &self.rows {
+            self.packer.rows(rows)?;
+        }
+        self.packer.reply.few([PACKED_END]);
+        Ok(())
+    }
 }
 
 /// A list or record that is being written.
@@ -181,7 +231,7 @@ macro_rules! packed_numbers {
 impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
     type Ok = ();
     type Error = Error;
-    type SerializeSeq = Open<'p, 'a, 'caller>;
+    type SerializeSeq = List<'p, 'a, 'caller>;
     type SerializeTuple = Open<'p, 'a, 'caller>;
     type SerializeTupleStruct = Open<'p, 'a, 'caller>;
     type SerializeTupleVariant = Open<'p, 'a, 'caller>;
@@ -309,6 +359,14 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
 
     fn serialize_seq(self, _: Option<usize>) -> Result<Self::SerializeSeq, Error> {
         self.reply.few([PACKED_LIST]);
+        Ok(List {
+            packer: self,
+            rows: Some(Rows::default()),
+        })
+    }
+
+    fn serialize_tuple(self, _: usize) -> Result<Self::SerializeTuple, Error> {
+        self.reply.few([PACKED_LIST]);
         Ok(Open {
             packer: self,
             named: false,
@@ -316,16 +374,12 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
         })
     }
 
-    fn serialize_tuple(self, length: usize) -> Result<Self::SerializeTuple, Error> {
-        self.serialize_seq(Some(length))
-    }
-
     fn serialize_tuple_struct(
         self,
         _: &'static str,
         length: usize,
     ) -> Result<Self::SerializeTupleStruct, Error> {
-        self.serialize_seq(Some(length))
+        self.serialize_tuple(length)
     }
 
     fn serialize_tuple_variant(
@@ -406,7 +460,6 @@ macro_rules! elements {
     };
 }
 elements! {
-    SerializeSeq::serialize_element;
     SerializeTuple::serialize_element;
     SerializeTupleStruct::serialize_field;
     SerializeTupleVariant::serialize_field;

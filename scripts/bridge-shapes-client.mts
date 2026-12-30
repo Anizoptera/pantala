@@ -102,6 +102,13 @@ function checkValues(service: Shapes) {
   assert.throws(() => service.sameOccasion({ ...birthday, age: 256 }), { effect: "none" });
   const places = [{ kind: "Nowhere" }, { kind: "Point", at: [1, 2] }] as const;
   assert.deepEqual(service.samePlaces(places), places);
+  for (const count of [0, 1, 7, 300]) {
+    const samples = service.samples(count);
+    assert.equal(samples.length, count);
+    assert.deepEqual(service.sameSamples(samples), samples);
+  }
+  const areas = [{ radius: 0.5 }, { radius: 2 }, { width: 1, height: 255 }, { radius: 1 }];
+  for (const some of [areas, areas.slice(0, 2)]) assert.deepEqual(service.sameAreas(some), some);
   assert.equal(service.nextStep(service.nextStep(1)), 6);
   // @ts-expect-error not a member
   assert.throws(() => service.nextStep(3), { effect: "none", message: /3 is no step/ });

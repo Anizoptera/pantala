@@ -23,12 +23,12 @@ public final class ValueReader {
   /** Every object this reply brought. Whoever reads a part again finds the same one. */
   private Map<Integer, RustObject> brought;
 
-  private final byte[] reply;
+  private byte[] reply;
   /** The same bytes, because Java reads a long number fastest from here. */
-  private final ByteBuffer numbers;
+  ByteBuffer numbers;
   private final int start;
   private int at;
-  private final int end;
+  private int end;
 
   /** The names that crossed so far, by their number. */
   private String[] texts = new String[16];
@@ -59,7 +59,7 @@ public final class ValueReader {
   }
 
   /** Pass this many bytes and return where they start. */
-  private int pass(int count) {
+  int pass(int count) {
     int here = at;
     if (count < 0 || count > end - here) throw new Mismatch("the value ends too early");
     at = here + count;
@@ -166,9 +166,79 @@ public final class ValueReader {
 
   /** Whether the list goes on. When it does not, this leaves the list. */
   public boolean more() {
+    if (areRows()) unfold();
     if (next() != PACKED_END) return true;
     at++;
     return false;
+  }
+
+  boolean areRows() {
+    return next() == PACKED_ROWS;
+  }
+
+  byte kindInRow() {
+    return reply[pass(1)];
+  }
+
+  static int sizeInRow(int kind) {
+    switch (kind) {
+      case PACKED_INT:
+      case PACKED_SHORT:
+        return 4;
+      case PACKED_WHOLE:
+      case PACKED_REAL:
+        return 8;
+      case PACKED_TRUE:
+        return 1;
+      default:
+        throw new Mismatch("a row holds only numbers and truths");
+    }
+  }
+
+  /**
+   * Put ordinary records where rows stand. Only a list of the matching class reads rows as they are,
+   * and everybody else sees what Rust would have written without them.
+   */
+  private void unfold() {
+    int from = at++;
+    int[] keys = new int[16];
+    byte[] kinds = new byte[16];
+    int fields = 0;
+    int width = 0;
+    int size = 3;
+    for (int key; (key = key()) != KEY_END; ) {
+      if (key == KEY_TEXT) throw expected("a known name");
+      if (fields == keys.length) {
+        keys = Arrays.copyOf(keys, 2 * fields);
+        kinds = Arrays.copyOf(kinds, 2 * fields);
+      }
+      keys[fields] = key;
+      byte kind = kinds[fields++] = kindInRow();
+      width += sizeInRow(kind);
+      size += 2 + (kind == PACKED_TRUE ? 0 : 1) + sizeInRow(kind);
+    }
+    int count = numbers.getInt(pass(4));
+    int row = pass(Math.multiplyExact(count, width));
+    int length = Math.addExact(from + end - at, Math.multiplyExact(count, size));
+    ByteBuffer all = ByteBuffer.allocate(length).order(ByteOrder.LITTLE_ENDIAN);
+    all.put(reply, 0, from);
+    for (; count > 0; count--) {
+      all.put((byte) PACKED_RECORD);
+      for (int field = 0; field < fields; field++) {
+        all.putShort((short) keys[field]);
+        if (kinds[field] != PACKED_TRUE) all.put(kinds[field]);
+        int bytes = sizeInRow(kinds[field]);
+        all.put(reply, row, bytes);
+        row += bytes;
+      }
+      all.putShort((short) KEY_END);
+    }
+    all.put(reply, at, end - at);
+    reply = all.array();
+    numbers = all;
+    // Every name up to here is known by its number, and those of the rows no longer stand here.
+    named = at = from;
+    end = length;
   }
 
   public void startRecord() {

@@ -11,6 +11,11 @@ public abstract class Codec<T> {
     to.values[at] = read(from);
   }
 
+  /** The kind this always has in a row of numbers and truths, or zero if it has no place there. */
+  int kindInRow() {
+    return 0;
+  }
+
   /** Whether null is one of the values. */
   boolean hasNull() {
     return false;

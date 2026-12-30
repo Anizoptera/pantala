@@ -6,7 +6,7 @@
  * beside an older npm package or jar. The library therefore says its number when it is opened,
  * and the runtime expects its own.
  */
-export const PROTOCOL = 15;
+export const PROTOCOL = 16;
 /**
  * The low bits of the first argument name a function or one of the requests below. The rest name
  * the port, or zero for a call that needs none.
@@ -108,6 +108,12 @@ export const PACKED_LIST = 13;
 export const PACKED_RECORD = 14;
 /** Ends a packed list. */
 export const PACKED_END = 15;
+/**
+ * Inside a packed list: several records of numbers and truths. A key and a kind for each field up
+ * to `KEY_END`, their count in four bytes, and then every record as nothing but its values. A
+ * truth is the byte of its kind.
+ */
+export const PACKED_ROWS = 16;
 /** Ends a packed record. A smaller key is the number of a name. */
 export const KEY_END = 0xffff;
 /** Before a key: a count in two bytes and as many names, which get the next numbers. */

@@ -69,13 +69,13 @@ This decides the order JNI, `java.lang.foreign`, JNA, and that JNI passes addres
 | 1,000 characters there and back | 404 | 371 | 369 |
 | 64 KB there and back | 7,835 | 5,589 | 5,613 |
 | 10,000 `i32` there and back | 5,108 | 4,391 | 5,185 |
-| 1,000 records of 6 numbers out | 5,718 | 79,115 | 102,577 |
-| The same in | 4,517 | 62,990 | 368,729 |
+| 1,000 records of 6 numbers out | 5,718 | 25,000 | 102,577 |
+| The same in | 4,517 | 24,000 | 368,729 |
 | 100 records with text and lists out | 27,495 | 42,256 | 61,754 |
 | The same in | 18,700 | 38,810 | 79,050 |
 | An `async fn` that is ready at once | 284 | 10,368 | 9,858 |
 
-- **Flat records** need no names or kinds in a fixed layout, but such a layout cannot hold a flattened, skipped or untagged field, and it reads a changed type as the old one. One form for every type costs about 70 ns per record. Rust takes 21 of them. For more, pass the columns as lists of numbers, which cross as memory.
+- **Records of plain numbers in a list** cross as [rows](boundary.md#kotlin-and-java). Without them the two jobs took 79,115 and 62,990 ns. The figures with them are from 2026-12-30, on a like record, where the old form took 76,000 and 54,000 in turns with the new one. The rest of the distance is one look at each field on either side: Rust takes 10 ns to write a record of six and 14 to read it, all through the serde code of the type. A fixed layout skips that, and with it whatever a hand-written `Deserialize` checks. A call with a missing optional number takes 3 ns more since, because every list now asks for rows. For more speed, pass each field as a list of numbers, which crosses as memory.
 - **An `async fn` starts on a thread of the pool** and its answer comes back through another one, so a caller never runs or waits for its work. BoltFFI runs the function on the thread of the caller up to its first wait.
 - **Reading and writing fields without an object for each number** took a quarter off records in and an eighth off records out. Code that reads each class directly would take another quarter off records out. It would need a second path for flattened and optional fields in both languages.
 

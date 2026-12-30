@@ -76,6 +76,7 @@ private class Client(val library: Library) {
     same(2, shapes.addOrOne(1))
     same(null, shapes.gradient(Line(Tuples.Two(0f, 0f), Tuples.Two(0f, 1f))))
     same(mapOf<String, Any?>("a" to listOf(1L, null)), shapes.sameJson(mapOf("a" to listOf(1, null))))
+    same(shapes.samples(300), shapes.sameSamples(shapes.samples(300)))
     val rows = search.listRows(300)
     same(rows, search.listRows(300))
     same("\ufeffnäme \"299\" 😀", rows.last().name)

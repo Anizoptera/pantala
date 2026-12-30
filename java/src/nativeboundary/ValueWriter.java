@@ -26,8 +26,10 @@ public final class ValueWriter {
   int besideLength;
   byte[] bytes;
   /** The same bytes, because Java writes a long number fastest from here. */
-  private ByteBuffer numbers;
+  ByteBuffer numbers;
   int length;
+  /** The fields that come now belong to rows, whose names and kinds crossed before the first. */
+  boolean inRows;
 
   /** The names that crossed already and the number of the first of each. */
   private Names[] crossed = new Names[4];
@@ -75,7 +77,7 @@ public final class ValueWriter {
     uses.clear();
   }
 
-  private void room(int more) {
+  void room(int more) {
     if (bytes.length - length < more)
       keep(Arrays.copyOf(bytes, Math.max(Math.addExact(length, more), Math.min(length, 1 << 29) * 2)));
   }
@@ -83,6 +85,49 @@ public final class ValueWriter {
   /** Every request and answer starts here. */
   void start() {
     raw(PACKED);
+  }
+
+  void startRows(Names names, byte[] kinds) {
+    raw(PACKED_ROWS);
+    for (int at = 0; at < kinds.length; at++) {
+      field(names, at);
+      raw(kinds[at]);
+    }
+    endRecord();
+  }
+
+  void four(int number) {
+    room(4);
+    numbers.putInt(length, number);
+    length += 4;
+  }
+
+  // The room for a row was made before its first field.
+
+  void wholeInRow(byte kind, long value) {
+    if (kind == PACKED_INT) {
+      numbers.putInt(length, (int) value);
+      length += 4;
+    } else {
+      numbers.putLong(length, value);
+      length += 8;
+    }
+  }
+
+  void numberInRow(double value) {
+    finite(value);
+    numbers.putDouble(length, value);
+    length += 8;
+  }
+
+  void numberInRow(float value) {
+    finite(value);
+    numbers.putFloat(length, value);
+    length += 4;
+  }
+
+  void truthInRow(boolean value) {
+    bytes[length++] = (byte) (value ? PACKED_TRUE : PACKED_FALSE);
   }
 
   private void raw(int one) {
@@ -98,9 +143,7 @@ public final class ValueWriter {
 
   /** A length and as many bytes. */
   private void run(byte[] all) {
-    room(4);
-    numbers.putInt(length, all.length);
-    length += 4;
+    four(all.length);
     raw(all);
   }
 

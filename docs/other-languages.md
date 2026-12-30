@@ -95,7 +95,7 @@ Diplomat gives each method its own C function. A service here has [one C functio
 | Long work, streams, cancelling, questions from Rust | Each language needs its own solution | Included |
 | Another build of the library | Changed types are read as the old ones | Refused by name and fingerprint |
 | What a new language needs | A declaration and a conversion for every method | One declaration, a reader and writer of packed values, a reader for events, and types |
-| Cost | The least. Java can even lend its own array without a copy | An addition from Java took three to five times as long, and still far less than a microsecond. [Records](measurements.md#java-against-boltffi) take 2 to 13 times as long as with a fixed layout |
+| Cost | The least. Java can even lend its own array without a copy | An addition from Java took three to five times as long, and still far less than a microsecond. [Records](measurements.md#java-against-boltffi) take 2 to 5 times as long as with a fixed layout |
 
 Both ran on macOS arm64 with Java 25, Kotlin and [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), read 2026-12-28. The rows on objects in records and lists, borrowing, kept functions and objects with several ran for Blood on 0.0.26, read 2026-12-30. The service was built as for JavaScript, without a change.
 

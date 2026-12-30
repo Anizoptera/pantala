@@ -311,6 +311,15 @@ pub(super) fn writing<T>(
     (written, beside)
 }
 
+/// Try to write a value in a form that has no place for objects, bytes and large integers. They
+/// refuse instead of being handed over.
+#[inline]
+pub(super) fn refusing<T>(write: impl FnOnce() -> T) -> T {
+    let outer = WRITING.replace(None);
+    let _restore = Restore(|| WRITING.set(outer));
+    write()
+}
+
 /// Read JSON that can contain objects, bytes and functions.
 pub(super) fn reading<T>(
     port: Option<&Arc<Port>>,

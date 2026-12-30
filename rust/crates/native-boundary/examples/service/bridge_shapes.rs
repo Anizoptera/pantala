@@ -175,6 +175,25 @@ pub struct Reading {
     pair: (f64, u8),
 }
 
+/// Nothing but numbers and truths. A list of these says its names once.
+#[derive(Clone, Serialize, Deserialize, TS)]
+pub struct Sample {
+    id: i64,
+    small: i8,
+    natural: u32,
+    exact: f64,
+    short: f32,
+    held: bool,
+}
+
+/// Told apart by their fields alone. Some lists of these hold one kind and others both.
+#[derive(Clone, Serialize, Deserialize, TS)]
+#[serde(untagged)]
+pub enum Area {
+    Round { radius: f64 },
+    Flat { width: u8, height: u8 },
+}
+
 /// Many crates name their error once, and then no signature shows it.
 mod refusing {
     pub type Result<T> = std::result::Result<T, super::Refusal>;
@@ -303,6 +322,26 @@ pub mod shapes {
 
     pub fn same_places(places: Vec<Place>) -> Vec<Place> {
         places
+    }
+
+    pub fn samples(count: u32) -> Vec<Sample> {
+        let sample = |id: u32| Sample {
+            id: i64::from(id) << 20,
+            small: -1,
+            natural: u32::MAX - id,
+            exact: f64::from(id) / 3.0,
+            short: 0.1,
+            held: id.is_multiple_of(2),
+        };
+        (0..count).map(sample).collect()
+    }
+
+    pub fn same_samples(samples: Vec<Sample>) -> Vec<Sample> {
+        samples
+    }
+
+    pub fn same_areas(areas: Vec<Area>) -> Vec<Area> {
+        areas
     }
 
     pub fn next_step(step: Step) -> Step {

@@ -297,6 +297,9 @@ public final class Client {
       same(occasion, shapes.sameOccasion(occasion));
     List<Place> places = list(Place.NOWHERE, new Place.Point(1, 2));
     same(places, shapes.samePlaces(places));
+    List<Area> areas = list(new Area.Round(0.5), new Area.Round(2.0), new Area.Flat(1, 255), new Area.Round(1.0));
+    same(areas, shapes.sameAreas(areas));
+    same(areas.subList(0, 2), shapes.sameAreas(areas.subList(0, 2)));
     List<TextOrNumber> mixed =
         list(
             new TextOrNumber.Number(1),
@@ -335,7 +338,7 @@ public final class Client {
     same("[1] b 2 None [3] 0.5 true", search.request(new byte[] {1}, "b", 2, null, new long[] {3}, 0.5, true));
   }
 
-  static void rows() {
+  static void rows() throws Throwable {
     RowChange[] changes = {null, RowChange.NO_NOTE, RowChange.RATIO, RowChange.NESTED, RowChange.NOT_FINITE};
     for (RowChange change : changes)
       for (int count : new int[] {1, 3, 300, 300}) {
@@ -371,6 +374,16 @@ public final class Client {
         same(new Group("gröup " + id, members, list((double) id, -0.0)), groups.get(id));
       }
     }
+    for (int count : new int[] {0, 1, 300, 20_000}) {
+      List<Sample> samples = shapes.samples((long) count);
+      same(count, samples.size());
+      for (int id = 0; id < count; id++)
+        same(new Sample((long) id << 20, (byte) -1, 0xffffffffL - id, id / 3.0, 0.1f, id % 2 == 0), samples.get(id));
+      same(samples, shapes.sameSamples(samples));
+    }
+    Sample outside = new Sample(0L, (byte) 0, 1L << 32, 0.0, 0f, true);
+    fails(Effect.NONE, () -> shapes.sameSamples(list(outside)));
+    same(1, shapes.samples(1L).size());
     int links = 0;
     for (Link link = search.chain(100); link != null; link = link.next) links++;
     same(100, links);

@@ -12,7 +12,6 @@ A cold process on an old Windows laptop, a large plain list and a long poll of a
 
 Each was found by holding the [HLD](HLD.md) against [the figures](docs/measurements.md), the [job tables](docs/other-languages.md#the-jobs) and what callers bind. None is a decision to leave it so.
 
-- [ ] **Lists of records in Kotlin and Java.** 1,000 records of six numbers take 14 times as long as with BoltFFI, both ways. JavaScript already gets such lists as columns. Try the same columns there. Done when a run beside BoltFFI shows the gain, and flattened, skipped and untagged fields still arrive.
 - [ ] **An `async fn` that is ready at once in Kotlin and Java** takes 10 µs against 0.3, because two threads hand it on. Done when the hand-overs are fewer and no caller ever runs or waits for the work.
 - [ ] **Existing Java classes from Rust.** Rust reaches only what Java passes in. [Duchess](https://github.com/duchess-rs/duchess) and [robusta](https://github.com/giovanniberti/robusta) let Rust call a class with types. The HLD asks for every way to cross. Done when a Rust program calls a class it was never handed, checked before it runs, on the JVM and on Android.
 - [ ] **Bridges nobody compared.** Only the front pages of `deno_bindgen`, `safer_ffi`, Duchess, robusta, Crubit and swift-bridge were read, 2026-12-30, and nothing of cxx, PyO3 and wit-bindgen. Compare them row by row as [the others](docs/compatibility.md#other-bridges). Done when each job they offer has a row or is there already.

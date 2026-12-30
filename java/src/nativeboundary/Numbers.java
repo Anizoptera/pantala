@@ -8,7 +8,7 @@ final class Numbers {
    * beside an older npm package or jar. The library therefore says its number when it is opened,
    * and the runtime expects its own.
    */
-  static final int PROTOCOL = 15;
+  static final int PROTOCOL = 16;
   /**
    * The low bits of the first argument name a function or one of the requests below. The rest name
    * the port, or zero for a call that needs none.
@@ -110,6 +110,12 @@ final class Numbers {
   static final int PACKED_RECORD = 14;
   /** Ends a packed list. */
   static final int PACKED_END = 15;
+  /**
+   * Inside a packed list: several records of numbers and truths. A key and a kind for each field up
+   * to `KEY_END`, their count in four bytes, and then every record as nothing but its values. A
+   * truth is the byte of its kind.
+   */
+  static final int PACKED_ROWS = 16;
   /** Ends a packed record. A smaller key is the number of a name. */
   static final int KEY_END = 0xffff;
   /** Before a key: a count in two bytes and as many names, which get the next numbers. */

@@ -1,5 +1,7 @@
 package nativeboundary;
 
+import static nativeboundary.Numbers.*;
+
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -23,10 +25,15 @@ public final class Codecs {
 
     abstract T of(long value);
 
-    private long checked(long value) {
+    final long checked(long value) {
       if (value < least || value > most)
         throw new Mismatch(value + " does not fit. Rust takes " + least + " to " + most);
       return value;
+    }
+
+    @Override
+    int kindInRow() {
+      return least < Integer.MIN_VALUE || most > Integer.MAX_VALUE ? PACKED_WHOLE : PACKED_INT;
     }
 
     @Override
@@ -118,6 +125,11 @@ public final class Codecs {
 
   public static final Codec<Double> F64 = new Codec.Single<Double>() {
     @Override
+    int kindInRow() {
+      return PACKED_REAL;
+    }
+
+    @Override
     public Double read(ValueReader from) {
       return from.number();
     }
@@ -145,6 +157,11 @@ public final class Codecs {
 
   public static final Codec<Float> F32 = new Codec<Float>() {
     @Override
+    int kindInRow() {
+      return PACKED_SHORT;
+    }
+
+    @Override
     public Float read(ValueReader from) {
       return from.shortNumber();
     }
@@ -162,6 +179,11 @@ public final class Codecs {
   };
 
   public static final Codec<Boolean> BOOL = new Codec.Single<Boolean>() {
+    @Override
+    int kindInRow() {
+      return PACKED_TRUE;
+    }
+
     @Override
     public Boolean read(ValueReader from) {
       return from.truth();
@@ -346,19 +368,25 @@ public final class Codecs {
   }
 
   public static <T> Codec<List<T>> list(final Codec<T> element) {
+    final RecordCodec<T> rows =
+        element instanceof RecordCodec && ((RecordCodec<T>) element).fitsRow() ? (RecordCodec<T>) element : null;
     return new Codec<List<T>>() {
       @Override
       public List<T> read(ValueReader from) {
         List<T> all = new ArrayList<T>();
         from.startList();
-        while (from.more()) all.add(element.read(from));
-        return all;
+        for (; ; ) {
+          if (rows != null && rows.readRows(from, all)) continue;
+          if (!from.more()) return all;
+          all.add(element.read(from));
+        }
       }
 
       @Override
       public void write(ValueWriter to, List<T> value) {
         to.startList();
-        for (T item : value) element.write(to, item);
+        if (rows != null) rows.writeRows(to, value);
+        else for (T item : value) element.write(to, item);
         to.endList();
       }
     };
