@@ -112,8 +112,8 @@ impl Drop for Attached {
 
 thread_local!(static ATTACHED: RefCell<Option<Attached>> = const { RefCell::new(None) });
 
-/// Java on this thread, or nothing once it ended. A thread of Rust stays attached until it ends,
-/// because attaching takes far longer than a call.
+/// Java on this thread, or nothing once Java or this thread has ended. A thread of Rust stays
+/// attached until it ends, because attaching takes far longer than a call.
 ///
 /// # Safety
 /// The machine was started in this process.
@@ -122,12 +122,15 @@ unsafe fn environment(vm: *mut JavaVM) -> Option<*mut JNIEnv> {
     // SAFETY: the caller promised the machine.
     unsafe {
         if ((**vm).v1_2.GetEnv)(vm, &raw mut env, JNI_VERSION_1_6) != JNI_OK {
+            // An ending thread that gave this up already could never detach again.
+            if ATTACHED.try_with(|_| ()).is_err() {
+                return None;
+            }
             // As a daemon, so that it never keeps the program from ending.
             if ((**vm).v1_4.AttachCurrentThreadAsDaemon)(vm, &raw mut env, null_mut()) != JNI_OK {
                 return None;
             }
-            // A thread that is ending has no place for this any more, and detaches at once.
-            let _ = ATTACHED.try_with(|attached| attached.replace(Some(Attached(vm))));
+            ATTACHED.set(Some(Attached(vm)));
         }
     }
     Some(env.cast())

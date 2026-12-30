@@ -184,6 +184,15 @@ A reference shows what callers need. It never makes its interface a requirement.
 | Schema formats (Specta) | TypeScript only | Outside the [HLD](../HLD.md). | nothing to run |
 | Symbols, `this`, property descriptors, evaluating code (napi-rs, Neon) | Refused | They name things of one JavaScript engine. A value crosses, never the engine. | nothing to run |
 
+## Memory and threads
+
+A freed pointer or a race can still give the right answer, so tests alone do not show one.
+
+- `bun run check:memory` runs the Rust unit tests in Miri with four orders of threads. One test is left out: it reads every damaged request, takes minutes there, and its module has no `unsafe`.
+- Miri has no Bun, Node.js or Java. For those, build the example with nightly, `-Zbuild-std` and `-Zsanitizer=address` or `-Zsanitizer=thread`, add `-Cllvm-args=-asan-globals=0` for the first or the addon does not link on a Mac, and start the host with that toolchain's runtime from `lib/rustlib/<target>/lib` in `DYLD_INSERT_LIBRARIES`. First plant a freed pointer and an unlocked counter and see both reported.
+
+Seen on macOS for ARM with `asan`: the service client and the worker client in Bun and Node.js, the Java client through JNI on Java 17, JNA on 21 and `java.lang.foreign` on 25, and Rust starting Java 25. With `tsan`: both JavaScript clients in Node.js. Neither reported a fault of the library. Java 17 cannot start inside a program built with `asan`, which takes the addresses it wants. Deno, Linux, Windows and Android were not run this way.
+
 ## Before you call something covered
 
 For readiness start with each [HLD](../HLD.md) capability and search every consumer again for what it binds: `bun:ffi`, `node:ffi`, `Deno.dlopen`, `napi`, `wasm-bindgen`. NEVER start from a kept list or from this page, because both name only the callers somebody already met. For the same reason search for bridges that [the comparison](#other-bridges) does not name, and read the faults that each named one fixed: one such list showed a program that never ended. Run the older host versions that callers still have, too. Pair each promised operation with its failure path, actual dispatch and final release. A package pass cannot stand in for a consumer, or a generated service for a foreign call.

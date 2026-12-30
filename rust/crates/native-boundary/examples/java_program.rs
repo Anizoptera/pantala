@@ -3,14 +3,15 @@
 #![allow(missing_docs)] // Names that explain themselves stay readable here.
 
 use std::{
+    cell::RefCell,
     path::Path,
     process::{self, Command},
-    sync::{Mutex, mpsc},
+    sync::{Arc, Mutex, mpsc},
     thread,
     time::{Duration, Instant},
 };
 
-use native_boundary::calls::{self, Callback, Cancellation, java::Machine};
+use native_boundary::calls::{self, Callback, CallbackFailed, Cancellation, java::Machine};
 
 type Translator = Callback<(String, u32), String>;
 
@@ -53,6 +54,40 @@ fn leave(home: &Path, class_path: &str) -> Result<(), String> {
         process::exit(LEFT);
     });
     Err(format!("The program went on: {:?}", leaving.join()))
+}
+
+/// A thread can call Java for the last time while it ends, as a buffer of its log does when it writes
+/// out what is left. It hears that this is too late, and the program goes on.
+fn ends_with_a_call(translator: Arc<Translator>) -> Result<(), String> {
+    struct Buffer(
+        Arc<Translator>,
+        mpsc::Sender<Result<String, CallbackFailed>>,
+    );
+    impl Drop for Buffer {
+        fn drop(&mut self) {
+            let _ = self.1.send(self.0.call(("last".into(), 1)));
+        }
+    }
+    thread_local!(static BUFFER: RefCell<Option<Buffer>> = const { RefCell::new(None) });
+    let threads = |translator: &Translator| translator.call(("threads".into(), 1)).ok();
+    let before = threads(&translator);
+    let (sender, last) = mpsc::channel();
+    let ending = translator.clone();
+    thread::spawn(move || {
+        // Dropped after everything the first call leaves with this thread.
+        BUFFER.set(Some(Buffer(ending.clone(), sender)));
+        assert_eq!(ending.call(("on".into(), 1)).as_deref().ok(), Some("ON"));
+    })
+    .join()
+    .map_err(|_| "the thread failed")?;
+    let refused = last.recv().map_err(|error| error.to_string())?;
+    assert!(refused.is_err_and(|why| why.to_string().contains("ending")));
+    assert_eq!(
+        threads(&translator),
+        before,
+        "Java kept a thread that ended"
+    );
+    Ok(())
 }
 
 const LEFT: i32 = 7;
@@ -113,7 +148,7 @@ fn main() -> Result<(), String> {
     assert!(thrown.contains("wörld 😀"), "{thrown}");
     java.main("hosted.Program", &["translate"])?;
 
-    let translator = arriving.recv().map_err(|error| error.to_string())?;
+    let translator = Arc::new(arriving.recv().map_err(|error| error.to_string())?);
     let ask = |text: &str, times| translator.call((text.into(), times));
     // On the thread that started Java, and on threads Java has never seen.
     assert_eq!(ask("hé😀", 2).as_deref().ok(), Some("HÉ😀HÉ😀"));
@@ -127,6 +162,7 @@ fn main() -> Result<(), String> {
             });
         }
     });
+    ends_with_a_call(translator.clone())?;
     let failed = ask("refuse", 1).unwrap_err().to_string();
     assert!(failed.contains("no word for it"), "{failed}");
     assert_eq!(ask("on", 1).as_deref().ok(), Some("ON"));

@@ -279,6 +279,11 @@ thread_local! {
     static READING: Cell<Option<Reading>> = const { Cell::new(None) };
 }
 
+/// Whether this thread can still write a value.
+pub(super) fn can_write() -> bool {
+    BESIDE.try_with(|_| ()).is_ok()
+}
+
 /// Puts back what the thread did before, even after a panic in somebody's `Serialize`.
 struct Restore<F: FnMut()>(F);
 

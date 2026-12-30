@@ -699,6 +699,13 @@ thread_local! {
     static HELD: RefCell<Option<Reply<'static>>> = const { RefCell::new(None) };
 }
 
+/// Whether this thread is ending and has already given up what a call needs. Something the producer
+/// keeps for the thread can be dropped later than that and still want to call. Using what is gone
+/// would panic there, and that stops the program.
+fn ends_here() -> bool {
+    HELD.try_with(|_| ()).is_err() || port::ANSWERED.try_with(|_| ()).is_err() || !held::can_write()
+}
+
 /// One exported module.
 #[doc(hidden)]
 pub struct Served {

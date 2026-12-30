@@ -129,7 +129,7 @@ mod tests {
 
     #[test]
     fn an_integer_arrives_exactly_or_not_at_all() {
-        let (two_63, two_64) = (2_f64.powi(63), 2_f64.powi(64));
+        let (two_63, two_64) = ((1_u128 << 63) as f64, (1_u128 << 64) as f64);
         assert_eq!(u64::from_double(two_64), None);
         assert_eq!(u64::from_double(two_63), Some(1 << 63));
         assert_eq!(i64::from_double(two_63), None);

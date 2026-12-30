@@ -11,7 +11,7 @@ pub(super) fn keep() {
     PINNED.call_once(pin);
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(miri)))]
 fn pin() {
     use std::ffi::{c_char, c_int, c_void};
 
@@ -68,7 +68,8 @@ fn pin() {
     };
 }
 
-#[cfg(not(any(unix, windows)))]
+// Miri cannot ask the system about this library.
+#[cfg(any(miri, not(any(unix, windows))))]
 fn pin() {
     let _ = HERE;
 }

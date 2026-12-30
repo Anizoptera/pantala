@@ -3,7 +3,7 @@ use std::{error::Error, fmt, marker::PhantomData, sync::Arc};
 use serde_core::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 
 use super::{
-    Reply, held,
+    Reply, ends_here, held,
     port::{Answer, Port},
     read_json,
 };
@@ -37,7 +37,8 @@ impl<Arguments: Serialize, Value: DeserializeOwned> Callback<Arguments, Value> {
     /// on one of Rust, for as long as the exported function goes on.
     ///
     /// # Errors
-    /// Fails when the function throws, returns a promise or answers with another type.
+    /// Fails when the function throws, returns a promise or answers with another type, and in a
+    /// destructor that runs while its thread ends.
     pub fn call(&self, arguments: Arguments) -> Result<Value, CallbackFailed> {
         let arguments = write(&self.port, &arguments)?;
         read(&self.port, self.port.call_now(self.slot, arguments))
@@ -63,6 +64,9 @@ pub(super) fn write(
     port: &Arc<Port>,
     arguments: &impl Serialize,
 ) -> Result<Reply<'static>, CallbackFailed> {
+    if ends_here() {
+        return Err(CallbackFailed("this thread is ending. Call earlier".into()));
+    }
     let mut reply = Reply::detached();
     reply
         .json(Some(port), arguments)

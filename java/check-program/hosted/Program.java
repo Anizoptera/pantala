@@ -45,6 +45,7 @@ public final class Program {
 
   private static String translate(String text, long times) {
     if (text.equals("refuse")) throw new IllegalStateException("There is no word for it.");
+    if (text.equals("threads")) return Thread.getAllStackTraces().keySet().toString();
     StringBuilder all = new StringBuilder();
     for (long time = 0; time < times; time++) all.append(text.toUpperCase(java.util.Locale.ROOT));
     return all.toString();
