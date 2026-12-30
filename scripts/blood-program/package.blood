@@ -1,0 +1,8 @@
+Package {
+    name: "program"
+    entry: "program.main"
+    ffi: Ffi {
+        symbols: ["pl_*", "nb_jobs_*", "app_*"]
+        common: Link { libs: ["blood_calls"], lib_dirs: ["vendor/lib"] }
+    }
+}

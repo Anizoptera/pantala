@@ -4,7 +4,7 @@ Check any binding between Rust and another language against this page, so that n
 
 The list of jobs comes from [Diplomat at `17161af9`](https://github.com/rust-diplomat/diplomat/tree/17161af9), read from its code on 2026-12-29, with the APIs in `feature_tests/src/`, which show the odd cases. Of the steps in `core/src/hir/` that turn a module into the description, what they refuse was read. It generates bindings to one Rust library for many languages. It shows what callers need and never prescribes an interface.
 
-**What runs here today:** Rust with JavaScript, [Kotlin and Java](compatibility.md#kotlin-and-java) in both directions, and JavaScript calling [Blood](compatibility.md#blood) as an experiment. Nothing here generates Blood, and no check repeats the runs between Rust and Blood below. A program written by hand in Blood can [call a generated service](#two-designs-for-the-c-side) as it is.
+**What runs here today:** Rust with JavaScript, [Kotlin and Java](compatibility.md#kotlin-and-java) in both directions, and JavaScript calling [Blood](compatibility.md#blood) as an experiment. Nothing here generates Blood. A program written by hand in Blood can [call a generated service](#two-designs-for-the-c-side) as it is: [this one](../scripts/blood-program/program.blood) shows how, and [`check:blood`](../scripts/check-blood.ts) runs it.
 
 ## How Diplomat works
 
@@ -97,7 +97,7 @@ Diplomat gives each method its own C function. A service here has [one C functio
 | What a new language needs | A declaration and a conversion for every method | One declaration, a reader and writer of packed values, a reader for events, and types |
 | Cost | The least. Java can even lend its own array without a copy | An addition from Java took three to five times as long, and still far less than a microsecond. [Records](measurements.md#java-against-boltffi) take 2 to 5 times as long as with a fixed layout |
 
-Both ran on macOS arm64 with Java 25, Kotlin and [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), read 2026-12-28. The rows on objects in records and lists, borrowing, kept functions and objects with several ran for Blood on 0.0.26, read 2026-12-30. The service was built as for JavaScript, without a change.
+Both ran on macOS arm64 with Java 25 and Kotlin, read 2026-12-28, and with Blood in both directions. The service was built as for JavaScript, without a change.
 
 **Settle these before a generator for another language builds on the entry.** Kotlin and Java [solve all of them](boundary.md#kotlin-and-java), so start from their code:
 
@@ -113,19 +113,21 @@ Generate from the single entry, because it already does the jobs that Diplomat l
 
 **Ran** means a program did it, in the setup above. **Read** comes from the manual. **Open** means that neither is known. "Entry" and "C" name the design used.
 
+`bun run check:blood` repeats both columns on Blood with the pinned release: a [Blood program](../scripts/blood-program/program.blood) that calls [Rust](../rust/crates/native-boundary/examples/blood_calls.rs), and a [Rust program](../rust/crates/native-boundary/examples/blood_host.rs) that calls [Blood](../scripts/blood-library/library.blood). `check:linux` runs it on ARM and x64 too. **By hand** marks what ran once on an older release.
+
 | Job | Java calls Rust | Blood calls Rust | Rust calls Blood |
 |---|---|---|---|
 | Numbers | Ran, both | Ran, C | Ran |
-| Text and lists as arguments | Ran, both. C can use Java's own array for a short call that never calls back | Ran, both. Two parameters, `[u8]`. A struct with address and length also works, but only with a copy through `std.ffi.CStr`, which refuses zero bytes | Ran. Two parameters. A list Blood may change must not overlap another |
+| Text and lists as arguments | Ran, both. C can use Java's own array for a short call that never calls back | Ran, both. Two parameters, `[u8]`. Text without a zero byte also as `std.ffi.CStr` | Ran. Two parameters. A list Blood may change must not overlap another |
 | Text and lists as answers | Ran, entry | Ran, entry | Ran. No list can be returned. Pass a buffer and return the size it needs |
 | Records | Ran. Packed, or by value | Ran. JSON through `std.json`, or by value with `move` | Ran. By address as an argument, by value as the answer |
 | Enums with data | Ran, both | Ran by value with `@repr(C, u32)` | Ran as the answer |
 | Errors | Ran, entry | Ran, entry. A negative C number can become `Errno` (read) | An export cannot fail in its type. Return an enum, or a status and filled buffers as [Blood's Swift generator](https://github.com/anomalyco/blood/blob/36b4d640/tools/blood-swift/README.md#wire-convention-the-c_apiblood-side) does |
 | A crash in the called code | Entry: ran, an answer with the message. C: ran, the JVM ends | The same, ran | Ran. The call returns zero. Ask `blood_last_trap_code()` at once on the same thread |
-| Objects | Ran, entry. Used after closing it is refused | Ran, C. A `linear struct` around the address makes the compiler refuse a forgotten and a second close | Ran. A `u64` from `std.hot.box_new_shared` works on any thread. A second drop answers false. Later use is a crash as above |
+| Objects | Ran, entry. Used after closing it is refused | Ran, C. A `linear struct` around the address makes the compiler refuse a forgotten and a second close. Take it apart in a Blood function that closes it, because handing it to C does not count as using it up | Ran. A `u64` from `std.hot.box_new_shared` works on any thread. A second drop answers false. Later use is a crash as above |
 | Release by the collector | Ran, entry, with a `Cleaner` that sends the release | Blood has no collector | Implement `Drop` |
 | Objects inside records and lists | Ran, entry, both ways | Ran, C. As `u64`, so the compiler no longer sees a forgotten close | Ran, as `u64`, in a list and in a record both ways. A closed one in a list is a crash as above |
-| Answers that borrow | None. `Held` replaces them with counted objects | Ran, C, as a `Ptr<u8>` that needs `std.Unsafe`. Nothing ties it to its owner | None. The compiler refuses an export that returns a view |
+| Answers that borrow | None. `Held` replaces them with counted objects | Ran, C, as a `Ptr<u8>` that needs `std.Unsafe`. Nothing ties it to its owner | None. The compiler refuses an export that returns a view (by hand) |
 | Functions for the length of a call | Ran, both, also on a Rust thread with C | Ran, both. `@c_fn` gives the function, `@c_symbol` its address. On a Rust thread too | Ran. Blood calls it through `@indirect` |
 | Functions the other side keeps | Ran, entry, as an object with several functions. Ran, C, with the three addresses Diplomat uses. Never close the memory of the function inside its own call: the JVM crashes. Close it afterwards on another thread | Ran, C. State goes into `std.hot`, and the last address frees it | Ran, as the object below |
 | Objects with several functions | Ran, entry. Rust asks them from any thread until it drops the object, and says so. With C a table of functions, not run | Ran, C. A `@repr(C)` struct of addresses with a `std.hot` handle as the data. Rust called it from another thread and freed it once | Ran. The same struct, kept in `std.hot`. It worked from another thread, and use after release is a crash as above |
@@ -140,7 +142,7 @@ Kotlin ran every job of the entry through the same runtime as Java.
 
 **Rust calls Java or Kotlin** once Java has passed a function in, as above. [`calls::java::Machine`](kotlin-and-java.md#start-java-from-rust) starts Java inside a Rust program first. Nothing generates Rust from a Java class: the caller writes a service that takes the functions.
 
-**For Blood,** an `extern service` names each C symbol and the package lists them under `ffi`. Read [its guide](https://github.com/anomalyco/blood/blob/v0.0.25/docs/guide/ffi.md) for the version in use, because the language changes often. If Rust keeps an address, Blood may free the memory after its last use. `defer keep(v)` holds it to the end of the block. A callback of a dependency must be allowed under `allow_callbacks`. [`blood.ts`](../src/blood.ts) handles crash records and threads for JavaScript. A callback may enter the library again: the record then belongs to the call that ends last.
+**For Blood,** an `extern service` names each C symbol and the package lists them under `ffi`. Read [its guide](https://github.com/anomalyco/blood/blob/v0.0.25/docs/guide/ffi.md) for the version in use, because the language changes often. A crash in a Blood program itself ends it, so a function it passes must not crash. If Rust keeps an address, Blood may free the memory after its last use. `defer keep(v)` holds it to the end of the block. A callback of a dependency must be allowed under `allow_callbacks`. [`blood.ts`](../src/blood.ts) handles crash records and threads for JavaScript. A callback may enter the library again: the record then belongs to the call that ends last.
 
 ## Ways to call from Kotlin or Java
 

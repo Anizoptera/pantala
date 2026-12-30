@@ -1,0 +1,225 @@
+// Calls rust/crates/native-boundary/examples/blood_calls.rs in both designs of
+// docs/other-languages.md. Every `assert` is one job, and a failed one ends the program.
+namespace program
+
+@repr(C) @derive(Copy)
+pub struct Pair { x: f64, y: i32 }
+@repr(C, u32) @derive(Copy)
+pub enum Verdict { Fine(u32), Bad(i64) }
+/// The compiler refuses a program that forgets to close one, or closes it twice.
+@repr(transparent)
+pub linear struct Thing { priv raw: u64 }
+@repr(C) @derive(Copy)
+pub struct Labelled { thing: u64, weight: u32 }
+
+/// An object of this program with several functions, which Rust keeps.
+@repr(C) @derive(Copy)
+pub struct Shelf { context: u64, add: u64, length: u64, free: u64 }
+pub struct Sum { n: u32 }
+
+@c_fn("app_double") pub fn double(value: u32) -> u32 { value * 2 }
+@c_fn("app_crash") pub fn crash(value: u32) -> u32 { value / (value - value) }
+@c_fn("app_add") pub fn add(context: u64, value: u32) -> u32 {
+    let sum = std.hot.box_take<Sum>(context)
+    let n = sum.n + value
+    std.hot.box_put(context, Sum { n })
+    n
+}
+@c_fn("app_length") pub fn length(context: u64) -> u32 { 1000 }
+@c_fn("app_free") pub fn free(context: u64) { std.hot.box_drop<Sum>(context) }
+
+extern service Rust {
+    fn sum(data: [u8]) -> u64 = "pl_sum"
+    fn text_length(text: std.ffi.CStr) -> u64 = "pl_text_length"
+    fn swap(move pair: Pair) -> Pair = "pl_swap"
+    fn verdict(bad: bool) -> Verdict = "pl_verdict"
+    fn twice(value: u32, run: std.ffi.CFn<fn(u32) -> u32>) -> u32 = "pl_twice"
+    fn from_thread(value: u32, run: std.ffi.CFn<fn(u32) -> u32>) -> u32 = "pl_from_thread"
+    fn panics() = "pl_panic"
+    fn open(length: u32) -> Thing = "pl_open"
+    fn open_raw(length: u32) -> u64 = "pl_open"
+    fn close_raw(thing: u64) = "pl_close"
+    fn total(things: [u64]) -> u64 = "pl_total"
+    fn label(length: u32) -> Labelled = "pl_label"
+    fn weigh(labelled: Labelled) -> u64 = "pl_weigh"
+    fn text(thing: u64) -> std.ffi.Ptr<u8> = "pl_text"
+    fn keep(shelf: Shelf) = "pl_keep"
+    fn use_kept(value: u32) -> u32 = "pl_use_kept"
+    fn drop_kept() = "pl_drop_kept"
+    @c_symbol("app_double") fn double_address() -> std.ffi.CFn<fn(u32) -> u32>;
+    @c_symbol("app_crash") fn crash_address() -> std.ffi.CFn<fn(u32) -> u32>;
+    @c_symbol("app_add") fn add_address() -> std.ffi.CFn<fn(u64, u32) -> u32>;
+    @c_symbol("app_length") fn length_address() -> std.ffi.CFn<fn(u64) -> u32>;
+    @c_symbol("app_free") fn free_address() -> std.ffi.CFn<fn(u64) -> ()>;
+    // The whole service. Its name changes with every signature, so another build does not link.
+    fn enter(call: u32, @ptr request: [u8], length: u32, @ptr mut reply: [u8], capacity: u32) -> f64 = "JOBS_SYMBOL"
+}
+
+/// Handing `thing` to Rust does not count as using it up. Taking it apart does.
+fn close(move thing: Thing) needs { Rust } {
+    let Thing { raw } = move thing
+    Rust.close_raw(raw)
+}
+
+fn functions() needs { Rust, std.Unsafe } {
+    let data: [u8; 3] = [1, 2, 250]
+    assert Rust.sum(data) == 253
+    assert Rust.text_length(c"three") == 5
+    let swapped = Rust.swap(Pair { x: 7.0, y: 8 })
+    assert swapped.x == 8.0 && swapped.y == 7
+    match Rust.verdict(true) { .Fine(_) => assert false, .Bad(n) => assert n == -7 }
+    match Rust.verdict(false) { .Fine(n) => assert n == 7, .Bad(_) => assert false }
+    assert Rust.twice(5, Rust.double_address()) == 20
+    assert Rust.from_thread(5, Rust.double_address()) == 10
+
+    let thing = Rust.open(2)
+    close(move thing)
+    let things: [u64; 3] = [Rust.open_raw(4), Rust.open_raw(5), Rust.open_raw(6)]
+    assert Rust.total(things) == 15
+    for raw in things { Rust.close_raw(raw) }
+    let labelled = Rust.label(7)
+    assert Rust.weigh(labelled) == 21
+    let borrowed = Rust.text(labelled.thing)
+    assert borrowed.read() == 120
+    Rust.close_raw(labelled.thing)
+
+    let context = std.hot.box_new_shared(Sum { n: 0 })
+    Rust.keep(Shelf {
+        context,
+        add: std.ffi.CFn.raw(Rust.add_address()),
+        length: std.ffi.CFn.raw(Rust.length_address()),
+        free: std.ffi.CFn.raw(Rust.free_address()),
+    })
+    assert Rust.use_kept(2) == 1002
+    assert Rust.use_kept(3) == 1005
+    Rust.drop_kept()
+    assert !std.hot.try_box_drop<Sum>(context)
+}
+
+@derive(std.Json)
+pub struct Wanted { words: Vec<str>, limit: Option<u32> }
+@derive(std.Json)
+pub struct Found { text: str, count: u32 }
+
+/// Run one call of the service. Gives its outcome, 0 for a value, and its answer.
+fn enter(call: u32, request: [u8]) -> (u64, Vec<u8>) needs { Rust } {
+    let reply: Vec<u8> = Vec.filled(64, 0)
+    let packed = Rust.enter(call, request, request.len().to_u32(), mut reply, 64).to_u64()
+    let length = packed / 4
+    if length > 64 {
+        // It did not fit, and this thread holds it until its next call.
+        reply = Vec.filled(length, 0)
+        Rust.enter(0xfff, [], 0, mut reply, length.to_u32())
+    }
+    (packed % 4, reply.slice(0, length))
+}
+
+/// Numbers cross as an f64 of eight bytes, eight bits at a time from the lowest.
+fn number(value: u64) -> Vec<u8> {
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_u64_le(std.f64.to_bits(value.to_f64()))
+    std.bytes.Bytes.into_vec(move bytes)
+}
+fn read_number(bytes: [u8]) -> u64 {
+    assert bytes.len() == 8
+    let bits: u64 = 0
+    for i in 0..8 { bits = bits * 256 + bytes[7 - i].to_u64() }
+    std.f64.from_bits(bits).to_u64()
+}
+fn id(value: u64) -> Vec<u8> {
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_u32_le(value.to_u32())
+    std.bytes.Bytes.into_vec(move bytes)
+}
+
+/// Wait for the outcome of a later call. A question gets `answer`, or none when that is empty.
+/// With `cancels` the call is cancelled after its question.
+fn outcome(port: u32, call: u64, answer: str, cancels: bool) -> (u8, Vec<u8>) needs { Rust } {
+    loop () {
+        // A first byte of one blocks this thread until there is an event.
+        enter(port + 0xffb, [1, 0])
+        let (_, event) = enter(port + 0xffb, [])
+        if event.len() == 0 { continue() }
+        let own = event[4].to_u64() + event[5].to_u64() * 256
+        if event[0] == 2 {
+            let reply = id(own)
+            reply.push(if answer.is_empty() { 0 } else { 1 })
+            reply.push_bytes(std.bytes.of_str(if answer.is_empty() { "refused by Blood" } else { answer }))
+            enter(port + 0xff8, reply)
+            if cancels { enter(port + 0xffa, id(call)) }
+            continue()
+        }
+        assert event[0] == 1 && own == call
+        break((event[1], event.slice(8, event.len())))
+    }
+}
+
+fn service() needs { Rust } fails { std.Malformed, std.json.Bad } {
+    let (_, opened) = enter(0xffd, number(0))
+    let port = read_number(opened).to_u32() * 4096
+
+    let long = "a long text that has to be fetched, because it does not fit in sixty-four bytes"
+    let (_, loud) = enter(port, std.bytes.of_str(long))
+    assert std.text.from_utf8(loud)?.starts_with("A LONG TEXT")
+    let (panicked, message) = enter(port, std.bytes.of_str("stop"))
+    // It ran, and its answer is lost. A refusal, where nothing ran, is 2.
+    assert panicked == 3 && std.text.from_utf8(message)?.contains("stopped on purpose")
+
+    let wanted = std.json.encode(Wanted { words: ["a", "b"], limit: .None })
+    let (kind, found) = enter(port + 1, std.bytes.of_str("[$wanted]"))
+    let answer = std.json.decode_bytes<Found>(found)?
+    assert kind == 0 && answer.text == "a b" && answer.count == 2
+    let many = std.json.encode(Wanted { words: ["a", "b"], limit: .Some(1) })
+    let (failed, problem) = enter(port + 1, std.bytes.of_str("[$many]"))
+    assert failed == 1 && std.text.from_utf8(problem)? == "{\"kind\":\"TooMany\",\"limit\":1}"
+
+    let (_, note) = enter(port + 2, std.bytes.of_str("four"))
+    let (_, size) = enter(port + 3, note)
+    assert read_number(size) == 4
+    enter(port + 0xff9, id(read_number(note)))
+    let (gone, _) = enter(port + 3, note)
+    assert gone == 2
+
+    let (_, stream) = enter(port + 4, number(3))
+    let (_, reading) = enter(port + 7, stream)
+    let (_, values) = outcome(port, read_number(reading), "", false)
+    assert std.text.from_utf8(values)? == "[0,1,2]"
+    let (_, last) = enter(port + 7, stream)
+    let (ended, _) = outcome(port, read_number(last), "", false)
+    assert ended == 1
+
+    // The length of the bytes, the bytes, and the number of the function, each at a multiple of eight.
+    let asks: Vec<u8> = [3, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 0, 0, 0, 0, 0]
+    asks.push_bytes(std.bytes.of_str("[1]"))
+    let (_, adding) = enter(port + 5, asks)
+    let (_, sum) = outcome(port, read_number(adding), "20", false)
+    assert read_number(sum) == 60
+    let (_, refused) = enter(port + 5, asks)
+    let (kind, why) = outcome(port, read_number(refused), "", false)
+    assert kind == 1 && std.text.from_utf8(why)?.contains("refused by Blood")
+
+    let (_, waiting) = enter(port + 6, std.bytes.of_str("[1]"))
+    let (_, stopped) = outcome(port, read_number(waiting), "null", true)
+    assert read_number(stopped) == 1
+
+    enter(port + 0xffc, [])
+    let (closed, _) = enter(port + 3, note)
+    assert closed == 2
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        provide { Rust } {
+            if args.len() > 0 {
+                // Both end the whole program. With the entry a panic is an answer, as below.
+                if args[0] == "panic" { Rust.panics() }
+                if args[0] == "crash" { Rust.twice(5, Rust.crash_address()) }
+            }
+            provide { std.Unsafe } { functions() }
+            service()?
+        }
+        std.sys.Stdio.write_out("Blood called Rust.\n")?
+    }
+    0
+}

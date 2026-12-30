@@ -1,0 +1,109 @@
+// What a Rust program calls: rust/crates/native-boundary/examples/blood_host.rs.
+namespace library
+
+@repr(C) @derive(Copy)
+pub struct Pair { x: f64, y: i32 }
+@repr(C, u32) @derive(Copy)
+pub enum Verdict { Fine(u32), Bad(i64) }
+
+/// An object. It stays here, and Rust holds its number.
+pub struct Count { n: u64 }
+@repr(C) @derive(Copy)
+pub struct Named { count: u64, weight: u32 }
+
+/// An object of Rust with several functions.
+@repr(C) @derive(Copy)
+pub struct Book { context: u64, add: u64, length: u64, free: u64 }
+pub struct Kept { book: Book }
+
+priv extern service Caller {
+    @indirect fn run(f: u64, context: Option<std.ffi.MutPtr<()>>, value: u32) -> u32
+    @indirect fn add(f: u64, context: u64, value: u32) -> u32
+    @indirect fn length(f: u64, context: u64) -> u32
+    @indirect fn free(f: u64, context: u64)
+}
+
+@export("bl_sum")
+pub fn sum(data: [u8]) -> u64 {
+    let total: u64 = 0
+    for byte in data { total += byte.to_u64() }
+    total
+}
+
+/// Returns the size it needs, so the caller can come back with enough room.
+@export("bl_upper")
+pub fn upper(text: [u8], mut out: [u8]) -> u64 {
+    for i in 0..text.len() { if i < out.len() { out[i] = text[i] - 32 } }
+    text.len()
+}
+
+@export("bl_swap")
+pub fn swap(pair: Pair) -> Pair { Pair { x: pair.y.to_f64(), y: 7 } }
+
+@export("bl_verdict")
+pub fn verdict(bad: bool) -> Verdict { if bad { .Bad(-7) } else { .Fine(7) } }
+
+@export("bl_divide")
+pub fn divide(a: u32, b: u32) -> u32 { a / b }
+
+@export("bl_twice")
+pub fn twice(value: u32, f: std.ffi.CFn<fn(Option<std.ffi.MutPtr<()>>, u32) -> u32>, context: Option<std.ffi.MutPtr<()>>) -> u32 {
+    provide { std.Unsafe } { provide { Caller } {
+        let once = Caller.run(std.ffi.CFn.raw(f), context, value)
+        Caller.run(std.ffi.CFn.raw(f), context, once)
+    } }
+}
+
+@export("bl_open")
+pub fn open(n: u64) -> u64 { std.hot.box_new_shared(Count { n }) }
+
+@export("bl_next")
+pub fn next(raw: u64) -> u64 {
+    let count = std.hot.box_take<Count>(raw)
+    let n = count.n + 1
+    std.hot.box_put(raw, Count { n })
+    n
+}
+
+/// Says whether there was one to close.
+@export("bl_close")
+pub fn close(raw: u64) -> bool { std.hot.try_box_drop<Count>(raw) }
+
+fn count_of(raw: u64) -> u64 {
+    let count = std.hot.box_take<Count>(raw)
+    let n = count.n
+    std.hot.box_put(raw, move count)
+    n
+}
+
+@export("bl_total")
+pub fn total(all: [u64]) -> u64 {
+    let total: u64 = 0
+    for raw in all { total += count_of(raw) }
+    total
+}
+
+@export("bl_weigh")
+pub fn weigh(named: Named) -> u64 { count_of(named.count) * named.weight.to_u64() }
+
+@export("bl_name")
+pub fn name(n: u64) -> Named { Named { count: open(n), weight: 3 } }
+
+@export("bl_keep")
+pub fn keep(book: Book) -> u64 { std.hot.box_new_shared(Kept { book }) }
+
+@export("bl_use_kept")
+pub fn use_kept(raw: u64, value: u32) -> u32 {
+    let kept = std.hot.box_take<Kept>(raw)
+    let book = kept.book
+    std.hot.box_put(raw, move kept)
+    provide { std.Unsafe } { provide { Caller } {
+        Caller.add(book.add, book.context, value) + Caller.length(book.length, book.context)
+    } }
+}
+
+@export("bl_drop_kept")
+pub fn drop_kept(raw: u64) {
+    let kept = std.hot.box_into_inner<Kept>(raw)
+    provide { std.Unsafe } { provide { Caller } { Caller.free(kept.book.free, kept.book.context) } }
+}

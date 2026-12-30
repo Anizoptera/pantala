@@ -1,0 +1,1 @@
+Package { name: "library", ffi: Ffi { symbols: ["bl_*", "@indirect"] } }

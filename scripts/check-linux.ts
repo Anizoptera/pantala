@@ -65,16 +65,29 @@ FROM blood-$TARGETARCH AS blood
 RUN mkdir /compiler && tar -xzf /blood.tar.gz -C /compiler && rm /blood.tar.gz
 WORKDIR /built
 COPY scripts/blood-crash .
+# The x64 compiler once stopped for good under emulation, all of its threads waiting for each other,
+# and 30 more builds did not repeat it. One takes 16 s, so the limit only names a freeze.
 RUN export BLOOD_CPU=generic BLOOD_WASM_LD=/usr/bin/wasm-ld && \\
-    /compiler/blood build crash --emit cdylib -o crash.so && \\
-    /compiler/blood build crash --emit cdylib --target wasm32-unknown-unknown -o crash.wasm
+    timeout -v 300 /compiler/blood build crash --emit cdylib -o crash.so && \\
+    timeout -v 300 /compiler/blood build crash --emit cdylib --target wasm32-unknown-unknown -o crash.wasm
+
+FROM rust:${rust}-slim-bookworm AS target
+# Rust and Blood in one program, so this stage has both and runs on the target too.
+FROM target AS blood-rust
+RUN apt-get update && apt-get install -y --no-install-recommends clang-16 && ln -s clang-16 /usr/bin/clang
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/
+COPY --from=blood /compiler /compiler
+RUN --mount=type=bind,target=/in --mount=type=tmpfs,target=/work,size=8g \\
+    mkdir /work/src /work/tmp && cd /work/src && tar xf /in/src.tar && \\
+    RUSTUP_TOOLCHAIN=${rust} BLOOD_CPU=generic TMPDIR=/work/tmp CARGO_HOME=/work/cargo \\
+    CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=/work/target \\
+    PATH=/compiler:$PATH timeout -v 900 bun run check:blood && touch /passed
 
 FROM bun AS dependencies
 WORKDIR /deps
 COPY package.json bun.lock ./
 RUN --mount=type=tmpfs,target=/cache BUN_INSTALL_CACHE_DIR=/cache bun install --frozen-lockfile --ignore-scripts
 
-FROM rust:${rust}-slim-bookworm AS target
 FROM --platform=$BUILDPLATFORM rust:${rust}-slim-bookworm AS compiler
 RUN rustup target add wasm32-unknown-unknown wasm32-wasip1
 # together.ts names and ends hanging clients with pgrep and pkill.
@@ -96,6 +109,7 @@ COPY --from=kotlin /kotlinc /kotlinc
 RUN ln -s /kotlinc/bin/kotlinc /usr/local/bin/
 
 FROM tools AS verify
+COPY --from=blood-rust /passed /
 ARG TARGETARCH
 ARG BUILDARCH
 RUN --mount=type=bind,target=/in \

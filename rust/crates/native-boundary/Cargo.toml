@@ -91,6 +91,13 @@ crate-type = ["cdylib"]
 test = true
 required-features = ["calls", "chrono-impl", "serde-json-impl"]
 
+# What a Blood program calls.
+[[example]]
+name = "blood_calls"
+crate-type = ["staticlib"]
+test = true
+required-features = ["calls"]
+
 # A program that starts Java itself.
 [[example]]
 name = "java_program"

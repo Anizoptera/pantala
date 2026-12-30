@@ -35,7 +35,7 @@ export async function buildBlood(dir: string) {
   return { library: join(from, "crash." + suffix), module };
 }
 
-async function requireCompiler() {
+export async function requireCompiler() {
   const pinned = /^blood (.+)$/m.exec(await Bun.file(".tool-versions").text())?.[1];
   const found = await $`blood --version`.quiet().nothrow();
   const version = found.stdout.toString().split(" ")[1];
