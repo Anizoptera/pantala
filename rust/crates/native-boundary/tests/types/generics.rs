@@ -427,9 +427,7 @@ struct ParentEnum {
 
 #[test]
 fn inline_generic_enum() {
-    // This fails!
-    // The #[ts(inline)] seems to inline recursively, so not only the definition of `MyEnum`, but
-    // also the definition of `SomeType`.
+    // Only `MyEnum` is inlined. `SomeType` inside it keeps its name.
     let cfg = Config::from_env();
     assert_eq!(
         ParentEnum::decl(&cfg),
