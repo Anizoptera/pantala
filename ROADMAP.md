@@ -12,7 +12,6 @@ A cold process on an old Windows laptop, a large plain list and a long poll of a
 
 Each was found by holding the [HLD](HLD.md) against [the figures](docs/measurements.md), the [job tables](docs/other-languages.md#the-jobs) and what callers bind. None is a decision to leave it so.
 
-- [ ] **Bridges nobody compared.** Only the front pages of `deno_bindgen`, `safer_ffi`, Duchess, robusta, Crubit and swift-bridge were read, 2026-12-30, and nothing of cxx, PyO3 and wit-bindgen. Compare them row by row as [the others](docs/compatibility.md#other-bridges). Done when each job they offer has a row or is there already.
 - [ ] **The terminal library on Node, and its frame times.** Its suite ran through `cLibrary` on Bun alone. Done when both ran on a copy beside its own binding.
 
 ## First release
