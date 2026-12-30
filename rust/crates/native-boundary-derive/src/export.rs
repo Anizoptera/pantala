@@ -12,8 +12,8 @@ use crate::{
     attr::Inflection,
     conditional,
     crossing::{
-        CallerObject, Wire, is_named, name_self, optional_value, others, owned, result_sides,
-        shape, static_references, type_arguments, wire,
+        CallerObject, Wire, is_named, json_library, library_path, name_self, optional_value,
+        others, owned, result_sides, shape, static_references, type_arguments, wire,
     },
     fingerprint::Fingerprint,
     utils::extract_docs,
@@ -66,13 +66,16 @@ pub(crate) fn export(options: TokenStream, module: ItemMod, package: &str) -> Re
     }
     let none = quote!(::core::option::Option::None);
     let (mut stateless, mut withhold, mut spawn, mut limit) = (false, false, none.clone(), none);
-    let mut limited = None;
+    let (mut limited, mut library) = (None, None);
     for option in Punctuated::<Meta, Token![,]>::parse_terminated.parse2(options)? {
         match &option {
             Meta::Path(path) if path.is_ident("stateless") => stateless = true,
             Meta::Path(path) if path.is_ident("withhold") => withhold = true,
             Meta::NameValue(MetaNameValue { path, value, .. }) if path.is_ident("spawn") => {
                 spawn = quote!(::core::option::Option::Some(#value));
+            }
+            Meta::NameValue(MetaNameValue { path, value, .. }) if path.is_ident("json") => {
+                library = Some(library_path(value)?);
             }
             Meta::NameValue(MetaNameValue { path, value, .. }) if path.is_ident("limit") => {
                 limited = Some(path.clone());
@@ -83,7 +86,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod, package: &str) -> Re
                 }));
             }
             _ => {
-                syn_err_spanned!(option; "Write `stateless`, `withhold`, `limit = 64` or `spawn = a::function`");
+                syn_err_spanned!(option; "Write `stateless`, `withhold`, `limit = 64`, `json = a::module` or `spawn = a::function`");
             }
         }
     }
@@ -235,6 +238,7 @@ pub(crate) fn export(options: TokenStream, module: ItemMod, package: &str) -> Re
             }
         };)
     });
+    let library = json_library(&krate, &format_ident!("__Json"), library.as_ref());
     let type_name = Inflection::Pascal.apply(&service);
     let constant = Inflection::Camel.apply(&service);
     let classes: Vec<_> = objects.iter().map(|o| o.unraw().to_string()).collect();
@@ -251,6 +255,8 @@ pub(crate) fn export(options: TokenStream, module: ItemMod, package: &str) -> Re
         #(#attrs)*
         #vis #mod_token #ident {
             #(#items)*
+
+            #library
 
             /// Runs a call that a Node-API function received. Forward its arguments unchanged.
             /// `NaN` means its caller was generated from other source, so nothing ran.
@@ -389,7 +395,7 @@ fn read_stream(
             "json".to_owned(),
             quote!({
                 static HABIT: #krate::calls::Habit = #krate::calls::Habit::of_lists();
-                reply.value(::core::option::Option::Some(&port), values, &HABIT)
+                reply.value::<__Json>(::core::option::Option::Some(&port), values, &HABIT)
             }),
         ),
     };
@@ -582,7 +588,7 @@ fn one_call(
                     let value = match #call {
                         ::core::result::Result::Ok(value) => value,
                         ::core::result::Result::Err(error) => {
-                            reply.json(port, &error)?;
+                            reply.json::<__Json>(port, &error)?;
                             return ::core::result::Result::Ok(#krate::calls::Outcome::Error);
                         }
                     };
@@ -595,7 +601,7 @@ fn one_call(
         }
     };
     let arm = if sig.asyncness.is_some() {
-        quote!(#number => {
+        quote!({
             let owner = #krate::calls::port(port)?;
             let port = ::core::clone::Clone::clone(owner);
             let request = #capture;
@@ -614,8 +620,11 @@ fn one_call(
             ::core::result::Result::Ok(#krate::calls::Outcome::Value)
         })
     } else {
-        quote!(#number => { #decode ::core::result::Result::Ok(#run) })
+        quote!({ #decode ::core::result::Result::Ok(#run) })
     };
+    // Each in a function of its own. Without optimization the locals of all of them stand on the
+    // stack together, and a service of many functions leaves too little to run Java.
+    let arm = quote!(#number => (|| #arm)(),);
 
     let returns = match answers(&value) {
         Wire::Object => "object".to_owned(),
@@ -834,11 +843,21 @@ fn decode(krate: &TokenStream, arguments: &[Argument], singles: bool) -> TokenSt
     let number: Type = parse_quote!(::core::primitive::u32);
     let maybe_number: Type = parse_quote!(::core::option::Option<#number>);
     let (names, types) = (
-        json.iter().map(|argument| &argument.bound),
-        json.iter().map(|argument| match argument.wire {
-            Wire::Object if optional_value(&argument.owned).is_some() => &maybe_number,
-            Wire::Object => &number,
-            _ => &argument.owned,
+        json.iter().map(|argument| {
+            let name = &argument.bound;
+            match argument.wire {
+                Wire::Function => quote!(#krate::calls::CallbackWith(#name, _)),
+                _ => quote!(#name),
+            }
+        }),
+        json.iter().map(|argument| {
+            let owned = &argument.owned;
+            match argument.wire {
+                Wire::Object if optional_value(owned).is_some() => quote!(#maybe_number),
+                Wire::Object => quote!(#number),
+                Wire::Function => quote!(#krate::calls::CallbackWith<__Json, #owned>),
+                _ => quote!(#owned),
+            }
         }),
     );
     let find = json
@@ -860,7 +879,7 @@ fn decode(krate: &TokenStream, arguments: &[Argument], singles: bool) -> TokenSt
             },
         );
     let read = (!json.is_empty()).then(
-        || quote!(let (#(#names,)*): (#(#types,)*) = #krate::calls::arguments(port, request)?;),
+        || quote!(let (#(#names,)*): (#(#types,)*) = #krate::calls::arguments::<__Json, _>(port, request)?;),
     );
     quote!(#split #read #(#find)*)
 }
@@ -879,20 +898,20 @@ fn write(krate: &TokenStream, wire: &Wire, always: bool, later: bool) -> TokenSt
             };
             reply.single(id)?;
         },
-        Wire::Function | Wire::CallerObject(_) => quote!(reply.json(port, &value)?;),
+        Wire::Function | Wire::CallerObject(_) => quote!(reply.json::<__Json>(port, &value)?;),
         Wire::Nothing => quote!(let () = value;),
         Wire::Single(_) => quote!(reply.single(value)?;),
         Wire::Text => quote!(reply.bytes(value.as_bytes());),
         Wire::Array(_) => quote!(reply.bytes(#krate::calls::memory(&value));),
         Wire::List => {
-            let direct = quote!(reply.value(port, &value, &HABIT)?;);
+            let direct = quote!(reply.value::<__Json>(port, &value, &HABIT)?;);
             let send = if later {
                 quote! {
                     #[cfg(target_family = "wasm")]
                     {
                         use #krate::calls::list::WriteList as _;
                         // Drop a thread-local result before awaiting its already written reply.
-                        let writing = #krate::calls::list::List(value).write_list(reply, port, &HABIT);
+                        let writing = #krate::calls::list::List(value).write_list::<__Json>(reply, port, &HABIT);
                         writing.await?;
                     }
                     #[cfg(not(target_family = "wasm"))]
@@ -908,7 +927,7 @@ fn write(krate: &TokenStream, wire: &Wire, always: bool, later: bool) -> TokenSt
         }
         Wire::Json => quote!({
             static HABIT: #krate::calls::Habit = #krate::calls::Habit::of_values();
-            reply.value(port, &value, &HABIT)?;
+            reply.value::<__Json>(port, &value, &HABIT)?;
         }),
     }
 }

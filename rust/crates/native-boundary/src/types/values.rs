@@ -101,10 +101,10 @@ export function is{name}(value: unknown): value is {name} {{
 }
 
 /// Accepts exactly what JSON would show as a string and refuses everything else.
-struct Text;
+pub(crate) struct Text;
 
 #[derive(Debug)]
-struct NotText(String);
+pub(crate) struct NotText(String);
 
 impl fmt::Display for NotText {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

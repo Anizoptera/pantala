@@ -33,6 +33,9 @@
 //! returns still arrive. Paths and other text the compiler puts into a library are the business of
 //! your build profile.
 //!
+//! `#[export(json = sonic_rs)]` reads and writes the JSON of a service with `sonic_rs::from_str` and
+//! `sonic_rs::to_vec` instead of `serde_json`. Any module with these two functions will do.
+//!
 //! `#[export(stateless)]` promises that no call depends on an earlier one, so JavaScript can choose
 //! where each one runs.
 #![allow(unsafe_code)] // The only module that touches the caller's buffers and callbacks.
@@ -49,9 +52,6 @@ use std::{
     sync::Arc,
 };
 
-use serde_core::{Deserialize, Serialize};
-use serde_json::ser::{CompactFormatter, Formatter};
-
 pub use native_boundary_derive::{export, implemented_by_caller};
 
 use crate::types::{Direction, TS, TypeVisitor};
@@ -64,7 +64,7 @@ pub use crate::types::{
 };
 #[doc(hidden)]
 pub use by_caller::{CallerObject, ImplementedByCaller, SignaturesOf};
-pub use callback::{Callback, CallbackFailed};
+pub use callback::{Callback, CallbackFailed, CallbackWith};
 pub use cancellation::Cancellation;
 #[doc(hidden)]
 pub use habit::Habit;
@@ -73,10 +73,13 @@ use held::Given;
 pub use held::Object;
 pub use held::{BigInt, Bytes, Held};
 #[doc(hidden)]
+pub use json::{Json, SerdeJson, exact, whole_letters};
+#[doc(hidden)]
 pub use numbers::{Single, memory, numbers, single, singles};
-use odd_numbers::WithOddNumbers;
 #[doc(hidden)]
 pub use port::Port;
+#[doc(hidden)]
+pub use serde_core::{Deserialize, Serialize};
 pub use stream::Stream;
 
 /// Finds the error behind an alias of `Result`.
@@ -99,11 +102,12 @@ mod by_caller;
 mod callback;
 mod cancellation;
 mod columns;
+mod exact_numbers;
 mod habit;
 mod held;
+mod json;
 mod loaded;
 mod numbers;
-mod odd_numbers;
 mod packed;
 mod pool;
 mod port;
@@ -314,39 +318,33 @@ impl Reply<'_> {
         self.given.arrived();
     }
 
-    /// The same for a few bytes, whose number the compiler knows. It then copies them in place.
+    /// An answer comes in many tiny pieces, a comma or a quote each. Where the compiler knows their
+    /// length, it copies them in place, which took a third off a call that answers with a large record.
     #[inline]
-    fn few<const N: usize>(&mut self, bytes: [u8; N]) {
-        let end = self.length + N;
+    pub fn bytes(&mut self, bytes: &[u8]) {
+        let end = self.length + bytes.len();
         if !self.spilled.is_empty() {
-            self.spilled.extend_from_slice(&bytes);
+            self.spilled.extend_from_slice(bytes);
         } else if let Some(room) = self.buffer.get_mut(self.length..end) {
-            room.write_copy_of_slice(&bytes);
+            room.write_copy_of_slice(bytes);
         } else {
-            return self.bytes(&bytes);
+            self.spill(bytes);
         }
         self.length = end;
     }
 
-    pub fn bytes(&mut self, bytes: &[u8]) {
+    #[cold]
+    fn spill(&mut self, bytes: &[u8]) {
+        // SAFETY: every byte below `length` was written by `bytes`.
+        let written = unsafe { self.buffer[..self.length].assume_init_ref() };
         let end = self.length + bytes.len();
-        if self.spilled.is_empty() {
-            if let Some(room) = self.buffer.get_mut(self.length..end) {
-                room.write_copy_of_slice(bytes);
-                self.length = end;
-                return;
-            }
-            // SAFETY: every byte below `length` was written above.
-            let written = unsafe { self.buffer[..self.length].assume_init_ref() };
-            self.spilled.reserve(end.max(2 * self.length));
-            self.spilled.extend_from_slice(written);
-        }
+        self.spilled.reserve(end.max(2 * self.length));
+        self.spilled.extend_from_slice(written);
         self.spilled.extend_from_slice(bytes);
-        self.length = end;
     }
 
     /// Write JSON for JavaScript and bytes for every other caller. Objects in it go to the port.
-    pub fn json(
+    pub fn json<J: Json>(
         &mut self,
         port: Option<&Arc<Port>>,
         value: &(impl Serialize + ?Sized),
@@ -359,13 +357,8 @@ impl Reply<'_> {
             }
             return Ok(());
         }
-        let (written, beside) = held::writing(port, || {
-            value.serialize(WithOddNumbers(&mut serde_json::Serializer::with_formatter(
-                &mut *self,
-                SafeIntegers,
-            )))
-        });
-        written.map_err(|error| lost(error.to_string()))?;
+        let (written, beside) = held::writing(port, || J::write(value, self));
+        written.map_err(lost)?;
         if let Some(beside) = beside {
             let json = self.written().to_vec();
             self.restart();
@@ -404,22 +397,22 @@ impl Reply<'_> {
     }
 
     /// Write a value as columns or as JSON, whichever suits what this function usually answers.
-    pub fn value(
+    pub fn value<J: Json>(
         &mut self,
         port: Option<&Arc<Port>>,
         value: &(impl Serialize + ?Sized),
         habit: &Habit,
     ) -> Result<(), Failure> {
         if port.is_some_and(|port| port.packs()) {
-            return self.json(port, value);
+            return self.json::<J>(port, value);
         }
         let columns = habit.tries_columns().then(|| columns::write(value));
-        self.finish_value(port, value, habit, columns)
+        self.finish_value::<J>(port, value, habit, columns)
     }
 
     // A failed attempt must fall back exactly once, including when only
     // the last item cannot cross as a column.
-    fn finish_value(
+    fn finish_value<J: Json>(
         &mut self,
         port: Option<&Arc<Port>>,
         value: &(impl Serialize + ?Sized),
@@ -429,20 +422,26 @@ impl Reply<'_> {
         let no = match columns {
             Some(Ok(columns)) => {
                 habit.sent_columns(columns.len());
-                if self.length == 0 && columns.len() > self.buffer.len() {
-                    self.length = columns.len();
-                    self.spilled = columns;
-                } else {
-                    self.bytes(&columns);
-                }
+                self.finished(columns);
                 return Ok(());
             }
             Some(Err(no)) => Some(no),
             None => None,
         };
-        self.json(port, value)?;
+        self.json::<J>(port, value)?;
         habit.sent_json(self.length, no);
         Ok(())
+    }
+
+    /// Take over what somebody else wrote, without a copy where it would not fit anyway.
+    #[doc(hidden)]
+    pub fn finished(&mut self, bytes: Vec<u8>) {
+        if self.length == 0 && bytes.len() > self.buffer.len() {
+            self.length = bytes.len();
+            self.spilled = bytes;
+        } else {
+            self.bytes(&bytes);
+        }
     }
 
     fn restart(&mut self) {
@@ -463,47 +462,14 @@ impl io::Write for Reply<'_> {
         Ok(bytes.len())
     }
 
-    fn flush(&mut self) -> io::Result<()> {
+    #[inline]
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.bytes(bytes);
         Ok(())
     }
-}
 
-/// JavaScript would silently round a larger integer, so refuse to write one for it.
-struct SafeIntegers;
-
-const MAX_SAFE: u128 = (1 << 53) - 1;
-
-fn exact(magnitude: u128) -> io::Result<()> {
-    if magnitude <= MAX_SAFE {
-        return Ok(());
-    }
-    Err(io::Error::other(format!(
-        "the integer {magnitude} is too large for a number, which is exact up to 2^53. Return it as a calls::BigInt"
-    )))
-}
-
-macro_rules! check_integers {
-    ($($method:ident: $ty:ty, $magnitude:expr;)*) => {
-        $(fn $method<W: ?Sized + io::Write>(&mut self, writer: &mut W, value: $ty) -> io::Result<()> {
-            let magnitude = $magnitude(value);
-            // Objects and bytes ask for this number. Looking for one costs time, so only here.
-            if magnitude == u128::from(u64::MAX)
-                && let Some(marker) = held::take_marker()
-            {
-                return writer.write_all(marker.json().as_bytes());
-            }
-            exact(magnitude)?;
-            CompactFormatter.$method(writer, value)
-        })*
-    };
-}
-
-impl Formatter for SafeIntegers {
-    check_integers! {
-        write_u64: u64, u128::from;
-        write_i64: i64, |value: i64| value.unsigned_abs().into();
-        write_u128: u128, u128::from;
-        write_i128: i128, i128::unsigned_abs;
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 
@@ -534,16 +500,16 @@ fn conclude(result: Result<Outcome, Failure>, reply: &mut Reply<'_>) -> Outcome 
 
 /// Read arguments as a tuple.
 #[doc(hidden)]
-pub fn arguments<'de, T: Deserialize<'de>>(
+pub fn arguments<'de, J: Json, T: Deserialize<'de>>(
     port: Option<&Arc<Port>>,
     request: &'de [u8],
 ) -> Result<T, Failure> {
-    read_json(port, &[], request)
+    read_json::<J, T>(port, &[], request)
 }
 
 /// Read JSON or packed bytes. An object is looked for among `named` first, then among all of the
 /// service.
-fn read_json<'de, T: Deserialize<'de>>(
+fn read_json<'de, J: Json, T: Deserialize<'de>>(
     port: Option<&Arc<Port>>,
     named: &[port::NamedObject],
     request: &'de [u8],
@@ -552,7 +518,7 @@ fn read_json<'de, T: Deserialize<'de>>(
     held::reading(port, named, bytes, || match json {
         [PACKED, packed @ ..] => packed::read(packed).map_err(refused),
         // One check of everything is faster than one of each text inside.
-        json => serde_json::from_str(text(json)?).map_err(refused),
+        json => J::read(text(json)?).map_err(refused),
     })
 }
 
@@ -915,12 +881,12 @@ impl Register {
         Ok(())
     }
 
-    pub fn json(
+    pub fn json<J: Json>(
         &mut self,
         port: Option<&Arc<Port>>,
         error: &(impl Serialize + ?Sized),
     ) -> Result<(), Failure> {
-        self.error.insert(Reply::detached()).json(port, error)
+        self.error.insert(Reply::detached()).json::<J>(port, error)
     }
 }
 
@@ -1052,7 +1018,9 @@ mod tests {
                 let refused = owned_text(bytes.clone()).err().unwrap();
                 assert!(refused.reason.contains(&said));
                 let json = [b"[\"", &bytes[..], b"\"]"].concat();
-                let refused = arguments::<(String,)>(None, &json).err().unwrap();
+                let refused = arguments::<SerdeJson, (String,)>(None, &json)
+                    .err()
+                    .unwrap();
                 assert!(refused.reason.contains("invalid utf-8"));
             }
         }

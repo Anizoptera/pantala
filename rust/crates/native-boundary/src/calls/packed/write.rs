@@ -12,6 +12,7 @@ use serde_core::{
 use super::{
     super::{
         Reply,
+        exact_numbers::{holds_digits, is_private},
         held::{self, Marker},
         wire::{
             KEY_END, KEY_NAMES, KEY_TEXT, PACKED, PACKED_BIG, PACKED_BYTES, PACKED_DIGITS,
@@ -22,11 +23,12 @@ use super::{
     },
     rows::Rows,
 };
+use crate::types::Text;
 
 /// Write the value. Whatever JSON can say has a form here, so a client in another language needs one
 /// reader.
 pub fn write(reply: &mut Reply<'_>, value: &(impl Serialize + ?Sized)) -> Result<(), Error> {
-    reply.few([PACKED]);
+    reply.bytes(&[PACKED]);
     value.serialize(&mut Packer {
         reply,
         names: Vec::new(),
@@ -45,24 +47,24 @@ pub(super) struct Packer<'a, 'caller> {
 impl Packer<'_, '_> {
     #[inline]
     fn four(&mut self, tag: u8, [a, b, c, d]: [u8; 4]) {
-        self.reply.few([tag, a, b, c, d]);
+        self.reply.bytes(&[tag, a, b, c, d]);
     }
 
     #[inline]
     pub(super) fn eight(&mut self, tag: u8, [a, b, c, d, e, f, g, h]: [u8; 8]) {
-        self.reply.few([tag, a, b, c, d, e, f, g, h]);
+        self.reply.bytes(&[tag, a, b, c, d, e, f, g, h]);
     }
 
     /// Its length and the bytes.
     fn run(&mut self, bytes: &[u8]) -> Result<(), Error> {
         let length = u32::try_from(bytes.len()).map_err(ser::Error::custom)?;
-        self.reply.few(length.to_le_bytes());
+        self.reply.bytes(&length.to_le_bytes());
         self.reply.bytes(bytes);
         Ok(())
     }
 
     pub(super) fn tagged(&mut self, tag: u8, bytes: &[u8]) -> Result<(), Error> {
-        self.reply.few([tag]);
+        self.reply.bytes(&[tag]);
         self.run(bytes)
     }
 
@@ -103,7 +105,7 @@ impl Packer<'_, '_> {
         match self.names.get(guess) {
             Some(known) if std::ptr::eq(known.0, name) => {
                 self.last = guess;
-                self.reply.few((guess as u16).to_le_bytes());
+                self.reply.bytes(&(guess as u16).to_le_bytes());
                 Ok(())
             }
             _ => self.other_key(name),
@@ -121,8 +123,8 @@ impl Packer<'_, '_> {
                 return self.text_key(name);
             }
             self.names.push((name, 0));
-            self.reply.few(KEY_NAMES.to_le_bytes());
-            self.reply.few(1_u16.to_le_bytes());
+            self.reply.bytes(&KEY_NAMES.to_le_bytes());
+            self.reply.bytes(&1_u16.to_le_bytes());
             self.run(name.as_bytes())?;
             new
         };
@@ -130,30 +132,30 @@ impl Packer<'_, '_> {
             last.1 = at;
         }
         self.last = at;
-        self.reply.few((at as u16).to_le_bytes());
+        self.reply.bytes(&(at as u16).to_le_bytes());
         Ok(())
     }
 
     pub(super) fn text_key(&mut self, name: &str) -> Result<(), Error> {
-        self.reply.few(KEY_TEXT.to_le_bytes());
+        self.reply.bytes(&KEY_TEXT.to_le_bytes());
         self.run(name.as_bytes())
     }
 
     pub(super) fn end_record(&mut self) {
-        self.reply.few(KEY_END.to_le_bytes());
+        self.reply.bytes(&KEY_END.to_le_bytes());
     }
 
     fn rows(&mut self, rows: &Rows) -> Result<(), Error> {
         if rows.count == 0 {
             return Ok(());
         }
-        self.reply.few([PACKED_ROWS]);
+        self.reply.bytes(&[PACKED_ROWS]);
         for (name, kind) in &rows.fields {
             self.key(name)?;
-            self.reply.few([*kind]);
+            self.reply.bytes(&[*kind]);
         }
         self.end_record();
-        self.reply.few(rows.count.to_le_bytes());
+        self.reply.bytes(&rows.count.to_le_bytes());
         self.reply.bytes(&rows.bytes);
         Ok(())
     }
@@ -185,7 +187,7 @@ impl SerializeSeq for List<'_, '_, '_> {
         if let Some(rows) = &self.rows {
             self.packer.rows(rows)?;
         }
-        self.packer.reply.few([PACKED_END]);
+        self.packer.reply.bytes(&[PACKED_END]);
         Ok(())
     }
 }
@@ -201,7 +203,7 @@ pub(super) struct Open<'p, 'a, 'caller> {
 
 impl Open<'_, '_, '_> {
     fn end_list(self) {
-        self.packer.reply.few([PACKED_END]);
+        self.packer.reply.bytes(&[PACKED_END]);
         if self.named {
             self.packer.end_record();
         }
@@ -292,7 +294,7 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
     #[inline]
     fn serialize_bool(self, value: bool) -> Result<(), Error> {
         self.reply
-            .few([if value { PACKED_TRUE } else { PACKED_FALSE }]);
+            .bytes(&[if value { PACKED_TRUE } else { PACKED_FALSE }]);
         Ok(())
     }
 
@@ -310,7 +312,7 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
 
     #[inline]
     fn serialize_none(self) -> Result<(), Error> {
-        self.reply.few([PACKED_NONE]);
+        self.reply.bytes(&[PACKED_NONE]);
         Ok(())
     }
 
@@ -337,9 +339,13 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
 
     fn serialize_newtype_struct<T: Serialize + ?Sized>(
         self,
-        _: &'static str,
+        name: &'static str,
         value: &T,
     ) -> Result<(), Error> {
+        if holds_digits(name) {
+            let digits = value.serialize(Text).map_err(ser::Error::custom)?;
+            return self.raw(&digits);
+        }
         value.serialize(self)
     }
 
@@ -350,7 +356,7 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
         variant: &'static str,
         value: &T,
     ) -> Result<(), Error> {
-        self.reply.few([PACKED_RECORD]);
+        self.reply.bytes(&[PACKED_RECORD]);
         self.key(variant)?;
         value.serialize(&mut *self)?;
         self.end_record();
@@ -358,7 +364,7 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
     }
 
     fn serialize_seq(self, _: Option<usize>) -> Result<Self::SerializeSeq, Error> {
-        self.reply.few([PACKED_LIST]);
+        self.reply.bytes(&[PACKED_LIST]);
         Ok(List {
             packer: self,
             rows: Some(Rows::default()),
@@ -366,7 +372,7 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
     }
 
     fn serialize_tuple(self, _: usize) -> Result<Self::SerializeTuple, Error> {
-        self.reply.few([PACKED_LIST]);
+        self.reply.bytes(&[PACKED_LIST]);
         Ok(Open {
             packer: self,
             named: false,
@@ -389,9 +395,9 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
         variant: &'static str,
         _: usize,
     ) -> Result<Self::SerializeTupleVariant, Error> {
-        self.reply.few([PACKED_RECORD]);
+        self.reply.bytes(&[PACKED_RECORD]);
         self.key(variant)?;
-        self.reply.few([PACKED_LIST]);
+        self.reply.bytes(&[PACKED_LIST]);
         Ok(Open {
             packer: self,
             named: true,
@@ -400,7 +406,7 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
     }
 
     fn serialize_map(self, _: Option<usize>) -> Result<Self::SerializeMap, Error> {
-        self.reply.few([PACKED_RECORD]);
+        self.reply.bytes(&[PACKED_RECORD]);
         Ok(Open {
             packer: self,
             named: false,
@@ -414,7 +420,7 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
         _: usize,
     ) -> Result<Self::SerializeStruct, Error> {
         // Raw JSON and exact numbers are records of one text.
-        if name.starts_with("$serde_json::") {
+        if is_private(name) {
             return Ok(Open {
                 packer: self,
                 named: false,
@@ -431,9 +437,9 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
         variant: &'static str,
         _: usize,
     ) -> Result<Self::SerializeStructVariant, Error> {
-        self.reply.few([PACKED_RECORD]);
+        self.reply.bytes(&[PACKED_RECORD]);
         self.key(variant)?;
-        self.reply.few([PACKED_RECORD]);
+        self.reply.bytes(&[PACKED_RECORD]);
         Ok(Open {
             packer: self,
             named: true,

@@ -3,8 +3,8 @@
 use proc_macro2::{Group, TokenStream, TokenTree};
 use quote::{ToTokens, format_ident, quote};
 use syn::{
-    FnArg, GenericArgument, Ident, PathArguments, Result, Signature, Type, TypeParamBound,
-    ext::IdentExt, parse_quote,
+    Expr, FnArg, GenericArgument, Ident, Path, PathArguments, Result, Signature, Type,
+    TypeParamBound, ext::IdentExt, parse_quote,
 };
 
 /// How one value crosses. The generated TypeScript and Rust both follow this choice, which rests on
@@ -81,6 +81,49 @@ impl CallerObject {
             quote!(#name.map(#hold))
         } else {
             quote!((#hold)(#name))
+        }
+    }
+}
+
+/// Declares `name`, which reads and writes JSON with the library an author named, or with ours.
+pub(crate) fn json_library(
+    krate: &TokenStream,
+    name: &Ident,
+    library: Option<&Path>,
+) -> TokenStream {
+    let Some(library) = library else {
+        return quote!(#[doc(hidden)] use #krate::calls::SerdeJson as #name;);
+    };
+    quote! {
+        #[doc(hidden)]
+        pub struct #name;
+
+        impl #krate::calls::Json for #name {
+            fn read<'de, T: #krate::calls::Deserialize<'de>>(
+                text: &'de ::core::primitive::str,
+            ) -> ::core::result::Result<T, ::std::string::String> {
+                #library::from_str(#krate::calls::whole_letters(text)?).map_err(|error| ::std::string::ToString::to_string(&error))
+            }
+
+            fn write(
+                value: &(impl #krate::calls::Serialize + ?::core::marker::Sized),
+                reply: &mut #krate::calls::Reply<'_>,
+            ) -> ::core::result::Result<(), ::std::string::String> {
+                let written = #library::to_vec(&#krate::calls::exact(value))
+                    .map_err(|error| ::std::string::ToString::to_string(&error))?;
+                reply.finished(written);
+                ::core::result::Result::Ok(())
+            }
+        }
+    }
+}
+
+/// The module named in `json = path`.
+pub(crate) fn library_path(value: &Expr) -> Result<Path> {
+    match value {
+        Expr::Path(path) if path.qself.is_none() => Ok(path.path.clone()),
+        _ => {
+            syn_err_spanned!(value; "Name a module with the functions `from_str` and `to_vec`, such as `json = sonic_rs`")
         }
     }
 }

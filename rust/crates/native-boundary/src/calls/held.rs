@@ -246,14 +246,14 @@ pub(super) enum Marker {
 }
 
 impl Marker {
-    /// The list that stands for it in JSON.
-    pub(super) fn json(&self) -> String {
+    /// Write the list that stands for it in JSON.
+    pub(super) fn write<S: Serializer>(self, serializer: S) -> Result<S::Ok, S::Error> {
         let secret = secret();
         match self {
-            Self::Object(id, class) => format!("[{secret},{id},\"{class}\"]"),
-            Self::Bytes(start, length) => format!("[{secret},{start},{length}]"),
-            Self::Digits(digits) => format!("[{secret},\"{digits}\"]"),
-            Self::OddNumber(word) => format!("[{secret},\"{word}\"]"),
+            Self::Object(id, class) => (secret, id, class).serialize(serializer),
+            Self::Bytes(start, length) => (secret, start, length).serialize(serializer),
+            Self::Digits(digits) => (secret, digits).serialize(serializer),
+            Self::OddNumber(word) => (secret, word).serialize(serializer),
         }
     }
 }

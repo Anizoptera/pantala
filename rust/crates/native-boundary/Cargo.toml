@@ -83,6 +83,10 @@ serde_json = { version = "1", features = ["raw_value"] }
 chrono = { version = "0.4", default-features = false, features = ["serde", "clock"] }
 tokio = { version = "1", features = ["sync", "rt"] }
 
+# On that target it needs wasm-bindgen for its random numbers.
+[target.'cfg(not(all(target_family = "wasm", target_os = "unknown")))'.dev-dependencies]
+sonic-rs = "0.5.13"
+
 # The service example is an addon too.
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 napi = { version = "3", default-features = false, features = ["napi4", "dyn-symbols"] }

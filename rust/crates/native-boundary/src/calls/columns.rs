@@ -13,6 +13,7 @@ use serde_core::ser::{
     self, Impossible, Serialize, SerializeSeq, SerializeStruct, SerializeTuple, Serializer,
 };
 
+use super::exact_numbers::{exact_integer, is_private};
 use super::wire::{ABSENT, COLUMNS, LISTS, NOTHING, NULL, NUMBERS, RECORDS, TEXTS, TRUTHS};
 
 /// JavaScript spends longer on setting up columns than on parsing a shorter list.
@@ -410,12 +411,12 @@ impl<'a> Serializer for Cell<'a> {
 
     // JSON reports an integer that JavaScript would round.
     fn serialize_i64(self, value: i64) -> Result<(), NoColumns> {
-        super::exact(value.unsigned_abs().into()).map_err(|_| NoColumns::ForValue)?;
+        exact_integer(value.unsigned_abs().into()).map_err(|_| NoColumns::ForValue)?;
         self.number(value as f64)
     }
 
     fn serialize_u64(self, value: u64) -> Result<(), NoColumns> {
-        super::exact(value.into()).map_err(|_| NoColumns::ForValue)?;
+        exact_integer(value.into()).map_err(|_| NoColumns::ForValue)?;
         self.number(value as f64)
     }
 
@@ -463,9 +464,12 @@ impl<'a> Serializer for Cell<'a> {
 
     fn serialize_newtype_struct<T: Serialize + ?Sized>(
         self,
-        _: &'static str,
+        name: &'static str,
         value: &T,
     ) -> Result<(), NoColumns> {
+        if is_private(name) {
+            return Err(NoColumns::ForValue);
+        }
         value.serialize(self)
     }
 
@@ -507,8 +511,7 @@ impl<'a> Serializer for Cell<'a> {
     }
 
     fn serialize_struct(self, name: &'static str, _: usize) -> Result<Fields<'a>, NoColumns> {
-        // serde_json passes raw JSON and exact numbers as records that only its own writer unpacks.
-        if name.starts_with("$serde_json::") {
+        if is_private(name) {
             return Err(NoColumns::ForValue);
         }
         let depth = self.inside()?;

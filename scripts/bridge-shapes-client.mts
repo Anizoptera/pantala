@@ -4,6 +4,9 @@ import { strict as assert } from "node:assert";
 import { addonCalls, nativeCalls, openService, wasmCalls } from "native-boundary/binding";
 import { checkClosedInside, checkKeptObjects } from "./bridge-shapes-kept.mts";
 import { checkEveryValue } from "./every-value.mts";
+import { checkOtherJson } from "./other-json-client.mts";
+// @ts-ignore The import exists only there.
+import { otherJson } from "./otherJson.ts";
 // @ts-ignore The import exists only there.
 import { shapes } from "./shapes.ts";
 // @ts-ignore The import exists only there.
@@ -41,6 +44,12 @@ export async function checkBridgeShapes(
     assert(another.ok);
     checkClosedInside(another.value);
   }
+  for (const [binding, direct] of [
+    ...(addonFile ? ([[addonCalls(addonFile, "callTextSearch", otherJson), false]] as const) : []),
+    ...(file ? ([[nativeCalls(file, otherJson), !scoped]] as const) : []),
+    [wasmCalls(module, otherJson), true],
+  ] as const)
+    await checkOtherJson(binding, direct);
 }
 
 function checkValues(service: Shapes) {

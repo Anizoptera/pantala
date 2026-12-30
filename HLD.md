@@ -17,6 +17,8 @@ Use references to discover what callers need. Preserve those capabilities and im
 
 Keep the TypeScript side as simple as possible. Require a runtime installation only when the requested functionality needs it. Generation may cover the TypeScript side entirely.
 
+Let callers swap the library that reads and writes JSON. Stay compatible with the common ones.
+
 ## What callers get
 
 - Give callers one typed operation per job. Ask only for facts the library cannot derive. Make invalid calls impossible where types permit. Errors must say what took effect, what remains uncertain and what the caller can safely do.

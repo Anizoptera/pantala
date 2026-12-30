@@ -30,6 +30,8 @@ use std::{
 
 pub use native_boundary_derive::{TS, WireValues};
 
+#[cfg(feature = "calls")]
+pub(crate) use crate::types::values::Text;
 pub use crate::types::{export::ExportError, values::WireValues};
 
 #[cfg(feature = "astrolabe-impl")]

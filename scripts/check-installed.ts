@@ -93,6 +93,7 @@ try {
     copyFile("scripts/idle-client.mts", idleClient),
     copyFile("scripts/bridge-shapes-client.mts", join(dir, "bridge-shapes-client.mts")),
     copyFile("scripts/bridge-shapes-kept.mts", join(dir, "bridge-shapes-kept.mts")),
+    copyFile("scripts/other-json-client.mts", join(dir, "other-json-client.mts")),
     copyFile("scripts/until.mts", join(dir, "until.mts")),
     copyFile("scripts/deepest.mts", join(dir, "deepest.mts")),
     copyFile("scripts/spent-client.mts", spentClient),

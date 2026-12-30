@@ -94,6 +94,19 @@ If only the last row has no column, the list is written twice. The function then
 
 **Records as arguments stay JSON.** Columns took 0.6 to 1.9 times the speed of JSON on Node and 0.6 to 2.4 on Bun, because writing them cost as much as the engine's own `JSON.stringify`. Try again only with a faster way to read objects than property access.
 
+**Another JSON library pays for fractions, not for texts.** Whole calls through FFI with `serde_json` → `sonic_rs` 0.5.13, one release build, µs, best quarter of 60 rounds on a busy machine, macOS arm64, read 2026-12-30.
+
+| There and back, unless it says otherwise | Bun | Node |
+|---|---|---|
+| a record of four fields | 0.81 → 0.80 | 1.30 → 1.28 |
+| 1,000 such records | 523 → 486 | 656 → 615 |
+| 10,000 random fractions | 464 → 340 | 575 → 468 |
+| 100 texts of 1,000 letters | 48 → 67 | 71 → 93 |
+| a record of about 30 different kinds of field, out only | 5.2 → 5.3 | 9.5 → 9.5 |
+| the same record, in only | 14.3 → 14.3 | 15.7 → 16.1 |
+
+Why long texts take longer there is open. It is not the list the other library fills first, because the default with such a list took as long as without. Every comma and quote is one write, so [`Reply::bytes`](../rust/crates/native-boundary/src/calls.rs) must stay inline: as an ordinary function it took 8.1 instead of 5.1 µs for the large record on Bun and 651 instead of 517 for the 1,000 records.
+
 **Text crosses as UTF-8, and Rust checks it with vector instructions.** The check of the standard library took most of a call with letters outside ASCII. Whole calls with one text, median µs with that check → with [`simdutf8`](https://crates.io/crates/simdutf8), which adds 18 KB to a library of 738 KB. Read 2026-12-30.
 
 | Text | Bun | Node | Deno |
@@ -105,7 +118,7 @@ If only the last row has no column, the list is written twice. The function then
 | 100,000 Japanese | 158 → 53 | 180 → 75 | 437 → 333 |
 | 100 records, each with 340 Cyrillic letters | 52 → 35 | 79 → 61 | 147 → 131 |
 
-- **UTF-16 was slower.** On Bun a copy of the UTF-16 units and a conversion in Rust lost to this for five scripts and six lengths from 8 to 1,000,000, for example 123 against 37 µs for 100,000 Cyrillic letters. Only Rust that reads the units itself would gain.
+- **UTF-16 pays only for long Japanese and Chinese.** A copy of the UTF-16 units with a conversion by vector instructions in Rust took 27 against 48 µs for 100,000 Japanese letters on Bun and 0.31 against 0.50 for 1,000. Cyrillic and accented Latin were level at 100,000, accented Latin lost at 1,000 with 0.30 against 0.23, and emoji lost with 63 against 58. The converter of the standard library lost everywhere. A second format for every text is not worth that one case. Try again if Rust can work on the units themselves, which takes 7 µs for 100,000.
 - **Trying the shared 16 KB first does not pay.** It saves 0.1 to 0.3 µs on Bun for ASCII that fits, but costs up to 6 µs where 5,500 to 16,000 Japanese letters turn out not to.
 
 **Lists of numbers cross as memory.** On Bun 100 `f64` there and back took 4.8 to 6.3 µs as JSON, 0.6 to 0.7 from a plain list and 0.4 to 0.5 from a typed array. 10,000 took 413 to 584, 13 to 33 and 8 to 12.

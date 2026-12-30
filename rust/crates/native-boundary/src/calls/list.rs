@@ -1,6 +1,6 @@
 //! A ready answer may contain thread-local values even when the future
 //! that made it is Send. Only suspend while owning a transferable vector.
-use super::{Failure, Habit, Port, Reply, columns};
+use super::{Failure, Habit, Json, Port, Reply, columns};
 use serde_core::Serialize;
 use std::{future::ready, sync::Arc};
 
@@ -9,7 +9,7 @@ pub struct List<T>(pub T);
 // Method lookup prefers the owned receiver. The borrowed implementation
 // preserves the original exporter contract for non-Send and borrowed lists.
 pub trait WriteList {
-    fn write_list(
+    fn write_list<J: Json>(
         self,
         reply: &mut Reply<'static>,
         port: Option<&Arc<Port>>,
@@ -18,18 +18,18 @@ pub trait WriteList {
 }
 
 impl<T: Serialize> List<T> {
-    pub fn write_list(
+    pub fn write_list<J: Json>(
         &self,
         reply: &mut Reply<'static>,
         port: Option<&Arc<Port>>,
         habit: &Habit,
     ) -> std::future::Ready<Result<(), Failure>> {
-        ready(reply.value(port, &self.0, habit))
+        ready(reply.value::<J>(port, &self.0, habit))
     }
 }
 
 impl<T: Serialize + Send> WriteList for List<Vec<T>> {
-    async fn write_list(
+    async fn write_list<J: Json>(
         mut self,
         reply: &mut Reply<'static>,
         port: Option<&Arc<Port>>,
@@ -40,13 +40,13 @@ impl<T: Serialize + Send> WriteList for List<Vec<T>> {
         } else {
             None
         };
-        reply.finish_value(port, &self.0, habit, columns)
+        reply.finish_value::<J>(port, &self.0, habit, columns)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{super::SerdeJson, *};
     use std::{
         marker::PhantomData,
         rc::Rc,
@@ -60,7 +60,7 @@ mod tests {
             let mut reply = Reply::detached();
             let value = vec![PhantomData::<Rc<()>>];
             let habit = Habit::of_lists();
-            let write = List(value).write_list(&mut reply, None, &habit);
+            let write = List(value).write_list::<SerdeJson>(&mut reply, None, &habit);
             write.await
         });
     }
@@ -73,7 +73,8 @@ mod tests {
         let mut reply = Reply::detached();
         let habit = Habit::of_lists();
         {
-            let mut work = std::pin::pin!(List(values).write_list(&mut reply, None, &habit));
+            let mut work =
+                std::pin::pin!(List(values).write_list::<SerdeJson>(&mut reply, None, &habit));
             let mut cx = Context::from_waker(Waker::noop());
             assert!(work.as_mut().poll(&mut cx).is_pending());
             loop {

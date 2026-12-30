@@ -29,7 +29,7 @@ impl Packer<'_, '_> {
                     key = first == b'{';
                     in_records.push(key);
                     self.reply
-                        .few([if key { PACKED_RECORD } else { PACKED_LIST }]);
+                        .bytes(&[if key { PACKED_RECORD } else { PACKED_LIST }]);
                 }
                 b'}' => {
                     in_records.pop();
@@ -37,7 +37,7 @@ impl Packer<'_, '_> {
                 }
                 b']' => {
                     in_records.pop();
-                    self.reply.few([PACKED_END]);
+                    self.reply.bytes(&[PACKED_END]);
                 }
                 b'"' => {
                     let mut escaped = false;
@@ -61,9 +61,9 @@ impl Packer<'_, '_> {
                     let word = &rest[..end.unwrap_or(rest.len())];
                     length = word.len();
                     match word {
-                        "null" => self.reply.few([PACKED_NONE]),
-                        "true" => self.reply.few([PACKED_TRUE]),
-                        "false" => self.reply.few([PACKED_FALSE]),
+                        "null" => self.reply.bytes(&[PACKED_NONE]),
+                        "true" => self.reply.bytes(&[PACKED_TRUE]),
+                        "false" => self.reply.bytes(&[PACKED_FALSE]),
                         _ if word.contains(['.', 'e', 'E']) => {
                             let value: f64 = word.parse().map_err(|_| broken())?;
                             self.eight(PACKED_REAL, value.to_le_bytes());

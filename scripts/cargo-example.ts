@@ -8,8 +8,12 @@ export async function buildExample(
   options: string[],
   env: Record<string, string> = {},
 ) {
+  // Chrome starts no module above 8 MB on the thread of a page. The checks for overflow stay.
+  const small = options.some((option) => option.startsWith("wasm32"))
+    ? ["-Copt-level=1", "-Cdebug-assertions=on"]
+    : [];
   const lines =
-    await $`cargo rustc ${options} --example ${name} --message-format=json -- -C strip=symbols`
+    await $`cargo rustc ${options} --example ${name} --message-format=json -- -C strip=symbols ${small}`
       .cwd("rust")
       .env({ ...process.env, ...env })
       .quiet()

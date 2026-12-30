@@ -624,15 +624,18 @@ pub fn wire_values(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 
 /// Lets the caller write the methods of a trait in its own language. An exported function takes such
 /// an object as `Arc<dyn Trait>`. See `native_boundary::calls`.
+///
+/// `#[implemented_by_caller(json = path)]` chooses the JSON library as it does for [`macro@export`].
 #[proc_macro_attribute]
 pub fn implemented_by_caller(
     options: proc_macro::TokenStream,
     input: proc_macro::TokenStream,
 ) -> proc_macro::TokenStream {
-    syn::parse::<syn::parse::Nothing>(options)
-        .and_then(|_| syn::parse::<syn::ItemTrait>(input))
+    syn::parse::<syn::ItemTrait>(input)
         .and_then(filled_in::settled)
-        .and_then(|item| by_caller::implemented_by_caller(&item))
+        .and_then(|item| {
+            by_caller::implemented_by_caller(filled_in::printed(options.into()), &item)
+        })
         .unwrap_or_else(|error| error.to_compile_error())
         .into()
 }
@@ -654,6 +657,9 @@ pub fn java_class(
 ///
 /// `#[export(stateless)]` promises that no call depends on an earlier one. JavaScript may then
 /// answer each call from another copy of the code, such as the WebAssembly build.
+///
+/// `#[export(json = path)]` reads and writes JSON with the `from_str` and `to_vec` at that path, which
+/// can be a library such as `sonic_rs` or a module of your own. Without it that is `serde_json`.
 ///
 /// `#[export(spawn = path)]` runs every `async fn` on the executor `path` starts futures on.
 #[proc_macro_attribute]

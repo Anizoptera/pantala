@@ -5,6 +5,7 @@ use std::{fmt, marker::PhantomData, sync::Arc};
 use serde_core::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 
 use super::{
+    Json,
     callback::{CallbackFailed, read, write},
     held,
     port::Port,
@@ -37,30 +38,30 @@ pub struct CallerObject<Trait: ?Sized> {
 
 impl<Trait: ?Sized> CallerObject<Trait> {
     /// Run a function on this thread.
-    pub fn call<Value: DeserializeOwned>(
+    pub fn call<J: Json, Value: DeserializeOwned>(
         &self,
         method: u32,
         arguments: impl Serialize,
     ) -> Result<Value, CallbackFailed> {
-        let arguments = write(&self.port, &arguments)?;
-        read(
+        let arguments = write::<J>(&self.port, &arguments)?;
+        read::<J, _>(
             &self.port,
             self.port.call_now(self.slot + method, arguments),
         )
     }
 
     /// Wait for a function. Dropping the future tells the caller that nobody waits any more.
-    pub fn request<Value: DeserializeOwned>(
+    pub fn request<J: Json, Value: DeserializeOwned>(
         &self,
         method: u32,
         arguments: impl Serialize,
     ) -> impl Future<Output = Result<Value, CallbackFailed>> + Send {
         // Written before the first wait, so the arguments need not be `Send`.
-        let arguments = write(&self.port, &arguments);
+        let arguments = write::<J>(&self.port, &arguments);
         let (port, slot) = (self.port.clone(), self.slot + method);
         async move {
             let answer = port.ask(slot, arguments?, true).await;
-            read(&port, answer)
+            read::<J, _>(&port, answer)
         }
     }
 }

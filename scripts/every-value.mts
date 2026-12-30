@@ -188,6 +188,16 @@ async function checkSingles(service: Shapes) {
 
 export async function checkEveryValue(service: Shapes, direct: boolean) {
   await checkSingles(service);
+  await checkJsonValues(service, direct);
+}
+
+type InJson = Pick<
+  Shapes,
+  "sameJson" | "sameBeside" | "sameLater" | "askJson" | "askJsonLater" | "oddNumber" | "readings"
+>;
+
+/** What crosses inside JSON, whichever library reads and writes it. */
+export async function checkJsonValues(service: InJson, direct: boolean) {
   const bytes = new Uint8Array(1);
   const ways: Way[] = [
     ["argument", (value) => service.sameJson(value)],

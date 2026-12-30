@@ -1,25 +1,37 @@
 //! A trait whose methods the caller writes in its own language.
 
 use proc_macro2::TokenStream;
-use quote::quote;
+use quote::{format_ident, quote};
 use syn::{
-    FnArg, ItemTrait, Pat, ReceiverKind, Result, ReturnType, TraitItem, TraitItemFn, Type,
-    ext::IdentExt, parse_quote,
+    FnArg, ItemTrait, Meta, Pat, ReceiverKind, Result, ReturnType, Token, TraitItem, TraitItemFn,
+    Type, ext::IdentExt, parse::Parser, parse_quote, punctuated::Punctuated,
 };
 
 use crate::{
     conditional,
-    crossing::{Wire, is_named, result_sides, shape, static_references, wire},
+    crossing::{
+        Wire, is_named, json_library, library_path, result_sides, shape, static_references, wire,
+    },
     export::{docs, method_name, parameter_name},
     fingerprint::Fingerprint,
 };
 
-pub(crate) fn implemented_by_caller(item: &ItemTrait) -> Result<TokenStream> {
-    let again = quote!(::native_boundary::calls::implemented_by_caller);
+pub(crate) fn implemented_by_caller(options: TokenStream, item: &ItemTrait) -> Result<TokenStream> {
+    let again = quote!(::native_boundary::calls::implemented_by_caller(#options));
     if let Some(both) = conditional::split(item, &again) {
         return Ok(both);
     }
     let krate = quote!(::native_boundary);
+    let mut library = None;
+    for option in Punctuated::<Meta, Token![,]>::parse_terminated.parse2(options)? {
+        match &option {
+            Meta::NameValue(option) if option.path.is_ident("json") => {
+                library = Some(library_path(&option.value)?);
+            }
+            _ => syn_err_spanned!(option; "Write `json = a::module` or nothing"),
+        }
+    }
+    let library = json_library(&krate, &format_ident!("__Json"), library.as_ref());
     if let Some(generic) = item.generics.params.first() {
         syn_err_spanned!(generic; "The caller cannot choose a type or lifetime parameter. Use concrete types");
     }
@@ -59,10 +71,14 @@ pub(crate) fn implemented_by_caller(item: &ItemTrait) -> Result<TokenStream> {
     Ok(quote! {
         #item
 
-        #(#boxes)*
-        impl #ident for #krate::calls::CallerObject<dyn #ident> {
-            #(#methods)*
-        }
+        const _: () = {
+            #library
+
+            #(#boxes)*
+            impl #ident for #krate::calls::CallerObject<dyn #ident> {
+                #(#methods)*
+            }
+        };
 
         impl #krate::calls::ImplementedByCaller for dyn #ident {
             const INTERFACE: #krate::calls::Interface = #krate::calls::Interface {
@@ -135,7 +151,7 @@ fn one_method(
     } else {
         value.clone()
     };
-    let asking = quote!(self.#ask::<#answer>(#number, #arguments) #wait);
+    let asking = quote!(self.#ask::<__Json, #answer>(#number, #arguments) #wait);
     let body = if own_error {
         quote!(#asking.unwrap_or_else(|failed| {
             ::core::result::Result::Err(::core::convert::From::from(failed))

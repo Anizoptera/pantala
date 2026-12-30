@@ -31,7 +31,10 @@ public final class Library implements AutoCloseable {
   private static final int CLOSING = 1;
   private static final int CLOSED = 2;
 
-  /** Rust runs Java only where 144 KB are left (stack.rs). Rust without optimization uses 40 before. */
+  /**
+   * Rust runs Java only where 144 KB are left (stack.rs). Rust without optimization uses about 11
+   * before. The rest is for producers whose functions hold much on the stack.
+   */
   private static final int NEEDED = 192 << 10;
 
   /** Who takes an answer that a thread of Rust brings, by the number Rust knows. */

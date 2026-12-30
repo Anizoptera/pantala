@@ -2,7 +2,7 @@
 
 use std::{borrow::Cow, slice};
 
-use super::{Failure, exact, refused};
+use super::{Failure, exact_numbers::exact_integer, refused};
 
 mod sealed {
     pub trait Sealed {}
@@ -77,7 +77,7 @@ macro_rules! whole_singles {
 
             #[allow(clippy::cast_lossless, clippy::cast_precision_loss)]
             fn into_double(self) -> Result<f64, String> {
-                exact((self as i128).unsigned_abs()).map_err(|error| error.to_string())?;
+                exact_integer((self as i128).unsigned_abs())?;
                 Ok(self as f64)
             }
         })*

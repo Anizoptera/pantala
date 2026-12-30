@@ -12,7 +12,7 @@ use std::{
     task::{Context, Poll},
 };
 
-use super::{Failure, Outcome, Port, Reply, contained};
+use super::{Failure, Outcome, Port, Reply, SerdeJson, contained};
 
 type Source<T> = Pin<Box<dyn futures_core::Stream<Item = T> + Send>>;
 
@@ -74,7 +74,7 @@ impl<T> Stream<T> {
         let limit = self.batch.load(Ordering::Relaxed);
         let values = self.batch(most.min(limit)).await?;
         if values.is_empty() {
-            reply.json(Some(port), &())?;
+            reply.json::<SerdeJson>(Some(port), &())?;
             return Ok(Outcome::Error);
         }
         let mut write = |values: &[T]| {
