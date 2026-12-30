@@ -253,6 +253,7 @@ final class Lending {
     writer.clear();
     writer.library = library;
     try {
+      writer.start();
       codec.write(writer, value);
       int named = writer.uses.size();
       int head = 5 + (named == 0 ? 0 : 4 + 4 * named);

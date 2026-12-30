@@ -92,7 +92,7 @@ impl<Value, Error> Fallible for Result<Value, Error> {
 use wire::RESERVE;
 use wire::{
     ANSWER, ANSWERED, BESIDE, CALL_BITS, CANCEL, CLOSE_PORT, COLLECT, CONNECT, NAMES, NEXT_EVENT,
-    OPEN_PORT, PROTOCOL, RELEASE_OBJECT, STAY, TYPES,
+    OPEN_PORT, PACKED, PROTOCOL, RELEASE_OBJECT, STAY, TYPES,
 };
 
 mod by_caller;
@@ -104,6 +104,7 @@ mod held;
 mod loaded;
 mod numbers;
 mod odd_numbers;
+mod packed;
 mod pool;
 mod port;
 #[cfg(windows)]
@@ -313,6 +314,20 @@ impl Reply<'_> {
         self.given.arrived();
     }
 
+    /// The same for a few bytes, whose number the compiler knows. It then copies them in place.
+    #[inline]
+    fn few<const N: usize>(&mut self, bytes: [u8; N]) {
+        let end = self.length + N;
+        if !self.spilled.is_empty() {
+            self.spilled.extend_from_slice(&bytes);
+        } else if let Some(room) = self.buffer.get_mut(self.length..end) {
+            room.write_copy_of_slice(&bytes);
+        } else {
+            return self.bytes(&bytes);
+        }
+        self.length = end;
+    }
+
     pub fn bytes(&mut self, bytes: &[u8]) {
         let end = self.length + bytes.len();
         if self.spilled.is_empty() {
@@ -330,13 +345,24 @@ impl Reply<'_> {
         self.length = end;
     }
 
-    /// Write JSON. Objects in it go to the port.
+    /// Write JSON, or bytes where the caller has no fast JSON. Objects in it go to the port.
     pub fn json(
         &mut self,
         port: Option<&Arc<Port>>,
         value: &(impl Serialize + ?Sized),
     ) -> Result<(), Failure> {
-        let rounds = port.is_none_or(|port| port.rounds());
+        let packs = port.is_some_and(|port| port.packs());
+        if packs {
+            let (written, beside) = held::writing(port, || packed::write(self, value));
+            if written.is_ok() {
+                if let Some(beside) = beside {
+                    self.given = beside.given;
+                }
+                return Ok(());
+            }
+            self.restart();
+        }
+        let rounds = !packs;
         let (written, beside) = held::writing(port, || {
             value.serialize(WithOddNumbers(&mut serde_json::Serializer::with_formatter(
                 &mut *self,
@@ -395,6 +421,9 @@ impl Reply<'_> {
         value: &(impl Serialize + ?Sized),
         habit: &Habit,
     ) -> Result<(), Failure> {
+        if port.is_some_and(|port| port.packs()) {
+            return self.json(port, value);
+        }
         let columns = habit.tries_columns().then(|| columns::write(value));
         self.finish_value(port, value, habit, columns)
     }
@@ -469,7 +498,7 @@ macro_rules! check_integers {
             if magnitude == u128::from(u64::MAX)
                 && let Some(marker) = held::take_marker()
             {
-                return writer.write_all(marker.as_bytes());
+                return writer.write_all(marker.json().as_bytes());
             }
             if self.rounds {
                 exact(magnitude)?;
@@ -513,7 +542,7 @@ fn conclude(result: Result<Outcome, Failure>, reply: &mut Reply<'_>) -> Outcome 
     })
 }
 
-/// Read JSON arguments as a tuple.
+/// Read arguments as a tuple.
 #[doc(hidden)]
 pub fn arguments<'de, T: Deserialize<'de>>(
     port: Option<&Arc<Port>>,
@@ -522,14 +551,18 @@ pub fn arguments<'de, T: Deserialize<'de>>(
     read_json(port, &[], request)
 }
 
-/// Read JSON. An object is looked for among `named` first, then among all of the service.
+/// Read JSON or packed bytes. An object is looked for among `named` first, then among all of the
+/// service.
 fn read_json<'de, T: Deserialize<'de>>(
     port: Option<&Arc<Port>>,
     named: &[port::NamedObject],
     request: &'de [u8],
 ) -> Result<T, Failure> {
     let (json, bytes) = held::split_beside(request)?;
-    held::reading(port, named, bytes, || serde_json::from_slice(json)).map_err(refused)
+    held::reading(port, named, bytes, || match json {
+        [PACKED, packed @ ..] => packed::read(packed).map_err(refused),
+        json => serde_json::from_slice(json).map_err(refused),
+    })
 }
 
 /// The port of a call that needs one.

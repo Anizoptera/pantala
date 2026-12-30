@@ -40,6 +40,16 @@ What a host refuses is in the [README's table](../README.md#call-a-c-library). T
 
 Nothing can check a C declaration against the library. For Rust use a generated service, which can.
 
+## Host versions
+
+The clients of the packed runtime ran on macOS arm64, read 2026-12-29. The routine checks use only the versions in [.tool-versions](../.tool-versions), so repeat this when the README is to name an older one.
+
+| Host | Every client passes | What fails before |
+|---|---|---|
+| Bun | 1.4.5 and 1.5.0. 1.4.0 and 1.4.1 all but structs by value and `errno`, whose compiler loses addresses there. 1.4.2 to 1.4.4 were not run | On 1.3.0 and 1.3.14 the worker client hangs and values arrive wrong |
+| Deno | 2.6.10, 2.7.14, 2.8.3 and 2.9.9 | On 2.5.0 and 2.6.2 the worker client hangs |
+| Node.js | 26.15.1. 22.24.0 and 24.24.0 without FFI: the service client through the addon and both Wasm targets, the worker client through the addon, and the Wasm client | On 20 the Wasm client fails |
+
 ## Alpine Linux
 
 The service, worker, idle and Wasm clients pass on Bun 1.5.0 and Node.js 26.15.1 in their Alpine images for arm64 and x64, over FFI, as an addon and as Wasm, read 2026-12-28. The x64 images ran emulated. No check repeats this. Deno publishes no build for musl.
@@ -82,6 +92,7 @@ One Rust service answers all three languages. [check-java](../scripts/check-java
 | Android emulators, x86-64 and 32-bit x86 | Versions 6 and 15 on x86-64 and 6 on 32-bit. Java through JNI and JNA, Kotlin through JNI. Each as compiled and shrunk with R8 |
 | Android 11 on 32-bit ARM, translated by an x86 emulator | Java through JNI and JNA, Kotlin through JNI, inside an installed app. No check repeats this |
 | Android 17 phone, arm64 | Java through JNI and JNA, Kotlin through JNI, as compiled and shrunk |
+| GraalVM 25 on macOS arm64 | Java through JNI, JNA and `java.lang.foreign` on its JVM. Java through JNI and `java.lang.foreign` in a native image, where JNA refuses. Kotlin did not run in an image. No check repeats this |
 | Java inside a Rust program | Java 11, 16, 17 and 21 to 25 on macOS arm64, and 17, 21 and 25 on Windows 10 x64 and Windows 11 for ARM |
 
 Not run: Android on a 32-bit ARM processor itself, and virtual threads on Android 17, whose own class fails when started this way. The archive is compiled for Java 8.
@@ -102,7 +113,7 @@ These are refused, or arrive in another form:
 
 ## Other bridges
 
-A reference shows what callers need. It never makes its interface a requirement. Each row is a place where a value or a job looks different here, with the reason. The examples in [`bridge_shapes.rs`](../rust/crates/native-boundary/examples/service/bridge_shapes.rs) are ported from napi-rs `04bac5f9`, wasm-bindgen `8b1d0ff`, UniFFI `3c41e07` and Neon `bb9d461`, and [their client](../scripts/bridge-shapes-client.mts) runs them on every host. What a project offers was checked for every row against passages of its manual or source, as of 2026-12-27 ([napi-rs site](https://github.com/napi-rs/website/tree/de755f6b), [Koffi](https://koffi.dev), [Specta](https://github.com/specta-rs/specta/tree/ae17d0a1), [ffi-rs](https://github.com/zhangyuang/node-ffi-rs/tree/d93e1748)). Changes after those revisions were compared up to napi-rs `9a0a3475` and UniFFI `4f37ee64`, so start the next comparison there. Of UniFFI its manual, its macros, the runtime in `uniffi_core`, both Kotlin generators, the main templates for Swift, Python and Ruby, the description in `uniffi_meta/` that every generator receives, the attributes an author can write and the APIs that `bindgen-tests/`, `examples/` and `fixtures/` export were read. Those APIs show the odd cases, so start there when UniFFI moves. The code of the other generators, the parsers and the build tools was not read. Speed is not compared. Changing a row? Open the passage that shows it for each project you name: a search hit proves only that the word occurs.
+A reference shows what callers need. It never makes its interface a requirement. Each row is a place where a value or a job looks different here, with the reason. The examples in [`bridge_shapes.rs`](../rust/crates/native-boundary/examples/service/bridge_shapes.rs) are ported from napi-rs `04bac5f9`, wasm-bindgen `8b1d0ff`, UniFFI `3c41e07` and Neon `bb9d461`, and [their client](../scripts/bridge-shapes-client.mts) runs them on every host. What a project offers was checked for every row against passages of its manual or source, as of 2026-12-27 ([napi-rs site](https://github.com/napi-rs/website/tree/de755f6b), [Koffi](https://koffi.dev), [Specta](https://github.com/specta-rs/specta/tree/ae17d0a1), [ffi-rs](https://github.com/zhangyuang/node-ffi-rs/tree/d93e1748)). Changes after those revisions were compared up to napi-rs `9a0a3475` and UniFFI `4f37ee64`, so start the next comparison there. Of UniFFI its manual, its macros, the runtime in `uniffi_core`, both Kotlin generators, the main templates for Swift, Python and Ruby, the description in `uniffi_meta/` that every generator receives, the attributes an author can write and the APIs that `bindgen-tests/`, `examples/` and `fixtures/` export were read. Those APIs show the odd cases, so start there when UniFFI moves. The code of the other generators, the parsers and the build tools was not read. Speed is compared [with BoltFFI](measurements.md#java-against-boltffi) alone. Changing a row? Open the passage that shows it for each project you name: a search hit proves only that the word occurs.
 
 | They offer | Here | Why | Run |
 |---|---|---|---|

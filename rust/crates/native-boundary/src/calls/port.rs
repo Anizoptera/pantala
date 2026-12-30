@@ -427,9 +427,10 @@ impl Port {
         state.wake_waiter(&self.ready);
     }
 
-    /// Whether the host would round an integer above 2^53.
-    pub(super) fn rounds(&self) -> bool {
-        self.home.is_some()
+    /// Whether values cross as bytes. JavaScript reads JSON faster than anything it could unpack
+    /// itself, and it alone keeps a port on one thread.
+    pub(super) fn packs(&self) -> bool {
+        self.home.is_none()
     }
 
     pub(super) fn connect(&self, request: &[u8]) -> Result<(), Failure> {

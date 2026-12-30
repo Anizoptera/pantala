@@ -6,7 +6,7 @@
  * beside an older npm package or jar. The library therefore says its number when it is opened,
  * and the runtime expects its own.
  */
-export const PROTOCOL = 12;
+export const PROTOCOL = 13;
 /**
  * The low bits of the first argument name a function or one of the requests below. The rest name
  * the port, or zero for a call that needs none.
@@ -71,6 +71,44 @@ export const NAMES = 4;
 export const COLUMNS = 1;
 /** First byte of JSON with objects and bytes beside it. No JSON and no columns start with it. */
 export const BESIDE = 2;
+/** First byte of a value in bytes. No JSON starts with it. */
+export const PACKED = 3;
+/** Kind of a packed value: null. */
+export const PACKED_NONE = 1;
+/** Kind of a packed value. */
+export const PACKED_FALSE = 2;
+/** Kind of a packed value. */
+export const PACKED_TRUE = 3;
+/** Kind of a packed value: a whole number in four bytes. */
+export const PACKED_INT = 4;
+/** Kind of a packed value: a whole number in eight bytes. */
+export const PACKED_WHOLE = 5;
+/** Kind of a packed value: a fraction in eight bytes. */
+export const PACKED_REAL = 6;
+/** Kind of a packed value: a fraction in four bytes. */
+export const PACKED_SHORT = 7;
+/** Kind of a packed value: a length in four bytes and as much UTF-8. */
+export const PACKED_TEXT = 8;
+/** Kind of a packed value: the digits of a whole number above 2^63, written like a text. */
+export const PACKED_DIGITS = 9;
+/** Kind of a packed value: a `calls::BigInt`, written like a text. */
+export const PACKED_BIG = 10;
+/** Kind of a packed value: a length in four bytes and as many bytes. */
+export const PACKED_BYTES = 11;
+/** Kind of a packed value: the number of an object and its class, written like a text. */
+export const PACKED_OBJECT = 12;
+/** Kind of a packed value: the values up to `PACKED_END`. */
+export const PACKED_LIST = 13;
+/** Kind of a packed value: keys of two bytes, each before its value, up to `KEY_END`. */
+export const PACKED_RECORD = 14;
+/** Ends a packed list. */
+export const PACKED_END = 15;
+/** Ends a packed record. A smaller key is the number of a name. */
+export const KEY_END = 0xffff;
+/** Before a key: a count in two bytes and as many names, which get the next numbers. */
+export const KEY_NAMES = 0xfffe;
+/** A key that follows like a text. */
+export const KEY_TEXT = 0xfffd;
 /** Kind of a column: no row has a value. */
 export const NOTHING = 0;
 /** Kind of a column. */

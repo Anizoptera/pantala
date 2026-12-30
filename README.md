@@ -7,6 +7,8 @@ One typed boundary between Rust and JavaScript, Kotlin or Java:
 - [Generate TypeScript from Rust types](#generate-typescript-from-rust), in place of `ts-rs`.
 - [Call any C library](#call-a-c-library), a [Blood library](#call-a-blood-library-experimental) or a [WebAssembly module](#bind-a-wasm-module) by declaring what it exports.
 
+It needs Bun 1.4.0, Node.js 22 or Deno 2.6.10, or a newer one. Node.js has FFI from 26 on and takes the addon or WebAssembly before that. C structs by value and `errno` need Bun 1.4.5. Kotlin and Java need Java 8 or Android 6.
+
 Both packages are private until the first release. [How it works](docs/boundary.md), [what is covered](docs/compatibility.md) and [the figures behind it](docs/measurements.md) are separate.
 
 ## Call Rust from JavaScript
@@ -268,7 +270,9 @@ There are three ways into the library, tried in this order. `library.through(Rou
 | `FOREIGN` (`java.lang.foreign`) | Java 22 and newer | `--enable-native-access` to avoid a warning |
 | `JNA` | Everywhere | The `net.java.dev.jna:jna` library, on Android as `@aar` |
 
-The archive brings its own rules for R8 and ProGuard.
+The archive brings its own rules for R8 and ProGuard, and what GraalVM needs to build a native image. There `JNI` and `FOREIGN` work and JNA refuses.
+
+**Crates that ask for the Java machine or the Android `Context`,** such as those that use `ndk-context`, get it from you. Define `JNI_OnLoad` in the crate that builds the library. This library defines none. Java runs yours when `JNI` loads the file, and the other two routes do not.
 
 **What crosses differently.** `i8` and `i16` are `Byte` and `Short`. `u8`, `u16` and `i32` are `Int`, `u32` and the 64-bit types are `Long`, and `calls::BigInt` is a `BigInteger`. A lone 64-bit number above 2^53 is refused, while one inside a record or list is exact. A `u64` from 2^63 on needs `calls::BigInt`. A generic type becomes one class per filling, such as `AroundCorner`. A type that Rust reads and writes with different fields becomes `Query` and `QueryInput`. A name Java already uses gets a `_`. Give each set of services a package of its own.
 

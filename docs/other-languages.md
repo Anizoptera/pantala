@@ -90,12 +90,12 @@ Diplomat gives each method its own C function. A service here has [one C functio
 
 | | A C function per method | One entry for a service |
 |---|---|---|
-| Records, enums, lists | Fixed C layouts. Maps and lists in lists do not fit | JSON, with numbers, text and lists of numbers as memory |
+| Records, enums, lists | Fixed C layouts. Maps and lists in lists do not fit | [Packed values](boundary.md#kotlin-and-java), with lone numbers, text and lists of numbers as memory |
 | A panic | Ends the whole program | An answer with the message, and the caller goes on |
 | Long work, streams, cancelling, questions from Rust | Each language needs its own solution | Included |
 | Another build of the library | Changed types are read as the old ones | Refused by name and fingerprint |
-| What a new language needs | A declaration and a conversion for every method | One declaration, JSON, a reader for events, and types |
-| Cost | The least. Java can even lend its own array without a copy | An addition from Java took three to five times as long, and still far less than a microsecond. Records add the cost of JSON, which was not compared |
+| What a new language needs | A declaration and a conversion for every method | One declaration, a reader and writer of packed values, a reader for events, and types |
+| Cost | The least. Java can even lend its own array without a copy | An addition from Java took three to five times as long, and still far less than a microsecond. [Records](measurements.md#java-against-boltffi) take 2 to 13 times as long as with a fixed layout |
 
 Both ran on macOS arm64 with Java 25, Kotlin and [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), read 2026-12-28. The service was built as for JavaScript, without a change.
 
@@ -103,11 +103,11 @@ Both ran on macOS arm64 with Java 25, Kotlin and [Blood 0.0.25](https://github.c
 
 - **A reply that did not fit waits on the native thread.** Fetch it at once. A virtual thread of Java that sleeps between the two calls wakes up on another native thread and gets no reply or a wrong length.
 - **A port belongs to the thread that opened it,** closes with it and runs immediate callbacks there alone, as JavaScript needs. The byte after the signal address opens one for every thread, and then the other side must close it.
-- **A lone `u64` above 2^53 is refused.** `calls::BigInt` crosses, as digits in text. Inside JSON a port for every thread writes the exact number.
-- **Long lists of records can arrive [as columns](boundary.md#the-parts)** instead of JSON, and objects, bytes and big integers stand beside the JSON. Another language needs a reader for both forms, as `ColumnReader` and `JsonReader` in `java/src` are.
+- **A lone `u64` above 2^53 is refused.** `calls::BigInt` crosses, as digits in text. Inside another value a port for every thread writes the exact number.
+- **Values arrive [packed](boundary.md#kotlin-and-java),** and as JSON where an answer holds raw JSON. Another language needs a reader for both, as `PackedReader` and `JsonReader` in `java/src` are. Arguments may cross in either form.
 - **The table of calls** comes from `types/service.rs` and the types from `types/tree.rs`. A printer such as `types/classes/kotlin.rs` never reads the text of another language.
 
-Generate from the single entry, because it already does the jobs that Diplomat leaves out. Add C functions of their own only for calls where a measurement shows that JSON costs too much.
+Generate from the single entry, because it already does the jobs that Diplomat leaves out. Add C functions of their own only for calls where a measurement shows that packed values cost too much.
 
 ## Every job in each direction
 
@@ -118,7 +118,7 @@ Generate from the single entry, because it already does the jobs that Diplomat l
 | Numbers | Ran, both | Ran, C | Ran |
 | Text and lists as arguments | Ran, both. C can use Java's own array for a short call that never calls back | Ran, both. Two parameters, `[u8]`. A struct with address and length also works, but only with a copy through `std.ffi.CStr`, which refuses zero bytes | Ran. Two parameters. A list Blood may change must not overlap another |
 | Text and lists as answers | Ran, entry | Ran, entry | Ran. No list can be returned. Pass a buffer and return the size it needs |
-| Records | Ran. JSON, or by value | Ran. JSON through `std.json`, or by value with `move` | Ran. By address as an argument, by value as the answer |
+| Records | Ran. Packed, or by value | Ran. JSON through `std.json`, or by value with `move` | Ran. By address as an argument, by value as the answer |
 | Enums with data | Ran, both | Ran by value with `@repr(C, u32)` | Ran as the answer |
 | Errors | Ran, entry | Ran, entry. A negative C number can become `Errno` (read) | An export cannot fail in its type. Return an enum, or a status and filled buffers as [Blood's Swift generator](https://github.com/anomalyco/blood/blob/36b4d640/tools/blood-swift/README.md#wire-convention-the-c_apiblood-side) does |
 | A crash in the called code | Entry: ran, an answer with the message. C: ran, the JVM ends | The same, ran | Ran. The call returns zero. Ask `blood_last_trap_code()` at once on the same thread |

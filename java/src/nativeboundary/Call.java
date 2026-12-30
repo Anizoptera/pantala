@@ -11,7 +11,7 @@ public final class Call<T> {
   final String name;
   /**
    * How each argument crosses: {@code o} the object with this method, {@code n} a single number or
-   * truth, {@code t} a lone text, {@code a} a list of numbers as memory, {@code j} JSON, {@code f} a
+   * truth, {@code t} a lone text, {@code a} a list of numbers as memory, {@code j} any other value, {@code f} a
    * function.
    */
   final String takes;

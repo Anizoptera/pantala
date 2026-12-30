@@ -6,6 +6,11 @@ public abstract class Codec<T> {
 
   public abstract void write(ValueWriter to, T value);
 
+  /** Read a field of a record. Types with a primitive in Java leave it among the numbers. */
+  void read(ValueReader from, Fields to, int at) {
+    to.values[at] = read(from);
+  }
+
   /** Whether null is one of the values. */
   boolean hasNull() {
     return false;

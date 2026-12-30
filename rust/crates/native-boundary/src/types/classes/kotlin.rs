@@ -201,7 +201,52 @@ pub(super) fn cast(index: &mut usize, kind: &Kind, from: &str) -> String {
     }
 }
 
-fn codec_of(name: &str, base: &str, arguments: &str, members: &[Member]) -> String {
+/// A codec that makes one of these and takes it apart without an object for each number.
+fn record_codec(name: &str, arguments: &str, members: &[Member]) -> String {
+    let mut at = 0..;
+    let made = list(members, |m| {
+        let at = at.next().unwrap_or_default();
+        match &*ty(&m.kind) {
+            "Long" => format!("fields.whole({at})"),
+            narrow @ ("Byte" | "Short" | "Int") => format!("fields.whole({at}).to{narrow}()"),
+            "Double" => format!("fields.number({at})"),
+            "Float" => format!("fields.number({at}).toFloat()"),
+            "Boolean" => format!("fields.truth({at})"),
+            "Any?" => format!("fields.value({at})"),
+            // The runtime has null for nothing.
+            "Unit" => "Unit".to_owned(),
+            ty => format!("fields.value({at}) as {ty}"),
+        }
+    });
+    let made = if members.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name}({made})")
+    };
+    let taken: String = members
+        .iter()
+        .enumerate()
+        .map(|(at, m)| {
+            let value = match &*ty(&m.kind) {
+                "Unit" => "null".to_owned(),
+                "Byte" | "Short" | "Int" => format!("value.{}.toLong()", m.name),
+                _ => format!("value.{}", m.name),
+            };
+            format!("\n        put(to, {at}, {value})")
+        })
+        .collect();
+    format!(
+        "object : nativeboundary.RecordCodec<{name}>({arguments}) {{
+      @Suppress(\"UNCHECKED_CAST\")
+      override fun make(fields: nativeboundary.Fields): {name} = {made}
+
+      override fun take(value: {name}, to: nativeboundary.ValueWriter) {{{taken}
+      }}
+    }}"
+    )
+}
+
+fn tuple_codec(name: &str, arguments: &str, members: &[Member]) -> String {
     let mut index = 0;
     let made = list(members, |m| cast(&mut index, &m.kind, "fields"));
     let made = if members.is_empty() {
@@ -214,7 +259,7 @@ fn codec_of(name: &str, base: &str, arguments: &str, members: &[Member]) -> Stri
         _ => format!("value.{}", m.name),
     });
     format!(
-        "object : nativeboundary.{base}<{name}>({arguments}) {{
+        "object : nativeboundary.TupleCodec<{name}>({arguments}) {{
       @Suppress(\"UNCHECKED_CAST\")
       override fun make(fields: Array<Any?>): {name} = {made}
 
@@ -243,21 +288,20 @@ fn wrapped(name: &str, kind: &Kind) -> String {
 fn class(class: &Class) -> String {
     let name = &class.name;
     let docs = comment(&class.docs, "");
-    let made = |base: &str, arguments: &str, members: &[Member]| {
-        let codec = codec_of(name, base, arguments, members);
+    let made = |codec: String, members: &[Member]| {
         docs.clone() + &data(name, members, "", "", Some(codec))
     };
     match &class.holds {
-        Holds::Record(parts) => made(
-            "RecordCodec",
-            &record_parts(parts, "", &lazy),
-            &members(parts),
-        ),
-        Holds::Tuple(kinds) => made(
-            "TupleCodec",
-            &list(kinds, |kind| codec(kind, &lazy)),
-            &places(kinds),
-        ),
+        Holds::Record(parts) => {
+            let members = members(parts);
+            let arguments = record_parts(parts, "", &lazy);
+            made(record_codec(name, &arguments, &members), &members)
+        }
+        Holds::Tuple(kinds) => {
+            let members = places(kinds);
+            let codecs = list(kinds, |kind| codec(kind, &lazy));
+            made(tuple_codec(name, &codecs, &members), &members)
+        }
         Holds::Named(all) => {
             let constants = list(all, |(name, _, docs)| {
                 format!("\n{}  {name}", comment(docs, "  "))
@@ -307,17 +351,12 @@ fn choice(name: &str, docs: &str, how: &Tagging, cases: &[Case]) -> String {
             Inside::Tuple(kinds) => {
                 let members = places(kinds);
                 let codecs = list(kinds, |kind| codec(kind, &lazy));
-                let codec = codec_of(own, "TupleCodec", &codecs, &members);
+                let codec = tuple_codec(own, &codecs, &members);
                 (members, codec)
             }
             Inside::Record(parts) => {
                 let members = members(parts);
-                let codec = codec_of(
-                    own,
-                    "RecordCodec",
-                    &record_parts(parts, "", &lazy),
-                    &members,
-                );
+                let codec = record_codec(own, &record_parts(parts, "", &lazy), &members);
                 (members, codec)
             }
         };

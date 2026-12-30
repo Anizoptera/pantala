@@ -130,9 +130,7 @@ impl<T: Integer> TS for BigInt<T> {
 
 impl<T: Integer> Serialize for BigInt<T> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        mark(serializer, |_, _| {
-            Ok(format!("[{},\"{}\"]", secret(), self.0))
-        })
+        mark(serializer, |_, _| Ok(Marker::Digits(self.0.to_string())))
     }
 }
 
@@ -232,8 +230,32 @@ impl Drop for Given {
 pub(super) struct Beside {
     pub(super) given: Given,
     pub(super) bytes: Vec<u8>,
-    /// Stands for the value in JSON. Only our formatter takes it.
-    marker: Option<String>,
+    /// The value that is being written. Only our own writers take it.
+    marker: Option<Marker>,
+}
+
+/// A value JSON has no word for.
+pub(super) enum Marker {
+    /// Its number and its class.
+    Object(u32, &'static str),
+    /// Where it starts beside the JSON, and its length.
+    Bytes(usize, usize),
+    /// An integer of any size.
+    Digits(String),
+    OddNumber(&'static str),
+}
+
+impl Marker {
+    /// The list that stands for it in JSON.
+    pub(super) fn json(&self) -> String {
+        let secret = secret();
+        match self {
+            Self::Object(id, class) => format!("[{secret},{id},\"{class}\"]"),
+            Self::Bytes(start, length) => format!("[{secret},{start},{length}]"),
+            Self::Digits(digits) => format!("[{secret},\"{digits}\"]"),
+            Self::OddNumber(word) => format!("[{secret},\"{word}\"]"),
+        }
+    }
 }
 
 /// The port of a call, if it has one. Borrowed, because counting it would slow down every call for
@@ -311,9 +333,19 @@ pub(super) fn reading_port<E: de::Error>(what: &str) -> Result<Arc<Port>, E> {
         .ok_or_else(|| E::custom(format!("{what} can only be part of an argument")))
 }
 
-/// The text that stands for a value in the JSON, if one of ours is being written.
-pub(super) fn take_marker() -> Option<String> {
+/// What is being written, if it is one of ours.
+pub(super) fn take_marker() -> Option<Marker> {
     BESIDE.with_borrow_mut(|beside| beside.as_mut()?.marker.take())
+}
+
+/// Take the bytes back that a marker put beside the JSON, for a writer that needs none.
+pub(super) fn take_bytes<T>(start: usize, write: impl FnOnce(&[u8]) -> T) -> T {
+    BESIDE.with_borrow_mut(|beside| {
+        let bytes = &mut beside.get_or_insert_default().bytes;
+        let written = write(&bytes[start..]);
+        bytes.truncate(start);
+        written
+    })
 }
 
 /// The first number of an array that stands for an object or bytes. An answer can contain JSON text
@@ -327,7 +359,7 @@ pub(super) fn secret() -> u64 {
 /// Write a marker where the serializer is.
 fn mark<S: Serializer>(
     serializer: S,
-    prepare: impl FnOnce(Option<&Arc<Port>>, &mut Beside) -> Result<String, Failure>,
+    prepare: impl FnOnce(Option<&Arc<Port>>, &mut Beside) -> Result<Marker, Failure>,
 ) -> Result<S::Ok, S::Error> {
     let misplaced = "objects, bytes and big integers can only be part of an answer";
     let port = WRITING.get().ok_or_else(|| ser::Error::custom(misplaced))?;
@@ -339,7 +371,7 @@ fn mark<S: Serializer>(
         beside.marker = Some(marker);
         Ok(())
     })?;
-    // Our formatter writes the marker in place of this number.
+    // Our writers put the marker in place of this number.
     let written = serializer.serialize_u64(u64::MAX);
     match take_marker() {
         // Somebody serialized the answer with another serializer first.
@@ -355,7 +387,7 @@ pub(super) fn mark_odd_number<S: Serializer>(serializer: S, value: f64) -> Resul
         f64::NEG_INFINITY => "-Infinity",
         _ => "NaN",
     };
-    mark(serializer, |_, _| Ok(format!("[{},\"{word}\"]", secret())))
+    mark(serializer, |_, _| Ok(Marker::OddNumber(word)))
 }
 
 impl<T: Object> Serialize for Held<T> {
@@ -363,7 +395,7 @@ impl<T: Object> Serialize for Held<T> {
         mark(serializer, |port, beside| {
             let port = super::port(port)?;
             let id = beside.given.keep(port, self.0.clone());
-            Ok(format!("[{},{id},\"{}\"]", secret(), T::CLASS))
+            Ok(Marker::Object(id, T::CLASS))
         })
     }
 }
@@ -373,7 +405,7 @@ impl Serialize for Bytes {
         mark(serializer, |_, beside| {
             let start = beside.bytes.len();
             beside.bytes.extend_from_slice(&self.0);
-            Ok(format!("[{},{start},{}]", secret(), self.0.len()))
+            Ok(Marker::Bytes(start, self.0.len()))
         })
     }
 }

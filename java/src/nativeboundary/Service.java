@@ -111,9 +111,10 @@ public final class Service {
       room.request(text.length).put(text);
       return text.length;
     }
-    boolean json = call.arrays < count;
+    boolean values = call.arrays < count;
     int size = 0;
-    if (json) {
+    if (values) {
+      writer.start();
       writer.startList();
       for (int at = 0; at < count; at++) {
         char kind = takes.charAt(at);
@@ -127,9 +128,9 @@ public final class Service {
       writer.frame(room.request(size));
       return size;
     }
-    // The lengths of the arrays, the arrays and the JSON. Each starts at a multiple of eight, so
+    // The lengths of the arrays, the arrays and the other values. Each starts at a multiple of eight, so
     // Rust can read numbers in place. A lone array needs no length.
-    boolean alone = !json && count == 1;
+    boolean alone = !values && count == 1;
     int at = alone ? 0 : aligned(4 * call.arrays);
     for (int index = 0; index < count; index++)
       if (takes.charAt(index) == 'a')
@@ -147,7 +148,7 @@ public final class Service {
       at += aligned(bytes);
     }
     ((Buffer) request).position(at);
-    if (json) writer.frame(request);
+    if (values) writer.frame(request);
     return request.position();
   }
 

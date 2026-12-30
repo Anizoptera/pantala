@@ -110,7 +110,7 @@ public final class Client {
     for (double number : numbers) {
       same(number, shapes.sameNumber(number));
       float small = (float) number;
-      // It crosses as text, which has no word for these.
+      // Refused as JavaScript refuses it.
       if (Float.isNaN(small) || Float.isInfinite(small)) fails(Effect.NONE, () -> shapes.sameShort(small));
       else same(small, shapes.sameShort(small));
     }
@@ -145,7 +145,7 @@ public final class Client {
     same(Outcome.error(least), shapes.pay(account, BigInteger.valueOf(-1)));
     double[] odd = {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, -0.0, 0.1};
     for (int which = 0; which < odd.length; which++) same(odd[which], shapes.oddNumber(which));
-    // The first answer decides how the next one crosses, and a long one crosses as columns.
+    // The first answer decides how the next one crosses, and JavaScript gets a long one as columns.
     for (int count : new int[] {1, 5, 200, 200, 200}) {
       List<Reading> expected = new ArrayList<Reading>();
       for (int which = 0; which < count; which++) {

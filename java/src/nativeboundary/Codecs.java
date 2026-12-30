@@ -12,7 +12,7 @@ public final class Codecs {
   private Codecs() {}
 
   /** A whole number of a Rust type that ends at these. */
-  private abstract static class Whole<T extends Number> extends Codec.Single<T> {
+  abstract static class Whole<T extends Number> extends Codec.Single<T> {
     private final long least;
     private final long most;
 
@@ -35,8 +35,17 @@ public final class Codecs {
     }
 
     @Override
+    void read(ValueReader from, Fields to, int at) {
+      to.numbers[at] = checked(from.whole());
+    }
+
+    @Override
     public void write(ValueWriter to, T value) {
-      to.whole(checked(value.longValue()));
+      write(to, value.longValue());
+    }
+
+    final void write(ValueWriter to, long value) {
+      to.whole(checked(value));
     }
 
     @Override
@@ -114,6 +123,11 @@ public final class Codecs {
     }
 
     @Override
+    void read(ValueReader from, Fields to, int at) {
+      to.numbers[at] = Double.doubleToRawLongBits(from.number());
+    }
+
+    @Override
     public void write(ValueWriter to, Double value) {
       to.number(value.doubleValue());
     }
@@ -136,6 +150,12 @@ public final class Codecs {
     }
 
     @Override
+    void read(ValueReader from, Fields to, int at) {
+      // Every short number is also a long one.
+      to.numbers[at] = Double.doubleToRawLongBits(from.shortNumber());
+    }
+
+    @Override
     public void write(ValueWriter to, Float value) {
       to.number(value.floatValue());
     }
@@ -145,6 +165,11 @@ public final class Codecs {
     @Override
     public Boolean read(ValueReader from) {
       return from.truth();
+    }
+
+    @Override
+    void read(ValueReader from, Fields to, int at) {
+      to.numbers[at] = from.truth() ? 1 : 0;
     }
 
     @Override

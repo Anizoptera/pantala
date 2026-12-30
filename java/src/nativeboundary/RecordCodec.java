@@ -49,22 +49,55 @@ public abstract class RecordCodec<T> extends Codec<T> {
     this.flat = flat;
   }
 
-  /** In the order of the parts. */
-  protected abstract T make(Object[] fields);
+  /** The fields are in the order of the parts. */
+  protected abstract T make(Fields fields);
 
-  protected abstract Object[] take(T value);
+  /** Give every field to one of the {@code put}, in the order of the parts. */
+  protected abstract void take(T value, ValueWriter to);
+
+  protected final void put(ValueWriter to, int at, long value) {
+    to.field(names, at);
+    ((Codecs.Whole<?>) (Codec<?>) parts[at].codec).write(to, value);
+  }
+
+  protected final void put(ValueWriter to, int at, double value) {
+    to.field(names, at);
+    to.number(value);
+  }
+
+  protected final void put(ValueWriter to, int at, float value) {
+    to.field(names, at);
+    to.number(value);
+  }
+
+  protected final void put(ValueWriter to, int at, boolean value) {
+    to.field(names, at);
+    to.truth(value);
+  }
+
+  protected final void put(ValueWriter to, int at, Object value) {
+    Part part = parts[at];
+    if (part.is(Part.FLAT)) {
+      if (value != null) part.codec.fields(to, value);
+      return;
+    }
+    if (value == null && part.is(Part.OMIT)) return;
+    if (value == null && !part.is(Part.MAYBE) && !part.codec.hasNull())
+      throw new Mismatch("the field " + part.name + " is null");
+    to.field(names, at);
+    part.codec.write(to, value);
+  }
 
   @Override
   public final T read(ValueReader from) {
-    Object[] fields = new Object[parts.length];
-    boolean[] found = new boolean[parts.length];
+    Fields fields = new Fields(parts.length);
     Object start = flat ? from.mark() : null;
     from.startRecord();
     for (int at; (at = from.field(names)) != Names.END; ) {
       if (at < 0) from.skip();
       else {
-        fields[at] = parts[at].codec.read(from);
-        found[at] = true;
+        parts[at].codec.read(from, fields, at);
+        fields.found[at] = true;
       }
     }
     // Each flat part reads the same record again and passes over what is not its own.
@@ -72,8 +105,8 @@ public abstract class RecordCodec<T> extends Codec<T> {
       Part part = parts[at];
       if (part.is(Part.FLAT)) {
         from.reset(start);
-        fields[at] = part.codec instanceof Rest ? ((Rest) part.codec).read(from, known()) : flat(part, from, start);
-      } else if (!found[at] && !part.is(Part.MAYBE)) throw new Mismatch("the field " + part.name + " is missing");
+        fields.values[at] = part.codec instanceof Rest ? ((Rest) part.codec).read(from, known()) : flat(part, from, start);
+      } else if (!fields.found[at] && !part.is(Part.MAYBE)) throw new Mismatch("the field " + part.name + " is missing");
     }
     return make(fields);
   }
@@ -109,19 +142,7 @@ public abstract class RecordCodec<T> extends Codec<T> {
 
   @Override
   void fields(ValueWriter to, T value) {
-    Object[] fields = take(value);
-    for (int at = 0; at < parts.length; at++) {
-      Part part = parts[at];
-      if (part.is(Part.FLAT)) {
-        if (fields[at] != null) part.codec.fields(to, fields[at]);
-        continue;
-      }
-      if (fields[at] == null && part.is(Part.OMIT)) continue;
-      if (fields[at] == null && !part.is(Part.MAYBE) && !part.codec.hasNull())
-        throw new Mismatch("the field " + part.name + " is null");
-      to.field(names, at);
-      part.codec.write(to, fields[at]);
-    }
+    take(value, to);
   }
 
   /** A map that holds every field nothing else took. */

@@ -231,7 +231,7 @@ final class JsonReader extends ValueReader {
     }
     int found = names.find(json, at, guess);
     if (found >= 0) {
-      at += names.written[found].length;
+      at += names.length(found);
       guess = found + 1;
       return found;
     }

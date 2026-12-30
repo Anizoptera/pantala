@@ -1,13 +1,20 @@
 package nativeboundary;
 
+import static nativeboundary.Numbers.*;
+
 import java.math.BigInteger;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** Writes arguments as JSON. Bytes stand beside it, and the JSON names their place. */
+/** Writes arguments as calls/packed.rs reads them. Bytes stand beside them, and a pair names their place. */
 public final class ValueWriter {
-  private static final byte[] DIGITS = "0123456789abcdef".getBytes(Names.UTF_8);
+  /** From here Java's own way to make UTF-8 of a text beats a loop. */
+  private static final int LONG_TEXT = 48;
+  /** There are more numbers of names than any program has fields. */
+  private static final int MOST_NAMES = 0x8000;
 
   /** The library whose objects can be named here. */
   Library library;
@@ -17,21 +24,36 @@ public final class ValueWriter {
   final List<RustObject.Hold> uses = new ArrayList<RustObject.Hold>();
   final List<byte[]> beside = new ArrayList<byte[]>();
   int besideLength;
-  byte[] bytes = new byte[256];
+  byte[] bytes;
+  /** The same bytes, because Java writes a long number fastest from here. */
+  private ByteBuffer numbers;
   int length;
+
+  /** The names that crossed already and the number of the first of each. */
+  private Names[] crossed = new Names[4];
+  private int[] firsts = new int[4];
+  private int count;
+  private int last;
+  private int named;
+
+  ValueWriter() {
+    keep(new byte[256]);
+  }
+
+  private void keep(byte[] bytes) {
+    this.bytes = bytes;
+    numbers = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+  }
 
   void clear() {
     length = 0;
     library = null;
     lending = null;
     besideLength = 0;
+    count = last = named = 0;
     if (!beside.isEmpty()) beside.clear();
     // One large argument must not stay in memory for good.
-    if (bytes.length > Room.KEPT) bytes = new byte[256];
-  }
-
-  byte[] json() {
-    return Arrays.copyOf(bytes, length);
+    if (bytes.length > Room.KEPT) keep(new byte[256]);
   }
 
   /** How long the request is that {@link #frame} writes. */
@@ -39,8 +61,8 @@ public final class ValueWriter {
     return beside.isEmpty() ? length : Math.addExact(length + 8, besideLength);
   }
 
-  /** Four zero bytes tell that something stands beside the JSON. */
-  void frame(java.nio.ByteBuffer to) {
+  /** Four zero bytes tell that something stands beside the values. */
+  void frame(ByteBuffer to) {
     if (!beside.isEmpty()) to.putInt(0).putInt(length);
     to.put(bytes, 0, length);
     for (byte[] part : beside) to.put(part);
@@ -55,10 +77,15 @@ public final class ValueWriter {
 
   private void room(int more) {
     if (bytes.length - length < more)
-      bytes = Arrays.copyOf(bytes, Math.max(Math.addExact(length, more), Math.min(length, 1 << 29) * 2));
+      keep(Arrays.copyOf(bytes, Math.max(Math.addExact(length, more), Math.min(length, 1 << 29) * 2)));
   }
 
-  void raw(char one) {
+  /** Every request and answer starts here. */
+  void start() {
+    raw(PACKED);
+  }
+
+  private void raw(int one) {
     room(1);
     bytes[length++] = (byte) one;
   }
@@ -69,45 +96,56 @@ public final class ValueWriter {
     length += all.length;
   }
 
-  /** Every value and field starts here. What stands before it says whether a comma is due. */
-  private void separate() {
-    if (length == 0) return;
-    byte last = bytes[length - 1];
-    if (last != '[' && last != '{' && last != ':') raw(',');
+  /** A length and as many bytes. */
+  private void run(byte[] all) {
+    room(4);
+    numbers.putInt(length, all.length);
+    length += 4;
+    raw(all);
   }
 
   public void none() {
-    separate();
-    raw(NULL);
+    raw(PACKED_NONE);
   }
 
-  private static final byte[] NULL = "null".getBytes(Names.UTF_8);
-  private static final byte[] TRUE = "true".getBytes(Names.UTF_8);
-  private static final byte[] FALSE = "false".getBytes(Names.UTF_8);
-
   public void truth(boolean value) {
-    separate();
-    raw(value ? TRUE : FALSE);
+    raw(value ? PACKED_TRUE : PACKED_FALSE);
   }
 
   public void whole(long value) {
-    separate();
-    if (value >= 0 && value < 10) raw((char) ('0' + value));
-    else raw(Long.toString(value).getBytes(Names.UTF_8));
+    room(9);
+    if (value == (int) value) {
+      bytes[length] = PACKED_INT;
+      numbers.putInt(length + 1, (int) value);
+      length += 5;
+    } else {
+      bytes[length] = PACKED_WHOLE;
+      numbers.putLong(length + 1, value);
+      length += 9;
+    }
+  }
+
+  /** Refused as JavaScript refuses it, so that one Rust function takes the same from both. */
+  private static void finite(double value) {
+    if (Double.isNaN(value) || Double.isInfinite(value))
+      throw new Mismatch("JSON has no word for " + value + ". Pass it in a list of numbers of its own");
   }
 
   public void number(double value) {
-    if (Double.isNaN(value) || Double.isInfinite(value))
-      throw new Mismatch("JSON has no word for " + value + ". Pass it in a list of numbers of its own");
-    separate();
-    raw(Double.toString(value).getBytes(Names.UTF_8));
+    finite(value);
+    room(9);
+    bytes[length] = PACKED_REAL;
+    numbers.putDouble(length + 1, value);
+    length += 9;
   }
 
   /** 0.1 as a short number stays 0.1, and as a long one it would not. */
   public void number(float value) {
-    if (Float.isNaN(value) || Float.isInfinite(value)) number((double) value);
-    separate();
-    raw(Float.toString(value).getBytes(Names.UTF_8));
+    finite(value);
+    room(5);
+    bytes[length] = PACKED_SHORT;
+    numbers.putFloat(length + 1, value);
+    length += 5;
   }
 
   /** Text, because the reader on the other side takes digits from there. */
@@ -116,8 +154,11 @@ public final class ValueWriter {
   }
 
   void digits(BigInteger value) {
-    separate();
-    raw(value.toString().getBytes(Names.UTF_8));
+    if (value.bitLength() < 64) whole(value.longValue());
+    else {
+      raw(PACKED_DIGITS);
+      run(value.toString().getBytes(Names.UTF_8));
+    }
   }
 
   public void bytes(byte[] value) {
@@ -142,33 +183,25 @@ public final class ValueWriter {
   }
 
   public void text(String value) {
-    separate();
+    raw(PACKED_TEXT);
+    letters(value);
+  }
+
+  /** The length of a text and its UTF-8. */
+  private void letters(String value) {
     int count = value.length();
-    room(Math.addExact(Math.multiplyExact(3, count), 2));
+    if (count >= LONG_TEXT) {
+      run(utf8(value));
+      return;
+    }
+    room(4 + 3 * count);
     byte[] to = bytes;
-    int at = length;
-    to[at++] = '"';
+    int start = length + 4;
+    int at = start;
     for (int index = 0; index < count; index++) {
       char unit = value.charAt(index);
-      if (unit < 0x80) {
-        if (unit >= ' ' && unit != '"' && unit != '\\') {
-          to[at++] = (byte) unit;
-          continue;
-        }
-        // Up to six bytes where three were reserved.
-        length = at;
-        room(3 * (count - index) + 8);
-        to = bytes;
-        to[at++] = '\\';
-        if (unit == '"' || unit == '\\') to[at++] = (byte) unit;
-        else {
-          to[at++] = 'u';
-          to[at++] = '0';
-          to[at++] = '0';
-          to[at++] = DIGITS[unit >> 4];
-          to[at++] = DIGITS[unit & 15];
-        }
-      } else if (unit < 0x800) {
+      if (unit < 0x80) to[at++] = (byte) unit;
+      else if (unit < 0x800) {
         to[at++] = (byte) (0xc0 | unit >> 6);
         to[at++] = (byte) (0x80 | unit & 0x3f);
       } else if (!Character.isSurrogate(unit)) {
@@ -184,7 +217,7 @@ public final class ValueWriter {
         to[at++] = (byte) (0x80 | point & 0x3f);
       }
     }
-    to[at++] = '"';
+    numbers.putInt(length, at - start);
     length = at;
   }
 
@@ -195,7 +228,7 @@ public final class ValueWriter {
     return point;
   }
 
-  /** The bytes of a text that crosses alone. Java would write a question mark for half a pair. */
+  /** The bytes of a text. Java would write a question mark for half a pair. */
   static byte[] utf8(String value) {
     byte[] bytes = value.getBytes(Names.UTF_8);
     for (byte one : bytes) {
@@ -208,31 +241,57 @@ public final class ValueWriter {
   }
 
   public void startList() {
-    separate();
-    raw('[');
+    raw(PACKED_LIST);
   }
 
   public void endList() {
-    raw(']');
+    raw(PACKED_END);
   }
 
   public void startRecord() {
-    separate();
-    raw('{');
+    raw(PACKED_RECORD);
+  }
+
+  private void key(int key) {
+    room(2);
+    numbers.putShort(length, (short) key);
+    length += 2;
   }
 
   public void field(Names names, int index) {
-    separate();
-    raw(names.written[index]);
+    int first = first(names);
+    if (first < 0) field(names.texts[index]);
+    else key(first + index);
+  }
+
+  /** The number of the first of these names, which cross now if they did not before. */
+  private int first(Names names) {
+    if (count != 0 && crossed[last] == names) return firsts[last];
+    for (int tried = 1; tried < count; tried++) {
+      int at = last + tried;
+      if (at >= count) at -= count;
+      if (crossed[at] == names) return firsts[last = at];
+    }
+    if (named + names.texts.length > MOST_NAMES) return -1;
+    if (count == crossed.length) {
+      crossed = Arrays.copyOf(crossed, 2 * count);
+      firsts = Arrays.copyOf(firsts, 2 * count);
+    }
+    raw(names.packed);
+    crossed[count] = names;
+    firsts[count] = named;
+    named += names.texts.length;
+    last = count++;
+    return firsts[last];
   }
 
   /** The key of a map. */
   public void field(String name) {
-    text(name);
-    raw(':');
+    key(KEY_TEXT);
+    letters(name);
   }
 
   public void endRecord() {
-    raw('}');
+    key(KEY_END);
   }
 }

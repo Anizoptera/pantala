@@ -8,7 +8,7 @@ import java.util.Map;
 
 /**
  * Hands out one reply value after the other, in the order generated code asks for them. The reply is
- * JSON or columns, and nobody above can tell which.
+ * bytes or JSON, and nobody above can tell which.
  */
 public abstract class ValueReader {
   /** Where the objects in this reply belong. */
@@ -60,11 +60,11 @@ public abstract class ValueReader {
   }
 
   public BigInteger big() {
-    throw new Mismatch("a large integer stands only in JSON");
+    throw new Mismatch("no large integer stands here");
   }
 
   public byte[] bytes() {
-    throw new Mismatch("bytes stand only beside JSON");
+    throw new Mismatch("no bytes stand here");
   }
 
   /** Every object this reply brought. Whoever reads a part again finds the same one. */
@@ -81,7 +81,7 @@ public abstract class ValueReader {
   }
 
   int object(String type) {
-    throw new Mismatch("an object stands only in JSON");
+    throw new Mismatch("no object stands here");
   }
 
   /** Nobody gets this reply, so nobody would close what it brought. */
@@ -109,8 +109,8 @@ public abstract class ValueReader {
 
   static ValueReader of(byte[] reply, int from, int end, Library library) {
     ValueReader reader =
-        from < end && reply[from] == Numbers.COLUMNS
-            ? new ColumnReader(reply, from, end)
+        from < end && reply[from] == Numbers.PACKED
+            ? new PackedReader(reply, from, end)
             : new JsonReader(reply, from, end);
     reader.library = library;
     return reader;
