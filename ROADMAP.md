@@ -12,7 +12,6 @@ Take the first open task. The order follows [what comes first](HLD.md). Finished
 
 ## 2. Blood
 
-- [ ] **Run the real compiler in the check.** Today a [C file that imitates Blood](scripts/blood-imitation.c) and a module of an old release stand in for it, so a new Blood can break callers while the check stays green. Build [crash.blood](scripts/crash.blood) with a pinned release for native and Wasm, run every Blood client on both, then delete both stand-ins.
 - [ ] **Take the declarations from the compiler.** Callers copy them from a C header by hand, and a wrong one corrupts memory. Done when a changed Blood signature is refused before the first call, on every host.
 - [ ] **Repeat the calls between Rust and Blood.** The [table of both directions](docs/other-languages.md#every-job-in-each-direction) rests on runs that nothing repeats. Done when a check builds one program for each direction and covers its rows, failures included.
 - [ ] **Close what a Blood caller loses next to a Rust one:** long work without a worker of their own, records, errors, objects and text as answers, callbacks in Wasm, a library built with `--rt-prefix`, and a stale build that nobody notices. Each one works, or is refused with a reason in the [Blood guide](docs/foreign-libraries.md#call-a-blood-library-experimental).

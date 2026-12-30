@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { suffix } from "bun:ffi";
 import { name, version } from "../package.json";
+import { buildBlood } from "./blood-build";
 import { buildExample } from "./cargo-example";
 import { checkServerless } from "./check-serverless";
 import { together, withoutSurvivors } from "./together";
@@ -61,14 +62,14 @@ try {
   const firstUse = join(dir, "first-use-client.mts");
   const wasmClient = join(dir, "wasm-client.mts");
   const workerClient = join(dir, "worker-client.mts");
-  const blood = join(dir, "blood." + suffix);
   const bloodClient = join(dir, "blood-client.mts");
-  const bloodModule = join(dir, "blood.wasm");
   const installed = join(dir, "node_modules", name);
   const archive = join(dir, name + "-" + version + ".tgz");
   // A cross build names its own linker, and the C fixtures need the same one.
   const cc = (process.env.CARGO_BUILD_TARGET && process.env.CC) || "cc";
+  const blood = buildBlood(dir);
   await together([
+    blood,
     $`bun run pack:local ${dir}`.quiet(),
     mkdir(installed, { recursive: true }),
     copyFile("scripts/service-client.mts", serviceClient),
@@ -91,8 +92,6 @@ try {
     copyFile("scripts/blood-client.mts", bloodClient),
     copyFile("scripts/blood-module-client.mts", join(dir, "blood-module-client.mts")),
     copyFile("scripts/browser-client.mts", join(dir, "browser-client.mts")),
-    copyFile("scripts/blood-0.0.23.wasm", bloodModule),
-    $`${cc} -shared -fPIC -O1 -Wall -Werror scripts/blood-imitation.c -o ${blood}`,
     $`${cc} -shared -fPIC -O1 -Wall -Werror scripts/shapes.c -o ${shapes}`,
     // Each host runs the service client with both Wasm targets below.
     // One Cargo call at a time, or each waits for the other's build lock.
@@ -122,6 +121,7 @@ try {
     ),
   ]);
   await $`tar -xzf ${archive} -C ${installed} --strip-components 1`;
+  const { library: bloodLibrary, module: bloodModule } = await blood;
   const builds = [service, serviceWasm, serviceAddon];
   const restricted = `--permission --allow-fs-read=${dir} --allow-fs-write=${dir}`.split(" ");
   const hardened = `Object.freeze(Object.prototype); await import("./service-client.mts");`;
@@ -181,13 +181,13 @@ try {
     // C needs a pointer to call JavaScript, which Deno grants only for every library.
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi ${cClient} ${shapes}`,
     // Printed, because it names what a machine could not run.
-    $`bun ${bloodClient} ${blood} ${shapes} ${bloodModule}`
+    $`bun ${bloodClient} ${bloodLibrary} ${shapes} ${bloodModule}`
       .text()
       .then((said) => said && console.log(said)),
-    $`node ${bloodClient} ${blood} ${shapes} ${bloodModule}`,
+    $`node ${bloodClient} ${bloodLibrary} ${shapes} ${bloodModule}`,
     // It reads the crash message through a pointer, which Deno grants only for every library.
-    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi --allow-read ${bloodClient} ${blood} ${shapes} ${bloodModule}`,
-    checkServerless(dir, installed, serviceWasi),
+    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi --allow-read ${bloodClient} ${bloodLibrary} ${shapes} ${bloodModule}`,
+    checkServerless(dir, installed, serviceWasi, bloodModule),
     requireEnd(["bun", idleClient, service]),
     requireEnd(["node", idleClient, service]),
     requireEnd(["node", ...restricted, "--allow-ffi", "--allow-worker", idleClient, service]),

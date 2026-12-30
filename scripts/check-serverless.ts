@@ -20,7 +20,12 @@ function serverImport(code: string) {
 // A page can lack Node APIs and a Worker can expose stubs that throw. The
 // installed package is loaded there as it is. A bundler would replace an import of `node:fs` with an
 // empty object and hide that the package cannot load.
-export async function checkServerless(dir: string, installed: string, serviceModule: string) {
+export async function checkServerless(
+  dir: string,
+  installed: string,
+  serviceModule: string,
+  bloodModule: string,
+) {
   const own = join(dir, "serverless");
   await mkdir(own);
   const built = await Bun.build({
@@ -33,7 +38,7 @@ export async function checkServerless(dir: string, installed: string, serviceMod
   const parts = {
     "client.js": await bundle.text(),
     "service.wasm": open(serviceModule),
-    "blood.wasm": open("scripts/blood-0.0.23.wasm"),
+    "blood.wasm": open(bloodModule),
   };
   for (const [name, content] of Object.entries(parts)) await Bun.write(join(own, name), content);
   const library = join(installed, "dist");

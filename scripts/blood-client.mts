@@ -1,4 +1,4 @@
-// Runs on each host against scripts/blood-imitation.c, or against scripts/crash.blood built for real.
+// Runs on each host against scripts/blood-crash.blood, built by the pinned compiler.
 import assert from "node:assert/strict";
 import { isMainThread, Worker } from "node:worker_threads";
 import { readFileSync } from "node:fs";

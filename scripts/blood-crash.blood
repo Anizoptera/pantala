@@ -1,11 +1,4 @@
-// Checks the real compiler. Put this file beside a package.blood that names the package "crash" and
-// lists `ffi: Ffi { symbols: ["crash_*", "@indirect"] }`. Then run
-//   blood build crash --emit cdylib -o libcrash.dylib
-//   blood build crash --emit cdylib --target wasm32-unknown-unknown -o crash.wasm
-// The second needs BLOOD_WASM_LD. Rust brings one: lib/rustlib/<host>/bin/gcc-ld/wasm-ld under
-// `rustc --print sysroot`. Install the package outside this repository and give
-// scripts/blood-client.mts the full paths of the library, of scripts/shapes.c compiled, and of the
-// module. A bare name would be looked up among the libraries of the system.
+// What the Blood clients call. blood-build.ts compiles it with the pinned compiler.
 namespace crash
 
 @export("crash_divide")

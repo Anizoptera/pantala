@@ -72,9 +72,9 @@ The [module client](../scripts/wasm-client.mts) settles signatures, shared memor
 
 ## Blood
 
-Experimental, and **no automatic check runs the Blood compiler.** The installed check uses [a C file that imitates Blood](../scripts/blood-imitation.c) for native calls and [a module that Blood 0.0.23 compiled](../scripts/blood-0.0.23.wasm) for Wasm, so it covers how JavaScript reads a crash and recovers, and nothing about a Blood release. The module's memory is capped, because an uncapped one can grow and hide memory that is never freed.
+Experimental. The [installed check](../scripts/check-installed.ts) builds [a small library](../scripts/blood-crash.blood) with the Blood release that [.tool-versions](../.tool-versions) pins, for native code and for Wasm. The [native client](../scripts/blood-client.mts) and the [Wasm client](../scripts/blood-module-client.mts) then call both on Bun, Node.js and Deno, and the Wasm one in browsers and `workerd` too. The language changes often, so another release can behave differently.
 
-By hand, [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26) on macOS arm64 built both from [the same source](../scripts/crash.blood), and the clients passed on Bun, Node.js and Deno, read 2026-12-28. Newer releases have not run.
+The check gives the module [a limit of memory](../scripts/blood-build.ts) that Blood does not set itself. Without one, bytes that are never given back only make it grow, and the check stays green.
 
 ## Kotlin and Java
 

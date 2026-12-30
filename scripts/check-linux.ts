@@ -17,7 +17,9 @@ if (uncommitted) console.warn(`Not in this run, because it is not committed:\n${
 await using scratch = await mkdtempDisposable(join(tmpdir(), "native-boundary-linux-"));
 const dir = scratch.path;
 await $`git archive --mtime=2000-01-01T00:00:00Z HEAD -o ${join(dir, "src.tar")}`;
-await $`tar xf src.tar .tool-versions rust-toolchain.toml package.json bun.lock`.cwd(dir);
+await $`tar xf src.tar .tool-versions rust-toolchain.toml package.json bun.lock scripts/blood-crash.blood`.cwd(
+  dir,
+);
 const [tools, toolchain] = await Promise.all([
   Bun.file(join(dir, ".tool-versions")).text(),
   Bun.file(join(dir, "rust-toolchain.toml")).text(),
@@ -34,6 +36,12 @@ const kotlin = {
   url: "https://github.com/JetBrains/kotlin/releases/download/v2.3.21/kotlin-compiler-2.3.21.zip",
   sha256: "a8cfc1d62cd4d0de4d04f42575e40135bd620588c17d568a20eb9c7c259af14f",
 };
+// From SHA256SUMS.txt of the pinned release. A new pin needs the new sums.
+const blood = {
+  url: `https://github.com/anomalyco/blood/releases/download/v${versions["blood"]}/blood-${versions["blood"]}-linux`,
+  arm64: "657610f36a2c0b04148a651f2f1308f58ef304e11f2991a4b7e0ad2207db1bce",
+  amd64: "6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b",
+};
 const dockerfile = `
 FROM node:${versions["nodejs"]}-bookworm-slim AS node
 FROM denoland/deno:bin-${versions["deno"]} AS deno
@@ -44,6 +52,24 @@ FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS kotlin
 RUN apt-get update && apt-get install -y --no-install-recommends unzip
 ADD --checksum=sha256:${kotlin.sha256} ${kotlin.url} /kotlin.zip
 RUN unzip -q /kotlin.zip -d /
+# Blood starts Clang to link, so it runs whole on the target's processor. An emulator lacks some
+# instructions of the newest ones.
+FROM debian:bookworm-slim AS blood-tools
+RUN apt-get update && apt-get install -y --no-install-recommends clang-16 lld-16 libc6-dev && \\
+    ln -s clang-16 /usr/bin/clang && ln -s wasm-ld-16 /usr/bin/wasm-ld
+FROM blood-tools AS blood-arm64
+ADD --checksum=sha256:${blood.arm64} ${blood.url}-arm64.tar.gz /blood.tar.gz
+FROM blood-tools AS blood-amd64
+ADD --checksum=sha256:${blood.amd64} ${blood.url}-x86_64.tar.gz /blood.tar.gz
+FROM blood-$TARGETARCH AS blood
+RUN mkdir /compiler && tar -xzf /blood.tar.gz -C /compiler && rm /blood.tar.gz
+WORKDIR /built
+COPY scripts/blood-crash.blood crash.blood
+RUN echo 'Package { name: "crash", ffi: Ffi { symbols: ["crash_*", "@indirect"] } }' > package.blood && \\
+    export BLOOD_CPU=generic BLOOD_WASM_LD=/usr/bin/wasm-ld && \\
+    /compiler/blood build crash --emit cdylib -o crash.so && \\
+    /compiler/blood build crash --emit cdylib --target wasm32-unknown-unknown -o crash.wasm
+
 FROM bun AS dependencies
 WORKDIR /deps
 COPY package.json bun.lock ./
@@ -75,6 +101,7 @@ ARG TARGETARCH
 ARG BUILDARCH
 RUN --mount=type=bind,target=/in \
     --mount=from=target,target=/target \
+    --mount=from=blood,source=/built,target=/blood \
     --mount=type=tmpfs,target=/work,size=8g \
     --mount=from=dependencies,source=/deps/node_modules,target=/work/src/node_modules \
     --mount=type=cache,id=native-boundary-$TARGETARCH,target=/build,sharing=locked \
@@ -83,7 +110,7 @@ RUN --mount=type=bind,target=/in \
 // The pinned toolchain is in the image. Without this, rustup would add its other parts mid-run.
 const run = `
 set -eo pipefail
-export RUSTUP_TOOLCHAIN=${rust} TMPDIR=/work/tmp
+export RUSTUP_TOOLCHAIN=${rust} TMPDIR=/work/tmp BLOOD_BUILDS=/blood
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=line-tables-only
 export PATH=/work/src/node_modules/.bin:$PATH
 mkdir -p /work/src /work/tmp && cd /work/src && tar xf /in/src.tar

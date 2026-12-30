@@ -1,7 +1,5 @@
-// A real Blood module, on every host with WebAssembly. scripts/blood-0.0.23.wasm is scripts/crash.blood
-// built by Blood 0.0.23 with `--emit cdylib --target wasm32-unknown-unknown`.
-// Set the memory section maximum to 48 pages after compilation. Keep the
-// minimum and code unchanged. Without this cap the reuse check loses teeth.
+// The module of scripts/blood-crash.blood, on every host with WebAssembly. blood-build.ts limits its
+// memory, so that bytes nobody gives back run out instead of growing it.
 import { strict as assert } from "node:assert";
 import { openService, prefer } from "native-boundary/binding";
 import type { WasmSource } from "native-boundary/binding";
