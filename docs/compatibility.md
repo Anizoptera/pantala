@@ -198,7 +198,7 @@ Neither tool reported a fault of the library in these runs of the service, worke
 | macOS, ARM | Bun, Node.js, Deno, Java 17 JNI, 21 JNA and 25 `java.lang.foreign`, Rust starting Java 25 | Bun, Node.js, Deno |
 | Linux, ARM | Bun, Node.js, Deno, Java 25 by all three routes | Node.js, Deno, and Bun as below |
 | Windows, x64 | Bun, Node.js, Deno, Java 21 JNI and JNA | No such tool |
-| Android 11 | JNI and JNA | Not run |
+| Android 11 | JNI and JNA | Rust has none for it |
 
 What stops a run there without a fault of the library:
 
