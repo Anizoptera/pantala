@@ -10,6 +10,9 @@ const platforms = ["arm64", "amd64"];
 const [only] = process.argv.slice(2);
 if (process.argv.length > 3 || (only !== undefined && !platforms.includes(only)))
   throw new Error("Use bun run check:linux [arm64|amd64]. Omit the architecture to run both.");
+// Otherwise a pass reads as one for the files on disk.
+const uncommitted = (await $`git status --porcelain --untracked-files=no`.text()).trim();
+if (uncommitted) console.warn(`Not in this run, because it is not committed:\n${uncommitted}`);
 // A local pin edit must never change which runtimes verify the archived commit.
 await using scratch = await mkdtempDisposable(join(tmpdir(), "native-boundary-linux-"));
 const dir = scratch.path;
