@@ -292,7 +292,7 @@ pub mod shapes {
 
     pub fn gradient(line: &Line) -> Option<f32> {
         let run = line.to.0 - line.from.0;
-        (run != 0.0).then(|| (line.to.1 - line.from.1) / run)
+        (run != 0.0).then_some((line.to.1 - line.from.1) / run)
     }
 
     pub fn join(parts: &[String], separator: &str) -> String {

@@ -120,7 +120,7 @@ mod tests {
         let stop = Cancellation::default();
         let (old, retired) = mpsc::channel();
         let (new, live) = mpsc::channel();
-        let mut moved = Box::pin(stop.requested());
+        let mut moved = std::pin::pin!(stop.requested());
         let mut dropped = Box::pin(stop.requested());
         {
             let waker = Waker::from(Arc::new(Notify(old)));
