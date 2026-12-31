@@ -193,7 +193,7 @@ impl Java {
                 let text = (jni.CallObjectMethodA)(self.0, thrown, print, std::ptr::null());
                 let failed = (jni.ExceptionCheck)(self.0);
                 (jni.ExceptionClear)(self.0);
-                let text = (!failed && !text.is_null()).then(|| self.read(text));
+                let text = (!failed && !text.is_null()).then(|| String::from_utf16_lossy(&self.units(text)));
                 (text, Object::new(self, thrown))
             }
         };
@@ -212,15 +212,15 @@ impl Java {
         self.made(made)
     }
 
-    /// A Java text that is not null. Half a surrogate pair becomes U+FFFD.
-    fn read(&self, text: jobject) -> String {
+    /// The letters of a Java text that is not null. Half a surrogate pair can be among them.
+    fn units(&self, text: jobject) -> Vec<u16> {
         // SAFETY: see above.
         unsafe {
             let jni = &(**self.0).v1_6;
             let length = (jni.GetStringLength)(self.0, text);
             let mut units = vec![0; length as usize];
             (jni.GetStringRegion)(self.0, text, 0, length, units.as_mut_ptr());
-            String::from_utf16_lossy(&units)
+            units
         }
     }
 
@@ -988,7 +988,12 @@ impl Answer for String {
         if text.is_null() {
             return Err(null());
         }
-        Ok(java.read(text))
+        // A replacement would pass for what the method answered.
+        String::from_utf16(&java.units(text)).map_err(|_| Failed {
+            text: "answered a text with half of a surrogate pair, which Rust cannot hold".into(),
+            ran: true,
+            thrown: None,
+        })
     }
 }
 

@@ -43,7 +43,7 @@ list.add(Some(&Object::from_text("a")?))?;
 ```
 
 - **Names.** `get_language` calls `getLanguage`. A function without `self` is static. `#[java(field)]` reads a field, `#[java(name = "..")]` gives any other name, and a nested class is `java.util.Map$Entry`.
-- **Types** choose the overload, so they must be exactly those Java declares: `i32` is `int`, `u16` is `char`, `&str` and `String` are `String`, `&[u8]` and `Vec<u8>` are `byte[]`. Whatever may be null is an `Option`. Null where you declared none is an error.
+- **Types** choose the overload, so they must be exactly those Java declares: `i32` is `int`, `u16` is `char`, `&str` and `String` are `String`, `&[u8]` and `Vec<u8>` are `byte[]`. Whatever may be null is an `Option`. Null where you declared none is an error. So is a text with half of a surrogate pair, which a `String` of Rust cannot hold. Where such texts occur, as in some file names on Windows, declare `java.lang.String` as a class and read its `toCharArray` as `Vec<u16>`.
 - **Java forgets type parameters** before it runs, so take and answer `Object`. `object.cast::<ArrayList>()` turns an object into another of its classes or interfaces.
 - **Another version of the class** is refused whole at its first use, with everything it lacks, before any method ran. `ArrayList::check()` asks earlier, for example for something only a newer Android has.
 - **Failures.** Any method can throw, so each returns `java::Result`. `ran()` says whether the method started, and `thrown()` holds the exception, which `cast` tells apart.

@@ -96,6 +96,13 @@ trait CharSequence {
     fn length(&self) -> java::Result<i32>;
 }
 
+/// A text by its letters, also one that Rust cannot hold.
+#[java::class("java.lang.String")]
+trait Letters {
+    fn value_of(letter: u16) -> java::Result<Letters>;
+    fn to_char_array(&self) -> java::Result<Vec<u16>>;
+}
+
 #[java::class("java.lang.IndexOutOfBoundsException")]
 trait OutOfBounds {}
 
@@ -147,6 +154,13 @@ fn call_classes() -> java::Result<()> {
         every,
         "true -1 é -2 -2147483648 9223372036854775807 0.5 -0.25"
     );
+    // Rust cannot hold half of a surrogate pair, and a replacement would pass for the answer.
+    let half = held.every(true, 0, 0xd83d, 0, 0, 0, 0.0, 0.0).unwrap_err();
+    assert!(
+        half.ran() && half.to_string().contains("surrogate"),
+        "{half}"
+    );
+    assert_eq!(Letters::value_of(0xd83d)?.to_char_array()?, [0xd83d]);
     assert!(held.not(false)? && !held.not(true)?);
     assert_eq!(
         (held.less_byte(-127)?, held.less_short(-32_767)?),
