@@ -4,9 +4,20 @@ The [README](../README.md#generate-typescript-from-rust) shows the derive and th
 
 ## Move from `ts-rs`
 
-Change the dependency and replace `ts_rs` with `native_boundary::types`. The derive, `#[ts(..)]` attributes, `TS_RS_*` variables and `*-impl` features keep their names. Expect these differences:
+Replace the dependency with `native-boundary` and its feature `types`, and `ts_rs` in the code with `native_boundary::types`. The derive, `#[ts(..)]` attributes, `TS_RS_*` variables and `*-impl` features keep their names.
 
-| `ts-rs` | Here |
+**From `ts-rs` 11** also take what version 12 changed there:
+
+| 11 | 12 and here |
+|---|---|
+| `T::decl()`, `T::export_all()`, `T::export_to_string()` and the like take nothing. | They take a configuration: `T::decl(&Config::from_env())`. So do the methods of an `impl TS` of your own. |
+| `T::export_all_to(dir)` | `T::export_all(&Config::from_env().with_out_dir(dir))` |
+| A map is `{ [key in string]?: V }`. | It is `{ [key in string]: V }`, unless an enum is the key. `TS_RS_USE_V11_HASHMAP=1` keeps the old form. |
+| A struct without fields is `Record<string, never>`. | It is `Record<symbol, never>`. |
+
+Expect these differences from version 12:
+
+| `ts-rs` 12 | Here |
 |---|---|
 | `#[ts(crate = "renamed")]` names the crate. | It names the path that holds `TS`, `renamed::types`. |
 | A Cargo feature decides whether Serde attributes count, so another crate in the build can change your names. | Serde attributes always count. |
