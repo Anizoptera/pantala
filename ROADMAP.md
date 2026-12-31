@@ -4,12 +4,6 @@ Take the first open task. The order follows [what comes first](HLD.md). Finished
 
 **Permission.** The maintainer allows edits and local commits in the consumer projects named in `.private/consumers.md`, under the conditions given there. Any other consumer, a push, a release, a final package name and a deployment still need a ruling.
 
-## Rust calls Blood with types
-
-[Blood calls Rust](docs/blood.md) through generated types. The other direction is open, and [what a binding must cover](docs/other-languages.md#every-job-in-each-direction) is the list to finish against.
-
-- [ ] Settle the other direction, Rust calling a Blood library with types that the compiler checks. `abi.c_decl` already describes every exported function.
-
 ## First release
 
 Held until the maintainer names it. Apply the [coverage rules](docs/checks.md#before-you-call-something-covered) to the exact candidate. Package checks alone cannot establish consumer compatibility or [frame times](docs/measurements.md#turns-of-about-2-ms).

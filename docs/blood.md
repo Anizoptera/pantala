@@ -1,6 +1,6 @@
 # Call Rust from Blood
 
-[Blood](https://github.com/anomalyco/blood) is a pre-alpha language, so this is an experiment, tried with [one release](../.tool-versions). The compiler of Blood checks every type of your service. To call a Blood library instead, read [the other guide](foreign-libraries.md#call-a-blood-library-experimental).
+[Blood](https://github.com/anomalyco/blood) is a pre-alpha language, so this is an experiment, tried with [one release](../.tool-versions). The compiler of Blood checks every type of your service. The other direction is [below](#call-blood-from-rust). JavaScript [calls a Blood library](foreign-libraries.md#call-a-blood-library-experimental) without Rust.
 
 ## Generate and link
 
@@ -86,3 +86,31 @@ provide { bindings.RadioEntry, Ears } {
 - A type without a fixed form, such as `serde_json::Value` or one described with `#[ts(type = "..")]`, is a `native_boundary.Value`. The fields of a record in one keep their order, and two of them are equal only in the same order.
 - An answer deeper than 500 levels is refused, because each level takes stack of your program.
 - `f32`, bytes, maps, tuples, `Result` inside a value and every way serde tags an enum have a type of their own. A name that Blood reserves gets a `_`.
+
+## Call Blood from Rust
+
+This needs nothing of this library. Blood writes a C header for every `@export` function and for the structs and enums it uses, and [`bindgen`](https://github.com/rust-lang/rust-bindgen) turns that into Rust. Do both in `build.rs`, so the declarations always belong to the library you link:
+
+```sh
+blood build library --emit staticlib --emit-header library.h -o liblibrary.a
+bindgen library.h -o library.rs
+```
+
+A changed function or struct then stops the Rust program compiling (tried with bindgen 0.73.2, read 2026-12-31). Two things the header cannot say:
+
+- **A crash looks like the answer 0.** Ask at once, on the same thread:
+
+  ```rust
+  fn checked<T>(call: impl FnOnce() -> T) -> Result<T, String> {
+      let answer = call();
+      // SAFETY: both read only what the last call on this thread left.
+      match unsafe { blood::blood_last_trap_code() } {
+          0 => Ok(answer),
+          _ => Err(unsafe { CStr::from_ptr(blood::blood_last_trap_msg()) }.to_string_lossy().into()),
+      }
+  }
+  ```
+
+- **A function you pass** has the type `blood_cfn_t`, without its arguments. Nothing checks those, so convert it in one place.
+
+An export cannot return a text, a list or an error. [The table](other-languages.md#every-job-in-each-direction) says what to do for each job, and [this program](../rust/crates/native-boundary/examples/blood_host.rs) does all of them.
