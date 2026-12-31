@@ -10,7 +10,7 @@ import {
   unavailableBinding,
 } from "./acquire";
 import { moduleBinding } from "./wasm";
-import { explained } from "./explained";
+import { explained, withEffect } from "./explained";
 import {
   addonCallsBinding,
   nativeCallsBinding,
@@ -451,7 +451,12 @@ export function connectLibrary<T extends object>(
   let read: (() => BindingResult<T>) | undefined;
   let opened: Readonly<Record<string, Functions>> | undefined;
   function open() {
-    read ??= cachedBinding(offer(), passedOver);
+    try {
+      read ??= cachedBinding(offer(), passedOver);
+    } catch (cause) {
+      // The builds were named wrongly, so nothing was touched.
+      throw withEffect(cause, "none");
+    }
     const result = read();
     if (!result.ok) throw result.error;
     // One that somebody took off its group before still comes here, and finds it open.

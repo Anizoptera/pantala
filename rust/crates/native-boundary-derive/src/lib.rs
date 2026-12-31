@@ -667,7 +667,14 @@ pub fn export(
     options: proc_macro::TokenStream,
     input: proc_macro::TokenStream,
 ) -> proc_macro::TokenStream {
-    syn::parse::<syn::ItemMod>(input)
+    syn::parse::<Item>(input)
+        .and_then(|item| match item {
+            Item::Mod(module) => Ok(module),
+            other => Err(syn::Error::new_spanned(
+                other,
+                "Put `#[calls::export]` on a module, `pub mod search { pub fn find() {} }`. Each `pub fn` in it is exported",
+            )),
+        })
         .and_then(filled_in::settled)
         .and_then(|module| {
             // Only Cargo knows it. Another build tool gives none, and then the name of the module counts.

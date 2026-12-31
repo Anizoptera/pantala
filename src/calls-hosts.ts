@@ -194,8 +194,10 @@ export function nativeCallsBinding<T extends object>(
   return hostBinding<T>("FFI", acquire, loaded, access);
 }
 
+// A missing symbol, a wrong processor and an absent dependency look alike to some hosts. Name the act
+// that mends each of them. The words of the system are the cause.
 const UNLOADABLE =
-  "Cannot load the library. If it exists, it was built from other source. Rebuild it.";
+  "Cannot load the library. Rebuild it from the current source for this system and processor. If that does not help, a library it needs is missing.";
 
 /** What a library that registers itself calls the function that finds a module by its symbol. */
 const OWN = "nativeBoundary";

@@ -116,9 +116,30 @@ for (const call of [
     assert.equal(error.effect, "none");
     // Deno asks for the grant first, and that may cover the library alone.
     assert.match(error.message, /file unavailable|permission denied/);
+    // The message may go anywhere. The developer finds the file in the causes.
+    const { causes } = error as Error & { causes: unknown[] };
+    assert(
+      causes.some((cause) => String(cause).includes(elsewhere("x"))) ||
+        /denied/.test(error.message),
+    );
     return !error.message.includes("/nowhere/");
   });
 await assert.rejects(nowhere.wordTools.longestWord("a"), { kind: "refused", effect: "none" });
+
+// A file that no system loads is not called outdated, and the words of the system are kept.
+assert.throws(
+  () => connect({ native: module }).wordTools.countWords("a"),
+  (error: Error & { causes: Error[] }) => {
+    if (/denied/.test(error.message)) return true;
+    assert.match(error.message, /for this system and processor/);
+    return error.causes.some((cause) => cause.message.includes(module) && !!cause.cause);
+  },
+);
+// A mistake in how the builds are named keeps the promise about effects too.
+assert.throws(() => connect({ native: "library.so" }).wordTools.countWords("a"), {
+  name: "TypeError",
+  effect: "none",
+});
 
 // A library that has the module but other calls in it was built from other source.
 const stale = {
@@ -127,7 +148,10 @@ const stale = {
     part.name === "wordTools" ? { ...part, symbol: "nb_old" } : part,
   ),
 };
-assert.throws(() => connectLibrary(stale, { native }).textSearch.reverse("a"), /other source/);
+assert.throws(
+  () => connectLibrary(stale, { native }).textSearch.reverse("a"),
+  /(other|current) source/,
+);
 assert.throws(() => connectLibrary(stale, { wasm }).textSearch.reverse("a"), /missing Wasm export/);
 // One that lacks the module still serves the rest.
 const partial = {

@@ -46,7 +46,7 @@ export function workerAllowed() {
 }
 
 export function nativeAccess(
-  host: { check(files?: string[]): string | undefined; authorize?: () => boolean },
+  host: { file: string; check(files?: string[]): string | undefined; authorize?: () => boolean },
   needsWorker: boolean,
 ) {
   const check = (files?: string[]) =>
@@ -82,7 +82,9 @@ function openOnNode(ffi: typeof import("node:ffi"), file: string, symbols: Nativ
 function fileAccess(file: string, system = false) {
   const { isAbsolute } = process.getBuiltinModule("node:path");
   if (typeof file !== "string" || !file || (!system && !isAbsolute(file)) || file.includes("\0")) {
-    throw new TypeError("Pass an absolute native library filename.");
+    throw new TypeError(
+      'Pass the absolute path of the library, or new URL("./its-file", import.meta.url).',
+    );
   }
   const deno = denoFiles();
   function canInspect() {
@@ -91,6 +93,7 @@ function fileAccess(file: string, system = false) {
       : permitted("fs.read", file);
   }
   return {
+    file,
     canInspect,
     // A call spends half a microsecond on this. Status objects kept from an earlier question do not
     // replace it: they miss a revocation of everything if the grant named a file.

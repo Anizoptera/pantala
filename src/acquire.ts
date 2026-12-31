@@ -16,6 +16,8 @@ type Acquisition = { exports: unknown; release?: () => void; callerMethods?: boo
  */
 type Route<T> = {
   label: string;
+  /** What it loads. Only `causes` name it. */
+  file?: string;
   acquire: () => Acquisition;
   project: (exports: unknown) => T;
   /** Why it cannot be used, or nothing. Files to look at later go into the list. */
@@ -46,7 +48,7 @@ export function hostBinding<T extends object>(
   label: string,
   acquire: Route<T>["acquire"],
   project: Route<T>["project"],
-  options: Pick<Route<T>, "check" | "checkAsync" | "authorize" | "later"> = {},
+  options: Pick<Route<T>, "file" | "check" | "checkAsync" | "authorize" | "later"> = {},
 ): Binding<T> {
   // Callers pass a whole host adapter as options, and it has its own acquire.
   return plan([{ ...options, label, acquire, project }]);
@@ -101,11 +103,11 @@ export function failure(
   steps: readonly Attempt[],
   causes: unknown[],
   next = kind === "failed"
-    ? (explanation(causes) ?? "Read error.causes for the reason.") +
+    ? [explanation(causes), "error.causes has the details."].filter(Boolean).join(" ") +
       " Do not retry before checking effects and ownership."
     : kind === "cancelled"
       ? "Opening cancelled. Check effects before retrying."
-      : "Check prerequisites and compatibility.",
+      : "Nothing ran. error.causes has the details.",
 ) {
   // Only what stopped before loading leaves nothing behind. A failed startup or a ready service
   // lost in handoff is therefore always last.
@@ -267,7 +269,7 @@ function acquisition<T extends object, V extends object>(
   function attempt(route: Route<T>, blocked: string | undefined) {
     if (blocked !== undefined) {
       steps.push({ route: route.label, status: "blocked", reason: blocked });
-      causes.push(new Error(blocked));
+      causes.push(new Error(route.file ? `${blocked}: ${route.file}` : blocked));
       return;
     }
     if (signal?.aborted) return unavailable();

@@ -28,7 +28,7 @@ const opened = await openService(prefer(first, second), controller.signal);
 if (!opened.ok) {
   opened.error.kind; // "refused", "failed" or "cancelled"
   opened.error.effect; // "none": nothing ran, so you may try again. "uncertain": something may have
-  opened.error.causes; // may contain private paths, so the message has none
+  opened.error.causes; // the file and what the system said. They can be private, so the message leaves them out
 }
 opened.steps; // [{ route: "FFI", status: "blocked", reason: "file unavailable" }, ..]
 ```

@@ -34,10 +34,17 @@ pub mod text_search {
 }
 ```
 
-`cargo test` writes TypeScript to `TS_RS_EXPORT_DIR`. One file, `<crate>-library.ts`, holds the whole library, so a new module needs no line of yours. Build the crate as a `cdylib`, say where the file lies and call the functions:
+Set `crate-type = ["cdylib"]` under `[lib]` in `Cargo.toml`. Then write the TypeScript and build the library:
+
+```sh
+TS_RS_EXPORT_DIR="$PWD/generated" cargo test
+cargo build --release
+```
+
+One file, `<crate>-library.ts`, holds the whole library, so a new module needs no line of yours. Say where the built file lies and call the functions:
 
 ```ts
-import { connect } from "./generated/textlib-library";
+import { connect } from "./generated/textlib-library"; // with `.ts` at the end on Node.js and Deno
 
 const { textSearch } = connect({ native: new URL("./libtextlib.dylib", import.meta.url) });
 
