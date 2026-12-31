@@ -108,18 +108,11 @@ pub(super) fn export(cfg: &Config, module: &str) -> Result<(), ExportError> {
     let library = module.split("::").next().unwrap_or(module);
     // No Rust name has a hyphen, so no module and no type can want this file.
     let path = export::absolute(file(cfg, &format!("{}-library", library.replace('_', "-"))))?;
-    // Two modules in different places can have one name, and then one file.
-    let mut names = BTreeMap::<&str, &str>::new();
-    for test in tests()? {
-        let Some((place, name)) = test.rsplit_once(TEST) else {
-            continue;
-        };
-        if let Some(other) = names.insert(name, place) {
-            return Err(refuse(format!(
-                "`{other}` and `{place}` both write `{name}.ts`. Rename one of the modules"
-            )));
-        }
-    }
+    // No two have one name, because the C symbols of such modules collide and nothing compiles.
+    let names: BTreeSet<_> = tests()?
+        .iter()
+        .filter_map(|test| Some(test.rsplit_once(TEST)?.1))
+        .collect();
     // Of the tests that wait here only the last one works, and it finds the files of all the others.
     static CAME: AtomicUsize = AtomicUsize::new(0);
     static TURN: Mutex<()> = Mutex::new(());
@@ -133,7 +126,7 @@ pub(super) fn export(cfg: &Config, module: &str) -> Result<(), ExportError> {
     for _ in 0..100 {
         let before = std::fs::read_to_string(&path).unwrap_or_default();
         remove_old_modules(cfg, &before, &names)?;
-        let read = names.keys().map(|name| Module::read(cfg, name));
+        let read = names.iter().map(|name| Module::read(cfg, name));
         let modules: Vec<_> = read
             .filter_map(Result::transpose)
             .collect::<Result<_, _>>()?;
@@ -165,12 +158,12 @@ pub(super) fn export(cfg: &Config, module: &str) -> Result<(), ExportError> {
 fn remove_old_modules(
     cfg: &Config,
     before: &str,
-    names: &BTreeMap<&str, &str>,
+    names: &BTreeSet<&str>,
 ) -> Result<(), ExportError> {
     let joined = before
         .lines()
         .filter_map(|line| line.trim_start().strip_prefix(MODULE));
-    for name in joined.filter(|name| !names.contains_key(name)) {
+    for name in joined.filter(|name| !names.contains(name)) {
         let file = file(cfg, name);
         if std::fs::read_to_string(&file).is_ok_and(|text| text.starts_with(NOTE)) {
             match std::fs::remove_file(&file) {
