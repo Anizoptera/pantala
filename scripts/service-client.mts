@@ -235,8 +235,6 @@ type Permissions = {
 const deno: { permissions: Permissions } | undefined = Reflect.get(globalThis, "Deno");
 const scoped =
   deno !== undefined && deno.permissions.querySync({ name: "ffi" }).state !== "granted";
-/** Whether Rust can run a function of the caller during a call, through the library itself. */
-const answersAtOnce = !scoped;
 // Only the file-only run lacks access to the second library. A dropped
 // launcher argument would silently skip every addon case on that host.
 assert(addonFile || scoped, "Pass the service addon after the native and Wasm files.");
@@ -1295,17 +1293,17 @@ async function routeOf(binding: Parameters<typeof openService>[0]) {
   const addonBuild = addonFile ? { file: addonFile, serve: "callTextSearch" } : undefined;
   let reads = 0;
   const readModule = () => (reads++, moduleBytes);
-  // A file grant alone cannot create a native callback on Deno.
   const all = { native: file, addon: addonBuild, wasm: readModule };
   assert.equal(await routeOf(offerBuilds(wordTools, all)), node && addonBuild ? "Node-API" : "FFI");
   assert.equal(reads, 0, "a module nobody needs is never read");
-  const direct = ffi && answersAtOnce;
-  assert.equal(await routeOf(offerBuilds(shapes, all)), direct ? "FFI" : "Wasm");
   // The library alone is enough for everything, and on Node.js no FFI has to warn for it.
   const alone = { native: file, wasm: readModule };
-  const own = node ? "Node-API" : direct ? "FFI" : "Wasm";
+  const own = node || (scoped && ffi) ? "Node-API" : ffi ? "FFI" : "Wasm";
   assert.equal(await routeOf(offerBuilds(shapes, alone)), own);
   assert.equal(await routeOf(offerBuilds(wordTools, alone)), node ? "Node-API" : "FFI");
+  // An addon that forwards calls cannot call back at once, so it never gets this service.
+  const whole = !addonBuild ? own : ffi ? "FFI" : "Wasm";
+  assert.equal(await routeOf(offerBuilds(shapes, all)), whole);
   reads = 0;
   const joined = joinCalls({ shapes, wordTools });
   const opened = await openService(offerBuilds(joined, all));
@@ -1316,7 +1314,7 @@ async function routeOf(binding: Parameters<typeof openService>[0]) {
   );
   assert.equal(opened.value.wordTools.countWords("a b"), 2);
   opened.value.close();
-  assert.equal(reads, direct ? 0 : 1);
+  assert.equal(reads, whole === "Wasm" ? 1 : 0);
   reads = 0;
   const portable = offerBuilds(wordTools, {
     native: file + ".missing",

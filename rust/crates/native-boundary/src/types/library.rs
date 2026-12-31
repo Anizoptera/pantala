@@ -188,7 +188,7 @@ const MODULE: &str = "// Module ";
 fn print(cfg: &Config, path: &Path, modules: &[Module]) -> Result<String, ExportError> {
     let mut out = format!(
         "{NOTE}import {{ connectLibrary, joinCalls }} from \"native-boundary/binding\";\n\
-         import type {{ CallTable, PassedOver, ServiceBuilds }} from \"native-boundary/binding\";\n"
+         import type {{ Binding, CallTable, PassedOver, ServiceBuilds }} from \"native-boundary/binding\";\n"
     );
     let (mut types, mut tables, mut joined) = (String::new(), String::new(), String::new());
     for (at, module) in modules.iter().enumerate() {
@@ -223,8 +223,9 @@ fn print(cfg: &Config, path: &Path, modules: &[Module]) -> Result<String, Export
          /** The whole library, for `openService` and everything else that opens a service. */\n\
          export const library: CallTable<Library> = /* @__PURE__ */ joinCalls({{\n{joined}}});\n\n\
          /**\n * Name the files you ship and call the functions. The first call opens the library and takes the\n \
-         * best build this host can run. It throws if none can, and says why for each.\n */\n\
-         export const connect = (builds: ServiceBuilds, passedOver?: PassedOver): Library =>\n\
+         * best build this host can run. It throws if none can, and says why for each. Pass a binding, such as\n \
+         * `prefer(..)` gives, to decide the order yourself.\n */\n\
+         export const connect = (builds: ServiceBuilds | Binding<Library>, passedOver?: PassedOver): Library =>\n\
          connectLibrary(library, builds, passedOver);\n"
     )?;
     Ok(out)

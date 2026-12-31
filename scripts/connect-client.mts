@@ -5,7 +5,13 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 // @ts-ignore The import exists only there.
 import { connect, library } from "./service-library.ts";
-import { connectLibrary, nativeCalls, openService } from "native-boundary/binding";
+import {
+  addonCalls,
+  connectLibrary,
+  nativeCalls,
+  openService,
+  prefer,
+} from "native-boundary/binding";
 import type { Attempt, Platform } from "native-boundary/binding";
 
 // A host can end quietly while something is still awaited. Only the last line clears this.
@@ -14,11 +20,6 @@ process.exitCode = 1;
 const [native, module] = process.argv.slice(2);
 if (!native || !module) throw Error("Pass the library and the module.");
 const wasm = () => readFileSync(module);
-const deno = Reflect.get(globalThis, "Deno") as
-  | { permissions: { querySync(what: { name: "ffi" }): { state: string } } }
-  | undefined;
-/** Deno lets Rust call a function directly only with a grant for every library. */
-const direct = !deno || deno.permissions.querySync({ name: "ffi" }).state === "granted";
 
 async function use({ textSearch, documentTools, wordTools }: ReturnType<typeof connect>) {
   // Taken off before anything is open, as a program does at its start.
@@ -33,11 +34,11 @@ async function use({ textSearch, documentTools, wordTools }: ReturnType<typeof c
   assert(document.ok);
   const { parts, ticket } = documentTools.cutDocument(document.value, true);
   assert(parts.length && documentTools.readTicket(ticket) > 0);
-  if (direct)
-    assert.deepEqual(
-      document.value.keepLines((line) => line !== "b"),
-      ["a", "c"],
-    );
+  // Also where Deno may open this one library only.
+  assert.deepEqual(
+    document.value.keepLines((line) => line !== "b"),
+    ["a", "c"],
+  );
   document.value.close();
   const counted: number[] = [];
   const upTo = textSearch.countUp(3);
@@ -48,6 +49,9 @@ async function use({ textSearch, documentTools, wordTools }: ReturnType<typeof c
 
 const passed: Attempt[][] = [];
 const heard = (steps: readonly Attempt[]) => void passed.push([...steps]);
+
+// An order of its own keeps the ready functions.
+await use(connect(prefer(addonCalls(native, library), nativeCalls(native, library))));
 
 // The file by itself, and as a program names it beside its own source.
 await use(connect({ native }));

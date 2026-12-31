@@ -1,13 +1,7 @@
 // What the examples of napi-rs, wasm-bindgen, UniFFI and Neon do, asked of one generated service.
 // Where a value comes back differently from theirs, docs/other-bridges.md tells it too.
 import { strict as assert } from "node:assert";
-import {
-  addonCalls,
-  nativeCalls,
-  offerBuilds,
-  openService,
-  wasmCalls,
-} from "native-boundary/binding";
+import { addonCalls, nativeCalls, openService, wasmCalls } from "native-boundary/binding";
 import type { CallTable } from "native-boundary/binding";
 import { checkClosedInside, checkKeptObjects } from "./bridge-shapes-kept.mts";
 import { checkEveryValue } from "./every-value.mts";
@@ -34,7 +28,7 @@ export function waysIn<T extends object>(
       ? ([[addonCalls(addonFile, "callTextSearch", table), "Node-API", false]] as const)
       : []),
     // There the library is an addon by itself, and Rust can do everything it can through FFI.
-    ...(node ? ([[offerBuilds(table, { native: file }), "Node-API", true]] as const) : []),
+    ...(file ? ([[addonCalls(file, table), "Node-API", true]] as const) : []),
     ...(file && (!node || process.getBuiltinModule("node:ffi"))
       ? ([[nativeCalls(file, table), "FFI", !scoped]] as const)
       : []),

@@ -5,6 +5,7 @@ import {
   deniedHandoff,
   eachRoute,
   failure,
+  isBinding,
   reuse,
   unavailableBinding,
 } from "./acquire";
@@ -284,9 +285,11 @@ export function nativeCalls<T extends object>(file: FilePlace, table: CallTable<
   return nativeCallsBinding(file, table);
 }
 
+/** Offer the same library through Node-API, which a host without FFI has too. */
+export function addonCalls<T extends object>(file: FilePlace, table: CallTable<T>): Binding<T>;
 /**
- * Offer the same generated service from a Node-API addon, for a host without FFI. `serve` names the
- * addon's function that forwards to the module's `serve_call`.
+ * Offer it from an addon that another crate made. `serve` names the addon's function that forwards to
+ * the module's `serve_call`.
  *
  * If this thread already uses the addon, return its exports from `exportsInUse`. Without it the file
  * is loaded again, and a runtime that keeps state per environment may not survive the second one.
@@ -296,8 +299,15 @@ export function addonCalls<T extends object>(
   serve: string,
   table: CallTable<T>,
   exportsInUse?: () => object,
+): Binding<T>;
+export function addonCalls<T extends object>(
+  file: FilePlace,
+  ...how: [CallTable<T>] | [serve: string, CallTable<T>, exportsInUse?: (() => object) | undefined]
 ): Binding<T> {
-  return addonCallsBinding(file, serve, table, exportsInUse);
+  const [first, table, exportsInUse] = how;
+  return typeof first === "string"
+    ? addonCallsBinding(file, first, table!, exportsInUse)
+    : ownAddonBinding(file, first);
 }
 
 /**
@@ -353,8 +363,12 @@ export function offerBuilds<T extends object>(
     const here = fileHere(native);
     if ("missing" in here) offers.push(unavailableBinding("FFI", here.missing));
     else {
-      if (node && table.addon && !offeredAddon) offers.push(ownAddonBinding(here.file, table));
-      offers.push(nativeCallsBinding(here.file, table, immediate && !!wasm));
+      const own = table.addon && !offeredAddon;
+      if (own && node) offers.push(ownAddonBinding(here.file, table));
+      offers.push(nativeCallsBinding(here.file, table, immediate && (own || !!wasm)));
+      // Deno lets a library call a function of the program with a grant for every file, or as an
+      // addon with a grant for its own.
+      if (own && !node && immediate) offers.push(ownAddonBinding(here.file, table));
     }
   }
   if (immediate && wasm) offers.push(wasmCallsBinding(wasm, table));
@@ -422,19 +436,22 @@ export type PassedOver = (steps: readonly Attempt[]) => void;
  * The functions of a library, ready to call. The generated `connect` calls this.
  *
  * Nothing loads before the first call. It opens the library and puts the real functions in place of
- * the ones that opened it, so every later call goes straight to them.
+ * the ones that opened it, so every later call goes straight to them. A binding of your own in place
+ * of the builds decides their order.
  */
 export function connectLibrary<T extends object>(
   library: CallTable<T>,
-  builds: ServiceBuilds,
+  builds: ServiceBuilds | Binding<T>,
   passedOver?: PassedOver,
 ): T {
+  const offer = () =>
+    isBinding(builds) ? (builds as Binding<T>) : offerBuilds(library, builds as ServiceBuilds);
   type Functions = Record<string, (...args: unknown[]) => unknown>;
   const groups: Record<string, Functions> = {};
   let read: (() => BindingResult<T>) | undefined;
   let opened: Readonly<Record<string, Functions>> | undefined;
   function open() {
-    read ??= cachedBinding(offerBuilds(library, builds), passedOver);
+    read ??= cachedBinding(offer(), passedOver);
     const result = read();
     if (!result.ok) throw result.error;
     // One that somebody took off its group before still comes here, and finds it open.

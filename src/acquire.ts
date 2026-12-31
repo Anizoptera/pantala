@@ -28,6 +28,7 @@ type Route<T> = {
 
 // The public binding is opaque, so nobody can replace a route or call it without its checks.
 const installations = new WeakMap<object, readonly Route<object>[]>();
+export const isBinding = (it: object) => installations.has(it);
 
 function plan<T extends object>(routes: readonly Route<T>[]): Binding<T> {
   const binding = Object.freeze({});

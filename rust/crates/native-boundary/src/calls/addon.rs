@@ -185,19 +185,18 @@ unsafe extern "C" fn module(env: Env, info: CallInfo) -> Value {
         // SAFETY: Node called this function with them.
         let ([symbol, count], _) = unsafe { given::<2>(host, env, info) }?;
         let mut numbers = 0;
-        // SAFETY: the host writes one number, and leaves it alone if there is none.
-        let run: Function =
-            match unsafe { (host.napi_get_value_uint32)(env, count, &raw mut numbers) } {
-                OK => match numbers {
-                    1 => call_numbers::<1>,
-                    2 => call_numbers::<2>,
-                    3 => call_numbers::<3>,
-                    4 => call_numbers::<4>,
-                    // JavaScript passes more through memory.
-                    _ => return None,
-                },
-                _ => call,
-            };
+        // Without a count Node refuses and leaves the zero, and Deno says it is well and writes one.
+        // SAFETY: the host writes at most one number.
+        unsafe { (host.napi_get_value_uint32)(env, count, &raw mut numbers) };
+        let run: Function = match numbers {
+            0 => call,
+            1 => call_numbers::<1>,
+            2 => call_numbers::<2>,
+            3 => call_numbers::<3>,
+            4 => call_numbers::<4>,
+            // JavaScript passes more through memory.
+            _ => return None,
+        };
         // SAFETY: the host writes at most this many bytes and a zero.
         let status = unsafe {
             (host.napi_get_value_string_utf8)(
