@@ -13,6 +13,9 @@ export const isPromise: (value: unknown) => value is Promise<unknown> =
 export const isNativeError: (value: unknown) => value is Error =
   types?.isNativeError ?? ((value): value is Error => tag(value) === "Error");
 
+export const isShared: (value: unknown) => boolean =
+  types?.isSharedArrayBuffer ?? ((value) => tag(value) === "SharedArrayBuffer");
+
 // Read internal slots even across realms and on subclasses such as Buffer. A view can
 // shadow its name and extent independently of the address a native host uses.
 const typedArray = Object.getPrototypeOf(Uint8Array.prototype);

@@ -492,7 +492,12 @@ async function checkLater(service: TextSearch, route: string) {
   assert.throws(() => service.checksum(fixed), { name: "TypeError", effect: "none" });
   growing.resize(2);
   assert.equal(service.checksum(fixed.fill(3)), 6);
-  assert.equal(service.checksum(new Uint8Array(new SharedArrayBuffer(3)).fill(2)), 6);
+  // The longer one does not fit where short requests are copied to.
+  for (const length of [3, 100_000])
+    assert.equal(
+      service.checksum(new Uint8Array(new SharedArrayBuffer(length)).fill(2)),
+      2 * length,
+    );
 
   // A stream works only for its reader, and leaving the loop ends it.
   assert.deepEqual(service.countUp(0), { ok: false, error: "nothing to count" });

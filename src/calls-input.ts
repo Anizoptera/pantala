@@ -1,6 +1,6 @@
 import type { ArrayForm, CallForm } from "./binding";
 import type { Lane } from "./calls-lanes";
-import { arrayKind, byteSpan, elementCount, tag } from "./brands";
+import { arrayKind, byteSpan, elementCount, isShared, tag } from "./brands";
 import { ANSWERED, NAMES } from "./calls-numbers";
 import { ownField } from "./own-field";
 
@@ -349,8 +349,10 @@ export function encode(
     const bytes = framed(text, beside);
     return { length: bytes.length, bytes };
   }
-  // Rust can read a lone array where it is.
-  if (!text && arrays.length === 1) return { length: array.length, bytes: array };
+  // Rust can read a lone array where it is, unless another worker could change it meanwhile. Safe Rust
+  // relies on a slice that stands still: text it has checked must still be text when it reads on.
+  if (!text && arrays.length === 1)
+    return { length: array.length, bytes: isShared(array.buffer) ? array.slice() : array };
   // The lengths of the arrays, the arrays and the JSON. Each starts at a multiple of eight, so Rust
   // can read numbers in place.
   let at = aligned(4 * arrays.length);
