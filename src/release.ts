@@ -2,7 +2,7 @@
 // right to unload, before throwing. A failed release then has no caller left and surfaces as an
 // unhandled rejection.
 export function pendingWork(value: Promise<unknown>, finish: () => void = () => {}): never {
-  Promise.prototype.then.call(value, finish, finish);
+  void Promise.prototype.then.call(value, finish, finish);
   throw new TypeError("Expected a synchronous answer. Do not repeat the call: it still runs.", {
     cause: value,
   });

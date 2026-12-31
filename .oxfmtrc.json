@@ -1,6 +1,6 @@
 {
-  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxfmt/configuration_schema.json",
   "proseWrap": "preserve",
-  // Markdown is not formatted: oxfmt's bundled Prettier pads every table cell to its column width.
+  // Tables in Markdown would be padded to the width of their widest cell.
   "ignorePatterns": ["**/*.md"]
 }

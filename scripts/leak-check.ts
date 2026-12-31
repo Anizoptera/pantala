@@ -1,6 +1,6 @@
-import { existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
-import { basename } from "node:path";
-import type { FormatConfig } from "oxfmt";
+import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 
 // Check the index by default. Only pre-commit prepares it. Reading the working
 // copy instead can both miss a staged leak and publish an unstaged edit.
@@ -88,7 +88,19 @@ if (!staged.length) {
 const hashes = staged.map(({ hash }) => hash).join("\n") + "\n";
 const blobs = git(["cat-file", "--batch"], Buffer.from(hashes));
 let offset = 0;
-let config: FormatConfig | undefined;
+// Read the candidate's formatting rules too. A local editor change must not alter a commit.
+const rules = mkdtempSync(join(tmpdir(), "native-boundary-format-"));
+process.on("exit", () => rmSync(rules, { recursive: true, force: true }));
+const config = join(rules, ".oxfmtrc.json");
+const ruled = git(["ls-files", "-z", "--", ".oxfmtrc.json"]).length;
+writeFileSync(config, ruled ? git(["show", ":.oxfmtrc.json"]) : "{}");
+// `bun fmt --staged` refuses a file with unstaged edits, and a path commit leaves its fix staged in reverse.
+function format(path: string, text: Buffer) {
+  const args = ["fmt", "--no-script", `--config=${config}`, `--stdin-filepath=${path}`];
+  const result = Bun.spawnSync([process.execPath, ...args], { stdin: text });
+  if (result.exitCode !== 0) refuse(`Cannot format staged ${path}: ${result.stderr}`);
+  return result.stdout;
+}
 const fixes = new Map<string, { before: Buffer; after: Buffer; mode: string }>();
 for (const { path, mode, hash } of staged) {
   const newline = blobs.indexOf(10, offset);
@@ -102,19 +114,11 @@ for (const { path, mode, hash } of staged) {
     action === "--prepare" &&
     mode.startsWith("100") &&
     (path.endsWith(".ts") || path.endsWith(".json"));
-  const text = prepare ? utf8.decode(before) : before.toString();
-  check(path, text);
+  check(path, prepare ? utf8.decode(before) : before.toString());
   if (!prepare) continue;
-  const { format } = await import("oxfmt");
-  // Read the candidate's config too. A local editor change must not alter a commit.
-  config ??= git(["ls-files", "-z", "--", ".oxfmtrc.json"]).length
-    ? (Bun.JSONC.parse(git(["show", ":.oxfmtrc.json"]).toString()) as FormatConfig)
-    : {};
-  const { code, errors } = await format(path, text, config);
-  if (errors.length) refuse(`Cannot format staged ${path}: ${errors[0]!.message}`);
-  const after = Buffer.from(code);
+  const after = format(path, before);
   if (after.equals(before)) continue;
-  check(path, code);
+  check(path, after.toString());
   fixes.set(path, { before, after, mode });
 }
 rejectLeaks();

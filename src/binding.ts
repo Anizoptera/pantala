@@ -422,7 +422,7 @@ export function cachedBinding<T extends object>(
         // TypeScript accepts async reporters in a void slot. An unobserved
         // rejection could end the process after a successful recovery.
         const report: unknown = onRecovery(settled.steps);
-        if (isPromise(report)) Promise.prototype.then.call(report, undefined, () => {});
+        if (isPromise(report)) void Promise.prototype.then.call(report, undefined, () => {});
       } catch {
         /* Reporting cannot undo publication. */
       }

@@ -151,8 +151,9 @@ export type CDeclarations = Readonly<Record<string, CFunction | CData>>;
 
 type Answer<R> = R extends "void" ? void : R extends "cstring" ? string | null : FromC<R>;
 type Taken<A> = A extends { callback: infer P extends readonly unknown[]; returns: infer R }
-  ? | ((...args: { -readonly [I in keyof P]: Answer<P[I]> }) => R extends "void" ? void : ToC<R>)
-    | null
+  ?
+      | ((...args: { -readonly [I in keyof P]: Answer<P[I]> }) => R extends "void" ? void : ToC<R>)
+      | null
   : A extends "cstring"
     ? string | null
     : A extends "bytes"
@@ -825,8 +826,10 @@ export function cCallback<const T extends CCallback>(
   const answerC = guarded(captured, run as (...args: unknown[]) => unknown);
   const failure = captured.returns === "void" ? undefined : toC[captured.returns](captured.failure);
   let open = true;
-  const { address, close } = cHost().callback(undefined, rawCallback(captured), (...raw: never[]) =>
-    open ? answerC(...raw) : failure,
+  const { address, close } = cHost().callback(
+    undefined,
+    rawCallback(captured),
+    (...raw: never[]) => (open ? answerC(...raw) : failure),
   );
   return Object.freeze(
     Object.assign(Object.create(closedByUsing), {

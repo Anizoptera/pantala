@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cpSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 
@@ -31,7 +31,6 @@ test("the hooks publish only the formatted candidate and keep private material o
       cpSync(resolve(import.meta.dir, "..", path), join(cwd, path), { recursive: true });
     }
     cpSync(join(import.meta.dir, "leak-check.ts"), join(cwd, "scripts/leak-check.ts"));
-    symlinkSync(resolve(import.meta.dir, "../node_modules"), join(cwd, "node_modules"), "dir");
     const tokens = join(cwd, ".private/leak-tokens");
     await Bun.write(tokens, "hiddenword\n");
     // Both the source and its formatting rules can have unstaged edits.

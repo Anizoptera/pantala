@@ -265,6 +265,7 @@ function* records({ keys, build }: Shape, columns: Column[], length: number): St
 function compile(keys: string[]): Shape["build"] {
   const fields = keys.map((key, index) => JSON.stringify(key) + ": c" + index + "[row]");
   try {
+    // oxlint-disable-next-line typescript/no-implied-eval -- Its text holds column numbers and quoted keys only.
     return new Function(
       "[" + keys.map((_, index) => "c" + index) + "]",
       "rows",

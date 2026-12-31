@@ -238,8 +238,8 @@ assert.deepEqual(c.nested_layout().map(Number), [
 const keepAlive = new Uint8Array([1]);
 const nested = { tag: 1, at: { x: 1, y: -2 }, tail: [1, 2, 3], next: addressOf(keepAlive) };
 const reused = Nested.write(nested);
-const sparse = nested.tail.slice();
-delete sparse[1];
+const sparse = nested.tail.slice(0, 1);
+sparse[2] = 3;
 assert.throws(() => Nested.write({ ...nested, tail: sparse }, reused), TypeError);
 const named = struct({ ["__proto__"]: "u8" });
 assert.deepEqual(named.read(Uint8Array.of(42)), { ["__proto__"]: 42 });
