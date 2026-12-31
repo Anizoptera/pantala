@@ -209,7 +209,7 @@ pub(super) fn record_parts(parts: &[Part], new: &str, lazy: &impl Fn(&str) -> St
             }
             kind => codec(kind, lazy),
         };
-        let part_type = "nativeboundary.RecordCodec.Part";
+        let part_type = "nativeboundary.RecordPart";
         // Bits that never overlap, so a sum joins them in both languages.
         let flags = match flags[..] {
             [] => "0".to_owned(),

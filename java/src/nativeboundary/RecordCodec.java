@@ -11,32 +11,7 @@ import java.util.Set;
 
 /** How a class with named fields crosses. Generated code says only how to make one and take it apart. */
 public abstract class RecordCodec<T> extends Codec<T> {
-  /** One field. */
-  public static final class Part {
-    /** Null stands for a field that may be missing. */
-    public static final int MAYBE = 1;
-    /** Rust has another value for a missing field than for null, so leave it out. */
-    public static final int OMIT = 2;
-    /** Its own fields stand among these. */
-    public static final int FLAT = 4;
-
-    final String name;
-    final Codec<Object> codec;
-    final int flags;
-
-    @SuppressWarnings("unchecked")
-    public Part(String name, Codec<?> codec, int flags) {
-      this.name = name;
-      this.codec = (Codec<Object>) codec;
-      this.flags = flags;
-    }
-
-    boolean is(int flag) {
-      return (flags & flag) != 0;
-    }
-  }
-
-  private final Part[] parts;
+  private final RecordPart[] parts;
   private final Names names;
   private final boolean flat;
   /** The kind of each field in a row. Null for a record that holds anything but numbers and truths. */
@@ -46,14 +21,14 @@ public abstract class RecordCodec<T> extends Codec<T> {
   /** How many bytes a row has. */
   private final int width;
 
-  protected RecordCodec(Part... parts) {
+  protected RecordCodec(RecordPart... parts) {
     this.parts = parts;
     String[] texts = new String[parts.length];
     boolean flat = false;
     for (int at = 0; at < parts.length; at++) {
       // No field of JSON is looked up under the name of a flat one, because its place is the record.
-      texts[at] = parts[at].is(Part.FLAT) ? "\0" + at : parts[at].name;
-      flat |= parts[at].is(Part.FLAT);
+      texts[at] = parts[at].is(RecordPart.FLAT) ? "\0" + at : parts[at].name;
+      flat |= parts[at].is(RecordPart.FLAT);
     }
     names = new Names(texts);
     this.flat = flat;
@@ -187,13 +162,13 @@ public abstract class RecordCodec<T> extends Codec<T> {
   }
 
   protected final void put(ValueWriter to, int at, Object value) {
-    Part part = parts[at];
-    if (part.is(Part.FLAT)) {
+    RecordPart part = parts[at];
+    if (part.is(RecordPart.FLAT)) {
       if (value != null) part.codec.fields(to, value);
       return;
     }
-    if (value == null && part.is(Part.OMIT)) return;
-    if (value == null && !part.is(Part.MAYBE) && !part.codec.hasNull())
+    if (value == null && part.is(RecordPart.OMIT)) return;
+    if (value == null && !part.is(RecordPart.MAYBE) && !part.codec.hasNull())
       throw new Mismatch("the field " + part.name + " is null");
     to.field(names, at);
     part.codec.write(to, value);
@@ -213,17 +188,17 @@ public abstract class RecordCodec<T> extends Codec<T> {
     }
     // Each flat part reads the same record again and passes over what is not its own.
     for (int at = 0; at < parts.length; at++) {
-      Part part = parts[at];
-      if (part.is(Part.FLAT)) {
+      RecordPart part = parts[at];
+      if (part.is(RecordPart.FLAT)) {
         from.reset(start);
         fields.values[at] = part.codec instanceof Rest ? ((Rest) part.codec).read(from, known()) : flat(part, from, start);
-      } else if (!fields.found[at] && !part.is(Part.MAYBE)) throw new Mismatch("the field " + part.name + " is missing");
+      } else if (!fields.found[at] && !part.is(RecordPart.MAYBE)) throw new Mismatch("the field " + part.name + " is missing");
     }
     return make(fields);
   }
 
-  private static Object flat(Part part, ValueReader from, int start) {
-    if (!part.is(Part.MAYBE)) return part.codec.read(from);
+  private static Object flat(RecordPart part, ValueReader from, int start) {
+    if (!part.is(RecordPart.MAYBE)) return part.codec.read(from);
     try {
       return part.codec.read(from);
     } catch (Mismatch absent) {
@@ -237,8 +212,8 @@ public abstract class RecordCodec<T> extends Codec<T> {
   /** The names that belong to a field, so that a flat map gets only the others. */
   private Set<String> known() {
     Set<String> all = new HashSet<String>();
-    for (Part part : parts) {
-      if (!part.is(Part.FLAT)) all.add(part.name);
+    for (RecordPart part : parts) {
+      if (!part.is(RecordPart.FLAT)) all.add(part.name);
       else if (part.codec instanceof RecordCodec) all.addAll(((RecordCodec<?>) (Codec<?>) part.codec).known());
     }
     return all;

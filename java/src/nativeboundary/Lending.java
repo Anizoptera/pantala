@@ -154,7 +154,7 @@ final class Lending {
   }
 
   /** One question of Rust and its only answer. Runs where the program's own code may run. */
-  static final class Question implements Runnable, Passed.Answer {
+  static final class Question implements Runnable, Answer {
     private final Library library;
     private final int number;
     /** Null once nobody lends the function any more. */

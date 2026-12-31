@@ -92,7 +92,12 @@ impl Method {
             })
             .collect();
         if self.later {
-            arguments.push("signal?: AbortSignal".to_owned());
+            // The author may have an argument of this name.
+            let mut signal = "signal".to_owned();
+            while self.arguments.iter().any(|(name, ..)| *name == signal) {
+                signal.push('_');
+            }
+            arguments.push(format!("{signal}?: AbortSignal"));
         }
         let mut answer = self.value.print(from, into, false);
         if let Some(error) = self.error {

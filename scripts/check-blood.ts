@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { requireCompiler } from "./blood-build";
 import { buildExample } from "./cargo-example";
+import { everyName } from "./every-name";
 import { together } from "./together";
 
 // Rust and Blood call each other without JavaScript in between. One program for each direction does
@@ -90,7 +91,7 @@ async function rustCallsBlood() {
 }
 
 try {
-  await together([bloodCallsRust(), clientOfService(), rustCallsBlood()]);
+  await together([bloodCallsRust(), clientOfService(), rustCallsBlood(), everyName("blood")]);
 } finally {
   await rm(dir, { recursive: true, force: true });
 }

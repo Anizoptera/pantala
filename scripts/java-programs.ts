@@ -82,7 +82,8 @@ export async function kotlin() {
 
 const kotlinc = async (options: string[]) => {
   const { compiler } = await kotlin();
-  await $`${compiler} -Werror -jvm-target 1.8 ${options}`.env(environment()).quiet();
+  // Its script gives itself 256 MB, which a large set of classes exhausts.
+  await $`${compiler} -J-Xmx2g -Werror -jvm-target 1.8 ${options}`.env(environment()).quiet();
 };
 
 /** The archive a program adds. It runs on every Java from 8 and on Android from 6. */
@@ -178,29 +179,26 @@ export async function buildStarter(dir: string, jar: string) {
       NATIVE_BOUNDARY_PACKAGE: "hosted",
     })
     .quiet();
-  const { oldest } = await javas();
   const program = join(dir, "java_program");
   await Promise.all([
-    run(
-      oldest,
-      "javac",
-      [
-        "-Xlint:all,-options",
-        "-Werror",
-        "-encoding",
-        "UTF-8",
-        "--release",
-        "8",
-        "-cp",
-        jar,
-        "-d",
-        classes,
-      ],
-      [...files(generated, ".java"), ...files("java/check-program", ".java")],
-    ),
+    compileJava([generated, "java/check-program"], jar, classes),
     buildExample("java_program", program, cargo),
   ]);
   return { program, classes };
+}
+
+/** Compiled as an author does who wants to hear of every doubt, for the oldest Java there is. */
+export async function compileJava(folders: string[], jar: string, classes: string) {
+  const { oldest } = await javas();
+  const options = ["-Xlint:all,-options", "-Werror", "-encoding", "UTF-8", "--release", "8"];
+  const sources = folders.flatMap((folder) => files(folder, ".java"));
+  await run(oldest, "javac", [...options, "-cp", jar, "-d", classes], sources);
+}
+
+export async function compileKotlin(folders: string[], jar: string, classes: string) {
+  const { coroutines } = await kotlin();
+  const sources = folders.flatMap((folder) => files(folder, ".kt"));
+  await kotlinc(["-cp", `${jar}:${coroutines}`, "-d", classes, ...sources]);
 }
 
 /** Generate both languages from the example service and compile a program against each. */
@@ -216,35 +214,10 @@ export async function buildPrograms(dir: string, jar: string) {
       NATIVE_BOUNDARY_PACKAGE: "demo",
     })
     .quiet();
-  const { oldest } = await javas();
-  const { coroutines } = await kotlin();
   const [forJava, forKotlin] = [join(dir, "java-program"), join(dir, "kotlin-program")];
   await Promise.all([
-    run(
-      oldest,
-      "javac",
-      [
-        "-Xlint:all,-options",
-        "-Werror",
-        "-encoding",
-        "UTF-8",
-        "--release",
-        "8",
-        "-cp",
-        jar,
-        "-d",
-        forJava,
-      ],
-      [...files(java, ".java"), ...files("java/check", ".java")],
-    ),
-    kotlinc([
-      "-cp",
-      `${jar}:${coroutines}`,
-      "-d",
-      forKotlin,
-      ...files(kt, ".kt"),
-      ...files("java/check-kotlin", ".kt"),
-    ]),
+    compileJava([java, "java/check"], jar, forJava),
+    compileKotlin([kt, "java/check-kotlin"], jar, forKotlin),
   ]);
   return { java: forJava, kotlin: forKotlin };
 }

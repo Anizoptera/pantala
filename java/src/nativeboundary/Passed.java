@@ -1,22 +1,7 @@
 package nativeboundary;
 
-import java.util.concurrent.Executor;
-
 /** A function Rust can run: until the call has ended, or for as long as it keeps the object around it. */
 public abstract class Passed {
-  /** Takes the answer of a function that needs time. Only the first one counts. */
-  public interface Answer {
-    void value(Object value);
-
-    void failure(Throwable failure);
-
-    /** Run this once Rust no longer waits. Only functions of an object that Rust keeps hear of it. */
-    void onWithdrawn(Runnable stop);
-
-    /** Where the function runs. */
-    Executor executor();
-  }
-
   /** Run it on this thread. */
   public abstract Object run(Object[] arguments) throws Throwable;
 

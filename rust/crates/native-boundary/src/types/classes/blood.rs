@@ -40,16 +40,38 @@ const KEYWORDS: [&str; 24] = [
     "while",
     "break",
 ];
-/// What generated code mentions beside its own locals, which all end in `_`.
-const ARGUMENTS: [&str; 3] = ["library", "native_boundary", "std"];
-/// Types that generated code mentions without a namespace.
-const BUILT_IN: [&str; 10] = [
-    "Box", "Copy", "Eq", "Hash", "Map", "Option", "Result", "Show", "Vec", "Ordering",
+/// What generated code mentions beside its own locals, which all end in `_` as a changed name does. So no local
+/// is one of these with a `_`.
+const ARGUMENTS: [&str; 7] = [
+    "library",
+    "native_boundary",
+    "std",
+    // A lent function is called by its name, and Blood reads these calls as its own.
+    "assert",
+    "fail",
+    "scope",
+    "try",
 ];
-/// What a service and an object have besides the functions of Rust.
-const OWN: [&str; 5] = [
+/// Types that generated code mentions without a namespace, and one that Blood keeps for itself.
+const BUILT_IN: [&str; 11] = [
+    "Box",
+    "Copy",
+    "Eq",
+    "Hash",
+    "Map",
+    "Option",
+    "Ordering",
+    "Result",
+    "Show",
+    "Substring",
+    "Vec",
+];
+/// What a service and an object have besides the functions of Rust, and what Blood keeps for itself.
+const OWN: [&str; 7] = [
+    "clone",
     "close",
     "close_library",
+    "copy",
     "open_library",
     "reference",
     "take",
@@ -676,7 +698,11 @@ impl Printer<'_> {
             let wire = quoted(&case.wire);
             declared += &comment(&case.docs, "    ");
             let names = match &case.inside {
-                Inside::Record(parts) => idents(parts.iter().map(|part| &*part.wire), &[]),
+                // Each becomes a local where the variant is taken apart.
+                Inside::Record(parts) => {
+                    let wires = parts.iter().map(|part| &*part.wire);
+                    idents(wires, &["native_boundary", "std"])
+                }
                 _ => Vec::new(),
             };
             let tag = match how {
@@ -873,7 +899,7 @@ impl Printer<'_> {
                 let reads = format!("{own}.{}_{method}_", snake(name));
                 out += &self.arguments_of(&reads, &kinds);
                 let given: String = (0..kinds.len()).map(|at| format!(", all_.{at}")).collect();
-                let call = format!("{name}.{method}(mut library_, key{given})?");
+                let call = format!("{name}.{method}(mut asking_, key{given})?");
                 let answer = match function.answer {
                     Kind::Nothing => {
                         format!("{{ {call}; Result.Ok(native_boundary.Value.Nothing) }}")
@@ -894,11 +920,11 @@ impl Printer<'_> {
             }
             let _ = write!(
                 arms,
-                "    if wanted_ is .Forgotten {{ kind, key }} {{\n        if kind == {kind} {{ {name}.forgotten(mut library_, key); return .Ok(.Nothing) }}\n    }}\n"
+                "    if wanted_ is .Forgotten {{ kind, key }} {{\n        if kind == {kind} {{ {name}.forgotten(mut asking_, key); return .Ok(.Nothing) }}\n    }}\n"
             );
         }
         format!(
-            "{out}\n/// Answers what Rust asks of an object it keeps. Only generated code calls this.\npub fn {own}.asked_(mut library_: native_boundary.Library, wanted_: native_boundary.Wanted, given_: native_boundary.Value) -> Result<native_boundary.Value, native_boundary.Declined> needs {{ {needs} }} {{\n{arms}    native_boundary.nobody(mut library_, wanted_, given_)\n}}\n"
+            "{out}\n/// Answers what Rust asks of an object it keeps. Only generated code calls this.\npub fn {own}.asked_(mut asking_: native_boundary.Library, wanted_: native_boundary.Wanted, given_: native_boundary.Value) -> Result<native_boundary.Value, native_boundary.Declined> needs {{ {needs} }} {{\n{arms}    native_boundary.nobody(mut asking_, wanted_, given_)\n}}\n"
         )
     }
 
@@ -1003,7 +1029,7 @@ impl Printer<'_> {
                 let reads = format!("{home}.{name}_of_{}_", snake(method.name));
                 out += &self.arguments_of(&reads, &kinds);
                 let given: String = (0..kinds.len()).map(|at| format!(", all_.{at}")).collect();
-                let call = format!("{name}(mut library_{given})?");
+                let call = format!("{name}(mut asking_{given})?");
                 let call = match &**value {
                     Kind::Nothing => {
                         format!("{{ {call}; Result.Ok(native_boundary.Value.Nothing) }}")
@@ -1152,11 +1178,11 @@ impl Printer<'_> {
     /// The closure that finds the function Rust asks for.
     fn asker(&self, asks: &[String]) -> String {
         let others = if self.keeps {
-            format!("{}.asked_(mut library_, wanted_, given_)", self.own)
+            format!("{}.asked_(mut asking_, wanted_, given_)", self.own)
         } else {
-            "native_boundary.nobody(mut library_, wanted_, given_)".to_owned()
+            "native_boundary.nobody(mut asking_, wanted_, given_)".to_owned()
         };
-        let mut out = String::from("{ library_, wanted_, given_ =>\n            ");
+        let mut out = String::from("{ asking_, wanted_, given_ =>\n            ");
         for (at, ask) in asks.iter().enumerate() {
             let _ = write!(
                 out,
@@ -1164,7 +1190,7 @@ impl Printer<'_> {
             );
         }
         if asks.is_empty() {
-            format!("{{ library_, wanted_, given_ => {others} }}")
+            format!("{{ asking_, wanted_, given_ => {others} }}")
         } else {
             out + &format!("{{ {others} }}\n        }}")
         }

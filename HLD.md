@@ -21,6 +21,7 @@ Let callers swap the library that reads and writes JSON. Stay compatible with th
 
 ## What callers get
 
+- Generate the final API whole for most consumers. It must be the smallest one that suffices and the most efficient one, and leave them nothing to maintain and no complexity they could be spared. All of that lives inside what is generated: it handles every fallback and nuance by itself, and picks the fastest way for each task on every kind of boundary between any two runtimes. The full general capabilities stay underneath.
 - Give callers one typed operation per job. Ask only for facts the library cannot derive. Make invalid calls impossible where types permit. Errors must say what took effect, what remains uncertain and what the caller can safely do.
 - Choose the best permitted path automatically for each call. Combine capabilities to preserve the richest behavior the runtime allows. Adapt to the input and available resources. A fallback must keep every guarantee and disclose any permitted loss.
 - Keep the event loop responsive. Deliver useful progress as soon as possible. Let callers cancel long work. Never claim completion early, replay an uncertain effect or put user data at risk. Release resources safely even if a caller disappears.

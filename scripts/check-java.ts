@@ -13,6 +13,7 @@ import {
   kotlin,
   run,
 } from "./java-programs";
+import { everyName } from "./every-name";
 import { together, withoutSurvivors } from "./together";
 
 // Calls one generated service from Java and Kotlin, through every way into it, on every Java this
@@ -21,7 +22,7 @@ const AT_ONCE = 3;
 
 const dir = await mkdtemp(join(tmpdir(), `native-boundary-java-${process.pid}-`));
 try {
-  await withoutSurvivors(dir, check());
+  await withoutSurvivors(dir, together([check(), everyName("java")]));
 } finally {
   await rm(dir, { recursive: true, force: true });
 }

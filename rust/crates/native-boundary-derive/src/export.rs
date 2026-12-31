@@ -21,13 +21,22 @@ use crate::{
 };
 
 pub(crate) fn method_name(function: &Ident) -> String {
-    Inflection::Camel.apply(&function.unraw().to_string())
+    camel(function)
+}
+
+/// No language lets a name start with a digit, so `_2fa` keeps its `_`.
+fn camel(name: &Ident) -> String {
+    let name = Inflection::Camel.apply(&name.unraw().to_string());
+    if name.starts_with(|first: char| first.is_ascii_digit()) {
+        return format!("_{name}");
+    }
+    name
 }
 
 /// Rust allows parameter names that TypeScript refuses, or in the case of `this` takes for something
 /// other than a parameter. Callers pass arguments by position, so the added `_` changes no call.
 pub(crate) fn parameter_name(argument: &Ident) -> String {
-    let name = Inflection::Camel.apply(&argument.unraw().to_string());
+    let name = camel(argument);
     match name.as_str() {
         "arguments" | "await" | "case" | "catch" | "class" | "debugger" | "default" | "delete"
         | "eval" | "export" | "extends" | "finally" | "function" | "implements" | "import"

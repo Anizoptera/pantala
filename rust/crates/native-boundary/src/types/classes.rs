@@ -540,14 +540,18 @@ impl Classes<'_> {
         }
     }
 
-    /// The class of a variant hides every other of its name. `Corner(Corner)` means the outer one.
+    /// The class of a variant hides every other of its name. `Corner(Corner)` means the outer one. In Java the
+    /// constant of a variant without content does so too: `Url` hides the class `URL`.
     fn tell_apart(&self, outer: &str, cases: &mut [Case]) {
         for case in &mut *cases {
             if case.class == outer {
                 case.class.push('_');
             }
         }
-        let hidden: HashSet<_> = cases.iter().map(|case| case.class.clone()).collect();
+        let hidden: HashSet<_> = cases
+            .iter()
+            .flat_map(|case| [case.class.clone(), case.constant.clone()])
+            .collect();
         let mut name = |name: &mut String| {
             if hidden.contains(name) {
                 *name = format!("{}.{name}", self.package);
@@ -631,13 +635,14 @@ impl Classes<'_> {
     }
 }
 
-/// Types that generated code mentions without a package. A class of this name would hide one.
-const BUILT_IN: [&str; 28] = [
+/// What generated code mentions without a package. A class of this name would hide it.
+const BUILT_IN: [&str; 33] = [
     "Any",
     "Array",
     "Boolean",
     "Byte",
     "ByteArray",
+    "CODEC",
     "Class",
     "Companion",
     "Double",
@@ -648,6 +653,8 @@ const BUILT_IN: [&str; 28] = [
     "Int",
     "IntArray",
     "Integer",
+    "JvmField",
+    "JvmName",
     "List",
     "Long",
     "LongArray",
@@ -659,6 +666,8 @@ const BUILT_IN: [&str; 28] = [
     "String",
     "Suppress",
     "SuppressWarnings",
+    "TABLE",
+    "Throwable",
     "Unit",
     "Void",
 ];
@@ -770,8 +779,14 @@ impl Written {
             "package"
         };
         let text = format!("{note}{word} {}{end}\n\n{text}", self.package);
+        // Blood describes the package itself in `package.blood`, and macOS and Windows ignore the case.
+        let end = if extension == "blood" && name.eq_ignore_ascii_case("package") {
+            "_"
+        } else {
+            ""
+        };
         self.files
-            .push((self.folder.join(format!("{name}.{extension}")), text));
+            .push((self.folder.join(format!("{name}{end}.{extension}")), text));
     }
 }
 
@@ -837,7 +852,8 @@ fn print(
             method,
             name: free(method.name, &METHODS),
             number,
-            constant: constant(method.name),
+            // A type may have the name of the function in capitals, as `URL` beside `url`.
+            constant: format!("{}_CALL", constant(method.name)),
             arguments: (method.arguments.iter())
                 .map(|(name, shape, optional)| {
                     (
