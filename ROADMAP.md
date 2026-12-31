@@ -8,10 +8,6 @@ Take the first open task. The order follows [what comes first](HLD.md). Finished
 
 A consumer writes ordinary Rust, generates, names its files once and calls the functions. `connect` in the generated library file does that. No open task: what the largest consumer still writes beside its functions is its own choice of route for a release, of what its callers see on a failure, and of what must finish before the process ends.
 
-## Checks
-
-- [ ] `check:linux amd64` ran into its limit of 900 seconds in the Blood part at `d9c8602`, emulated, while other builds ran on the machine. It passed at `f0962dd`. Run it alone on the commit that ends the list above.
-
 ## First release
 
 Held until the maintainer names it. Apply the [coverage rules](docs/checks.md#before-you-call-something-covered) to the exact candidate. Package checks alone cannot establish consumer compatibility or [frame times](docs/measurements.md#turns-of-about-2-ms).
