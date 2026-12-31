@@ -68,7 +68,7 @@ Generated services run on Bun, Node.js, Deno, in browsers and in Cloudflare Work
 
 A generated service answers the system calls that the standard library of Rust makes on `wasm32-wasip1` (`wasi_snapshot_preview1`). It has a clock, random bytes, standard output and error. Every other call answers that it is unsupported, so a library that could open a file still runs. The installed check runs the whole service client with both targets on Bun, Node.js and Deno.
 
-The [module client](../scripts/wasm-client.mts) settles signatures, shared memory, growth, traps and withdrawal on each server. The [browser client](../scripts/browser-client.mts) runs in the installed browsers and in `workerd`. A check that finds no browser prints which one it did not run.
+The [module client](../scripts/wasm-client.mts) settles signatures, shared memory, growth, traps and withdrawal on each server. The [browser client](../scripts/browser-client.mts) runs in the installed browsers and in `workerd`. On macOS arm64 it passed in WebKit, Chrome 159 and Firefox 162, read 2026-12-31. A check that finds no browser prints which one it did not run.
 
 ## Blood
 
