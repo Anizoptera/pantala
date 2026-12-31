@@ -1,0 +1,332 @@
+// What generated code asks of a `Value`: the same few questions for every type.
+namespace native_boundary
+
+/// A whole number of any size, as its digits: a `calls::BigInt`, a `u128` or an `i128`.
+@derive(Eq, Show)
+pub struct Digits { text: str }
+
+priv fn expected(what: str) -> Mismatch { Mismatch { reason: "expected $what" } }
+
+// Numbers. Each fails where the value does not fit its type.
+
+priv fn within(value: Value, least: i64, most: i64) -> i64 fails { Mismatch } {
+    if value is .Whole(whole) {
+        if whole >= least && whole <= most { return whole }
+        fail Mismatch { reason: "$whole does not fit. It must lie from $least to $most" }
+    }
+    fail expected("a whole number")
+}
+pub fn u8_of(value: Value) -> u8 fails { Mismatch } { within(value, 0, 255)?.to_u8() }
+pub fn u16_of(value: Value) -> u16 fails { Mismatch } { within(value, 0, 65535)?.to_u16() }
+pub fn u32_of(value: Value) -> u32 fails { Mismatch } { within(value, 0, 4294967295)?.to_u32() }
+pub fn i8_of(value: Value) -> i8 fails { Mismatch } { within(value, -128, 127)?.to_i8() }
+pub fn i16_of(value: Value) -> i16 fails { Mismatch } { within(value, -32768, 32767)?.to_i16() }
+pub fn i32_of(value: Value) -> i32 fails { Mismatch } { within(value, -2147483648, 2147483647)?.to_i32() }
+pub fn i64_of(value: Value) -> i64 fails { Mismatch } { within(value, std.i64.MIN, std.i64.MAX)? }
+pub fn u64_of(value: Value) -> u64 fails { Mismatch } {
+    if value is .Digits(digits) {
+        return try { std.num.parse_u64(digits)? } catch { _ => fail Mismatch { reason: "$digits does not fit in 64 bits" } }
+    }
+    within(value, 0, std.i64.MAX)?.to_u64()
+}
+pub fn from_u64(whole: u64) -> Value {
+    if whole > std.i64.MAX.to_u64() { .Digits("$whole") } else { .Whole(whole.to_i64()) }
+}
+pub fn f64_of(value: Value) -> f64 fails { Mismatch } {
+    match value {
+        .Real(real) => real,
+        .Whole(whole) => whole.to_f64(),
+        // 0.1 as a short number stays 0.1, and widened it would not.
+        .Short(short) => try { std.num.parse_f64("$short")? } catch { _ => short.to_f64() },
+        _ => fail expected("a number"),
+    }
+}
+pub fn f32_of(value: Value) -> f32 fails { Mismatch } {
+    match value { .Short(short) => short, _ => f64_of(value)?.to_f32() }
+}
+pub fn wide_of(value: Value) -> Digits fails { Mismatch } {
+    match value {
+        .Digits(digits) => Digits { text: digits.clone() },
+        .Whole(whole) => Digits { text: "$whole" },
+        _ => fail expected("a whole number"),
+    }
+}
+pub fn big_of(value: Value) -> Digits fails { Mismatch } {
+    match value { .Big(digits) => Digits { text: digits.clone() }, _ => fail expected("a large whole number") }
+}
+
+// Everything else.
+
+pub fn nothing_of(value: Value) fails { Mismatch } { if !(value is .Nothing) { fail expected("nothing") } }
+pub fn bool_of(value: Value) -> bool fails { Mismatch } {
+    match value { .Truth(truth) => truth, _ => fail expected("true or false") }
+}
+pub fn str_of(value: Value) -> str fails { Mismatch } {
+    match value { .Text(text) => text.clone(), _ => fail expected("a text") }
+}
+pub fn bytes_of(value: Value) -> Vec<u8> fails { Mismatch } {
+    match value { .Bytes(bytes) => bytes.clone(), _ => fail expected("bytes") }
+}
+pub fn handle_of(value: Value) -> Handle fails { Mismatch } {
+    match value { .Object(handle) => handle, _ => fail expected("an object of Rust") }
+}
+pub fn option_of<T>(value: Value, read: Value -> T fails E) -> Option<T> fails E {
+    if value is .Nothing { .None } else { .Some(read(value)?) }
+}
+pub fn from_option<T>(some: Option<T>, write: T -> Value) -> Value {
+    match some { .Some(one) => write(one), .None => .Nothing }
+}
+pub fn list_of<T>(value: Value, read: Value -> T fails E) -> Vec<T> fails { Mismatch, E } {
+    let .List(all) = value else { fail expected("a list") }
+    let list: Vec<T> = []
+    for one in all { let read_one = read(one)?; list.push(move read_one) }
+    list
+}
+pub fn from_list<T>(list: [T], write: T -> Value) -> Value {
+    let all: Vec<Value> = []
+    for one in list { all.push(write(one)) }
+    .List(move all)
+}
+/// One value of a tuple, or one argument of a function.
+pub fn place(value: Value, at: u64, count: u64) -> view Value fails { Mismatch } {
+    let .List(all) = value else { fail expected("a list") }
+    if all.len() != count { fail Mismatch { reason: "expected $count values" } }
+    all[at]
+}
+
+// Records.
+
+/// The value of a field, or nothing where it is left out.
+pub fn found(value: Value, name: str) -> Option<view Value> {
+    if value is .Record(fields) {
+        for field in fields { if field.name == name { return .Some(field.value) } }
+    }
+    .None
+}
+pub fn field(value: Value, name: str) -> view Value fails { Mismatch } {
+    if found(value, name) is .Some(inside) { return inside }
+    if !(value is .Record(_)) { fail expected("a record") }
+    fail Mismatch { reason: "the field $name is missing" }
+}
+/// Whether the field names this variant of an enum.
+pub fn is_tagged(value: Value, tag: str, name: str) -> bool {
+    if found(value, tag) is .Some(.Text(text)) { return text == name }
+    false
+}
+pub fn is_named(value: Value, name: str) -> bool { if value is .Text(text) { text == name } else { false } }
+
+priv fn is_one_of(name: str, known: [str]) -> bool {
+    for one in known { if one == name { return true } }
+    false
+}
+pub fn map_of<K: std.Eq + std.Hash, V>(
+    value: Value, known: [str], key: str -> K fails E, read: Value -> V fails E,
+) -> Map<K, V> fails { Mismatch, E } {
+    let .Record(fields) = value else { fail expected("a record") }
+    let all: Map<K, V> = Map.new()
+    for one in fields {
+        // A flat map gets only what no other field took.
+        if is_one_of(one.name, known) { continue }
+        let its_key = key(one.name)?
+        let its_value = read(one.value)?
+        all.insert(move its_key, move its_value)
+    }
+    all
+}
+pub fn from_map<K, V>(map: Map<K, V>, key: K -> str, write: V -> Value) -> Value {
+    let fields: Vec<Field> = []
+    map.for_each { its_key, its_value => fields.push(Field { name: key(its_key), value: write(its_value) }) }
+    .Record(move fields)
+}
+/// The value that the text of a key stands for.
+pub fn key_value(text: str) -> Value {
+    if text == "true" { return .Truth(true) }
+    if text == "false" { return .Truth(false) }
+    let whole: Option<i64> = try { Option.Some(std.num.parse_i64(text)?) } catch { _ => Option.None }
+    if whole is .Some(number) { return .Whole(number) }
+    let real: Option<f64> = try { Option.Some(std.num.parse_f64(text)?) } catch { _ => Option.None }
+    if real is .Some(number) { return .Real(number) }
+    .Digits(text.clone())
+}
+pub fn key_text(value: Value) -> str {
+    match value {
+        .Text(text) => text.clone(),
+        .Digits(digits) => digits.clone(),
+        .Big(digits) => digits.clone(),
+        .Whole(whole) => "$whole",
+        .Truth(truth) => "$truth",
+        .Real(real) => "$real",
+        .Short(short) => "$short",
+        _ => "",
+    }
+}
+
+/// Put the fields of one record among those of another. A variant without content is only its name.
+pub fn add_all(mut fields: Vec<Field>, move value: Value) {
+    match move value {
+        .Record(more) => { for one in move more { fields.push(move one) } },
+        .Text(name) => fields.push(Field { name: move name, value: .Nothing }),
+        _ => (),
+    }
+}
+pub fn add(mut fields: Vec<Field>, name: str, move value: Value) { fields.push(Field { name: name.clone(), value: move value }) }
+
+// Calls.
+
+/// A request that names a value, or the reason why Rust cannot be asked.
+pub fn Library.request(library: Library, value: Value) -> Vec<u8> fails { Failed } {
+    try { let (bytes, _) = pack(value, library.port)?; bytes } catch { Mismatch { reason } => fail refused(reason) }
+}
+/// The value in a reply.
+pub fn Library.received(library: Library, move ended: Ended) -> Value fails { Failed } {
+    let Ended { bytes, .. } = move ended
+    try { unpack(move bytes, library.port)? } catch { Mismatch { reason } => fail lost(reason) }
+}
+/// The program could not read this value. Close what it brought.
+pub fn Library.unreadable(mut library: Library, value: Value, reason: str) -> Failed needs { Entry } {
+    let brought: Vec<Handle> = []
+    handles(value, mut brought)
+    for handle in brought { library.release(handle) }
+    lost(reason)
+}
+/// Numbers and truths alone cross as eight bytes each.
+pub fn doubles(all: [f64]) -> Vec<u8> {
+    let bytes = std.bytes.Bytes.with_capacity(8 * all.len())
+    for one in all { bytes.push_u64_le(std.f64.to_bits(one)) }
+    bytes.into_vec()
+}
+priv const MOST_EXACT: u64 = 9007199254740991
+pub fn exact_u64(whole: u64) -> f64 fails { Failed } {
+    if whole > MOST_EXACT { fail refused("$whole is above 2^53, where a number that crosses alone gets rounded") }
+    whole.to_f64()
+}
+pub fn exact_i64(whole: i64) -> f64 fails { Failed } {
+    if whole > MOST_EXACT.to_i64() || whole < -MOST_EXACT.to_i64() {
+        fail refused("$whole is above 2^53, where a number that crosses alone gets rounded")
+    }
+    whole.to_f64()
+}
+pub fn truth(truth: bool) -> f64 { if truth { 1.0 } else { 0.0 } }
+/// The number in a reply.
+pub fn Ended.number(ended: Ended) -> f64 { double(ended.bytes) }
+pub fn Library.handle(library: Library, ended: Ended) -> Handle { Handle { id: ended.number().to_u32(), port: library.port } }
+pub fn Library.owns(library: Library, handle: Handle) -> f64 fails { Failed } {
+    if handle.port != library.port { fail refused("an object belongs to another library") }
+    handle.id.to_f64()
+}
+
+/// Lists of numbers cross as memory: their lengths, each list, and then the other values. Every part
+/// starts at a multiple of eight. One alone needs no length.
+pub fn beside(lists: [Vec<u8>], rest: [u8]) -> Vec<u8> {
+    if lists.len() == 1 && rest.is_empty() { return lists[0].clone() }
+    let bytes = std.bytes.Bytes.new()
+    for list in lists { bytes.push_u32_le(list.len().to_u32()) }
+    for list in lists { align(mut bytes); bytes.push_bytes(list) }
+    align(mut bytes)
+    bytes.push_bytes(rest)
+    bytes.into_vec()
+}
+priv fn align(mut bytes: std.bytes.Bytes) { while bytes.len() % 8 != 0 { bytes.push_byte(0) } }
+
+/// Write each number of a list in as many bytes as its type has.
+pub fn memory<T>(list: [T], width: u64, bits: T -> u64) -> Vec<u8> {
+    let bytes = std.bytes.Bytes.with_capacity(width * list.len())
+    for one in list {
+        let all = bits(one)
+        match width {
+            8 => bytes.push_u64_le(all),
+            4 => bytes.push_u32_le((all & 0xffffffff).to_u32()),
+            2 => bytes.push_u16_le((all & 0xffff).to_u16()),
+            _ => bytes.push_byte((all & 0xff).to_u8()),
+        }
+    }
+    bytes.into_vec()
+}
+pub fn from_memory<T>(bytes: [u8], width: u64, number: u64 -> T) -> Vec<T> {
+    let list: Vec<T> = Vec.with_capacity(bytes.len() / width)
+    let at: u64 = 0
+    while at + width <= bytes.len() {
+        list.push(number(match width {
+            8 => std.bytes.load_u64_le(bytes, at),
+            4 => std.bytes.load_u32_le(bytes, at).to_u64(),
+            2 => std.bytes.load_u16_le(bytes, at).to_u64(),
+            _ => bytes[at].to_u64(),
+        }))
+        at += width
+    }
+    list
+}
+
+// What only generated code asks for.
+
+pub fn any_of(value: Value) -> Value { value.clone() }
+pub fn from_bytes(bytes: [u8]) -> Value { .Bytes(bytes.to_vec()) }
+
+/// A tuple of one value, because `(T,)` has neither `Eq` nor `Show`.
+@derive(Eq, Show)
+pub struct One<T> { first: T }
+
+pub fn record_of(value: Value) fails { Mismatch } { if !(value is .Record(_)) { fail expected("a record") } }
+/// A field that may be missing.
+pub fn maybe<T>(value: Value, name: str, read: Value -> T fails E) -> Option<T> fails { Mismatch, E } {
+    if found(value, name) is .Some(inside) { return option_of(inside, read)? }
+    record_of(value)?
+    .None
+}
+pub fn outcome_of<T, F>(value: Value, ok: Value -> T fails E, err: Value -> F fails E) -> Result<T, F> fails { Mismatch, E } {
+    if found(value, "Ok") is .Some(inside) { return .Ok(ok(inside)?) }
+    if found(value, "Err") is .Some(inside) { return .Err(err(inside)?) }
+    fail expected("Ok or Err")
+}
+pub fn from_outcome<T, F>(outcome: Result<T, F>, ok: T -> Value, err: F -> Value) -> Value {
+    match outcome { .Ok(value) => alone("Ok", ok(value)), .Err(error) => alone("Err", err(error)) }
+}
+pub fn no_variant() -> Mismatch { Mismatch { reason: "no variant fits" } }
+
+/// A record of one field.
+pub fn alone(name: str, move value: Value) -> Value {
+    let fields: Vec<Field> = []
+    add(mut fields, name, move value)
+    .Record(move fields)
+}
+/// The name of a variant among its own fields.
+pub fn tagged(tag: str, name: str, move content: Value) -> Value {
+    let fields: Vec<Field> = []
+    add(mut fields, tag, .Text(name.clone()))
+    add_all(mut fields, move content)
+    .Record(move fields)
+}
+/// The name of a variant beside its content.
+pub fn adjacent(tag: str, name: str, content: str, move value: Value) -> Value {
+    let fields: Vec<Field> = []
+    add(mut fields, tag, .Text(name.clone()))
+    add(mut fields, content, move value)
+    .Record(move fields)
+}
+
+/// The text in a reply.
+pub fn Ended.text(ended: Ended) -> str fails { Failed } {
+    try { text_of(ended.bytes)? } catch { Mismatch { reason } => fail lost(reason) }
+}
+pub fn declined(reason: str) -> Declined { Declined { reason: reason.clone() } }
+/// Whatever no other field took.
+pub fn rest(value: Value, known: [str]) -> Value fails { Mismatch } {
+    let .Record(fields) = value else { fail expected("a record") }
+    let left: Vec<Field> = []
+    for one in fields { if !is_one_of(one.name, known) { add(mut left, one.name, one.value.clone()) } }
+    .Record(move left)
+}
+
+// Tuples of more than four values, which have neither `Eq` nor `Show` in Blood.
+@derive(Eq, Show) pub struct Five<A, B, C, D, E> { first: A, second: B, third: C, fourth: D, value5: E }
+@derive(Eq, Show) pub struct Six<A, B, C, D, E, F> { first: A, second: B, third: C, fourth: D, value5: E, value6: F }
+@derive(Eq, Show) pub struct Seven<A, B, C, D, E, F, G> { first: A, second: B, third: C, fourth: D, value5: E, value6: F, value7: G }
+@derive(Eq, Show) pub struct Eight<A, B, C, D, E, F, G, H> { first: A, second: B, third: C, fourth: D, value5: E, value6: F, value7: G, value8: H }
+@derive(Eq, Show) pub struct Nine<A, B, C, D, E, F, G, H, I> { first: A, second: B, third: C, fourth: D, value5: E, value6: F, value7: G, value8: H, value9: I }
+@derive(Eq, Show) pub struct Ten<A, B, C, D, E, F, G, H, I, J> { first: A, second: B, third: C, fourth: D, value5: E, value6: F, value7: G, value8: H, value9: I, value10: J }
+@derive(Eq, Show) pub struct Eleven<A, B, C, D, E, F, G, H, I, J, K> { first: A, second: B, third: C, fourth: D, value5: E, value6: F, value7: G, value8: H, value9: I, value10: J, value11: K }
+@derive(Eq, Show) pub struct Twelve<A, B, C, D, E, F, G, H, I, J, K, L> { first: A, second: B, third: C, fourth: D, value5: E, value6: F, value7: G, value8: H, value9: I, value10: J, value11: K, value12: L }
+@derive(Eq, Show) pub struct Thirteen<A, B, C, D, E, F, G, H, I, J, K, L, M> { first: A, second: B, third: C, fourth: D, value5: E, value6: F, value7: G, value8: H, value9: I, value10: J, value11: K, value12: L, value13: M }
+@derive(Eq, Show) pub struct Fourteen<A, B, C, D, E, F, G, H, I, J, K, L, M, N> { first: A, second: B, third: C, fourth: D, value5: E, value6: F, value7: G, value8: H, value9: I, value10: J, value11: K, value12: L, value13: M, value14: N }
+@derive(Eq, Show) pub struct Fifteen<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O> { first: A, second: B, third: C, fourth: D, value5: E, value6: F, value7: G, value8: H, value9: I, value10: J, value11: K, value12: L, value13: M, value14: N, value15: O }
+@derive(Eq, Show) pub struct Sixteen<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P> { first: A, second: B, third: C, fourth: D, value5: E, value6: F, value7: G, value8: H, value9: I, value10: J, value11: K, value12: L, value13: M, value14: N, value15: O, value16: P }

@@ -5,6 +5,7 @@ One typed boundary between Rust and JavaScript, Kotlin or Java:
 - [Call Rust functions](#call-rust-from-javascript) from Bun, Node.js and Deno with one attribute, and from [browsers and Cloudflare Workers](docs/javascript.md#in-a-browser-or-a-cloudflare-worker) through WebAssembly.
 - [Call the same functions from Kotlin and Java](#call-rust-from-kotlin-or-java), on the JVM and on Android. Rust can also [use Java classes](docs/kotlin-and-java.md#use-java-classes-from-rust) and [start Java](docs/kotlin-and-java.md#start-java-from-rust).
 - [Generate TypeScript from Rust types](#generate-typescript-from-rust), in place of `ts-rs`.
+- [Call the same functions from Blood](docs/blood.md), as an experiment.
 - [Call any C library](#call-a-c-library), a [Blood library](docs/foreign-libraries.md#call-a-blood-library-experimental) or a [WebAssembly module](docs/foreign-libraries.md#bind-a-wasm-module) by declaring what it exports.
 
 It needs Bun 1.4.0, Node.js 22.3.0 or Deno 2.6.10, or a newer one. Node.js has FFI from 26 on and takes the addon or WebAssembly before that. C structs by value and `errno` need Bun 1.4.5. Kotlin and Java need Java 8 or Android 6.
@@ -106,6 +107,10 @@ try (Library library = Library.named("textlib")) {
 
 [Kotlin and Java](docs/kotlin-and-java.md) says how threads, failures, objects and coroutines behave, which of the three ways into the library runs, and how a Rust program starts Java.
 
+## Call Rust from Blood (experimental)
+
+Enable the `blood` feature, name a folder in `NATIVE_BOUNDARY_BLOOD`, and `cargo test` writes the types and functions of your services in [Blood](https://github.com/anomalyco/blood). [The guide](docs/blood.md) shows how to link and call them.
+
 ## Call a C library
 
 For your own Rust code use a [service](#call-rust-from-javascript). It cannot misread memory. For any other library with a C interface, declare what it exports:
@@ -154,7 +159,7 @@ Carrier::ALL;                                 // [Carrier::PlanMd, Carrier::Todo
 
 Run `bun run pack:local` with an absolute output directory. Install the archive or unpack it unchanged as a file dependency. This keeps build tools and Git hooks out of the consumer. Rebuild any bundle that embeds the loader. Updating the dependency leaves the old code in that bundle. For Kotlin and Java, `bun run pack:java <folder>` writes a Maven repository: `maven { url = uri("<folder>") }` in Gradle. It needs a Java below 22, one from 22 on, and `kotlinc`.
 
-`bun run check` covers the source and the Rust tests, and compiles the crate for Windows, Linux and Android without running it there. `bun run check:installed` compiles and runs outside clients against the packed archive on Bun, Node.js, Deno, the installed browsers and `workerd`. It needs the pinned toolchains, [Blood](https://github.com/anomalyco/blood/releases) among them, and a C compiler, and prints what it could not run. `bun run check:linux` does the same on Linux for ARM and x64, and needs Docker. `bun run check:java` runs Java and Kotlin clients on every Java it finds, and `bun run check:android` runs them on every running emulator, also shrunk with R8. `bun run check:blood` lets Rust and Blood call each other.
+`bun run check` covers the source and the Rust tests, and compiles the crate for Windows, Linux and Android without running it there. `bun run check:installed` compiles and runs outside clients against the packed archive on Bun, Node.js, Deno, the installed browsers and `workerd`. It needs the pinned toolchains, [Blood](https://github.com/anomalyco/blood/releases) among them, and a C compiler, and prints what it could not run. `bun run check:linux` does the same on Linux for ARM and x64, and needs Docker. `bun run check:java` runs Java and Kotlin clients on every Java it finds, and `bun run check:android` runs them on every running emulator, also shrunk with R8. `bun run check:blood` lets Rust and Blood call each other and needs only Blood and Rust.
 
 ## License
 

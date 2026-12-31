@@ -1,6 +1,10 @@
 Package {
     name: "program"
     entry: "program.main"
+    deps: [
+        Dep { name: "bindings", caps: [], allow_ffi: true }
+        Dep { name: "native_boundary", caps: [] }
+    ]
     ffi: Ffi {
         symbols: ["pl_*", "nb_jobs_*", "app_*"]
         common: Link { libs: ["blood_calls"], lib_dirs: ["vendor/lib"] }

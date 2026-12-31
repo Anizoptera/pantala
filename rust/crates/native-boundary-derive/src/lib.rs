@@ -34,7 +34,7 @@ mod fingerprint;
 #[cfg(feature = "java")]
 mod java_class;
 mod optional;
-#[cfg(feature = "java")]
+#[cfg(feature = "described")]
 mod tree;
 mod types;
 mod values;
@@ -681,7 +681,7 @@ pub fn export(
 fn entry(input: proc_macro::TokenStream) -> Result<TokenStream> {
     let input = syn::parse2::<Item>(filled_in::as_written(input.into()))?;
     let shape = Fingerprint::of_type(&input);
-    #[cfg(feature = "java")]
+    #[cfg(feature = "described")]
     let described = input.clone();
     let ([legacy, into_rust, from_rust], ident, generics) = match input {
         Item::Struct(s) => {
@@ -706,9 +706,9 @@ fn entry(input: proc_macro::TokenStream) -> Result<TokenStream> {
     };
 
     let joined = legacy.by_direction(into_rust, from_rust);
-    #[cfg(not(feature = "java"))]
+    #[cfg(not(feature = "described"))]
     let describe = None;
-    #[cfg(feature = "java")]
+    #[cfg(feature = "described")]
     let describe = Some(tree::describe(
         &joined.crate_rename,
         &generics,

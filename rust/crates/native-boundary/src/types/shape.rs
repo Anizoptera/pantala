@@ -18,7 +18,7 @@ pub struct RustType {
     /// Finds what cannot cross as JSON.
     beside: fn(&mut Beside),
     /// Says what it holds, for other languages.
-    #[cfg(feature = "java")]
+    #[cfg(feature = "described")]
     pub(super) describe: fn(&mut super::tree::Describer) -> super::tree::Form,
 }
 
@@ -62,7 +62,7 @@ impl Shape {
             needs: |v| export::visit_reference::<T>(v),
             reach: |v| export::visit_reference::<T>(v),
             beside: |v| export::visit_reference::<T>(v),
-            #[cfg(feature = "java")]
+            #[cfg(feature = "described")]
             describe: T::describe,
         })
     }
@@ -73,12 +73,12 @@ impl Shape {
         needs: |_| {},
         reach: |_| {},
         beside: |_| {},
-        #[cfg(feature = "java")]
+        #[cfg(feature = "described")]
         describe: |_| super::tree::Form::Nothing,
     });
 
     /// Call `visit` with the description of every type in it.
-    #[cfg(feature = "java")]
+    #[cfg(feature = "described")]
     pub(super) fn each(
         self,
         visit: &mut impl FnMut(fn(&mut super::tree::Describer) -> super::tree::Form),

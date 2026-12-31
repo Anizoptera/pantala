@@ -8,12 +8,13 @@ One Rust attribute describes a service. Everything else is derived from it.
 
 | Part | Job | Code |
 |---|---|---|
-| Declaration | `#[calls::export]` reads the functions of a module and emits one C symbol, a TypeScript interface and a table of calls. For Kotlin and Java it prints classes from [a tree of the types](#kotlin-and-java) | `native-boundary-derive`, `src/types/service.rs`, `types/tree.rs`, `types/classes.rs` |
+| Declaration | `#[calls::export]` reads the functions of a module and emits one C symbol, a TypeScript interface and a table of calls. For Kotlin, Java and Blood it prints types from [a tree of the types](#kotlin-and-java) | `native-boundary-derive`, `src/types/service.rs`, `types/tree.rs`, `types/classes.rs` |
 | Crossing | One native signature for every service: request bytes in, reply bytes out. A function of numbers alone has a symbol of its own for JavaScript. Numbers, truth values, text and lists of numbers cross as memory. The rest crosses as JSON or columns to JavaScript and [packed](#kotlin-and-java) to every other language | `src/calls.rs`, `calls/numbers.rs`, `calls/columns.rs`, `calls/packed.rs`, and `calls-input.ts`, `calls-values.ts` |
 | Port | Whatever outlives one call: objects, later answers, streams and questions to JavaScript. One opened service has one port | `calls/port.rs`, `calls-port.ts` |
 | Host | How bytes and wake-ups move on Bun FFI, Node FFI, Deno FFI, Node-API and WebAssembly | `calls-hosts.ts`, `calls-lanes.ts`, `native.ts`, `wasm.ts` |
 | Opening | Which build answers, and who releases it | `acquire.ts`, `first-use.ts`, `ownership.ts` |
 | Kotlin and Java | The same crossing, port and errors, with threads | `java/src`, `java/kotlin`, `calls/java.rs` |
+| Blood | The same crossing, port and errors, on the one thread of the caller | `types/classes/blood.rs`, `rust/crates/native-boundary/blood` |
 | Libraries we did not write | Declared C functions and Blood | `c.ts`, `c-hosts.ts`, `layout.ts`, `blood.ts`, `blood-table.ts` |
 
 All hosts share the crossing, the port protocol, the queue and the errors. A host adds only how it calls and how it is woken. A rule fixed once is therefore fixed on every route.
@@ -129,6 +130,14 @@ Only `Carrier` knows how a call reaches Rust: a number, a request, room for the 
 - **One Java object per Rust object.** Two would close one number twice.
 - **Shrinking.** R8 moves classes to other packages. Whatever is found by name needs a rule in `java/META-INF` and may not rely on sharing a package. Only the shrunk run of `check:android` can show it.
 - **A Rust thread that calls Java** stays attached until it ends, as a daemon wherever a program waits for its other threads. Attaching takes far longer than a call, and Android ends the program if a thread ends attached. Something the thread keeps can be dropped after that and still call. It gets an error, because nothing would detach the thread again. The GNU build for Windows drops it earlier, and Java still answers.
+
+## Blood
+
+The generated code turns a type into a `Value` and back, and only the [runtime](../rust/crates/native-boundary/blood/native_boundary) turns that into bytes. Two steps cost more than one and keep every rule about bytes in one file.
+
+- **No address for a function of the program.** Blood closures have none, so a direct function that asks something runs [on a thread of its own](../rust/crates/native-boundary/src/calls/port/aside.rs) in Rust, and the caller waits for its questions as it does for those of an `async fn`. The caller sees no difference. A direct function runs there also while Rust keeps an object of the program, because it could ask that one.
+- **One loop for everything that waits.** A function that Rust asks for can start another call, which then waits inside the first. Whatever arrives for the outer call, or for an object of another service, is put aside until such a call goes on. Refusing it would lose an event that nobody could repeat, and dropping the end of the outer call would leave it waiting for ever.
+- **The runtime travels inside the crate** and is written out with the generated code, so the two always speak one version.
 
 ## Refuse, never guess
 

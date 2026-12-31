@@ -114,7 +114,7 @@ impl<T: Integer> TS for BigInt<T> {
     const CROSSING: Crossing = Crossing::BigInt;
     const SHAPE: u64 = shape_of("BigInt") ^ T::SHAPE;
 
-    #[cfg(feature = "java")]
+    #[cfg(feature = "described")]
     fn describe(_: &mut crate::types::tree::Describer) -> crate::types::tree::Form {
         crate::types::tree::Form::Big
     }
@@ -151,7 +151,7 @@ impl TS for Bytes {
     const CROSSING: Crossing = Crossing::Bytes;
     const SHAPE: u64 = shape_of("Bytes");
 
-    #[cfg(feature = "java")]
+    #[cfg(feature = "described")]
     fn describe(_: &mut crate::types::tree::Describer) -> crate::types::tree::Form {
         crate::types::tree::Form::Bytes
     }
@@ -171,7 +171,7 @@ impl<T: Object> TS for Held<T> {
     const CROSSING: Crossing = Crossing::Object;
     const SHAPE: u64 = shape_of(T::CLASS);
 
-    #[cfg(feature = "java")]
+    #[cfg(feature = "described")]
     fn describe(_: &mut crate::types::tree::Describer) -> crate::types::tree::Form {
         crate::types::tree::Form::Object(T::CLASS)
     }

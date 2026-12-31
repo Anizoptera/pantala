@@ -51,8 +51,6 @@ extern service Rust {
     @c_symbol("app_add") fn add_address() -> std.ffi.CFn<fn(u64, u32) -> u32>;
     @c_symbol("app_length") fn length_address() -> std.ffi.CFn<fn(u64) -> u32>;
     @c_symbol("app_free") fn free_address() -> std.ffi.CFn<fn(u64) -> ()>;
-    // The whole service. Its name changes with every signature, so another build does not link.
-    fn enter(call: u32, @ptr request: [u8], length: u32, @ptr mut reply: [u8], capacity: u32) -> f64 = "JOBS_SYMBOL"
 }
 
 /// Handing `thing` to Rust does not count as using it up. Taking it apart does.
@@ -96,121 +94,64 @@ fn functions() needs { Rust, std.Unsafe } {
     assert !std.hot.try_box_drop<Sum>(context)
 }
 
-@derive(std.Json)
-pub struct Wanted { words: Vec<str>, limit: Option<u32> }
-@derive(std.Json)
-pub struct Found { text: str, count: u32 }
+fn service() needs { bindings.JobsEntry } fails { native_boundary.Failed } {
+    let library = bindings.Jobs.open_library()?
+    defer bindings.Jobs.close_library(move library)
 
-/// Run one call of the service. Gives its outcome, 0 for a value, and its answer.
-fn enter(call: u32, request: [u8]) -> (u64, Vec<u8>) needs { Rust } {
-    let reply: Vec<u8> = Vec.filled(64, 0)
-    let packed = Rust.enter(call, request, request.len().to_u32(), mut reply, 64).to_u64()
-    let length = packed / 4
-    if length > 64 {
-        // It did not fit, and this thread holds it until its next call.
-        reply = Vec.filled(length, 0)
-        Rust.enter(0xfff, [], 0, mut reply, length.to_u32())
+    let long = "a long text that has to be fetched, because it does not fit in the first reply"
+    assert bindings.Jobs.shout(mut library, long)?.starts_with("A LONG TEXT")
+    let ran = try { let _ = bindings.Jobs.shout(mut library, "stop")?; false } catch {
+        // It ran, and its answer is lost.
+        native_boundary.Failed { reason, effect } => reason.contains("stopped on purpose") && effect == .Uncertain,
     }
-    (packed % 4, reply.slice(0, length))
-}
+    assert ran
 
-/// Numbers cross as an f64 of eight bytes, eight bits at a time from the lowest.
-fn number(value: u64) -> Vec<u8> {
-    let bytes = std.bytes.Bytes.new()
-    bytes.push_u64_le(std.f64.to_bits(value.to_f64()))
-    std.bytes.Bytes.into_vec(move bytes)
-}
-fn read_number(bytes: [u8]) -> u64 {
-    assert bytes.len() == 8
-    let bits: u64 = 0
-    for i in 0..8 { bits = bits * 256 + bytes[7 - i].to_u64() }
-    std.f64.from_bits(bits).to_u64()
-}
-fn id(value: u64) -> Vec<u8> {
-    let bytes = std.bytes.Bytes.new()
-    bytes.push_u32_le(value.to_u32())
-    std.bytes.Bytes.into_vec(move bytes)
-}
-
-/// Wait for the outcome of a later call. A question gets `answer`, or none when that is empty.
-/// With `cancels` the call is cancelled after its question.
-fn outcome(port: u32, call: u64, answer: str, cancels: bool) -> (u8, Vec<u8>) needs { Rust } {
-    loop () {
-        // A first byte of one blocks this thread until there is an event.
-        enter(port + 0xffb, [1, 0])
-        let (_, event) = enter(port + 0xffb, [])
-        if event.len() == 0 { continue() }
-        let own = event[4].to_u64() + event[5].to_u64() * 256
-        if event[0] == 2 {
-            let reply = id(own)
-            reply.push(if answer.is_empty() { 0 } else { 1 })
-            reply.push_bytes(std.bytes.of_str(if answer.is_empty() { "refused by Blood" } else { answer }))
-            enter(port + 0xff8, reply)
-            if cancels { enter(port + 0xffa, id(call)) }
-            continue()
-        }
-        assert event[0] == 1 && own == call
-        break((event[1], event.slice(8, event.len())))
+    let wanted = bindings.Wanted { words: ["a", "b"], limit: .None }
+    let limit = try {
+        let found = bindings.Jobs.find(mut library, wanted)?
+        assert found.text == "a b" && found.count == 2
+        wanted.limit = .Some(1)
+        let _ = bindings.Jobs.find(mut library, wanted)?
+        0u32
+    } catch {
+        bindings.Problem.TooMany { limit } => limit,
+        bindings.Problem.Nothing => 0u32,
+        native_boundary.Failed { reason, effect } => fail native_boundary.Failed { reason: reason.clone(), effect },
     }
+    assert limit == 1
+
+    let note = bindings.Jobs.open_note(mut library, "four")?
+    defer note.close(mut library)
+    assert note.length(mut library)? == 4
+
+    let numbers = bindings.Jobs.count_up(mut library, 3)?
+    defer numbers.close(mut library)
+    assert numbers.next(mut library)? == .Some([0u32, 1u32, 2u32])
+    assert numbers.next(mut library)?.is_none()
+
+    let sum = try { bindings.Jobs.add_up(mut library, [1u8, 2u8, 3u8], { _, number => number.to_u32() * 10 })? } catch {
+        bindings.JobsAddUpFailed { .. } => 0u32,
+        _ => ?,
+    }
+    assert sum == 60
+
+    // The outer call ends while a call inside its function waits.
+    let answered = try {
+        bindings.Jobs.ask_until_given_up(mut library, { library =>
+            bindings.Jobs.give_up(mut library)?
+            for _ in 0..50 { let _ = bindings.Jobs.add_up(mut library, [1u8], { _, number => number.to_u32() })? }
+        })?
+    } catch { bindings.JobsAddUpFailed { .. } => true, _ => ? }
+    assert !answered
+
+    library.time_limit = .Some(20)
+    assert bindings.Jobs.wait(mut library, { _ => () })?
 }
 
-fn service() needs { Rust } fails { std.Malformed, std.json.Bad } {
-    let (_, opened) = enter(0xffd, number(0))
-    let port = read_number(opened).to_u32() * 4096
-
-    let long = "a long text that has to be fetched, because it does not fit in sixty-four bytes"
-    let (_, loud) = enter(port, std.bytes.of_str(long))
-    assert std.text.from_utf8(loud)?.starts_with("A LONG TEXT")
-    let (panicked, message) = enter(port, std.bytes.of_str("stop"))
-    // It ran, and its answer is lost. A refusal, where nothing ran, is 2.
-    assert panicked == 3 && std.text.from_utf8(message)?.contains("stopped on purpose")
-
-    let wanted = std.json.encode(Wanted { words: ["a", "b"], limit: .None })
-    let (kind, found) = enter(port + 1, std.bytes.of_str("[$wanted]"))
-    let answer = std.json.decode_bytes<Found>(found)?
-    assert kind == 0 && answer.text == "a b" && answer.count == 2
-    let many = std.json.encode(Wanted { words: ["a", "b"], limit: .Some(1) })
-    let (failed, problem) = enter(port + 1, std.bytes.of_str("[$many]"))
-    assert failed == 1 && std.text.from_utf8(problem)? == "{\"kind\":\"TooMany\",\"limit\":1}"
-
-    let (_, note) = enter(port + 2, std.bytes.of_str("four"))
-    let (_, size) = enter(port + 3, note)
-    assert read_number(size) == 4
-    enter(port + 0xff9, id(read_number(note)))
-    let (gone, _) = enter(port + 3, note)
-    assert gone == 2
-
-    let (_, stream) = enter(port + 4, number(3))
-    let (_, reading) = enter(port + 7, stream)
-    let (_, values) = outcome(port, read_number(reading), "", false)
-    assert std.text.from_utf8(values)? == "[0,1,2]"
-    let (_, last) = enter(port + 7, stream)
-    let (ended, _) = outcome(port, read_number(last), "", false)
-    assert ended == 1
-
-    // The length of the bytes, the bytes, and the number of the function, each at a multiple of eight.
-    let asks: Vec<u8> = [3, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 0, 0, 0, 0, 0]
-    asks.push_bytes(std.bytes.of_str("[1]"))
-    let (_, adding) = enter(port + 5, asks)
-    let (_, sum) = outcome(port, read_number(adding), "20", false)
-    assert read_number(sum) == 60
-    let (_, refused) = enter(port + 5, asks)
-    let (kind, why) = outcome(port, read_number(refused), "", false)
-    assert kind == 1 && std.text.from_utf8(why)?.contains("refused by Blood")
-
-    let (_, waiting) = enter(port + 6, std.bytes.of_str("[1]"))
-    let (_, stopped) = outcome(port, read_number(waiting), "null", true)
-    assert read_number(stopped) == 1
-
-    enter(port + 0xffc, [])
-    let (closed, _) = enter(port + 3, note)
-    assert closed == 2
-}
-
-pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
+pub fn main() -> u8 fails { std.sys.IoError, native_boundary.Failed } {
     provide { std.sys.Host } {
         let args = std.os.args()
-        provide { Rust } {
+        provide { Rust, bindings.JobsEntry } {
             if args.len() > 0 {
                 // Both end the whole program. With the entry a panic is an answer, as below.
                 if args[0] == "panic" { Rust.panics() }

@@ -1,0 +1,418 @@
+// Objects, functions, streams, errors and cancelling.
+namespace client
+
+test "objects" {
+    provide { bindings.ShapesEntry, bindings.TextSearchEntry, bindings.DocumentToolsEntry, Titles, Ears } {
+        let library = bindings.Shapes.open_library()?
+        defer bindings.Shapes.close_library(move library)
+        let before = bindings.TextSearch.open_documents(mut library)?
+        let gone = {
+        let document = bindings.TextSearch.open_document(mut library, "a\nb")?
+        defer document.close(mut library)
+        assert bindings.TextSearch.line_count(mut library, document, .None)? == 2
+        assert bindings.TextSearch.line_count(mut library, document, .Some(document.reference()))? == 4
+        assert document.append(mut library, [0u8, 0u8, 0u8])? == 5
+        assert document.next_line(mut library)? == .Some("a")
+        assert document.next_line(mut library)? == .Some("b")
+        assert document.next_line(mut library)?.is_none()
+        let cut = bindings.DocumentTools.cut_document(mut library, document, true)?
+        assert cut.note[0] == std.f64.INFINITY
+        let ticket = cut.ticket.take()
+        defer ticket.close(mut library)
+        assert bindings.DocumentTools.read_ticket(mut library, ticket)? == 2
+        assert bindings.TextSearch.open_documents(mut library)? == before + 3
+        {
+            let joined = bindings.DocumentTools.join_documents(mut library, cut.parts, .Some(document.reference()), ticket)?
+            defer joined.close(mut library)
+            assert bindings.TextSearch.line_count(mut library, joined, .None)? == 4
+        }
+        let alone = [cut.parts[0]]
+        let wrong = try { bindings.DocumentTools.join_documents(mut library, alone, .None, ticket)?.close(mut library); [] } catch {
+            bindings.DocumentToolsJoinDocumentsFailed { value } => value.clone(),
+            native_boundary.Failed { .. } => [],
+        }
+        assert wrong == [std.bytes.of_str("a")]
+        // JavaScript and Java have no whole number this large.
+        let most = bindings.DocumentTools.cut_document(mut library, document, false)?
+        assert most.count == std.u64.MAX
+        most.ticket.take().close(mut library)
+        for part in most.parts { part.take().close(mut library) }
+        assert bindings.TextSearch.open_documents(mut library)? == before + 3
+        for part in cut.parts { part.take().close(mut library) }
+        // A name that outlives its object.
+        document.reference()
+        }
+        assert bindings.TextSearch.open_documents(mut library)? == before
+        let again = gone.take()
+        defer again.close(mut library)
+        assert effect(try bindings.TextSearch.line_count(mut library, again, .None)) == .Some(.Nothing)
+        let other = bindings.TextSearch.open_library()?
+        defer bindings.TextSearch.close_library(move other)
+        let foreign = bindings.TextSearch.open_document(mut other, "x")?
+        defer foreign.close(mut other)
+        assert effect(try bindings.TextSearch.line_count(mut library, foreign, .None)) == .Some(.Nothing)
+        assert effect(try foreign.next_line(mut library)) == .Some(.Nothing)
+
+        let before = bindings.TextSearch.open_documents(mut library)?
+        let inside = bindings.TextSearch.open_document(mut library, "in a file")?
+        defer inside.close(mut library)
+        let file = bindings.File { name: "a", data: [1, 255], more: .Some([[2]]), left: .Some(inside.reference()) }
+        let empty = bindings.File { name: "b", data: [], more: .None, left: .None }
+        let changed = bindings.DocumentTools.change_files(mut library, [file.clone(), empty.clone()], [1u8])?
+        assert changed[0].data == [2u8, 0u8] && changed[0].more == .Some([[3u8]]) && changed[1].left.is_none()
+        if changed[0].left is .Some(left) { left.take().close(mut library) }
+        assert bindings.TextSearch.open_documents(mut library)? == before + 1
+        let names: Vec<bindings.Name> = [.Text("a"), .Bytes([1, 2])]
+        assert bindings.DocumentTools.same_names(mut library, names)? == names
+        assert bindings.DocumentTools.first_bytes(mut library, [])?.is_none()
+        assert bindings.DocumentTools.first_bytes(mut library, [[], [1u8]])? == .Some([])
+    }
+}
+
+test "birds" {
+    provide { bindings.ShapesEntry, Titles, Ears } {
+        let library = bindings.Shapes.open_library()?
+        defer bindings.Shapes.close_library(move library)
+        match bindings.Shapes.hatch_maybe(mut library, .None)? { .Some(bird) => { bird.close(mut library); assert false }, .None => () }
+        let bird = bindings.Shapes.hatch(mut library, "wren")?
+        defer bird.close(mut library)
+        bird.rename(mut library, "lark")?
+        let child = bird.child(mut library)?
+        defer child.close(mut library)
+        assert child.name(mut library)? == "lark junior"
+        assert bird.name_later(mut library)? == "lark"
+        bindings.Shapes.set_favourite(mut library, .Some(bird.reference()))?
+        let .Some(again) = bindings.Shapes.favourite(mut library)? else { assert false; return }
+        defer again.close(mut library)
+        assert bindings.Shapes.same_bird(mut library, bird, again)?
+        assert again.name(mut library)? == "lark"
+        bindings.Shapes.set_favourite(mut library, .None)?
+        // An error that is an object.
+        let nameless = try { bindings.Shapes.hatch_named(mut library, "")?.close(mut library); Option<bindings.BirdRef>.None } catch {
+            bindings.ShapesHatchNamedFailed { value } => Option.Some(value),
+            native_boundary.Failed { .. } => Option<bindings.BirdRef>.None,
+        }
+        let .Some(nameless) = nameless else { assert false; return }
+        let nameless = nameless.take()
+        defer nameless.close(mut library)
+        assert nameless.name(mut library)? == ""
+        let aviary = bindings.Shapes.build_aviary(mut library)?
+        assert aviary.spare.is_none()
+        let other = bindings.Shapes.visit(mut library, bindings.VisitInput { bird: aviary.bird, others: .Some([again.reference()]) })?
+        defer other.close(mut library)
+        assert other.name(mut library)? == "lark"
+        let visited = bindings.Shapes.visit(mut library, bindings.VisitInput { bird: aviary.bird, others: .None })?
+        defer visited.close(mut library)
+        assert visited.name(mut library)? == "Carolyn"
+        aviary.bird.take().close(mut library)
+        // Rust keeps the repository for as long as a remote needs it.
+        let kept = {
+            let repository = bindings.Shapes.open_repository(mut library, "/r")?
+            defer repository.close(mut library)
+            {
+                let remote = bindings.Shapes.open_remote(mut library, repository, "origin")?
+                defer remote.close(mut library)
+                assert repository.remotes(mut library)? == ["origin"]
+            }
+            assert repository.remotes(mut library)?.is_empty()
+            bindings.Shapes.open_remote(mut library, repository, "fork")?
+        }
+        defer kept.close(mut library)
+        assert kept.address(mut library)? == "/r/fork"
+        let tally = bindings.Shapes.tally(mut library, -3)?
+        defer tally.close(mut library)
+        assert tally.total(mut library)? == -3 && tally.subtract(mut library, 4, false)? == -7
+        assert tally.is_above(mut library, -7.5)?
+        let why = try { let _ = tally.subtract(mut library, 0, true)?; "" } catch {
+            bindings.TallySubtractFailed { value } => value.clone(),
+            native_boundary.Failed { reason, .. } => reason.clone(),
+        }
+        assert why == "nothing to subtract"
+    }
+}
+
+test "errors" {
+    provide { bindings.ShapesEntry, bindings.TextSearchEntry, Titles, Ears } {
+        let library = bindings.Shapes.open_library()?
+        defer bindings.Shapes.close_library(move library)
+        let found = try { let _ = bindings.TextSearch.find_lines(mut library, bindings.QueryInput { search_for: "b", limit: .Some(1000) }, "")?; Option<u32>.None } catch {
+            bindings.SearchError.TooMany { limit } => Option.Some(limit),
+            _ => Option<u32>.None,
+        }
+        assert found == .Some(1000u32)
+        let inner = try { bindings.Shapes.refuse(mut library)?; "" } catch {
+            bindings.Refusal { cause, .. } => if cause is .Some(inner) { inner.view().message.clone() } else { "" },
+            native_boundary.Failed { reason, .. } => reason.clone(),
+        }
+        assert inner == "Inner\u{0}Error"
+        let panicked = try bindings.TextSearch.stop_after_start(mut library)
+        if panicked is .Err(failed) { assert failed.reason.contains("stopped on purpose") }
+        assert effect(move panicked) == .Some(.Uncertain)
+        // The library goes on after a panic.
+        assert bindings.Shapes.same_byte(mut library, 1)? == 1
+    }
+}
+
+test "functions" {
+    provide { bindings.ShapesEntry, bindings.TextSearchEntry, bindings.DocumentToolsEntry, Titles, Ears } {
+        let library = bindings.Shapes.open_library()?
+        defer bindings.Shapes.close_library(move library)
+        let document = bindings.TextSearch.open_document(mut library, "a\nbb\nc")?
+        defer document.close(mut library)
+        assert document.keep_lines(mut library, { _, line, index => index != 1 })? == ["a", "c"]
+        assert bindings.Shapes.introduce(mut library, { _ => "Jo".clone() }, { _, name => "Hello $name" })? == "Hello Jo"
+        assert bindings.Shapes.introduce_later(mut library, { _ => "Al".clone() }, { _, name => "Hello $name" })? == "Hello Al"
+        assert bindings.Shapes.catch(mut library, { _, none, name => if none.is_none() { Option.Some(name.len().to_u32() - 2) } else { Option.None } })? == "Some(3)"
+        // A function can call Rust, directly and later, and so can one that this one was given.
+        let kept = document.keep_lines(mut library, { library, line, index =>
+            let turned = bindings.TextSearch.reverse(mut library, line)?
+            let sum = bindings.TextSearch.sum_answers(mut library, [1u32, 2u32], { library, number =>
+                bindings.TextSearch.line_count(mut library, document, .None)?.to_u32() * number
+            })?
+            assert sum == 9
+            turned.len() == 2
+        })?
+        assert kept == ["bb"]
+        let answer = bindings.Shapes.ask_id(mut library, { _, id => if id.text == "18446744073709551615" { digits("-5") } else { id.clone() } })?
+        assert answer == digits("-5")
+        assert bindings.TextSearch.sum_answers(mut library, [1u32, 2u32, 3u32], { _, number => number * 2 })? == 12
+        // Rust asks on threads of its own, all at once, while each answer calls Rust.
+        let threads = bindings.Shapes.ask_from_threads(mut library, 8, { library, number => bindings.TextSearch.sum_answers(mut library, [number], { _, number => number * 2 })? })?
+        assert threads == 56
+        let events: u32 = 0
+        assert bindings.Shapes.watch(mut library, 10, { _, event => events += 1; events < 4 })? == 4
+        assert events == 4
+        let chunks: u32 = 0
+        assert bindings.Shapes.take_bytes(mut library, 100, { _ => chunks += 1; if chunks > 2 { Option.None } else { Option.Some([1u8, 2u8, 3u8]) } })? == 6
+
+        // An answer that no JSON can hold never reaches Rust as another value.
+        let wrong = try { let _ = bindings.Shapes.ask_json(mut library, { _ => native_boundary.Value.Real(std.f64.NAN) })?; "" } catch {
+            bindings.ShapesAskJsonFailed { value } => value.clone(),
+            native_boundary.Failed { reason, .. } => reason.clone(),
+        }
+        assert wrong.contains("NaN") || wrong.contains("number")
+    }
+}
+
+struct Mine { reason: str }
+
+test "an error of the program comes back as it is" {
+    provide { bindings.ShapesEntry, bindings.TextSearchEntry, Titles, Ears } {
+        let library = bindings.Shapes.open_library()?
+        defer bindings.Shapes.close_library(move library)
+        for later in [true, false] {
+            let mine = try {
+                if later { let _ = bindings.TextSearch.sum_answers(mut library, [1u32, 2u32], { _, number => fail Mine { reason: "mine" } })? }
+                else { let _ = bindings.Shapes.catch(mut library, { _, none, name => fail Mine { reason: "mine" } })? }
+                ""
+            } catch { Mine { reason } => reason.clone(), _ => "another" }
+            assert mine == "mine"
+        }
+        assert bindings.Shapes.same_byte(mut library, 1)? == 1
+    }
+}
+
+test "a catalogue that works through functions of its caller" {
+    provide { bindings.ShapesEntry, Titles, Ears } {
+        let library = bindings.Shapes.open_library()?
+        defer bindings.Shapes.close_library(move library)
+        // Two functions of one call cannot both change a variable, so both change a box.
+        let titles = shelved("")
+        let outlived: Option<bindings.CatalogueRef> = .None
+        bindings.Shapes.with_catalogue(mut library,
+            { _, id => if id == "1" { Option.Some("old") } else { Option.None } },
+            { _, id, title => with<Shelved, ()>(titles, { state => state.greeted.push("$id=$title") }) },
+            { library, catalogue => outlived = .Some(catalogue) },
+        )?
+        let .Some(outlived) = outlived else { assert false; return }
+        // Its functions went with the call that lent them.
+        let catalogue = outlived.take()
+        defer catalogue.close(mut library)
+        let late = try { let _ = catalogue.rename(mut library, "1", "late")?; "" } catch {
+            bindings.CatalogueRenameFailed { value } => value.clone(),
+            native_boundary.Failed { reason, .. } => reason.clone(),
+        }
+        assert late.contains("has ended")
+        std.hot.box_drop<Shelved>(titles)
+    }
+}
+
+test "streams" {
+    provide { bindings.ShapesEntry, bindings.TextSearchEntry, bindings.DocumentToolsEntry, Titles, Ears } {
+        let library = bindings.Shapes.open_library()?
+        defer bindings.Shapes.close_library(move library)
+        let next: u32 = 0
+        let numbers = bindings.TextSearch.count_up(mut library, 500)?
+        defer numbers.close(mut library)
+        while numbers.next(mut library)? is .Some(batch) { for number in batch { assert number == next; next += 1 } }
+        assert next == 500 && numbers.next(mut library)?.is_none()
+        let none = try { bindings.TextSearch.count_up(mut library, 0)?.close(mut library); "" } catch {
+            bindings.TextSearchCountUpFailed { value } => value.clone(),
+            native_boundary.Failed { reason, .. } => reason.clone(),
+        }
+        assert none == "nothing to count"
+        {
+            let left = bindings.TextSearch.count_up(mut library, 999)?
+            defer left.close(mut library)
+            assert left.next(mut library)?.is_some()
+        }
+        assert bindings.TextSearch.counted(mut library)?[1] == 0
+        let breaks = bindings.TextSearch.count_up(mut library, 2000)?
+        defer breaks.close(mut library)
+        let broke: Option<native_boundary.Effect> = .None
+        while broke.is_none() {
+            match try breaks.next(mut library) { .Ok(batch) => assert batch.is_some(), .Err(failed) => broke = .Some(failed.effect) }
+        }
+        assert broke == .Some(.Uncertain)
+
+        let rows = bindings.TextSearch.stream_rows(mut library, 300)?
+        defer rows.close(mut library)
+        let all: Vec<bindings.Row> = []
+        while rows.next(mut library)? is .Some(batch) { for row in batch { all.push(row.clone()) } }
+        assert all == bindings.TextSearch.list_rows(mut library, 300, .None)?
+        let chunks = bindings.TextSearch.read_chunks(mut library, 5)?
+        defer chunks.close(mut library)
+        let bytes: u64 = 0
+        while chunks.next(mut library)? is .Some(chunk) { bytes += chunk.len() }
+        assert bytes == 80000
+        let files = bindings.DocumentTools.stream_files(mut library, 4)?
+        defer files.close(mut library)
+        let count: u64 = 0
+        while files.next(mut library)? is .Some(batch) {
+            for file in batch {
+                assert file.name == "$count" && file.data.len() == count
+                if file.left is .Some(left) { left.take().close(mut library) }
+                count += 1
+            }
+        }
+        assert count == 4
+        let failing = bindings.Shapes.failing_chunks(mut library)?
+        defer failing.close(mut library)
+        let seen: Vec<Result<Vec<u8>, str>> = []
+        while failing.next(mut library)? is .Some(batch) { for one in batch { seen.push(one.clone()) } }
+        assert seen == [.Ok(std.bytes.of_str("partial")), .Err("boom")]
+    }
+}
+
+test "a time limit cancels" {
+    provide { bindings.TokioToolsEntry, bindings.LifeCyclesEntry, Advice } {
+        let library = bindings.TokioTools.open_library()?
+        defer bindings.TokioTools.close_library(move library)
+        assert bindings.TokioTools.double(mut library, 21)? == 42
+        library.time_limit = .Some(30)
+        assert effect(try bindings.TokioTools.wait_forever(mut library)) == .Some(.Uncertain)
+        // This one answers although it was cancelled.
+        let stopped = bindings.LifeCycles.work_until_stopped(mut library, 900001)?
+        defer stopped.close(mut library)
+        library.time_limit = .None
+        assert stopped.number(mut library)? == 900001
+        assert bindings.TokioTools.double(mut library, 4)? == 8
+    }
+}
+
+test "objects that Rust keeps" {
+    provide { bindings.ShapesEntry, Titles, Ears } {
+        let library = bindings.Shapes.open_library()?
+        defer bindings.Shapes.close_library(move library)
+        let key = shelved("novels")
+        assert !bindings.Shapes.has_shelf(mut library, .None)?
+        assert bindings.Shapes.has_shelf(mut library, .Some(key))?
+        let why = try { bindings.Shapes.open_nothing(mut library, key, 3)?.close(mut library); "" } catch {
+            bindings.ShapesOpenNothingFailed { value } => value.clone(),
+            native_boundary.Failed { reason, .. } => reason.clone(),
+        }
+        assert why == "no library among 3"
+
+        {
+        let rust = bindings.Shapes.open_library_(mut library, key)?
+        defer rust.close(mut library)
+        let largest = digits("18446744073709551615")
+        assert rust.rename(mut library, largest, "Emma")?.is_none()
+        assert rust.rename(mut library, largest, "Persuasion")? == .Some(bindings.Title { text: "Emma", cover: .Some([1, 2, 3]) })
+        assert rust.rename(mut library, digits("1"), "Sanditon")?.is_none()
+        // Its own error arrives as it is, and why it declined in the form Rust gives it.
+        for (id, expected) in [("10", "full"), ("13", "no luck")] {
+            let why = try { let _ = rust.rename(mut library, digits(id), "x")?; "" } catch {
+                bindings.ShelfError.Full { limit } => if limit == 2 { "full".clone() } else { "" },
+                bindings.ShelfError.Broken(reason) => reason.clone(),
+                native_boundary.Failed { reason, .. } => reason.clone(),
+            }
+            assert why.contains(expected)
+        }
+        rust.welcome(mut library, "robin")?
+        assert with<Shelved, u64>(key, { state => state.greeted.len() }) == 1
+        assert rust.label(mut library)? == "novels" && rust.label_length(mut library)? == 6
+        assert rust.first_of_two(mut library)?.is_some()
+        with<Shelved, ()>(key, { state => state.name = "" })
+        let why = try { rust.label(mut library)? } catch {
+            bindings.LibraryLabelFailed { value } => value.clone(),
+            native_boundary.Failed { reason, .. } => reason.clone(),
+        }
+        assert why.contains("no label")
+        }
+        // Rust says so when it lets go, and the program hears it in its next call.
+        while !with<Shelved, bool>(key, { state => state.forgotten }) { let _ = bindings.Shapes.national_bird(mut library)?.close(mut library) }
+        std.hot.box_drop<Shelved>(key)
+    }
+}
+
+test "a listener that Rust tells from a thread of its own" {
+    provide { bindings.ShapesEntry, bindings.TokioToolsEntry, Titles, Ears } {
+        let library = bindings.Shapes.open_library()?
+        defer bindings.Shapes.close_library(move library)
+        let key = hearing()
+        let radio = bindings.Shapes.tune(mut library, key, 1)?
+        defer radio.close(mut library)
+        // A call of another service cannot answer for it, so the question waits.
+        library.time_limit = .Some(50)
+        assert effect(try bindings.TokioTools.wait_forever(mut library)) == .Some(.Uncertain)
+        library.time_limit = .None
+        while radio.is_on(mut library)? { () }
+        assert with<Heard, Vec<u32>>(key, { state => state.numbers.clone() }) == [0u32, 1u32, 2u32, 3u32]
+    }
+}
+
+test "nothing is left" {
+    provide { bindings.LifeCyclesEntry, Advice } {
+        let library = bindings.LifeCycles.open_library()?
+        defer bindings.LifeCycles.close_library(move library)
+        for number in 700000u32..700020u32 {
+            let made = bindings.LifeCycles.work(mut library, number, 2, { library, thing => thing.take().close(mut library); 1u32 })?
+            assert made.len() == 3
+            for thing in made { thing.take().close(mut library) }
+            let given = bindings.LifeCycles.make(mut library, number)?
+            defer given.close(mut library)
+            assert bindings.LifeCycles.swap(mut library, given, { _, offered => offered })? == 1
+            let key = advising()
+            let advised = bindings.LifeCycles.engage(mut library, number, key)?
+            defer advised.close(mut library)
+            assert advised.first_advice(mut library, number)? == 7
+        }
+    }
+}
+
+fn work_of(task: u32) -> u64 needs { bindings.ShapesEntry, bindings.TextSearchEntry, bindings.Shelf, bindings.Listener } fails {
+    native_boundary.Failed, bindings.TextSearchSumAnswersFailed, bindings.ShapesOpenLibraryFailed, bindings.LibraryLabelFailed
+} {
+    let library = bindings.TextSearch.open_library()?
+    defer bindings.TextSearch.close_library(move library)
+    let sum: u64 = 0
+    for round in 0u32..100u32 {
+        sum += bindings.TextSearch.sum_answers(mut library, [task, round], { library, number =>
+            bindings.TextSearch.reverse(mut library, "ab")?.len().to_u32() * number
+        })?.to_u64()
+        sum += bindings.TextSearch.list_rows(mut library, 50, .None)?.len()
+    }
+    // One that asks an object of the program.
+    let rust = bindings.Shapes.open_library_(mut library, shelved("novels"))?
+    defer rust.close(mut library)
+    sum + rust.label_length(mut library)?
+}
+
+test "a library for each task" {
+    provide { std.tasks.PoolTasks, bindings.ShapesEntry, bindings.TextSearchEntry, Titles, Ears } {
+        let tasks: Vec<u32> = [1, 2, 3, 4, 5, 6, 7, 8]
+        let sums = std.tasks.par_map(tasks, { task => work_of(task) ?? 0 })
+        for at in 0..tasks.len() { assert sums[at] == tasks[at].to_u64() * 200 + 9900 + 5000 + 6 }
+    }
+}

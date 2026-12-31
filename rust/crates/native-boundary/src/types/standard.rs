@@ -25,7 +25,7 @@ use std::{
 #[cfg(target_has_atomic = "64")]
 use std::sync::atomic::{AtomicI64, AtomicU64};
 
-#[cfg(feature = "java")]
+#[cfg(feature = "described")]
 use super::tree;
 use super::{Config, Dummy, TS, TypeVisitor, impl_shadow, impl_wrapper, shape_of};
 
@@ -72,7 +72,7 @@ macro_rules! impl_record {
                 }
             )?
 
-            #[cfg(feature = "java")]
+            #[cfg(feature = "described")]
             fn describe(d: &mut tree::Describer) -> tree::Form
             where
                 Self: 'static,

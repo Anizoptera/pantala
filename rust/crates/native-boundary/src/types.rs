@@ -40,7 +40,7 @@ mod astrolabe;
 mod bson;
 #[cfg(feature = "chrono-impl")]
 mod chrono;
-#[cfg(feature = "java")]
+#[cfg(feature = "described")]
 mod classes;
 #[cfg(feature = "either-impl")]
 mod either;
@@ -60,7 +60,7 @@ pub(crate) mod shape;
 mod standard;
 #[cfg(feature = "tokio-impl")]
 mod tokio;
-#[cfg(feature = "java")]
+#[cfg(feature = "described")]
 #[doc(hidden)]
 pub mod tree;
 mod values;
@@ -376,7 +376,7 @@ pub trait TS {
 
     /// What this type holds, for languages other than TypeScript. A handwritten implementation is
     /// taken at its word: what its TypeScript says, where that is simple enough.
-    #[cfg(feature = "java")]
+    #[cfg(feature = "described")]
     #[doc(hidden)]
     fn describe(_: &mut tree::Describer) -> tree::Form
     where
@@ -838,7 +838,7 @@ macro_rules! impl_primitives {
             const SHAPE: u64 = $crate::types::shape_of(stringify!($ty));
             fn name(_: &$crate::types::Config) -> String { String::from($l) }
             fn inline(cfg: &$crate::types::Config) -> String { <Self as $crate::types::TS>::name(cfg) }
-            #[cfg(feature = "java")]
+            #[cfg(feature = "described")]
             fn describe(_: &mut $crate::types::tree::Describer) -> $crate::types::tree::Form {
                 $crate::types::tree::Form::of(stringify!($ty), $l)
             }
@@ -855,7 +855,7 @@ macro_rules! impl_large_integers {
             const SHAPE: u64 = $crate::types::shape_of(stringify!($ty));
             fn name(cfg: &$crate::types::Config) -> String { cfg.large_int_type.clone() }
             fn inline(cfg: &$crate::types::Config) -> String { <Self as $crate::types::TS>::name(cfg) }
-            #[cfg(feature = "java")]
+            #[cfg(feature = "described")]
             fn describe(_: &mut $crate::types::tree::Describer) -> $crate::types::tree::Form {
                 $crate::types::tree::Form::of(stringify!($ty), "")
             }
@@ -886,7 +886,7 @@ macro_rules! impl_tuples {
                 )*
             }
             fn inline_flattened(_: &$crate::types::Config) -> String { panic!("tuple cannot be flattened") }
-            #[cfg(feature = "java")]
+            #[cfg(feature = "described")]
             fn describe(d: &mut $crate::types::tree::Describer) -> $crate::types::tree::Form
             where
                 Self: 'static,
@@ -928,7 +928,7 @@ macro_rules! impl_wrapper {
                 <T as $crate::types::TS>::visit_generics(v);
                 v.visit::<T>();
             }
-            #[cfg(feature = "java")]
+            #[cfg(feature = "described")]
             fn describe(d: &mut $crate::types::tree::Describer) -> $crate::types::tree::Form
             where
                 Self: 'static,
@@ -967,7 +967,7 @@ macro_rules! impl_shadow {
             {
                 <$s as $crate::types::TS>::visit_generics(v);
             }
-            #[cfg(feature = "java")]
+            #[cfg(feature = "described")]
             fn describe(d: &mut $crate::types::tree::Describer) -> $crate::types::tree::Form
             where
                 Self: 'static,
@@ -988,7 +988,7 @@ impl<T: TS> TS for Option<T> {
     const IS_OPTION: bool = true;
     const SHAPE: u64 = shape_of("Option");
 
-    #[cfg(feature = "java")]
+    #[cfg(feature = "described")]
     fn describe(d: &mut tree::Describer) -> tree::Form
     where
         Self: 'static,
@@ -1025,7 +1025,7 @@ impl<T: TS, E: TS> TS for Result<T, E> {
     type OptionInnerType = Self;
     const SHAPE: u64 = shape_of("Result");
 
-    #[cfg(feature = "java")]
+    #[cfg(feature = "described")]
     fn describe(d: &mut tree::Describer) -> tree::Form
     where
         Self: 'static,
@@ -1069,7 +1069,7 @@ impl<T: TS> TS for Vec<T> {
     type OptionInnerType = Self;
     const SHAPE: u64 = shape_of("Vec");
 
-    #[cfg(feature = "java")]
+    #[cfg(feature = "described")]
     fn describe(d: &mut tree::Describer) -> tree::Form
     where
         Self: 'static,
@@ -1110,7 +1110,7 @@ impl<T: TS, const N: usize> TS for [T; N] {
     type OptionInnerType = Self;
     const SHAPE: u64 = shape_of("array").wrapping_add(N as u64);
 
-    #[cfg(feature = "java")]
+    #[cfg(feature = "described")]
     fn describe(d: &mut tree::Describer) -> tree::Form
     where
         Self: 'static,
@@ -1169,7 +1169,7 @@ impl<K: TS, V: TS, H> TS for HashMap<K, V, H> {
     type OptionInnerType = Self;
     const SHAPE: u64 = shape_of("HashMap");
 
-    #[cfg(feature = "java")]
+    #[cfg(feature = "described")]
     fn describe(d: &mut tree::Describer) -> tree::Form
     where
         Self: 'static,

@@ -24,7 +24,11 @@ calls = [
   "dep:simdutf8",
 ]
 # Kotlin and Java: their generated code and the native methods they call.
-java = ["calls", "dep:jni-sys", "native-boundary-derive/java"]
+java = ["described", "dep:jni-sys", "native-boundary-derive/java"]
+# Blood: its generated code.
+blood = ["described"]
+# What both print from. Enable one of them instead.
+described = ["calls", "native-boundary-derive/described"]
 # Cargo merges features across a build, so neither of these may change a declaration's meaning.
 format = ["types", "dep:dprint-plugin-typescript"]
 no-serde-warnings = ["native-boundary-derive?/no-serde-warnings"]
@@ -107,7 +111,7 @@ required-features = ["calls", "chrono-impl", "serde-json-impl"]
 name = "blood_calls"
 crate-type = ["staticlib"]
 test = true
-required-features = ["calls"]
+required-features = ["blood"]
 
 # A program that starts Java itself.
 [[example]]

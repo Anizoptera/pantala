@@ -1,0 +1,315 @@
+// Every kind of value, there and back. `java/check/check/Client.java` asks the same of the same library.
+namespace client
+
+test "numbers" {
+    provide { bindings.ShapesEntry, bindings.TextSearchEntry, Titles, Ears } {
+        let library = bindings.Shapes.open_library()?
+        defer bindings.Shapes.close_library(move library)
+        for edge in [0.0f64, 0.5, 127.0, 255.0, 256.0, 2147483648.0, 9007199254740992.0, 1e300, 5e-324, 0.1, std.f64.INFINITY] {
+            assert bindings.Shapes.same_number(mut library, edge)? == edge
+            assert bindings.Shapes.same_number(mut library, -edge)? == -edge
+        }
+        let nan = bindings.Shapes.same_number(mut library, std.f64.NAN)?
+        assert nan != nan
+        assert std.f64.to_bits(bindings.Shapes.odd_number(mut library, 3)?) == std.f64.to_bits(-0.0)
+        assert bindings.Shapes.odd_number(mut library, 1)? == std.f64.INFINITY
+        for short in [0.0f32, 0.1f32, -1.5f32, 3.4028235e38f32] {
+            assert bindings.Shapes.same_short(mut library, short)? == short
+        }
+        for whole in [0i64, 1i64, 255i64, 4294967296i64, 9007199254740991i64] {
+            assert bindings.Shapes.same_signed(mut library, whole)? == whole
+            assert bindings.Shapes.same_signed(mut library, -whole)? == -whole
+            assert bindings.Shapes.same_natural(mut library, whole.to_u64())? == whole.to_u64()
+        }
+        // One that crosses alone would be rounded without a word.
+        assert effect(try bindings.Shapes.same_signed(mut library, 9007199254740992)) == .Some(.Nothing)
+        assert effect(try bindings.TextSearch.power_of_two(mut library, 60)) == .Some(.Uncertain)
+        assert bindings.TextSearch.power_of_two(mut library, 52)? == 4503599627370496
+        assert bindings.Shapes.same_byte(mut library, 255)? == 255
+        assert bindings.Shapes.same_truth(mut library, true)?
+        assert !bindings.Shapes.same_truth(mut library, false)?
+        assert bindings.Shapes.add_or_one(mut library, 1, .Some(3))? == 4
+        assert bindings.Shapes.add_or_one(mut library, 1, .None)? == 2
+        assert bindings.Shapes.add_exactly(mut library, 1, 2)? == 3
+        let widest: Vec<i64> = [std.i64.MIN, 0, std.i64.MAX]
+        assert bindings.Shapes.large_numbers(mut library, widest)? == widest
+        let most = digits("18446744073709551615")
+        assert bindings.Shapes.same_id(mut library, most)? == most
+        assert effect(try bindings.Shapes.same_id(mut library, digits("18446744073709551616"))) == .Some(.Nothing)
+        assert effect(try bindings.Shapes.same_id(mut library, digits("no number"))) == .Some(.Nothing)
+        let least = "-170141183460469231731687303715884105728"
+        let account = bindings.Account { id: most.clone(), balances: [digits(least), digits("10")], parent: .None, logins: 7 }
+        let paid = bindings.Shapes.pay(mut library, account, digits("1"))?
+        assert paid.balances == [digits("-170141183460469231731687303715884105727"), digits("11")]
+        let failed = try { let _ = bindings.Shapes.pay(mut library, account, digits("-1"))?; "" } catch {
+            bindings.ShapesPayFailed { value } => value.text.clone(),
+            native_boundary.Failed { reason, .. } => reason.clone(),
+        }
+        assert failed == least
+        for count in [1u64, 5u64, 200u64] {
+            let all = bindings.Shapes.readings(mut library, count)?
+            assert all.len() == count
+            let at: u64 = 0
+            for one in all {
+                if at % 5 == 4 { assert one.exact == 0.1 && one.short == 0.1f32 && one.pair == (0.1, 1u8) }
+                if at % 5 == 2 { assert one.exact == -std.f64.INFINITY && one.short == -std.f32.INFINITY }
+                if at % 5 == 0 { assert one.exact != one.exact }
+                assert one.maybe.is_some() == (at % 2 == 0)
+                at += 1
+            }
+        }
+    }
+}
+
+test "texts" {
+    provide { bindings.ShapesEntry, bindings.TextSearchEntry, Titles, Ears } {
+        let library = bindings.Shapes.open_library()?
+        defer bindings.Shapes.close_library(move library)
+        for text in ["", "\u{0}", "\"\\/\n\r\t\u{1f}\u{7f}", "é\u{2028}\u{feff}😀", "$$?"] {
+            let value = native_boundary.Value.Text(text.clone())
+            assert bindings.Shapes.same_json(mut library, value)? == value
+            let turned = bindings.TextSearch.reverse(mut library, text)?
+            assert bindings.TextSearch.reverse(mut library, turned)? == text
+        }
+        assert bindings.TextSearch.reverse(mut library, "é😀")? == "😀é"
+        // Longer than the memory a reply gets at first.
+        let many = std.bytes.Bytes.new()
+        for _ in 0..100000 { many.push_str("ü") }
+        let many = many.to_str()?
+        assert bindings.TextSearch.reverse(mut library, many)? == many
+        assert bindings.TextSearch.reverse(mut library, "ab")? == "ba"
+        assert bindings.Shapes.upper(mut library, "a")? == "A"
+        assert effect(try bindings.Shapes.upper(mut library, "ab")) == .Some(.Nothing)
+        assert bindings.Shapes.join(mut library, ["a", "b"], ", ")? == "a, b"
+        assert bindings.Shapes.join_path(mut library, "a", "b")?.starts_with("a")
+    }
+}
+
+test "arrays" {
+    provide { bindings.ShapesEntry, bindings.TextSearchEntry, Titles, Ears } {
+        let library = bindings.Shapes.open_library()?
+        defer bindings.Shapes.close_library(move library)
+        assert bindings.TextSearch.mask(mut library, 255, [1u8, 254u8])? == [254u8, 1u8]
+        assert bindings.TextSearch.mask(mut library, 1, [])?.is_empty()
+        let scaled = bindings.TextSearch.scale(mut library, [1.0, std.f64.NAN, -0.0], 2.0)?
+        assert scaled[0] == 2.0 && scaled[1] != scaled[1] && std.f64.to_bits(scaled[2]) == std.f64.to_bits(-0.0)
+        assert bindings.TextSearch.dot(mut library, [1.0, 2.0], [3.0, 4.0])? == 11.0
+        // Rust answers -1 for a number an i32 cannot hold, and adds one to each.
+        assert bindings.TextSearch.shift(mut library, [-32768i16, 0i16], 1, [1u32, 4294967295u32])? == [-32767i32, 1i32, 2i32, 0i32]
+        assert bindings.Shapes.small_numbers(mut library, [-128i8, 127i8], [300u16])? == [-128i16, 127i16, 300i16]
+        assert bindings.TextSearch.running_total(mut library, [0.5f32, 2.0f32])? == [0.5f32, 2.5f32]
+        let large: Vec<u8> = Vec.filled(3000000, 0)
+        let sum: u32 = 0
+        for at in 0..large.len() { large[at] = (at * 7 % 251).to_u8(); sum += large[at].to_u32() }
+        assert bindings.TextSearch.checksum(mut library, large)? == sum
+        let masked = bindings.TextSearch.mask(mut library, 255, large)?
+        assert masked.len() == large.len()
+        for at in 0..large.len() { assert masked[at] == 255 - large[at] }
+    }
+}
+
+fn field(name: str, move value: native_boundary.Value) -> native_boundary.Field {
+    native_boundary.Field { name: name.clone(), value: move value }
+}
+
+/// The JSON library in this service sorts the names of a record.
+fn alike(one: native_boundary.Value, other: native_boundary.Value) -> bool {
+    if one is .List(all) {
+        let .List(others) = other else { return false }
+        if all.len() != others.len() { return false }
+        for at in 0..all.len() { if !alike(all[at], others[at]) { return false } }
+        return true
+    }
+    if one is .Record(fields) {
+        let .Record(others) = other else { return false }
+        if fields.len() != others.len() { return false }
+        for field in fields {
+            let found = false
+            for second in others { if second.name == field.name { found = alike(field.value, second.value) } }
+            if !found { return false }
+        }
+        return true
+    }
+    one == other
+}
+fn finite(value: native_boundary.Value) -> bool {
+    match value {
+        .Real(real) => real - real == 0.0,
+        .List(all) => { for one in all { if !finite(one) { return false } }; true },
+        .Record(fields) => { for one in fields { if !finite(one.value) { return false } }; true },
+        _ => true,
+    }
+}
+
+test "json" {
+    provide { bindings.ShapesEntry, bindings.TextSearchEntry, Titles, Ears } {
+        let library = bindings.Shapes.open_library()?
+        defer bindings.Shapes.close_library(move library)
+        let deep = native_boundary.Value.Record([
+            field("", .Record([])),
+            field("a", .List([.Whole(1), .Text("b"), .Nothing, .Truth(true), .Record([field("c", .Real(0.5))])])),
+            field("b", .List([])),
+        ])
+        let all: Vec<native_boundary.Value> = [
+            deep.clone(), .Nothing, .Truth(false), .Whole(0), .Whole(-1), .Whole(std.i64.MIN),
+            .Digits("9223372036854775808"), .Real(1.5), .Real(1e300), .Text(""), .List([.List([])]),
+            .List([deep.clone(), deep.clone()]),
+        ]
+        for value in all {
+            assert bindings.Shapes.same_json(mut library, value)? == value
+            assert bindings.Shapes.same_beside(mut library, value, [1u8])? == value
+            assert bindings.Shapes.same_later(mut library, value)? == value
+            assert bindings.Shapes.ask_json(mut library, { _ => value.clone() })? == value
+            assert bindings.Shapes.ask_json_later(mut library, { _ => value.clone() })? == value
+        }
+        assert effect(try bindings.Shapes.same_json(mut library, .Real(std.f64.NAN))) == .Some(.Nothing)
+        // Rust draws values of any form. Each has to come back as it left, or it holds a number that
+        // JSON has no word for.
+        let returned: u32 = 0
+        for seed in 0u32..100u32 {
+            for value in bindings.TextSearch.list_anything(mut library, seed, 40)? {
+                let back = try bindings.Shapes.same_json(mut library, value)
+                if back is .Ok(back) { assert alike(back, value); returned += 1 } else { assert !finite(value) }
+            }
+        }
+        assert returned > 2000
+        // As JavaScript reads the same text.
+        let odd = bindings.Shapes.send_json(mut library, "[\"\\ud800\", \"\\ud83d\\ude00\\n\", 1e999]")?
+        assert odd == .List([.Text("\u{fffd}"), .Text("😀\n"), .Real(std.f64.INFINITY)])
+        let nested: native_boundary.Value = .Nothing
+        for _ in 0..100 { nested = .Record([field("a", move nested)]) }
+        assert bindings.Shapes.deep_json(mut library, 100)? == nested
+        // Either side would end the whole program where its stack ends.
+        assert effect(try bindings.Shapes.nested(mut library, 1000000)) == .Some(.Uncertain)
+        assert effect(try bindings.Shapes.nested_later(mut library, 1000000)) == .Some(.Uncertain)
+        assert effect(try bindings.Shapes.nested(mut library, 501)) == .Some(.Uncertain)
+        assert bindings.Shapes.nested(mut library, 1)? == bindings.Nested { a: .Some(Box.new(bindings.Nested { a: .None })) }
+    }
+}
+
+test "forms" {
+    provide { bindings.ShapesEntry, bindings.EveryFormEntry, bindings.StrangeNamesEntry, bindings.TextSearchEntry, Titles, Ears, Same } {
+        let library = bindings.Shapes.open_library()?
+        defer bindings.Shapes.close_library(move library)
+        // Rust compares what comes back with what it sent.
+        let all = bindings.EveryForm.all_forms(mut library)?
+        assert bindings.EveryForm.is_all_forms(mut library, all)?
+        assert bindings.EveryForm.are_all_forms(mut library, [all.clone(), all.clone()])?
+        assert bindings.EveryForm.all_forms(mut library)? == all
+        assert all.weights == [bindings.Weight.Light, bindings.Weight.Heavy]
+        assert all.tags.is_none()
+        assert all.ticked[0].corner == bindings.Corner { x: 2.0, y: .Some(3.0) }
+        assert all.ticked[0].more.len() == 2
+        assert all.outlines[4] == .Other("else")
+        let changed = all.clone()
+        changed.short = 0.2f32
+        assert !bindings.EveryForm.is_all_forms(mut library, changed)?
+        for value in all.strange { assert bindings.StrangeNames.delete(mut library, 1, value)? == value }
+        let toy = bindings.EveryForm.toy(mut library, "name")?
+        defer toy.close(mut library)
+        assert toy.to_string(mut library)? == "name"
+        assert toy.get_class(mut library, { _, one => one + 1 }, { _ => 3u8 })? == 5
+
+        for occasion in [bindings.Occasion.Hello, .Greeting { name: "a" }, .Optional { name: .None }, .Birthday { name: "b", age: 3 }] {
+            assert bindings.Shapes.same_occasion(mut library, occasion)? == occasion
+        }
+        let places: Vec<bindings.Place> = [.Nowhere, .Point(1, 2)]
+        assert bindings.Shapes.same_places(mut library, places)? == places
+        let areas: Vec<bindings.Area> = [.Round { radius: 0.5 }, .Flat { width: 1, height: 255 }, .Round { radius: 1.0 }]
+        assert bindings.Shapes.same_areas(mut library, areas)? == areas
+        let mixed: Vec<bindings.TextOrNumber> = [.Number(1), .Text("1"), .Truth(true), .Inside { v: Box.new(bindings.TextOrNumber.Number(2)) }]
+        assert bindings.Shapes.same_mixed(mut library, mixed)? == mixed
+        assert bindings.Shapes.which(mut library, .First { foo: 1 })? == "A"
+        assert bindings.Shapes.which(mut library, .Second { bar: 1 })? == "B"
+        assert bindings.Shapes.next_step(mut library, .Whole(2))? == .Whole(6)
+        assert effect(try bindings.Shapes.next_step(mut library, .Whole(3))) == .Some(.Nothing)
+        let names = bindings.Shapes.same_odd_names(mut library, bindings.OddNamesInput { vite_import_glob: true, virtual: "\u{0}", where: .None })?
+        assert names.virtual == "\u{0}" && names.where == 2
+        let first = bindings.Labelled { first: "a", second: 1, third: .None }
+        let second = bindings.Labelled { first: "b", second: 2, third: .Some(bindings.Merge { merge: true }) }
+        let merged = bindings.Shapes.merge_labelled(mut library, first, second)?
+        assert merged.first == "ab" && merged.second == 3
+        assert bindings.Shapes.add_tuple(mut library, (1u32, "x", 3u8))? == 4
+        assert bindings.Shapes.gradient(mut library, bindings.Line { from: (0.0f32, 0.0f32), to: (0.0f32, 0.0f32) })?.is_none()
+        assert bindings.Shapes.gradient(mut library, bindings.Line { from: (0.0f32, 0.0f32), to: (1.0f32, 2.0f32) })? == .Some(2.0f32)
+        assert bindings.Shapes.total(mut library, .Add([.Value(1), .Add([.Value(5)])]))? == 6
+        let keys: Map<i32, bool> = Map.new()
+        keys.insert(-1, true)
+        assert bindings.Shapes.number_keys(mut library, keys)?.lookup(-1) == .Some(true)
+        let counts: Map<str, u32> = Map.new()
+        counts.insert("a", 1)
+        counts.insert("", 2)
+        let back = bindings.Shapes.same_map(mut library, counts)?
+        assert back.len() == 2 && back.lookup("") == .Some(2u32) && back.lookup("a") == .Some(1u32)
+        assert bindings.Shapes.same_set(mut library, ["b", "a", "b"])? == ["a", "b"]
+        assert bindings.Shapes.half_empty(mut library, .Some([.Some(1.0), .None]))? == 1
+        assert bindings.Shapes.half_empty(mut library, .None)? == 0
+        assert bindings.Shapes.nested_numbers(mut library)? == [[[1u32]], [[1u32]]]
+        assert bindings.TextSearch.last_word(mut library, [], .None)?.is_none()
+        let page = bindings.TextSearch.find_lines(mut library, bindings.QueryInput { search_for: "b", limit: .None }, "ab\nc\nb")?
+        assert page.lines == ["ab", "b"] && page.query.text == "b"
+        assert bindings.TextSearch.request(mut library, [1u8], "b", 2, .None, [3u32], 0.5, true)? == "[1] b 2 None [3] 0.5 true"
+    }
+}
+
+test "rows" {
+    provide { bindings.ShapesEntry, bindings.TextSearchEntry, Titles, Ears } {
+        let library = bindings.Shapes.open_library()?
+        defer bindings.Shapes.close_library(move library)
+        for count in [1u32, 3u32, 300u32] {
+            for change in [Option<bindings.RowChange>.None, .Some(.NoNote), .Some(.Ratio), .Some(.Nested), .Some(.NotFinite)] {
+                let rows = bindings.TextSearch.list_rows(mut library, count, change)?
+                assert rows.len() == count.to_u64()
+                let id: u64 = 0
+                for row in rows {
+                    let last = id + 1 == count.to_u64()
+                    assert row.id == id && row.name == "\u{feff}näme \"$id\" 😀"
+                    if last && change == .Some(.NotFinite) { assert row.score != row.score }
+                    else { assert row.score == id.to_f64() / 3.0 - 1.0 }
+                    assert row.is_new == (id % 2 == 0)
+                    assert row.level == (if id % 5 == 0 { bindings.Level.VeryHigh } else { bindings.Level.Low })
+                    assert row.parent == (if id < 3 { Option.None } else { Option.Some(3 - id.to_i32()) })
+                    assert row.note.is_none() == (last && change == .Some(.NoNote))
+                    assert row.nothing.is_none()
+                    assert row.more.is_some() == (last && change == .Some(.Nested))
+                    assert row.ratio == (if last && change == .Some(.Ratio) { Option.Some(0.1f32) } else { Option.None })
+                    id += 1
+                }
+            }
+        }
+        let groups = bindings.TextSearch.list_groups(mut library, 200)?
+        let id: u64 = 0
+        for group in groups {
+            assert group.title == "gröup $id" && group.members.len() == id % 4 && group.corner[0] == id.to_f64()
+            for member in group.members {
+                let n = member.tags.len()
+                assert member.spot.is_none() == (n == 1) && member.best.is_some() == (n == 2)
+            }
+            id += 1
+        }
+        for count in [0u32, 1u32, 300u32, 20000u32] {
+            let samples = bindings.Shapes.samples(mut library, count)?
+            assert samples.len() == count.to_u64()
+            let id: u32 = 0
+            for sample in samples {
+                assert sample.id == id.to_i64() * 1048576 && sample.small == -1 && sample.natural == 4294967295 - id
+                assert sample.exact == id.to_f64() / 3.0 && sample.short == 0.1f32 && sample.held == (id % 2 == 0)
+                id += 1
+            }
+            assert bindings.Shapes.same_samples(mut library, samples)? == samples
+        }
+        let links: u32 = 0
+        let link = bindings.TextSearch.chain(mut library, 100)?
+        while move link is .Some(one) {
+            links += 1
+            let bindings.Link { next } = move one
+            link = match move next { .Some(inside) => .Some(inside.take()), .None => .None }
+        }
+        assert links == 100
+        assert bindings.TextSearch.read_page(mut library, 0)?.is_none()
+        assert bindings.TextSearch.stored_spots(mut library, 3)?[2] == bindings.Spot { x: 1.5, seen: true }
+        assert bindings.TextSearch.list_rows_later(mut library, 400)?.len() == 400
+        let words = bindings.TextSearch.list_words(mut library, 400)?
+        assert words[399].is_none() && words[398] == .Some("wörd😀398")
+    }
+}

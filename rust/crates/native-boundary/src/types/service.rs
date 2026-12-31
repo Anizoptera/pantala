@@ -42,7 +42,7 @@ pub struct Method {
 
 impl Method {
     /// Every value of a call.
-    #[cfg(feature = "java")]
+    #[cfg(feature = "described")]
     pub(super) fn shapes(&self) -> impl Iterator<Item = Shape> {
         let arguments = self.arguments.iter().map(|(_, shape, _)| *shape);
         arguments.chain([self.value]).chain(self.error)
@@ -229,16 +229,20 @@ impl Service {
 
         let text = export::format_source(&path, self.print(&into, &from, &imports, &interfaces)?)?;
         export::publish(rendered, vec![(path, text)])?;
-        #[cfg(feature = "java")]
+        #[cfg(feature = "described")]
         super::classes::export(self)?;
         // Passing without a word would leave the author looking for the classes.
-        #[cfg(not(feature = "java"))]
-        for variable in ["NATIVE_BOUNDARY_JAVA", "NATIVE_BOUNDARY_KOTLIN"] {
+        #[cfg(not(feature = "described"))]
+        for (variable, feature) in [
+            ("NATIVE_BOUNDARY_JAVA", "java"),
+            ("NATIVE_BOUNDARY_KOTLIN", "java"),
+            ("NATIVE_BOUNDARY_BLOOD", "blood"),
+        ] {
             if std::env::var_os(variable).is_some() {
                 return Err(ExportError::UnknownShape {
                     ty: self.name,
                     reasons: vec![format!(
-                        "`{variable}` asks for classes. Enable the feature `java` of native-boundary"
+                        "`{variable}` asks for generated code. Enable the feature `{feature}` of native-boundary"
                     )],
                 });
             }

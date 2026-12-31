@@ -78,6 +78,25 @@ pub mod jobs {
         Ok(sum)
     }
 
+    static GIVEN_UP: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+    pub fn give_up() {
+        GIVEN_UP.notify_one();
+    }
+
+    /// Whether it was answered before somebody gave up. Then it ends while its question is open.
+    pub async fn ask_until_given_up(ask: Callback<(), ()>) -> bool {
+        let mut given_up = std::pin::pin!(GIVEN_UP.notified());
+        let mut asked = std::pin::pin!(ask.request(()));
+        std::future::poll_fn(|context| {
+            if given_up.as_mut().poll(context).is_ready() {
+                return std::task::Poll::Ready(false);
+            }
+            asked.as_mut().poll(context).map(|answer| answer.is_ok())
+        })
+        .await
+    }
+
     /// Says that it started, because one cancelled before that gives no answer.
     pub async fn wait(started: Callback<(), ()>, stopped: Cancellation) -> bool {
         let heard = started.request(()).await.is_ok();

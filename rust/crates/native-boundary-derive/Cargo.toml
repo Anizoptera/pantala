@@ -12,6 +12,8 @@ proc-macro = true
 
 [features]
 # Describe each type as data as well. JavaScript needs no such description.
+described = []
+# Declare Java classes that Rust calls.
 java = []
 no-serde-warnings = []
 

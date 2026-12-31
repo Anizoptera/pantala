@@ -9,11 +9,33 @@ import { buildExample } from "./cargo-example";
 import { together } from "./together";
 
 // Rust and Blood call each other without JavaScript in between. One program for each direction does
-// every job of docs/other-languages.md, and ends at the first one that fails.
+// every job of docs/other-languages.md, and ends at the first one that fails. A second client asks
+// everything of the service that the other languages call.
 await requireCompiler();
 const dir = await mkdtemp(join(tmpdir(), "native-boundary-blood-"));
 const env = { ...process.env, XDG_CACHE_HOME: join(dir, "cache"), TS_RS_EXPORT_DIR: dir };
 const cargo = ["--locked", "-p", "native-boundary", "--features", "calls"];
+
+/** A workspace with one of our packages, what an example generates for it, and that example to link. */
+async function workspace(name: string, source: string, example: string, features: string) {
+  const root = join(dir, name);
+  const linked = join(root, name, "vendor/lib");
+  await cp(source, join(root, name), { recursive: true });
+  await mkdir(linked, { recursive: true });
+  const options = ["--locked", "-p", "native-boundary", "--features", features];
+  await $`cargo test ${options} --example ${example}`
+    .cwd("rust")
+    .env({ ...env, NATIVE_BOUNDARY_BLOOD: root, TS_RS_EXPORT_DIR: join(dir, `${name}-ts`) })
+    .quiet();
+  const library = ["--crate-type", "staticlib"];
+  await buildExample(example, join(linked, `lib${example}.a`), [...options, ...library]);
+  const members = `Workspace { members: ["${name}", "bindings", "native_boundary"] }\n`;
+  await Bun.write(join(root, "workspace.blood"), members);
+  return root;
+}
+
+const blood = (root: string, ...args: string[]) =>
+  $`blood ${args}`.cwd(root).env(env).quiet().nothrow();
 
 /** Both programs take under a second. One that hangs is killed and named. */
 async function run(program: string, ...args: string[]) {
@@ -24,34 +46,34 @@ async function run(program: string, ...args: string[]) {
 }
 
 async function bloodCallsRust() {
-  await cp("scripts/blood-program", join(dir, "program"), { recursive: true });
-  await mkdir(join(dir, "program/vendor/lib"), { recursive: true });
-  await $`cargo test ${cargo} --example blood_calls`.cwd("rust").env(env).quiet();
-  await buildExample("blood_calls", join(dir, "program/vendor/lib/libblood_calls.a"), cargo);
-  const { jobs } = await import(join(dir, "jobs.ts"));
-  const source = await Bun.file("scripts/blood-program/program.blood").text();
-  const build = async (symbol: string, name: string) => {
-    await Bun.write(join(dir, "program/program.blood"), source.replace("JOBS_SYMBOL", symbol));
-    return $`blood build program.main -o ${name}`
-      .cwd(join(dir, "program"))
-      .env(env)
-      .quiet()
-      .nothrow();
-  };
-  const built = await build(jobs.symbol, "program");
+  const root = await workspace("program", "scripts/blood-program", "blood_calls", "blood");
+  const program = join(root, "program.out");
+  const built = await blood(root, "build", "program.main", "-o", program);
   assert(!built.exitCode, built.stderr.toString());
-  const program = join(dir, "program/program");
   const all = await run(program);
   assert(!all.code, all.said);
   // A plain C function cannot say that it failed, so both of these end the program.
   assert((await run(program, "panic")).code, "A panic came back as an answer.");
   assert((await run(program, "crash")).code, "Rust went on after a crash in Blood.");
   // The name of the entry holds the fingerprint of every signature.
-  const other = await build(
-    jobs.symbol.replace(/.$/, (last: string) => (last === "0" ? "1" : "0")),
-    "other",
+  const bindings = join(root, "bindings/Jobs.blood");
+  const generated = await Bun.file(bindings).text();
+  const renamed = generated.replace(
+    /(nb_jobs_\w*)(\w)"/,
+    (_, start, last) => `${start}${last === "0" ? "1" : "0"}"`,
   );
+  assert.notEqual(renamed, generated);
+  await Bun.write(bindings, renamed);
+  const other = await blood(root, "build", "program.main", "-o", join(root, "other.out"));
   assert(other.exitCode && /nb_jobs_/.test(other.stderr.toString()), "Another build was linked.");
+}
+
+/** The jobs that the Java client does, against the same library. Each test has a process of its own. */
+async function clientOfService() {
+  const features = "blood,chrono-impl,serde-json-impl";
+  const root = await workspace("client", "scripts/blood-client", "service", features);
+  const client = await blood(root, "test", "client", "native_boundary");
+  assert(!client.exitCode, client.stdout.toString() + client.stderr.toString());
 }
 
 async function rustCallsBlood() {
@@ -68,7 +90,7 @@ async function rustCallsBlood() {
 }
 
 try {
-  await together([bloodCallsRust(), rustCallsBlood()]);
+  await together([bloodCallsRust(), clientOfService(), rustCallsBlood()]);
 } finally {
   await rm(dir, { recursive: true, force: true });
 }

@@ -1,5 +1,5 @@
-//! Turns a service and its types into classes. Kotlin and Java print the same ones, each in its own
-//! words.
+//! Turns a service and its types into classes. Kotlin, Java and Blood print the same ones, each in its
+//! own words.
 
 use std::{
     any::TypeId,
@@ -16,6 +16,7 @@ use super::{
     tree::{Body, Content, Describer, Field, Form, Tagging, Variant},
 };
 
+mod blood;
 mod interface;
 mod java;
 mod kotlin;
@@ -763,7 +764,12 @@ impl Written {
         let end = if extension == "java" { ";" } else { "" };
         // A list whose items start on lines of their own.
         let text = text.replace(", \n", ",\n");
-        let text = format!("{note}package {}{end}\n\n{text}", self.package);
+        let word = if extension == "blood" {
+            "namespace"
+        } else {
+            "package"
+        };
+        let text = format!("{note}{word} {}{end}\n\n{text}", self.package);
         self.files
             .push((self.folder.join(format!("{name}.{extension}")), text));
     }
@@ -777,8 +783,17 @@ pub(super) fn export(service: &Service) -> Result<(), ExportError> {
     for (variable, extension) in [
         ("NATIVE_BOUNDARY_JAVA", "java"),
         ("NATIVE_BOUNDARY_KOTLIN", "kt"),
+        ("NATIVE_BOUNDARY_BLOOD", "blood"),
     ] {
         if let Some(root) = folder(variable) {
+            if extension != "blood" && !cfg!(feature = "java") {
+                return Err(ExportError::UnknownShape {
+                    ty: service.name,
+                    reasons: vec![format!(
+                        "`{variable}` asks for classes that call native methods. Enable the feature `java` of native-boundary"
+                    )],
+                });
+            }
             print(service, &absolute(root)?, &package, extension)?;
         }
     }
@@ -847,7 +862,7 @@ fn print(
     }
     for class in classes.found.values() {
         for (name, kinds) in class.constructors() {
-            if !fits(&kinds, extension == "kt") {
+            if extension != "blood" && !fits(&kinds, extension == "kt") {
                 classes.problems.insert(format!(
                     "`{name}` has more fields than a class of Java can take. Move some of them into a record of their own"
                 ));
@@ -867,6 +882,13 @@ fn print(
             .fold(root.to_owned(), |path, part| path.join(part)),
         files: Vec::new(),
     };
+    if extension == "blood" {
+        written.folder = root.join(package);
+        blood::print(service, &functions, &classes.found, &mut written);
+        written.files.extend(blood::packages(root, package));
+        claim(service.name, &written.files)?;
+        return write_files(&written.files);
+    }
     let entry = format!("s{}", service.java);
     let native = root.join("nativeboundary");
     remove_old_entries(&native, service.name, &entry);
