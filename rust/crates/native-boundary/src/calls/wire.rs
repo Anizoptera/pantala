@@ -25,7 +25,7 @@ numbers! {
     /// cannot protect a caller here: Rust writes both the library and the table, so they agree even
     /// beside an older npm package or jar. The library therefore says its number when it is opened,
     /// and the runtime expects its own.
-    PROTOCOL: u32 = 18;
+    PROTOCOL: u32 = 19;
 
     /// The low bits of the first argument name a function or one of the requests below. The rest name
     /// the port, or zero for a call that needs none.
@@ -65,8 +65,12 @@ numbers! {
     STACK: u32 = 0xff4;
     /// Request: run a function that is not `async` on a thread of its own, for a caller that no
     /// function pointer can reach. Its number in four bytes and then its request. The answer and every
-    /// question it asks meanwhile come as events. Every number from here up is a request.
+    /// question it asks meanwhile come as events.
     ASIDE: u32 = 0xff3;
+    /// Request to a library that is its own Node-API addon: run the function that came with it, on this
+    /// thread, whenever events wait. Asked again without one, a length of one keeps the program alive
+    /// for that and zero no longer does. Every number from here up is a request.
+    LISTEN: u32 = 0xff2;
 
     /// Outcome, in the two low bits of the returned number: the `Err` the function returned. Zero is
     /// its value.
@@ -262,7 +266,7 @@ mod tests {
         });
         assert_eq!(
             (PROTOCOL, sum),
-            (18, 1_012_274_797_917_712_574),
+            (19, 8_165_543_288_166_783_515),
             "The bytes on the wire changed. Raise PROTOCOL, then record both numbers here"
         );
     }

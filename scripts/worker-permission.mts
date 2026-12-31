@@ -26,6 +26,12 @@ if (!process.permission.has("worker")) {
     assert.match(String(result.error.causes[0]), /worker/i);
   }
   assert.equal(entries, 0);
+  const own = cachedBinding(addonCalls(file, wordTools))();
+  assert(own.ok, "The library as its own addon must not ask for a worker");
+  assert.deepEqual(await Promise.all(["a bb", "c"].map((text) => own.value.longestWord(text))), [
+    "bb",
+    "c",
+  ]);
   for (const binding of [nativeCalls(file, labels), addonCalls(addon, "callTextSearch", labels)]) {
     const opened = cachedBinding(binding)();
     assert(opened.ok, "A synchronous handle must work without worker access");

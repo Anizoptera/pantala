@@ -54,6 +54,12 @@ const routes = { native: "FFI", addon: "Node-API", own: "Node-API", wasm: "Wasm"
 /** Node warns about its FFI, so an addon goes first there. Nothing in this table needs a callback at once. */
 const order: Way[] = node ? ["addon", "own", "native", "wasm"] : ["native", "own", "addon", "wasm"];
 
+/** Whether the launch forbids or lacks a build. Node.js needs a worker to hear from all but its own addon. */
+function passedOver(build: Way, withheld: readonly string[]) {
+  if (withheld.includes(routes[build])) return true;
+  return withheld.includes("worker") && (build === "native" || build === "addon");
+}
+
 function offered(files: Files, state: Record<Build, State>): ServiceBuilds {
   const path = (build: Build) => {
     const good = files[build];
@@ -93,7 +99,7 @@ async function checkEveryCombination(files: Files, withheld: readonly string[]) 
         // What the launch withholds is passed over, whatever lies at its path.
         const ends = there.findIndex(
           (build) =>
-            build === "wasm" || (state[build] !== "missing" && !withheld.includes(routes[build])),
+            build === "wasm" || (state[build] !== "missing" && !passedOver(build, withheld)),
         );
         const last = there[ends];
         const opened = await openService(offerBuilds(wordTools, offered(files, state)));
@@ -186,7 +192,7 @@ function checkEveryChange(files: Files, seed: number) {
 const forwarded = (path: string) => addonCalls(path, "callTextSearch", wordTools);
 type Replaceable = [file: string, bind: (path: string) => Binding<WordTools>];
 
-/** `withheld` names the routes that the command which started this host forbids or lacks. */
+/** `withheld` names the routes that the command which started this host forbids or lacks, or `worker`. */
 export async function checkEveryChoice(
   native: string,
   wasm: string,

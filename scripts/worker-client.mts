@@ -2,13 +2,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { isMainThread, parentPort, Worker } from "node:worker_threads";
-import {
-  addonCalls,
-  joinCalls,
-  nativeCalls,
-  offerBuilds,
-  openService,
-} from "native-boundary/binding";
+import { addonCalls, joinCalls, nativeCalls, openService } from "native-boundary/binding";
 import { until } from "./until.mts";
 // @ts-ignore The import exists only there.
 import { fewPlaces } from "./fewPlaces.ts";
@@ -43,7 +37,7 @@ const opened = await openService(
   route === "FFI"
     ? nativeCalls(file, both)
     : direct
-      ? offerBuilds(both, { native: file })
+      ? addonCalls(file, both)
       : addonCalls(file, "callTextSearch", both),
 );
 if (!opened.ok) throw new AggregateError(opened.error.causes, opened.error.message);
@@ -80,6 +74,8 @@ if (job === "own") {
   assert(document.ok);
   Reflect.set(globalThis, "held", document);
   await until("the worker computes", () => places.inside() > 0);
+  // Packages that load native files ask Node.js for this, and it stops every thread this one started.
+  if (!("Bun" in globalThis) && !("Deno" in globalThis)) process.report.getReport();
   parentPort!.postMessage("ready", []);
   // The parent terminates this worker while it still owns the document.
   await once(parentPort!, "message");

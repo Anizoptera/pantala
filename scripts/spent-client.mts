@@ -5,13 +5,7 @@
 // them must be right, every promise must settle, and closing must leave nothing in Rust.
 import { strict as assert } from "node:assert";
 import { readFile } from "node:fs/promises";
-import {
-  addonCalls,
-  nativeCalls,
-  offerBuilds,
-  openService,
-  wasmCalls,
-} from "native-boundary/binding";
+import { addonCalls, nativeCalls, openService, wasmCalls } from "native-boundary/binding";
 import type { CallTable } from "native-boundary/binding";
 // @ts-ignore The import exists only there.
 import { lifeCycles } from "./lifeCycles.ts";
@@ -34,10 +28,11 @@ async function open<Service extends object>(table: CallTable<Service>) {
       : route === "Node-API"
         ? addonCalls(file!, "callTextSearch", table)
         : route === "own addon"
-          ? offerBuilds(table, { native: file })
+          ? addonCalls(file!, table)
           : nativeCalls(file!, table),
   );
   assert(opened.ok);
+  assert.equal(opened.route, route === "own addon" ? "Node-API" : route);
   return opened.value;
 }
 

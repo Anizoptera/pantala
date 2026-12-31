@@ -14,13 +14,15 @@ use std::{
 
 use super::{
     loaded, names_code, port,
-    wire::{CALL_BITS, CLOSE_PORT, CONNECT},
+    wire::{CALL_BITS, CLOSE_PORT, CONNECT, LISTEN},
 };
 
 type Env = *mut c_void;
 type Value = *mut c_void;
 type CallInfo = *mut c_void;
 type Kept = *mut c_void;
+type Ringing = *mut c_void;
+type Finalizer = unsafe extern "C" fn(Env, *mut c_void, *mut c_void);
 type Status = c_int;
 type Function = unsafe extern "C" fn(Env, CallInfo) -> Value;
 /// The one signature of every exported module.
@@ -29,6 +31,10 @@ type Entry = unsafe extern "C" fn(u32, *const u8, u32, *mut u8, u32) -> f64;
 const OK: Status = 0;
 /// The number Node-API gives a `Uint8Array`.
 const BYTES: c_int = 1;
+/// A function that no other thread may call any more.
+const CLOSING: Status = 16;
+/// Drop what still waits to be called.
+const ABORT: c_int = 1;
 
 macro_rules! host {
     ($($name:ident: fn($($argument:ty),*);)*) => {
@@ -55,6 +61,9 @@ host! {
     napi_create_double: fn(Env, f64, *mut Value);
     napi_create_function: fn(Env, *const c_char, usize, Function, *mut c_void, *mut Value);
     napi_create_reference: fn(Env, Value, u32, *mut Kept);
+    napi_create_string_utf8: fn(Env, *const c_char, usize, *mut Value);
+    napi_create_threadsafe_function: fn(Env, Value, Value, Value, usize, usize, *mut c_void, Option<Finalizer>, *mut c_void, *mut c_void, *mut Ringing);
+    napi_call_threadsafe_function: fn(Ringing, *mut c_void, c_int);
     napi_create_uint32: fn(Env, u32, *mut Value);
     napi_delete_reference: fn(Env, Kept);
     napi_get_and_clear_last_exception: fn(Env, *mut Value);
@@ -66,6 +75,9 @@ host! {
     napi_get_undefined: fn(Env, *mut Value);
     napi_get_value_uint32: fn(Env, Value, *mut u32);
     napi_open_handle_scope: fn(Env, *mut *mut c_void);
+    napi_ref_threadsafe_function: fn(Env, Ringing);
+    napi_release_threadsafe_function: fn(Ringing, c_int);
+    napi_unref_threadsafe_function: fn(Env, Ringing);
     napi_set_named_property: fn(Env, Value, *const c_char, Value);
 }
 
@@ -249,6 +261,89 @@ unsafe fn connect(host: &Host, env: Env, id: u32, lent: Value) -> Option<()> {
     Some(())
 }
 
+/// A function of the caller that any thread can have called on its own. Node-API ends it with the
+/// thread it belongs to, and counts who may still use it.
+pub(super) struct Listener {
+    host: &'static Host,
+    function: Ringing,
+}
+
+// SAFETY: Node-API made it for other threads.
+unsafe impl Send for Listener {}
+
+impl Listener {
+    /// Returns whether it can ring again.
+    pub(super) fn ring(&self) -> bool {
+        // SAFETY: it lives as long as this value. Nothing goes with the call, and a queue without a
+        // limit never blocks.
+        unsafe {
+            (self.host.napi_call_threadsafe_function)(self.function, null_mut(), 0) != CLOSING
+        }
+    }
+}
+
+impl Drop for Listener {
+    fn drop(&mut self) {
+        // SAFETY: this was its only user. Where the thread already ends, the host refuses.
+        unsafe { (self.host.napi_release_threadsafe_function)(self.function, ABORT) };
+    }
+}
+
+/// Runs on the listening thread before the host frees the function.
+unsafe extern "C" fn stop_listening(_: Env, id: *mut c_void, _: *mut c_void) {
+    if let Some(port) = port::find(id.addr() as u32) {
+        port.stop_listening();
+    }
+}
+
+/// Listens with `lent`, or says whether the one that listens keeps the program alive.
+///
+/// # Safety
+/// `env` must be live and `lent` an argument of the running call.
+unsafe fn listen(host: &'static Host, env: Env, id: u32, busy: bool, lent: Value) -> Option<()> {
+    let port = port::find(id)?;
+    let known = port.with_listener(|listener| {
+        let keep = if busy {
+            host.napi_ref_threadsafe_function
+        } else {
+            host.napi_unref_threadsafe_function
+        };
+        // SAFETY: `env` is the one it was made in, because a port belongs to one thread.
+        unsafe { keep(env, listener.function) }
+    });
+    if known.is_some() {
+        return Some(());
+    }
+    let (mut name, mut function) = (null_mut(), null_mut());
+    // SAFETY: the host writes both and refuses what is no function. The number stands for an address
+    // that nobody follows.
+    let status = unsafe {
+        (host.napi_create_string_utf8)(env, c"native-boundary".as_ptr(), 15, &raw mut name);
+        (host.napi_create_threadsafe_function)(
+            env,
+            lent,
+            null_mut(),
+            name,
+            0,
+            1,
+            std::ptr::without_provenance_mut(id as usize),
+            Some(stop_listening),
+            null_mut(),
+            null_mut(),
+            &raw mut function,
+        )
+    };
+    if status != OK {
+        return None;
+    }
+    if !busy {
+        // SAFETY: just made here.
+        unsafe { (host.napi_unref_threadsafe_function)(env, function) };
+    }
+    port.listen(Listener { host, function });
+    Some(())
+}
+
 /// Runs a function of the caller now. It leaves its answer through a call of its own, and without one
 /// Rust takes it as failed.
 pub(super) fn invoke(id: u32, slot: u32, length: u32) {
@@ -280,7 +375,7 @@ pub(super) fn invoke(id: u32, slot: u32, length: u32) {
 
 /// # Safety
 /// As for `call`.
-unsafe fn enter(host: &Host, env: Env, info: CallInfo) -> Option<f64> {
+unsafe fn enter(host: &'static Host, env: Env, info: CallInfo) -> Option<f64> {
     // SAFETY: passed on.
     let ([call, request, length, reply, capacity, lent], entry) =
         unsafe { given::<6>(host, env, info) }?;
@@ -318,6 +413,10 @@ unsafe fn enter(host: &Host, env: Env, info: CallInfo) -> Option<f64> {
     if operation == CONNECT {
         // SAFETY: both belong to the running call.
         return unsafe { connect(host, env, id, lent) }.map(|()| 0.0);
+    }
+    if operation == LISTEN {
+        // SAFETY: as above.
+        return unsafe { listen(host, env, id, length == 1, lent) }.map(|()| 0.0);
     }
     let ((request, given), (reply, room)) = (bytes(request)?, bytes(reply)?);
     if given < length as usize || room < capacity as usize {

@@ -106,10 +106,32 @@ pub struct Port {
     home: Option<ThreadId>,
 }
 
+/// How this library reaches the thread that drains the port.
+enum Bell {
+    Code(Signal),
+    /// Node-API carries it to the thread that made it.
+    #[cfg(all(feature = "node-addon", any(unix, windows)))]
+    Addon(super::addon::Listener),
+}
+
+impl Bell {
+    /// Returns whether it can ring again.
+    fn ring(&self) -> bool {
+        match self {
+            Self::Code(signal) => {
+                signal();
+                true
+            }
+            #[cfg(all(feature = "node-addon", any(unix, windows)))]
+            Self::Addon(listener) => listener.ring(),
+        }
+    }
+}
+
 #[derive(Default)]
 struct State {
     closed: bool,
-    signal: Option<Signal>,
+    signal: Option<Bell>,
     invoke: Option<Invoker>,
     /// Counts up and is never reused while the port lives, so a stale number finds nothing.
     last_id: u32,
@@ -344,7 +366,8 @@ pub(super) fn open(request: &[u8]) -> Result<u32, Failure> {
         state: Mutex::new(State {
             // SAFETY: the TypeScript runtime passes a callback of this type and keeps it alive
             // until `close` returned.
-            signal: unsafe { std::mem::transmute::<*const (), Option<Signal>>(address(request)?) },
+            signal: unsafe { std::mem::transmute::<*const (), Option<Signal>>(address(request)?) }
+                .map(Bell::Code),
             #[cfg(target_family = "wasm")]
             invoke: Some(Invoker::Code(imported::invoke)),
             ..State::default()
@@ -495,8 +518,8 @@ impl Port {
         if self.watched.swap(false, Ordering::Release) {
             return;
         }
-        if let Some(signal) = state.signal {
-            signal();
+        if state.signal.as_ref().is_some_and(|signal| !signal.ring()) {
+            state.signal = None;
         }
         state.wake_waiter(&self.ready);
     }
@@ -510,6 +533,33 @@ impl Port {
     #[cfg(all(feature = "node-addon", any(unix, windows)))]
     pub(super) fn connect_addon(&self, id: u32) {
         unpoisoned(&self.state).invoke = Some(Invoker::Addon(id));
+    }
+
+    /// Ring this from now on. What already waits rings at once.
+    #[cfg(all(feature = "node-addon", any(unix, windows)))]
+    pub(super) fn listen(&self, listener: super::addon::Listener) {
+        let mut state = unpoisoned(&self.state);
+        if !state.closed && (state.events.waiting.is_empty() || listener.ring()) {
+            state.signal = Some(Bell::Addon(listener));
+        }
+    }
+
+    /// Ask something of the listener. Nobody rings it meanwhile.
+    #[cfg(all(feature = "node-addon", any(unix, windows)))]
+    pub(super) fn with_listener<T>(
+        &self,
+        ask: impl FnOnce(&super::addon::Listener) -> T,
+    ) -> Option<T> {
+        match &unpoisoned(&self.state).signal {
+            Some(Bell::Addon(listener)) => Some(ask(listener)),
+            _ => None,
+        }
+    }
+
+    /// The thread that listened ends. Under the lock, so that nobody rings what is gone.
+    #[cfg(all(feature = "node-addon", any(unix, windows)))]
+    pub(super) fn stop_listening(&self) {
+        unpoisoned(&self.state).signal = None;
     }
 
     pub(super) fn connect(&self, request: &[u8]) -> Result<(), Failure> {

@@ -14,21 +14,15 @@ export function pathOf(file: Place): string {
 
 /**
  * Linux has two C libraries, and a program can load only what was built for its own. Trying both does
- * not tell: some systems load the wrong one, and elsewhere its failure ends the search.
+ * not tell: some systems load the wrong one, and elsewhere its failure ends the search. What this
+ * program has in its memory does. The report of Node.js tells too, but it waits for every worker, and
+ * for ever for one that waits in native code.
  */
 function usesMusl(): boolean {
   const deno = Reflect.get(globalThis, "Deno") as { build: { env?: string } } | undefined;
   if (deno) return deno.build.env === "musl";
-  const report = process.report as NodeJS.ProcessReport & { excludeNetwork?: boolean };
-  // The report would look up the name of every open connection.
-  const before = report.excludeNetwork ?? false;
-  report.excludeNetwork = true;
-  try {
-    const { header } = report.getReport() as { header: { glibcVersionRuntime?: string } };
-    return !header.glibcVersionRuntime;
-  } finally {
-    report.excludeNetwork = before;
-  }
+  const { readFileSync } = process.getBuiltinModule("node:fs");
+  return readFileSync("/proc/self/maps", "latin1").includes("/ld-musl-");
 }
 
 /** What this program runs on, in the words of `Platform`. */
@@ -43,7 +37,13 @@ export function fileHere(files: LibraryFile): { file: string } | { missing: stri
   // Browsers have no files and never look here.
   if (typeof globalThis.process?.getBuiltinModule !== "function")
     return { missing: "FFI unavailable" };
-  const platform = platformHere();
+  let platform: string;
+  try {
+    platform = platformHere();
+  } catch {
+    // Only a program that restricts itself gets here, and it decides what it may read.
+    return { missing: "cannot tell glibc from musl without reading /proc/self/maps" };
+  }
   const file = files[platform as Platform];
   return file ? { file: pathOf(file) } : { missing: `no file for ${platform}` };
 }

@@ -159,7 +159,7 @@ Without any package a 1 ms timer also came late: up to 12 ms while idle and 38 t
 | A million plain numbers | 8.7 | 8.8 | 11.6 | 8.4 | 8.4 | 8.0 | 9.0 | 9.1 | 8.5 |
 | The same as a typed array | 3.2 | 3.6 | 5.8 | 3.8 | 4.2 | 5.7 | 3.4 | 3.4 | 5.4 |
 
-Opening again took 1 to 3 ms, so the rest is a cold process. On Bun loading the library takes 3 ms and binding it 5, of which no function stands out. Before other work got a turn between the file check and loading, Node took 7.4 instead of 5.6. An addon on Bun starts its reply worker at the first delayed call: 3.4 ms to load `node:worker_threads` and 7.7 for the worker itself. FFI, which Bun takes first, needs none.
+Opening again took 1 to 3 ms, so the rest is a cold process. On Bun loading the library takes 3 ms and binding it 5, of which no function stands out. Before other work got a turn between the file check and loading, Node took 7.4 instead of 5.6. The addon of another crate starts its reply worker on Bun at the first delayed call: 3.4 ms to load `node:worker_threads` and 7.7 for the worker itself. FFI, which Bun takes first, needs none.
 
 **First use of a file.** macOS examines a library when anybody first maps it for execution, and the mapping thread waits: 137–152 ms for contents never seen, 27–40 ms for a new copy of seen contents, 0.1–0.4 ms ever after. Mapping one page takes over the whole wait without running the constructor. Reading the file, `dlopen_preflight` and attaching the signature do not. Longest gap on the caller in ms, three fresh processes per cell:
 
@@ -184,6 +184,13 @@ The promise takes up to 13 ms longer. A file counts as new until it was read mor
 About half of the second row is the host loading the library. Subtract the framework before you blame an open over 4 ms on this library.
 
 **Never warm a library on a worker.** An addon with a constructor and a counter then ran its constructor there and registered twice, on every host.
+
+**Who hears from Rust.** The library as its own addon is called by Rust. The addon of another crate and Node FFI need a reply worker, or on Deno a waiting native call. Median of nine fresh processes in turns, macOS arm64, debug build, read 2026-12-31. The CPU for 1,000 calls at once was 14 to 15 ms on every route.
+
+| | Node, own addon | another crate | FFI | Bun, own addon | another crate | FFI | Deno, own addon | another crate | FFI |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| First delayed call, ms | 1.95 | 8.88 | 8.36 | 0.99 | 6.19 | 0.98 | 1.71 | 2.46 | 1.82 |
+| One after another, µs each | 12.6 | 22.7 | 20.8 | 13.8 | 22.3 | 12.2 | 16.8 | 27.8 | 24.3 |
 
 **Reply workers.** Starting one took 0.7 ms on Node and 1.5 on Bun, but 10–15 on Deno, whose `op_create_worker` blocks the caller until the new engine exists. No option of 2.9.9 avoids it. Deno therefore waits through a native call: the first delayed call of an addon took 1.0 ms instead of 12.5. A Web Worker took 4 ms, but Deno releases one from keeping the process alive only through an unnamed internal symbol.
 

@@ -3,14 +3,14 @@ import { hostBinding, unavailableBinding } from "./acquire";
 import { openService } from "./calls";
 import { functionOf, nativeLane, requireModule, wasmLanes } from "./calls-lanes";
 import type { ByAddress } from "./calls-lanes";
-import { addonPort, nativePort, wasmPort } from "./calls-port";
+import { addonPort, nativePort, ownAddonPort, wasmPort } from "./calls-port";
 import { addonWait, denoSignature } from "./calls-deno";
 import { registerSymbols } from "./calls-registers";
 import type { RegisterEntry } from "./calls-registers";
 import type { PortHooks } from "./calls-port";
 import type { RawTable } from "./calls-tables";
 import { builtTable, checkedEntry, partsOf, routed, serviceNumber } from "./calls-tables";
-import { CONNECT, WAIT, portCall } from "./calls-wire";
+import { WAIT } from "./calls-wire";
 import type { Entry } from "./calls-wire";
 import { explained } from "./explained";
 import { pathOf } from "./files";
@@ -206,7 +206,6 @@ export function ownAddonBinding<T extends object>(place: Place, whole: CallTable
   if (!hasNativeLoader()) return unavailableBinding<T>("Node-API", "addon loader unavailable");
   const file = pathOf(place);
   const host = addon(file, undefined, true);
-  const listen = needsListener(whole);
   function acquire() {
     let find: ((symbol: string, numbers?: number) => OwnEntry | undefined) | undefined;
     try {
@@ -233,13 +232,7 @@ export function ownAddonBinding<T extends object>(place: Place, whole: CallTable
       table as CallTable<T>,
       () => nativeLane(entry),
       (hooks) =>
-        addonPort(
-          hooks,
-          entry,
-          listen ? { file, serve: OWN, symbol: table.symbol } : undefined,
-          undefined,
-          (port) => own(portCall(port, CONNECT), nothing, 0, nothing, 0, hooks.invoke),
-        ),
+        ownAddonPort(hooks, (call, number, lent) => own(call, nothing, number, nothing, 0, lent)),
       undefined,
       host.authorize,
       // Rust offers it for a few numbers. More of them cross through memory.
@@ -252,7 +245,7 @@ export function ownAddonBinding<T extends object>(place: Place, whole: CallTable
         ),
     );
   }
-  return hostBinding<T>("Node-API", acquire, loaded, nativeAccess(host, listen));
+  return hostBinding<T>("Node-API", acquire, loaded, nativeAccess(host, false));
 }
 
 /** The library is loaded as an addon, and its function `serve` forwards each call. */

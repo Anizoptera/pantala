@@ -1,7 +1,7 @@
 import type { DynamicLibrary } from "node:ffi";
 import type { NativeSymbols } from "./native";
 import type { Worker } from "node:worker_threads";
-import { CLOSE_PORT, NEXT_EVENT, TYPES, portCall } from "./calls-wire";
+import { CLOSE_PORT, CONNECT, LISTEN, NEXT_EVENT, TYPES, portCall } from "./calls-wire";
 import { denoPort } from "./calls-deno";
 import type { addonWait } from "./calls-deno";
 import type { Entry } from "./calls-wire";
@@ -181,10 +181,10 @@ if (identity !== workerData.identity) throw new Error("The native library change
 const waiter = (enter: string) => `
 const { parentPort, workerData } = process.getBuiltinModule("node:worker_threads");
 const { file, serve, symbol, service, call } = workerData;
-// Node ends a worker only between two steps of its JavaScript, and first ends the workers it started.
-// So a wait below another worker returns now and then. The process itself has an exit event.
-const wait = new Uint8Array([1, workerData.nested ? 1 : 0]);
-// Only the nested worker's one-byte continuation needs storage.
+// Node reaches a thread only between two steps of its JavaScript. It waits for each of them when it ends
+// a worker, writes a report or takes a profile, so a wait without an end stopped the whole program.
+// Other packages ask for a report to learn which C library this is. So this one returns now and then.
+const wait = new Uint8Array([1, 1]);
 const reply = new Uint8Array(1);
 // Some hosts print uncaught loader errors, including the private filename,
 // even with a parent error listener. Deliver the failure on this port.
@@ -223,10 +223,7 @@ const addonWaiter = waiter(`
 const addon = { exports: {} };
 process.dlopen(addon, file);
 const forward = addon.exports[serve];
-const own = service === undefined ? forward(symbol) : undefined;
-const ask = own
-  ? (call, length) => own(call, wait, length, reply, reply.length)
-  : (call, length) => forward(service, call, wait, length, reply);
+const ask = (call, length) => forward(service, call, wait, length, reply);
 const identity = ask(workerData.identify, 0);
 ${checkOwner}
 const enter = () => ask(call, wait.length);`);
@@ -274,10 +271,8 @@ function nodePort(
 export function addonPort(
   hooks: PortHooks,
   entry: Entry,
-  // Without a `service` the library itself is the addon and finds the module by its symbol.
-  library: { file: string; serve: string; symbol: string; service?: number } | undefined,
-  wait?: typeof addonWait,
-  connect?: (port: number) => void,
+  library: { file: string; serve: string; symbol: string; service: number } | undefined,
+  wait: typeof addonWait | undefined,
 ): PortHost {
   let listener: PortHost | undefined;
   return {
@@ -297,11 +292,42 @@ export function addonPort(
     await: () => listener?.await?.(),
     watch: (keeps) => listener?.watch?.(keeps),
     close: () => listener?.close(),
-    invoke(port) {
-      if (!connect)
-        throw new Error("An addon has no address for it. Use `request` in an async function.");
-      connect(port);
-      return undefined;
+    invoke() {
+      throw new Error("An addon has no address for it. Use `request` in an async function.");
+    },
+  };
+}
+
+/**
+ * The library is its own addon, so Rust can call a function of this thread from any other one. No
+ * worker waits. `ask` sends a request, a number and a function to the library.
+ */
+export function ownAddonPort(
+  hooks: PortHooks,
+  ask: (call: number, number: number, lent?: PortHooks["invoke"]) => number,
+): PortHost {
+  // Set once the library listens.
+  let call: number | undefined;
+  let busy = false;
+  const keepAlive = (now: boolean) => {
+    if (busy === now) return;
+    busy = now;
+    if (call !== undefined) ask(call, now ? 1 : 0);
+  };
+  return {
+    signal: 0n,
+    ensureListener(port) {
+      if (call !== undefined) return;
+      const listen = portCall(port, LISTEN);
+      if (Number.isNaN(ask(listen, busy ? 1 : 0, () => call !== undefined && hooks.drain())))
+        throw new Error("The addon cannot reach this thread. Open the service again.");
+      call = listen;
+    },
+    busy: () => keepAlive(true),
+    idle: () => keepAlive(false),
+    invoke: (port) => void ask(portCall(port, CONNECT), 0, hooks.invoke),
+    close() {
+      call = undefined;
     },
   };
 }
@@ -343,10 +369,10 @@ function workerPort(
           "Worker permission denied. Start with --allow-worker and keep access until the first delayed call.",
         );
       const call = portCall(port, NEXT_EVENT);
-      const { isMainThread, Worker } = process.getBuiltinModule("node:worker_threads");
+      const { Worker } = process.getBuiltinModule("node:worker_threads");
       worker = new Worker(source, {
         eval: true,
-        workerData: { ...bind(port), call, onDemand: !!canClose, nested: !isMainThread },
+        workerData: { ...bind(port), call, onDemand: !!canClose },
       });
       // Binding can fail after open, and the waiter can exit without a JS
       // error. Normal close disarms both signals before the exit event.

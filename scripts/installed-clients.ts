@@ -82,14 +82,15 @@ export function installedClients(dir: string, oldest?: string) {
     $`node --no-experimental-ffi ${withheldClient} FFI ${builds}`,
     $`node ${restricted} --allow-ffi --allow-worker ${withheldClient} Node-API ${builds}`,
     $`node ${restricted} --allow-addons --allow-worker ${withheldClient} FFI ${builds}`,
-    // This service listens on a worker, so no worker means no native route.
-    $`node ${restricted} --allow-addons --allow-ffi ${withheldClient} FFI,Node-API ${builds}`,
+    // Only the library as its own addon hears from Rust without a worker.
+    $`node ${restricted} --allow-addons --allow-ffi ${withheldClient} worker ${builds}`,
+    $`node ${restricted} --allow-addons --allow-ffi ${withheldClient} worker ${service} ${serviceWasm}`,
     $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-addons ${permissions} ${service} ${serviceAddon} ${shapes}`,
     $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-worker --allow-addons ${permissions} ${service} ${serviceAddon} ${shapes}`,
     // The same laws without FFI, as on the Node.js versions that have none.
     $`node --no-experimental-ffi ${serviceClient} ${service} ${serviceWasi} ${serviceAddon}`,
-    $`node --no-experimental-ffi ${connectClient} ${service} ${serviceWasi}`,
-    $`node --no-addons ${connectClient} ${service} ${serviceWasi}`.quiet(),
+    requireEnd(["node", "--no-experimental-ffi", connectClient, service, serviceWasi]),
+    requireEnd(["node", "--no-addons", connectClient, service, serviceWasi]),
     $`node ${workerClient} FFI ${service}`,
     // Node prints each promise it could not track without stack.
     $`node ${spentClient} FFI ${service}`.quiet(),
@@ -101,7 +102,7 @@ export function installedClients(dir: string, oldest?: string) {
   ];
   const everywhere = () => [
     $`bun ${connectClient} ${service} ${serviceWasi}`,
-    $`node ${connectClient} ${service} ${serviceWasi}`,
+    requireEnd(["node", connectClient, service, serviceWasi]),
     $`deno run ${isolated} --allow-read --allow-ffi ${connectClient} ${service} ${serviceWasi}`,
     $`deno run ${isolated} --allow-read --allow-ffi=${service} ${connectClient} ${service} ${serviceWasi}`,
     // Each launch forbids or lacks the routes it names.
@@ -120,6 +121,8 @@ export function installedClients(dir: string, oldest?: string) {
     $`bun ${spentClient} Node-API ${serviceAddon}`,
     $`node ${spentClient} Node-API ${serviceAddon}`.quiet(),
     $`node ${spentClient} ${"own addon"} ${service}`.quiet(),
+    $`bun ${workerClient} ${"own addon"} ${service}`,
+    $`deno run ${isolated} --allow-read --allow-ffi ${workerClient} ${"own addon"} ${service}`,
     $`deno run ${isolated} --allow-read --allow-ffi ${spentClient} FFI ${service}`,
     $`bun ${spentClient} Wasm ${serviceWasm}`,
     $`node ${spentClient} Wasm ${serviceWasm}`.quiet(),

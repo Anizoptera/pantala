@@ -96,8 +96,8 @@ impl<Value, Error> Fallible for Result<Value, Error> {
 #[cfg(target_family = "wasm")]
 use wire::RESERVE;
 use wire::{
-    ANSWER, ANSWERED, ASIDE, BESIDE, CALL_BITS, CANCEL, CLOSE_PORT, COLLECT, CONNECT, NAMES,
-    NEXT_EVENT, OPEN_PORT, PACKED, PROTOCOL, RELEASE_OBJECT, STACK, STAY, TYPES, WHY_NAN,
+    ANSWER, ANSWERED, ASIDE, BESIDE, CALL_BITS, CANCEL, CLOSE_PORT, COLLECT, CONNECT, LISTEN,
+    NAMES, NEXT_EVENT, OPEN_PORT, PACKED, PROTOCOL, RELEASE_OBJECT, STACK, STAY, TYPES, WHY_NAN,
 };
 
 #[cfg(all(feature = "node-addon", any(unix, windows)))]
@@ -826,7 +826,7 @@ pub unsafe fn answer(
         if call == ASIDE {
             return port::aside::start(port::find(id).as_ref(), request, served, &mut reply);
         }
-        if call >= ASIDE {
+        if call >= LISTEN {
             return serve(call, id, request, &mut reply);
         }
         let port = if id == 0 { None } else { port::find(id) };
