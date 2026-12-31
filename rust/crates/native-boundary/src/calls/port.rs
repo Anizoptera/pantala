@@ -28,6 +28,8 @@ use super::{
 
 use asking::{Asking, REACTION, can_watch, watch};
 
+#[cfg(not(target_family = "wasm"))]
+pub(super) mod aside;
 mod asking;
 #[cfg(test)]
 mod tests;
@@ -301,7 +303,7 @@ thread_local!(static OWNED: RefCell<Owned> = RefCell::default());
 
 /// How long a thread that its host may end stays inside Rust. Ending it takes this long at most, and
 /// an idle one costs four short wakes a second.
-const LOOK_UP: Duration = Duration::from_millis(250);
+pub(super) const LOOK_UP: Duration = Duration::from_millis(250);
 
 /// Port numbers share a `u32` with the call number.
 const PORT_BITS: u32 = 32 - CALL_BITS;
@@ -551,13 +553,13 @@ impl Port {
     }
 
     /// Block until the queue stops being empty or a call was cancelled. For the thread that stands
-    /// in for a signal. With `looks_up` it returns false after a while without news.
-    pub(super) fn wait(&self, looks_up: bool) -> Result<bool, Failure> {
+    /// in for a signal. With a limit it returns false after as long without news.
+    pub(super) fn wait(&self, limit: Option<Duration>) -> Result<bool, Failure> {
         let quiet = |state: &mut State| !state.rung && !state.closed;
         let mut state = unpoisoned(&self.state);
         state.asleep = true;
-        let mut state = if looks_up {
-            let waited = self.ready.wait_timeout_while(state, LOOK_UP, quiet);
+        let mut state = if let Some(limit) = limit {
+            let waited = self.ready.wait_timeout_while(state, limit, quiet);
             waited.unwrap_or_else(PoisonError::into_inner).0
         } else {
             let waited = self.ready.wait_while(state, quiet);
@@ -696,7 +698,11 @@ impl Port {
     }
 
     /// Run a JavaScript function now, inside the call that received it.
-    pub(super) fn call_now(&self, slot: u32, arguments: Reply<'static>) -> Answer {
+    pub(super) fn call_now(self: &Arc<Self>, slot: u32, arguments: Reply<'static>) -> Answer {
+        #[cfg(not(target_family = "wasm"))]
+        if aside::is_here() {
+            return aside::wait_for(self.ask(slot, arguments, false));
+        }
         let (invoke, closed, callback_can_kill) = {
             let state = unpoisoned(&self.state);
             (state.invoke, state.closed, state.callback_can_kill)

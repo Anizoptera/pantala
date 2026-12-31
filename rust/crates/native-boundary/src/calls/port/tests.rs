@@ -112,7 +112,7 @@ fn cancellation_releases_only_unread_results() {
             async move { (Ok(Outcome::Value), reply) },
         );
         // Only this reply can wake a fresh port. A cancel would also ring it.
-        assert!(port.wait(false).map_err(|e| e.reason).unwrap());
+        assert!(port.wait(None).map_err(|e| e.reason).unwrap());
         assert!(alive.upgrade().is_some());
         if delivered {
             next(&port).unwrap();
@@ -318,7 +318,7 @@ fn a_panic_while_dropping_stays_inside() {
             std::task::Poll::Ready((result, reply.take().unwrap()))
         });
         port.start(None, false, None, work);
-        assert!(port.wait(false).map_err(|e| e.reason).unwrap());
+        assert!(port.wait(None).map_err(|e| e.reason).unwrap());
         let event = next(&port).unwrap();
         let answered = outcome.unwrap_or(Outcome::Lost);
         assert_eq!(event[..2], [DONE, answered as u8]);
@@ -410,4 +410,67 @@ fn the_thread_that_has_an_answer_brings_it() {
         unpoisoned(&port.state).rung = false;
     }
     close(id);
+}
+
+// A caller without function pointers answers on the thread that waits for the call. The function must
+// not know the difference, and a question that nobody answers must end with the port.
+#[test]
+fn a_direct_function_asks_while_its_caller_waits() {
+    use super::super::{ANSWER, ANSWERED, ASIDE, CALL_BITS, Served, carried};
+
+    let service = Served {
+        dispatch: |port, call, request, reply| {
+            assert!(call != 9, "stopped on purpose");
+            let mut asked = Reply::detached();
+            asked.bytes(request);
+            let answer = super::super::port(port)?.call_now(7, asked);
+            reply.bytes(&answer.map_err(super::super::lost)?.json);
+            Ok(Outcome::Value)
+        },
+        types: || 0.0,
+        withhold: false,
+    };
+    let id = open(&[0; 8]).map_err(|e| e.reason).unwrap();
+    let port = find(id).unwrap();
+    let send = |operation, request: &[u8]| {
+        let mut bytes = [0; 64];
+        let length = request.len() as u32;
+        let operation = (id << CALL_BITS) | operation;
+        let packed = carried(true, operation, request, length, &mut bytes, &service);
+        assert_eq!(packed as u32 & 3, 0);
+        f64::from_le_bytes(*bytes.first_chunk().unwrap()) as u32
+    };
+    let event = || {
+        assert!(port.wait(None).map_err(|e| e.reason).unwrap());
+        next(&port).unwrap()
+    };
+    let started = |call: u8| send(ASIDE, &[call, 0, 0, 0, b'h', b'i']);
+
+    let call = started(3);
+    let question = event();
+    assert_eq!((question[0], &question[8..]), (ASKED, &b"\x07\0\0\0hi"[..]));
+    let mut answer = question[4..8].to_vec();
+    answer.extend([ANSWERED, b'y', b'o']);
+    send(ANSWER, &answer);
+    let done = event();
+    assert_eq!(done[..2], [DONE, Outcome::Value as u8]);
+    assert_eq!(
+        (&done[4..8], &done[8..]),
+        (&call.to_le_bytes()[..], &b"yo"[..])
+    );
+
+    started(9);
+    let stopped = event();
+    assert_eq!(stopped[..2], [DONE, Outcome::Lost as u8]);
+    assert_eq!(&stopped[8..], b"stopped on purpose");
+
+    started(3);
+    assert_eq!(event()[0], ASKED);
+    let alive = Arc::downgrade(&port);
+    drop(port);
+    close(id);
+    // Its thread lets go of the port once it has heard that nobody will answer.
+    while alive.upgrade().is_some() {
+        thread::yield_now();
+    }
 }

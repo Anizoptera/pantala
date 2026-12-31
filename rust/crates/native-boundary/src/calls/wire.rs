@@ -25,7 +25,7 @@ numbers! {
     /// cannot protect a caller here: Rust writes both the library and the table, so they agree even
     /// beside an older npm package or jar. The library therefore says its number when it is opened,
     /// and the runtime expects its own.
-    PROTOCOL: u32 = 17;
+    PROTOCOL: u32 = 18;
 
     /// The low bits of the first argument name a function or one of the requests below. The rest name
     /// the port, or zero for a call that needs none.
@@ -41,6 +41,8 @@ numbers! {
     /// Request: drop everything the port keeps.
     CLOSE_PORT: u32 = 0xffc;
     /// Request: the next event. A first byte of one waits until there is one and leaves it in the queue.
+    /// A byte of one behind it looks up after a moment, and a two after as many milliseconds as the next
+    /// four bytes say. Then the reply is one byte.
     NEXT_EVENT: u32 = 0xffb;
     /// Request: stop a later answer. Replies with whether its function had started.
     CANCEL: u32 = 0xffa;
@@ -59,8 +61,12 @@ numbers! {
     /// `NaN` was its answer.
     WHY_NAN: u32 = 0xff5;
     /// Request: how many bytes of the stack of this thread are left. Returns the number itself, or
-    /// `NaN` where the system does not say. Every number from here up is a request.
+    /// `NaN` where the system does not say.
     STACK: u32 = 0xff4;
+    /// Request: run a function that is not `async` on a thread of its own, for a caller that no
+    /// function pointer can reach. Its number in four bytes and then its request. The answer and every
+    /// question it asks meanwhile come as events. Every number from here up is a request.
+    ASIDE: u32 = 0xff3;
 
     /// Outcome, in the two low bits of the returned number: the `Err` the function returned. Zero is
     /// its value.
@@ -194,6 +200,19 @@ mod tests {
                     list("  ", "static final int")
                 ),
             ),
+            (
+                "rust/crates/native-boundary/blood/native_boundary/numbers.blood",
+                format!("{from}namespace native_boundary\n\n{}", {
+                    let mut all = String::new();
+                    for (comment, name, number, _) in NUMBERS_SAID {
+                        for line in *comment {
+                            all += &format!("///{line}\n");
+                        }
+                        all += &format!("priv const {name}: u32 = {number}\n");
+                    }
+                    all
+                }),
+            ),
         ] {
             let path = root.join(file);
             if fs::read_to_string(&path).ok().as_ref() != Some(&text) {
@@ -243,7 +262,7 @@ mod tests {
         });
         assert_eq!(
             (PROTOCOL, sum),
-            (17, 2_454_465_235_169_770_884),
+            (18, 1_012_274_797_917_712_574),
             "The bytes on the wire changed. Raise PROTOCOL, then record both numbers here"
         );
     }

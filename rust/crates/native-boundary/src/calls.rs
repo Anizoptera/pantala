@@ -50,6 +50,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     slice,
     sync::Arc,
+    time::Duration,
 };
 
 pub use native_boundary_derive::{export, implemented_by_caller};
@@ -94,8 +95,8 @@ impl<Value, Error> Fallible for Result<Value, Error> {
 #[cfg(target_family = "wasm")]
 use wire::RESERVE;
 use wire::{
-    ANSWER, ANSWERED, BESIDE, CALL_BITS, CANCEL, CLOSE_PORT, COLLECT, CONNECT, NAMES, NEXT_EVENT,
-    OPEN_PORT, PACKED, PROTOCOL, RELEASE_OBJECT, STACK, STAY, TYPES, WHY_NAN,
+    ANSWER, ANSWERED, ASIDE, BESIDE, CALL_BITS, CANCEL, CLOSE_PORT, COLLECT, CONNECT, NAMES,
+    NEXT_EVENT, OPEN_PORT, PACKED, PROTOCOL, RELEASE_OBJECT, STACK, STAY, TYPES, WHY_NAN,
 };
 
 mod by_caller;
@@ -561,8 +562,16 @@ fn serve(call: u32, id: u32, request: &[u8], reply: &mut Reply<'_>) -> Result<Ou
                     reply,
                 );
             } else if request.first() == Some(&1) {
-                // Asked for by a thread that its host may end. It must come back to notice that.
-                if !port.wait(request.get(1) == Some(&1))? {
+                // Asked for by a thread that its host may end, or by a caller with a time limit. Both
+                // must come back to notice that.
+                let limit = match request.get(1..) {
+                    Some([1, ..]) => Some(port::LOOK_UP),
+                    Some([2, limit @ ..]) => limit
+                        .first_chunk()
+                        .map(|limit| Duration::from_millis(u32::from_le_bytes(*limit).into())),
+                    _ => None,
+                };
+                if !port.wait(limit)? {
                     reply.bytes(b"0");
                 }
             } else {
@@ -810,7 +819,11 @@ pub unsafe fn answer(
     // A panic must not unwind into the host. State it left behind belongs to the producer.
     let result = contained(|| {
         drop(HELD.take());
-        if call >= STACK {
+        #[cfg(not(target_family = "wasm"))]
+        if call == ASIDE {
+            return port::aside::start(port::find(id).as_ref(), request, served, &mut reply);
+        }
+        if call >= ASIDE {
             return serve(call, id, request, &mut reply);
         }
         let port = if id == 0 { None } else { port::find(id) };

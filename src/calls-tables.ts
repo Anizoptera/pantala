@@ -1,5 +1,5 @@
 import type { CallForm, CallTable } from "./binding";
-import { PROTOCOL, STACK, TYPES, operationOf } from "./calls-wire";
+import { ASIDE, PROTOCOL, TYPES, operationOf } from "./calls-wire";
 import type { Entry } from "./calls-wire";
 import { explained } from "./explained";
 
@@ -50,7 +50,7 @@ export function joinedTable(tables: Readonly<Record<string, RawTable>>) {
     parts.push({ name, symbol, types, limit, inputLimit, first: calls.length });
     calls.push(...table.calls);
   }
-  if (calls.length >= STACK)
+  if (calls.length >= ASIDE)
     throw new TypeError("These tables hold " + calls.length + " calls. Join fewer.");
   const port = entries.some(([, table]) => table.port);
   const { symbol, types } = first[1];

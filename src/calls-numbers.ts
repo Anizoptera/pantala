@@ -6,7 +6,7 @@
  * beside an older npm package or jar. The library therefore says its number when it is opened,
  * and the runtime expects its own.
  */
-export const PROTOCOL = 17;
+export const PROTOCOL = 18;
 /**
  * The low bits of the first argument name a function or one of the requests below. The rest name
  * the port, or zero for a call that needs none.
@@ -23,7 +23,11 @@ export const RESERVE = 0xffe;
 export const OPEN_PORT = 0xffd;
 /** Request: drop everything the port keeps. */
 export const CLOSE_PORT = 0xffc;
-/** Request: the next event. A first byte of one waits until there is one and leaves it in the queue. */
+/**
+ * Request: the next event. A first byte of one waits until there is one and leaves it in the queue.
+ * A byte of one behind it looks up after a moment, and a two after as many milliseconds as the next
+ * four bytes say. Then the reply is one byte.
+ */
 export const NEXT_EVENT = 0xffb;
 /** Request: stop a later answer. Replies with whether its function had started. */
 export const CANCEL = 0xffa;
@@ -51,9 +55,15 @@ export const TYPES = 0xff6;
 export const WHY_NAN = 0xff5;
 /**
  * Request: how many bytes of the stack of this thread are left. Returns the number itself, or
- * `NaN` where the system does not say. Every number from here up is a request.
+ * `NaN` where the system does not say.
  */
 export const STACK = 0xff4;
+/**
+ * Request: run a function that is not `async` on a thread of its own, for a caller that no
+ * function pointer can reach. Its number in four bytes and then its request. The answer and every
+ * question it asks meanwhile come as events. Every number from here up is a request.
+ */
+export const ASIDE = 0xff3;
 /**
  * Outcome, in the two low bits of the returned number: the `Err` the function returned. Zero is
  * its value.
