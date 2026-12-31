@@ -30,24 +30,34 @@ Package {
         windows: Link { libs: ["ntdll", "userenv", "ws2_32", "dbghelp"] }
     }
 }
+
+// app/program/program.blood
+namespace program
+
+pub fn main() fails { std.sys.IoError, native_boundary.Failed, bindings.SearchError } {
+    provide { std.sys.Host, bindings.TextSearchEntry } {
+        let library = bindings.TextSearch.open_library()?
+        defer bindings.TextSearch.close_library(move library)
+
+        let query = bindings.Query { text: "needle", limit: .Some(10) }
+        let lines = bindings.TextSearch.find_lines(mut library, query, "hay\na needle")?
+        std.sys.Stdio.write_out("$lines\n")?
+    }
+}
 ```
+
+Start it with `blood run program` in `app`.
 
 `cargo rustc --crate-type staticlib -- --print native-static-libs` names the system libraries that your crate needs on the system you build for. The standard library of Rust alone needs the four for Windows. There build for an `msvc` target, as Blood does, and the file is `textlib.lib`. Two static Rust libraries do not link into one program, so put all services into one crate. A program generated from other source does not link either, because the name of the entry holds the fingerprint of every signature.
 
 ## Call
 
+An object and a function of yours, in the program above:
+
 ```blood
-provide { bindings.TextSearchEntry } {
-    let library = bindings.TextSearch.open_library()?
-    defer bindings.TextSearch.close_library(move library)
-
-    let query = bindings.Query { text: "needle", limit: .Some(10) }
-    let page = bindings.TextSearch.find_lines(mut library, query, text)?
-
-    let document = bindings.TextSearch.open_document(mut library, text)?
-    defer document.close(mut library)
-    let kept = document.keep_lines(mut library, { library, line, index => index != 1 })?
-}
+let document = bindings.TextSearch.open_document(mut library, text)?
+defer document.close(mut library)
+let kept = document.keep_lines(mut library, { library, line, index => index != 1 })?
 ```
 
 Every service of one Rust library can use the same `library`. The [client of the check](../scripts/blood-client/calls_tests.blood) calls everything that a service can offer.
