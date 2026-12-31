@@ -10,5 +10,6 @@ Package {
         common: Link { libs: ["service"], lib_dirs: ["vendor/lib"] }
         // What `rustc --print native-static-libs` names for this library.
         macos: Link { frameworks: ["CoreFoundation"] }
+        windows: Link { libs: ["ntdll", "userenv", "ws2_32", "dbghelp"] }
     }
 }

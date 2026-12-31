@@ -4,7 +4,7 @@
 #![allow(unsafe_code)] // C functions need it on both sides, and that is what this shows.
 
 use std::{
-    ffi::{CStr, CString, c_char, c_int, c_void},
+    ffi::{CStr, CString, c_char, c_void},
     panic::catch_unwind,
     ptr,
     sync::atomic::{AtomicU32, Ordering::SeqCst},
@@ -43,9 +43,28 @@ struct Book {
 type Listener = extern "C" fn(*const c_void, u32) -> u32;
 
 // The program is told where the library is, so nothing links it.
+#[cfg(unix)]
 unsafe extern "C" {
-    fn dlopen(file: *const c_char, flags: c_int) -> *mut c_void;
+    fn dlopen(file: *const c_char, flags: std::ffi::c_int) -> *mut c_void;
     fn dlsym(library: *mut c_void, symbol: *const c_char) -> *mut c_void;
+}
+
+#[cfg(windows)]
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn LoadLibraryA(file: *const c_char) -> *mut c_void;
+    #[link_name = "GetProcAddress"]
+    fn dlsym(library: *mut c_void, symbol: *const c_char) -> *mut c_void;
+}
+
+fn load(file: &CStr) -> *mut c_void {
+    // SAFETY: the text lives through the call. Two is RTLD_NOW on macOS and Linux.
+    #[cfg(unix)]
+    let library = unsafe { dlopen(file.as_ptr(), 2) };
+    // SAFETY: the text lives through the call.
+    #[cfg(windows)]
+    let library = unsafe { LoadLibraryA(file.as_ptr()) };
+    library
 }
 
 macro_rules! library {
@@ -58,8 +77,7 @@ macro_rules! library {
         impl Library {
             fn open(file: &str) -> Self {
                 let file = CString::new(file).expect("a path");
-                // SAFETY: the text lives through the call. Two is RTLD_NOW on macOS and Linux.
-                let library = unsafe { dlopen(file.as_ptr(), 2) };
+                let library = load(&file);
                 assert!(!library.is_null(), "no library at {file:?}");
                 Self {
                     $($name: {

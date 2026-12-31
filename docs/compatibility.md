@@ -72,7 +72,7 @@ The [module client](../scripts/wasm-client.mts) settles signatures, shared memor
 
 ## Blood
 
-[Blood calls Rust](blood.md) through generated types. [`check:blood`](../scripts/check-blood.ts) runs [a client](../scripts/blood-client) with the values, objects, streams, functions and failures that the Java client uses on the same library, and `check:linux` repeats it. Eight tasks call at once there, each through a library of its own. Not run: Blood calling Rust on Windows.
+[Blood calls Rust](blood.md) through generated types. [`check:blood`](../scripts/check-blood.ts) runs [a client](../scripts/blood-client) with the values, objects, streams, functions and failures that the Java client uses on the same library, and `check:linux` repeats it. Eight tasks call at once there, each through a library of its own. On Windows 10 with an x64 processor the same programs passed in both directions, built on a Mac with every test of the client as a job of one program, read 2026-12-31. Not run: Windows for ARM, and the compiler of Blood on Windows itself.
 
 Experimental. The [installed check](../scripts/check-installed.ts) builds [a small library](../scripts/blood-crash/crash.blood) with the Blood release that [.tool-versions](../.tool-versions) pins, for native code and for Wasm. The [native client](../scripts/blood-client.mts) and the [Wasm client](../scripts/blood-module-client.mts) then call both on Bun, Node.js and Deno, and the Wasm one in browsers and `workerd` too. The clients take their declarations from the library, and one with a changed parameter must not open. The language changes often, so another release can behave differently.
 

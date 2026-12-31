@@ -27,11 +27,12 @@ Package {
         symbols: ["nb_*"]
         common: Link { libs: ["textlib"], lib_dirs: ["vendor/lib"] }
         macos: Link { frameworks: ["CoreFoundation"] }
+        windows: Link { libs: ["ntdll", "userenv", "ws2_32", "dbghelp"] }
     }
 }
 ```
 
-`rustc --print native-static-libs` names the system libraries that your crate needs. Two static Rust libraries do not link into one program, so put all services into one crate. A program generated from other source does not link either, because the name of the entry holds the fingerprint of every signature.
+`cargo rustc --crate-type staticlib -- --print native-static-libs` names the system libraries that your crate needs on the system you build for. The standard library of Rust alone needs the four for Windows. There build for an `msvc` target, as Blood does, and the file is `textlib.lib`. Two static Rust libraries do not link into one program, so put all services into one crate. A program generated from other source does not link either, because the name of the entry holds the fingerprint of every signature.
 
 ## Call
 
