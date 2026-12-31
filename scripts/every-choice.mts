@@ -46,13 +46,13 @@ function remove(file: string) {
 const states = ["left out", "missing", "broken", "good"] as const;
 type State = (typeof states)[number];
 type Build = "native" | "addon" | "wasm";
-/** Node.js can load the library itself as an addon too, unless the caller names another. */
+/** Every host can load the library itself as an addon too, unless the caller names another. */
 type Way = Build | "own";
 type Files = { native: string; addon: string | undefined; wasm: string; noAddon: string };
 
 const routes = { native: "FFI", addon: "Node-API", own: "Node-API", wasm: "Wasm" } as const;
 /** Node warns about its FFI, so an addon goes first there. Nothing in this table needs a callback at once. */
-const order: Way[] = node ? ["addon", "own", "native", "wasm"] : ["native", "addon", "wasm"];
+const order: Way[] = node ? ["addon", "own", "native", "wasm"] : ["native", "own", "addon", "wasm"];
 
 function offered(files: Files, state: Record<Build, State>): ServiceBuilds {
   const path = (build: Build) => {
@@ -160,9 +160,9 @@ function checkEveryChange(files: Files, seed: number) {
         assert.throws(
           () => words.countWords("a"),
           (error: AggregateError & { effect?: string }) => {
-            const tried = [...(node ? [{ route: "Node-API" }] : []), { route: "FFI" }];
-            checkMessage(error, [...tried, { route: "Wasm" }], files);
-            return error.effect === "none" && error.errors.length === tried.length + 1;
+            const tried = [{ route: "FFI" }, { route: "Node-API" }, { route: "Wasm" }];
+            checkMessage(error, tried, files);
+            return error.effect === "none" && error.errors.length === tried.length;
           },
           said,
         );

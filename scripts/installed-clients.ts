@@ -106,7 +106,7 @@ export function installedClients(dir: string, oldest?: string) {
     $`deno run ${isolated} --allow-read --allow-ffi=${service} ${connectClient} ${service} ${serviceWasi}`,
     // Each launch forbids or lacks the routes it names.
     $`bun --no-addons ${withheldClient} Node-API ${builds}`,
-    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read ${withheldClient} FFI ${service} ${serviceWasm}`,
+    $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read ${withheldClient} FFI,Node-API ${service} ${serviceWasm}`,
     $`bun ${wasmClient}`,
     $`node --expose-gc ${wasmClient}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual ${wasmClient}`,
