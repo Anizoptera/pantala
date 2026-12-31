@@ -1,5 +1,6 @@
 bun 1.5.0
 nodejs 26.15.1
 deno 2.9.10
+# Not an asdf plugin: scripts/blood-build.ts reads this and refuses another blood on PATH.
 blood 0.0.28
 zig 0.17.1
