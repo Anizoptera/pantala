@@ -427,8 +427,8 @@ fn on_tokio(work: std::pin::Pin<Box<dyn Future<Output = ()> + Send>>) {
     RUNTIME.spawn(work);
 }
 
-/// What an addon needs for a host without FFI.
-#[cfg(not(target_family = "wasm"))]
+/// What a library needs that another crate makes an addon.
+#[cfg(all(not(target_family = "wasm"), not(feature = "node-addon")))]
 #[napi_derive::napi]
 pub fn call_text_search(
     service: f64,

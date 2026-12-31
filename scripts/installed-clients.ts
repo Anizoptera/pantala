@@ -45,6 +45,7 @@ export function installedClients(dir: string, oldest?: string) {
   const { service, serviceAddon, serviceExact, serviceWasm, serviceWasi } = loaded;
   const { shapes, shapesOnce, bloodLibrary, bloodModule } = loaded;
   const bunWithCompiler = oldest ?? "bun";
+  const connectClient = join(dir, "connect-client.mts");
   const withheldClient = join(dir, "withheld-client.mts");
   const serviceClient = join(dir, "service-client.mts");
   const spentClient = join(dir, "spent-client.mts");
@@ -85,6 +86,10 @@ export function installedClients(dir: string, oldest?: string) {
     $`node ${restricted} --allow-addons --allow-ffi ${withheldClient} FFI,Node-API ${builds}`,
     $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-addons ${permissions} ${service} ${serviceAddon} ${shapes}`,
     $`node --permission --allow-fs-read=${dir} --allow-ffi --allow-worker --allow-addons ${permissions} ${service} ${serviceAddon} ${shapes}`,
+    // The same laws without FFI, as on the Node.js versions that have none.
+    $`node --no-experimental-ffi ${serviceClient} ${service} ${serviceWasi} ${serviceAddon}`,
+    $`node --no-experimental-ffi ${connectClient} ${service} ${serviceWasi}`,
+    $`node --no-addons ${connectClient} ${service} ${serviceWasi}`.quiet(),
     $`node ${workerClient} FFI ${service}`,
     // Node prints each promise it could not track without stack.
     $`node ${spentClient} FFI ${service}`.quiet(),
@@ -95,6 +100,10 @@ export function installedClients(dir: string, oldest?: string) {
     requireEnd(["node", ...restricted, "--allow-ffi", "--allow-worker", idleClient, service]),
   ];
   const everywhere = () => [
+    $`bun ${connectClient} ${service} ${serviceWasi}`,
+    $`node ${connectClient} ${service} ${serviceWasi}`,
+    $`deno run ${isolated} --allow-read --allow-ffi ${connectClient} ${service} ${serviceWasi}`,
+    $`deno run ${isolated} --allow-read --allow-ffi=${service} ${connectClient} ${service} ${serviceWasi}`,
     // Each launch forbids or lacks the routes it names.
     $`bun --no-addons ${withheldClient} Node-API ${builds}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-read ${withheldClient} FFI ${service} ${serviceWasm}`,
@@ -104,11 +113,13 @@ export function installedClients(dir: string, oldest?: string) {
     $`bun ${workerClient} FFI ${service}`,
     $`bun ${workerClient} Node-API ${serviceAddon}`,
     $`node ${workerClient} Node-API ${serviceAddon}`,
+    $`node ${workerClient} ${"own addon"} ${service}`,
     $`deno run --no-prompt --cached-only --node-modules-dir=manual --allow-ffi --allow-read ${workerClient} FFI ${service}`,
     $`deno run ${isolated} --allow-read --allow-ffi ${workerClient} Node-API ${serviceAddon}`,
     $`bun ${spentClient} FFI ${service}`,
     $`bun ${spentClient} Node-API ${serviceAddon}`,
     $`node ${spentClient} Node-API ${serviceAddon}`.quiet(),
+    $`node ${spentClient} ${"own addon"} ${service}`.quiet(),
     $`deno run ${isolated} --allow-read --allow-ffi ${spentClient} FFI ${service}`,
     $`bun ${spentClient} Wasm ${serviceWasm}`,
     $`node ${spentClient} Wasm ${serviceWasm}`.quiet(),

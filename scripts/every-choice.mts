@@ -19,9 +19,11 @@ import {
   openService,
   statelessService,
 } from "native-boundary/binding";
-import type { CallForm, ServiceBuilds } from "native-boundary/binding";
+import type { Binding, CallForm, ServiceBuilds } from "native-boundary/binding";
 // @ts-ignore The import exists only there.
 import { wordTools } from "./wordTools.ts";
+// @ts-ignore The import exists only there.
+import type { WordTools } from "./wordTools.ts";
 // @ts-ignore Generated beside the installed client.
 import { shapes } from "./shapes.ts";
 
@@ -44,11 +46,13 @@ function remove(file: string) {
 const states = ["left out", "missing", "broken", "good"] as const;
 type State = (typeof states)[number];
 type Build = "native" | "addon" | "wasm";
+/** Node.js can load the library itself as an addon too, unless the caller names another. */
+type Way = Build | "own";
 type Files = { native: string; addon: string | undefined; wasm: string; noAddon: string };
 
-const routes = { native: "FFI", addon: "Node-API", wasm: "Wasm" } as const;
+const routes = { native: "FFI", addon: "Node-API", own: "Node-API", wasm: "Wasm" } as const;
 /** Node warns about its FFI, so an addon goes first there. Nothing in this table needs a callback at once. */
-const order: Build[] = node ? ["addon", "native", "wasm"] : ["native", "addon", "wasm"];
+const order: Way[] = node ? ["addon", "own", "native", "wasm"] : ["native", "addon", "wasm"];
 
 function offered(files: Files, state: Record<Build, State>): ServiceBuilds {
   const path = (build: Build) => {
@@ -78,7 +82,8 @@ async function checkEveryCombination(files: Files, withheld: readonly string[]) 
   for (const native of states)
     for (const addon of files.addon ? states : (["left out"] as const))
       for (const wasm of states) {
-        const state = { native, addon, wasm };
+        const own = addon === "left out" ? native : addon && "left out";
+        const state = { native, addon, own, wasm };
         const said = JSON.stringify(state);
         const there = order.filter((build) => state[build] !== "left out");
         if (!there.length) {
@@ -110,7 +115,8 @@ async function checkEveryCombination(files: Files, withheld: readonly string[]) 
         assert.equal(opened.error.effect, last && last !== "wasm" ? "uncertain" : "none", said);
         assert.equal(opened.error.causes.length, tried.length, said);
         checkMessage(opened.error, tried, files);
-        if (last === "native") assert.match(opened.error.message, /Rebuild it/, said);
+        if (last === "native" || last === "own")
+          assert.match(opened.error.message, /Rebuild it/, said);
       }
 }
 
@@ -154,8 +160,9 @@ function checkEveryChange(files: Files, seed: number) {
         assert.throws(
           () => words.countWords("a"),
           (error: AggregateError & { effect?: string }) => {
-            checkMessage(error, [{ route: "FFI" }, { route: "Wasm" }], files);
-            return error.effect === "none" && error.errors.length === 2;
+            const tried = [...(node ? [{ route: "Node-API" }] : []), { route: "FFI" }];
+            checkMessage(error, [...tried, { route: "Wasm" }], files);
+            return error.effect === "none" && error.errors.length === tried.length + 1;
           },
           said,
         );
@@ -176,6 +183,9 @@ function checkEveryChange(files: Files, seed: number) {
   }
 }
 
+const forwarded = (path: string) => addonCalls(path, "callTextSearch", wordTools);
+type Replaceable = [file: string, bind: (path: string) => Binding<WordTools>];
+
 /** `withheld` names the routes that the command which started this host forbids or lacks. */
 export async function checkEveryChoice(
   native: string,
@@ -185,20 +195,23 @@ export async function checkEveryChoice(
 ) {
   const noAddon = `${native}.${process.pid}.node`;
   const files = { native, addon, wasm, noAddon };
-  const replaceable = node ? [native, addon] : deno ? [addon] : [];
-  for (const file of withheld.length ? [] : replaceable) {
-    if (!file) continue;
+  const replaceable = [
+    ...(node
+      ? ([
+          [native, (path) => nativeCalls(path, wordTools)],
+          [native, (path) => offerBuilds(wordTools, { native: path })],
+        ] satisfies Replaceable[])
+      : []),
+    ...((node || deno) && addon ? ([[addon, forwarded]] satisfies Replaceable[]) : []),
+  ];
+  for (const [at, [file, bind]] of (withheld.length ? [] : replaceable).entries()) {
     // Both fresh copies own port one. A waiter following the changed
     // path would wait forever on the idle copy, even during shutdown.
     // Loaders can retain a mapping by path after unlink. Never reuse
     // the path for the broken addon in the route comparison.
-    const link = file + "." + process.pid + ".replacement.node";
+    const link = `${file}.${process.pid}.${at}.replacement.node`;
     const first = link + ".first.node";
     const second = link + ".second.node";
-    const bind = (path: string) =>
-      file === native
-        ? nativeCalls(path, wordTools)
-        : addonCalls(path, "callTextSearch", wordTools);
     try {
       copyFileSync(file, first);
       copyFileSync(file, second);

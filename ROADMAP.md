@@ -6,11 +6,8 @@ Take the first open task. The order follows [what comes first](HLD.md). Finished
 
 ## Nothing left for a consumer to write
 
-A consumer writes ordinary Rust, generates, names its files once and calls the functions. The largest one still carries about 200 lines of glue that hold no knowledge of its own: an import and a list entry per module, opening on first use, unwrapping the result and reporting a fallback.
+A consumer writes ordinary Rust, generates, names its files once and calls the functions. `connect` in the generated library file does that. The largest consumer does not use it yet and still carries about 200 lines of glue that hold no knowledge of its own.
 
-- [ ] **One generated file holds the whole library.** It joins every exported module, so nobody lists them. Done when adding a Rust module changes no handwritten line, a module that went away leaves nothing behind, and parallel export tests write the same file.
-- [ ] **One call gives the ready functions.** It opens on first use, passes the build over that cannot run, and throws the reason of every build when none can. Done when the first example of the README has no `ok` check, no build order and no route name in it, and the figures for a bare call stay as they are.
-- [ ] **The library picks the file for the platform**, the C library of Linux included. The consumer names the files it ships and nothing else. Done when the paragraph that explains how to choose by hand is gone from the guide.
 - [ ] **One native file serves every host, Node.js without FFI included,** with no forwarding function of the consumer. Done when the same `cdylib` answers on Bun, Deno and Node.js 22, 24 and 26.
 - [ ] Take the glue out of the Service with these, in a copy first, and count the lines left. What still has to be written there is the next defect of this list.
 

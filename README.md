@@ -8,7 +8,7 @@ One typed boundary between Rust and JavaScript, Kotlin or Java:
 - [Call the same functions from Blood](docs/blood.md), as an experiment.
 - [Call any C library](#call-a-c-library), a [Blood library](docs/foreign-libraries.md#call-a-blood-library-experimental) or a [WebAssembly module](docs/foreign-libraries.md#bind-a-wasm-module) by declaring what it exports.
 
-It needs Bun 1.4.0, Node.js 22.3.0 or Deno 2.6.10, or a newer one. Node.js has FFI from 26 on and takes the addon or WebAssembly before that. C structs by value and `errno` need Bun 1.4.5. Kotlin and Java need Java 8 or Android 6.
+It needs Bun 1.4.0, Node.js 22.3.0 or Deno 2.6.10, or a newer one. Node.js has FFI from 26 on. Every version can load the same file as an addon. C structs by value and `errno` need Bun 1.4.5. Kotlin and Java need Java 8 or Android 6.
 
 Both packages are private until the first release. [How it works](docs/boundary.md), [what is covered](docs/compatibility.md), [how it differs from other bridges](docs/other-bridges.md) and [the figures behind it](docs/measurements.md) are separate.
 
@@ -34,35 +34,31 @@ pub mod text_search {
 }
 ```
 
-`cargo test` writes `textSearch.ts` to `TS_RS_EXPORT_DIR`, with the types it takes in `into/` and the ones it returns in `from/`. A type whose `#[ts(export_to = "../..")]` leaves that folder goes there too, because both directions cannot share one file. The import below suits Bun and bundlers. Node.js and Deno need file extensions: set `TS_RS_IMPORT_EXTENSION=ts` for `cargo test` and import `"./generated/textSearch.ts"`, or use `js` for both if you compile them first. Build the crate as a `cdylib` and open it:
+`cargo test` writes TypeScript to `TS_RS_EXPORT_DIR`. One file, `<crate>-library.ts`, holds the whole library, so a new module needs no line of yours. Build the crate as a `cdylib`, say where the file lies and call the functions:
 
 ```ts
-import { cachedBinding, nativeCalls } from "native-boundary/binding";
-import { textSearch } from "./generated/textSearch";
+import { connect } from "./generated/textlib-library";
 
-const search = cachedBinding(nativeCalls("/abs/libsearch.dylib", textSearch));
-const opened = search();
-if (!opened.ok) throw opened.error;
-const found = opened.value.findLines({ text: "a" }, "ab\ncd");
+const { textSearch } = connect({ native: new URL("./libtextlib.dylib", import.meta.url) });
+
+const found = textSearch.findLines({ text: "a" }, "ab\ncd");
 // { ok: true, value: string[] } | { ok: false, error: SearchError }
+```
+
+The first call opens the library, and every later one goes straight to Rust. One file serves Bun, Deno and Node.js, also a Node.js without FFI. Ship several and name them all. The library takes the right one for the system, and WebAssembly where no other runs:
+
+```ts
+const { textSearch } = connect({
+  native: { "darwin-arm64": macFile, "linux-x64-gnu": linuxFile, "linux-x64-musl": alpineFile },
+  wasm: () => readFileSync(wasmFile), // runs only when it is needed
+});
 ```
 
 **Read `effect` when a call throws.** `"none"` means the function never ran, so you may call again. `"uncertain"` means it may have run, so never repeat it blindly.
 
-Ship more than one build, for example one for [WebAssembly](docs/javascript.md#in-a-browser-or-a-cloudflare-worker), and name them all. The library picks the best one for the runtime and falls back to the next:
-
-```ts
-const search = cachedBinding(
-  offerBuilds(textSearch, {
-    native: "/abs/libsearch.dylib",
-    addon: { file: "/abs/search.node", serve: "callTextSearch" },
-    wasm: () => readFileSync("/abs/search.wasm"), // runs only when it is needed
-  }),
-);
-```
-
 | You want to | Read |
 |---|---|
+| Know where the generated files go, or type-check them on Node.js and Deno | [Generated files](docs/javascript.md#generated-files) |
 | Open a library without blocking, close it, or order the builds yourself | [Open a service](docs/javascript.md#open-a-service), [ship several builds](docs/javascript.md#ship-several-builds) |
 | Know what a type becomes, or send bytes, large integers and long lists | [What crosses](docs/javascript.md#what-crosses) |
 | Return objects, promises and streams, take callbacks, or cancel | [Objects, promises and callbacks](docs/javascript.md#objects-promises-and-callbacks) |

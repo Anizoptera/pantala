@@ -2,7 +2,13 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { isMainThread, parentPort, Worker } from "node:worker_threads";
-import { addonCalls, joinCalls, nativeCalls, openService } from "native-boundary/binding";
+import {
+  addonCalls,
+  joinCalls,
+  nativeCalls,
+  offerBuilds,
+  openService,
+} from "native-boundary/binding";
 import { until } from "./until.mts";
 // @ts-ignore The import exists only there.
 import { fewPlaces } from "./fewPlaces.ts";
@@ -10,7 +16,9 @@ import { fewPlaces } from "./fewPlaces.ts";
 import { textSearch } from "./textSearch.ts";
 
 const [route, file, job] = process.argv.slice(2);
-assert(file && (route === "FFI" || route === "Node-API"));
+assert(file && (route === "FFI" || route === "Node-API" || route === "own addon"));
+// A forwarding function gives Rust no way to run a function of the caller at once.
+const direct = route !== "Node-API";
 // A frame-sensitive parent must not have to load or pin the library
 // for the worker. Exercise natural shutdown before any parent binding.
 if (isMainThread) {
@@ -27,17 +35,19 @@ if (isMainThread) {
   assert.deepEqual(await once(owner, "exit"), [0]);
   assert.deepEqual(
     answers,
-    route === "FFI"
-      ? ["ready", ["ba"], ["dc"]]
-      : ["ready", { ok: true, value: 5 }, { ok: true, value: 3 }],
+    direct ? ["ready", ["ba"], ["dc"]] : ["ready", { ok: true, value: 5 }, { ok: true, value: 3 }],
   );
 }
 const both = joinCalls({ places: fewPlaces, search: textSearch });
 const opened = await openService(
-  route === "FFI" ? nativeCalls(file, both) : addonCalls(file, "callTextSearch", both),
+  route === "FFI"
+    ? nativeCalls(file, both)
+    : direct
+      ? offerBuilds(both, { native: file })
+      : addonCalls(file, "callTextSearch", both),
 );
 if (!opened.ok) throw new AggregateError(opened.error.causes, opened.error.message);
-assert.equal(opened.route, route);
+assert.equal(opened.route, route === "FFI" ? "FFI" : "Node-API");
 const { places, search } = opened.value;
 
 if (job === "own") {
@@ -50,14 +60,13 @@ if (job === "own") {
     const document = search.openDocument(text);
     assert(document.ok);
     // Termination alone would pass even if the worker could never receive a reply.
-    if (route === "FFI") assert.deepEqual(await search.runningTotal([1, 2]), Float32Array.of(1, 3));
-    const answer =
-      route === "FFI"
-        ? document.value.keepLines((line) => ["ab", "cd"].includes(search.reverse(line)))
-        : await search.sumAnswers(
-            text.split("\n").map((line) => line.length),
-            (n) => n,
-          );
+    if (direct) assert.deepEqual(await search.runningTotal([1, 2]), Float32Array.of(1, 3));
+    const answer = direct
+      ? document.value.keepLines((line) => ["ab", "cd"].includes(search.reverse(line)))
+      : await search.sumAnswers(
+          text.split("\n").map((line) => line.length),
+          (n) => n,
+        );
     document.value.close();
     assert.equal(search.openDocuments(), 0);
     parent.postMessage(answer, []);

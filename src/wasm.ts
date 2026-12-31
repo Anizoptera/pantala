@@ -97,7 +97,16 @@ export function moduleBinding(
     bare: WebAssembly.Instance["exports"],
     guard: <T>(operation: () => T) => T,
   ) => object,
-  { memory: needsMemory = false, later = false } = {},
+  {
+    memory: needsMemory = false,
+    later = false,
+    unneeded,
+  }: {
+    memory?: boolean;
+    later?: boolean;
+    /** Which of the required exports a module that has `names` may lack. */
+    unneeded?: (names: ReadonlySet<string>) => Iterable<string>;
+  } = {},
 ) {
   // A function waits until this route is needed. Most opens never get here.
   let pending = typeof given === "function" ? (given as () => WasmSource) : undefined;
@@ -110,11 +119,17 @@ export function moduleBinding(
   for (const [name, sig] of Object.entries(required)) exports.set(name, signature(sig));
   if (!exports.size || exports.has("close") || exports.has("then"))
     throw new TypeError("Provide at least one callable Wasm export. Reserve close and then.");
+  function settleExports(module: WebAssembly.Module) {
+    if (!unneeded) return;
+    const names = new Set(WebAssembly.Module.exports(module).map(({ name }) => name));
+    for (const name of unneeded(names)) exports.delete(name);
+  }
   function take(build: WasmSource) {
     if (isUint8Array(build)) {
       // A mutable subview can be replaced during compilation. Copy only its span.
       source = new Uint8Array(build);
     } else if (Object.prototype.toString.call(build) === "[object WebAssembly.Module]") {
+      settleExports(build);
       refusal = incompatibleModule(build, exports, fields, needsMemory);
       compiled = build;
     } else
@@ -132,6 +147,7 @@ export function moduleBinding(
   function verify(module: WebAssembly.Module) {
     // A synchronous reader can finish while asynchronous compilation is pending.
     if (!source) return refusal;
+    settleExports(module);
     refusal = verifySignatures(source, exports, fields, needsMemory);
     // A refused plan needs only its verdict on reuse, never the compiled code.
     if (!refusal) compiled = module;

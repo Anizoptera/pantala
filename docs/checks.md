@@ -21,6 +21,8 @@ These generate their own cases:
 - [Lifetimes](../scripts/every-ending.mts) exercise sequences of calls and endings. Add a direct race test when a sequence needs to stop inside a call.
 - [Build choices](../scripts/every-choice.mts) check availability and order for a stateless word service and require a callback answer without FFI. The [service client](../scripts/service-client.mts) checks a joined service under a file grant.
 
+The [first client](../scripts/connect-client.mts) is the consumer of the README. It names files and calls functions, on every host. Any line it would need beyond that is a defect of the library, never of the client.
+
 [Kotlin and Java](../java) have the same two laws in their clients: drawn values that must come back equal, and threads that call, cancel and close in random order.
 
 Add a kind of value, a route, an owner or a way to end to the law first and plant the defect it must catch. The other [clients](../scripts) hold what a law cannot derive: permissions, workers, browsers and foreign libraries. They run against the packed archive in an outside folder, because an import inside the repository hides packaging errors.

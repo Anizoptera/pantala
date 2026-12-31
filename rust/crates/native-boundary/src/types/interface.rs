@@ -2,7 +2,7 @@
 
 use std::{any::TypeId, fmt::Write as _};
 
-use super::{Config, Direction, format_docs, shape::Shape};
+use super::{Config, Direction, format_docs, object_name, shape::Shape};
 
 /// What the caller's object has to offer. One for each trait marked `implemented_by_caller`.
 #[derive(Clone, Copy)]
@@ -52,7 +52,7 @@ impl Interface {
         let mut out = format!(
             "\n{}export type {} = {{\n",
             format_docs(self.docs),
-            self.name
+            object_name(self.name)
         );
         for asked in self.methods {
             out.push_str(&format_docs(asked.docs));

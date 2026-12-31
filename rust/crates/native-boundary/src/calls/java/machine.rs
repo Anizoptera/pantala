@@ -257,21 +257,7 @@ pub(super) fn running() -> Option<*mut JavaVM> {
 
 /// A function of a library that is loaded already.
 #[cfg(unix)]
-fn loaded(symbol: &std::ffi::CStr) -> Option<*mut c_void> {
-    unsafe extern "C" {
-        fn dlsym(library: *mut c_void, symbol: *const std::ffi::c_char) -> *mut c_void;
-    }
-    // `RTLD_DEFAULT`
-    let everywhere = if cfg!(target_os = "linux") { 0 } else { -2 };
-    // SAFETY: the text ends with a zero.
-    let found = unsafe {
-        dlsym(
-            std::ptr::without_provenance_mut(everywhere as usize),
-            symbol.as_ptr(),
-        )
-    };
-    (!found.is_null()).then_some(found)
-}
+use crate::calls::loaded::of_program as loaded;
 
 #[cfg(windows)]
 fn loaded(symbol: &std::ffi::CStr) -> Option<*mut c_void> {

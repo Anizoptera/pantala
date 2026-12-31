@@ -118,12 +118,16 @@ impl Method {
 pub struct Service {
     /// The constant, and the name of the file.
     pub name: &'static str,
+    /// Where the module stands, from its crate on.
+    pub module: &'static str,
     /// The interface.
     pub type_name: &'static str,
     /// The lines of the module's doc comment.
     pub docs: &'static [&'static str],
     /// The C symbol, which changes with every signature.
     pub symbol: &'static str,
+    /// The C symbol that says the module is there, whatever its signatures are.
+    pub marker: &'static str,
     /// The same change in the names Java looks for.
     pub java: &'static str,
     /// Changes with every field of every type in the signatures.
@@ -141,6 +145,15 @@ pub struct Service {
 }
 
 impl Service {
+    /// The type of the module itself. It gives way to every type the author named.
+    pub(super) fn free_type_name(&self, taken: impl Fn(&str) -> bool) -> String {
+        let mut name = self.type_name.to_owned();
+        while taken(&name) {
+            name.push('_');
+        }
+        name
+    }
+
     fn table_type(&self) -> &'static str {
         if self.stateless {
             "StatelessTable"
@@ -199,13 +212,24 @@ impl Service {
 
         let path = export::absolute(cfg.out_dir().join(format!("{}.ts", self.name)))?;
         // Replies are what a caller handles most, so they keep the plain names.
-        let own = [self.table_type(), self.type_name, self.name];
         let interfaces = self.interfaces()?;
+        let classes: Vec<_> = self
+            .classes
+            .iter()
+            .map(|class| names::object(class))
+            .collect();
+        let type_name = &*self.free_type_name(|name| {
+            name == self.table_type()
+                || names::GLOBALS.contains(&name)
+                || classes.iter().any(|class| class == name)
+                || interfaces.contains_key(name)
+        });
+        let own = [self.table_type(), type_name, self.name];
         let mut taken: HashSet<String> = own
             .iter()
-            .chain(&self.classes)
-            .chain(interfaces.keys())
             .map(|name| (*name).to_owned())
+            .chain(classes.iter().cloned())
+            .chain(interfaces.keys().cloned())
             .collect();
         let mut claimed = taken.clone();
         claimed.extend(names::GLOBALS.map(str::to_owned));
@@ -232,8 +256,15 @@ impl Service {
             "Input",
         )?;
 
-        let text = export::format_source(&path, self.print(&into, &from, &imports, &interfaces)?)?;
+        let text = export::format_source(
+            &path,
+            self.print(type_name, &into, &from, &imports, &interfaces)?,
+        )?;
         export::publish(rendered, vec![(path, text)])?;
+        // Miri starts no other program, and nobody ships what it writes.
+        if !cfg!(miri) {
+            super::library::export(cfg, self.module)?;
+        }
         #[cfg(feature = "described")]
         super::classes::export(self)?;
         // Passing without a word would leave the author looking for the classes.
@@ -256,17 +287,12 @@ impl Service {
     }
 
     /// Every object of the caller by its name. Fails where the generated file would declare a name twice.
-    fn interfaces(&self) -> Result<BTreeMap<&'static str, &'static Interface>, ExportError> {
+    fn interfaces(&self) -> Result<BTreeMap<String, &'static Interface>, ExportError> {
         let twice = |name: &str| ExportError::UnknownShape {
             ty: self.name,
             reasons: vec![format!("Two things are called `{name}`. Rename one")],
         };
-        // The module becomes a type too, so `mod reader` cannot hold a `Reader`.
-        let mut own = HashSet::from([self.table_type()]);
-        own.extend(names::GLOBALS);
-        if !own.insert(self.type_name) {
-            return Err(twice(self.type_name));
-        }
+        let mut own = HashSet::<&str>::new();
         let interfaces = self.methods.iter().flat_map(Method::interfaces);
         for name in interfaces
             .map(|(_, interface, _)| interface.name)
@@ -274,12 +300,12 @@ impl Service {
         {
             names::declarable(name)?;
         }
-        if let Some(class) = self.classes.iter().find(|class| !own.insert(class)) {
+        if let Some(class) = self.classes.iter().find(|class| !own.insert(**class)) {
             return Err(twice(class));
         }
-        let mut found = BTreeMap::<_, &Interface>::new();
+        let mut found = BTreeMap::<String, &Interface>::new();
         for (_, interface, _) in self.methods.iter().flat_map(Method::interfaces) {
-            let other = found.insert(interface.name, interface);
+            let other = found.insert(names::object(interface.name), interface);
             if other.is_some_and(|other| (other.id)() != (interface.id)())
                 || own.contains(interface.name)
             {
@@ -291,10 +317,11 @@ impl Service {
 
     fn print(
         &self,
+        type_name: &str,
         into: &Config,
         from: &Config,
         imports: &BTreeMap<String, BTreeSet<String>>,
-        interfaces: &BTreeMap<&str, &Interface>,
+        interfaces: &BTreeMap<String, &Interface>,
     ) -> Result<String, ExportError> {
         let table = self.table_type();
         let mut out =
@@ -304,7 +331,7 @@ impl Service {
             out.push_str(&interface.declare(into, from));
         }
         for class in &self.classes {
-            writeln!(out, "\nexport type {class} = {{")?;
+            writeln!(out, "\nexport type {} = {{", names::object(class))?;
             for method in self.methods.iter().filter(|m| m.on == Some(*class)) {
                 method.print(into, from, &mut out)?;
             }
@@ -314,18 +341,25 @@ impl Service {
             out,
             "\n{}export type {} = {{",
             format_docs(self.docs),
-            self.type_name
+            type_name
         )?;
         for method in self.methods.iter().filter(|m| m.on.is_none()) {
             method.print(into, from, &mut out)?;
         }
         write!(
             out,
-            "}};\n\n/** Pass this to `offerBuilds`. A library built from other source is refused. */\nexport const {}: {table}<{}> = {{\nsymbol: \"{}\",\ntypes: {},\n{}{}port: {},\ncalls: [\n",
+            "}};\n\n/** The calls of this module. A library built from other source is refused. */\nexport const {}: {table}<{}> = {{\nsymbol: \"{}\",\nmarker: \"{}\",\ntypes: {},\n{}{}{}port: {},\ncalls: [\n",
             self.name,
-            self.type_name,
+            type_name,
             escape(self.symbol),
+            self.marker,
             self.types,
+            // The crate then registers itself with a host that loads the library as an addon.
+            if cfg!(feature = "node-addon") {
+                "addon: true,\n"
+            } else {
+                ""
+            },
             if self.stateless {
                 "stateless: true,\n"
             } else {

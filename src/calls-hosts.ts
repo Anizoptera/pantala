@@ -9,10 +9,12 @@ import { registerSymbols } from "./calls-registers";
 import type { RegisterEntry } from "./calls-registers";
 import type { PortHooks } from "./calls-port";
 import type { RawTable } from "./calls-tables";
-import { checkedEntry, partsOf, routed, serviceNumber } from "./calls-tables";
-import { WAIT } from "./calls-wire";
+import { builtTable, checkedEntry, partsOf, routed, serviceNumber } from "./calls-tables";
+import { CONNECT, WAIT, portCall } from "./calls-wire";
 import type { Entry } from "./calls-wire";
 import { explained } from "./explained";
+import { pathOf } from "./files";
+import type { Place } from "./files";
 import {
   addon,
   ffiAllowed,
@@ -30,6 +32,10 @@ import { moduleBinding } from "./wasm";
 const afterwards = (work: () => void) => void setImmediate(work);
 
 const loaded = (exports: unknown) => exports as never;
+
+/** Stands for the entry of a module that the build leaves out. Nothing calls it. */
+const nowhere = () => Number.NaN;
+const nothing = new Uint8Array(1);
 
 // A port owns handles and immediate callbacks too. Only delayed answers
 // (including generated stream reads) and objects Rust keeps need a signal or a waiting thread.
@@ -61,39 +67,65 @@ function nearEntry(table: RawTable, exports: unknown): ByAddress {
   return {
     enter: routed(
       table,
-      partsOf(table).map(({ symbol }) => functionOf<Entry>(exports, symbol + BY_ADDRESS)),
+      partsOf(table).map(({ symbol, absent }) =>
+        absent ? nowhere : functionOf<Entry>(exports, symbol + BY_ADDRESS),
+      ),
     ),
     addressOf: (view) => (ffiAllowed() ? Number(ffi.getRawPointer(view)) : undefined),
   };
 }
 
+/** The table for what this file holds, if it leaves modules out. Each question opens the file. */
+function tableOf(file: string, table: RawTable, signature: NativeSymbols[string]) {
+  const opened: OpenLibrary[] = [];
+  try {
+    return builtTable(table, (symbol) => {
+      try {
+        opened.push(library(file, { [symbol]: signature }).acquire());
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  } finally {
+    // Together, so that the file is not loaded once more for each question.
+    for (const { release } of opened) release();
+  }
+}
+
 export function nativeCallsBinding<T extends object>(
-  file: string,
-  table: CallTable<T>,
+  place: Place,
+  whole: CallTable<T>,
   requireCallback = false,
 ): Binding<T> {
   if (!hasNativeLoader()) return unavailableBinding<T>("FFI", "FFI unavailable");
+  const file = pathOf(place);
   const signature =
     typeof Bun !== "undefined"
       ? { args: ["u32", "ptr", "u32", "ptr", "u32"], returns: "f64" }
       : "Deno" in globalThis
         ? denoSignature
         : { arguments: ["uint32", "buffer", "uint32", "buffer", "uint32"], return: "float64" };
-  const names = partsOf(table).map(({ symbol }) => symbol);
-  const listen = needsListener(table);
-  const descriptor: Record<string, NativeSymbols[string]> = Object.fromEntries(
-    names.map((name) => [name, signature]),
-  );
-  const inRegisters = registerSymbols(table);
-  for (const { symbol, count } of inRegisters) descriptor[symbol] = registerSignature(count);
+  const listen = needsListener(whole);
   const onNode = "arguments" in signature;
-  if (onNode) for (const name of names) descriptor[name + BY_ADDRESS] = fiveFloats;
-  // Deno can wait on another thread without a callback, and so without a wider grant.
-  if (listen && "parameters" in signature) {
-    const wait = { ...signature, name: table.symbol, nonblocking: true };
-    descriptor[WAIT] = wait;
+  function wanted(from: RawTable) {
+    const descriptor: Record<string, NativeSymbols[string]> = {};
+    for (const { symbol, absent } of partsOf(from)) {
+      if (absent) continue;
+      descriptor[symbol] = signature;
+      if (onNode) descriptor[symbol + BY_ADDRESS] = fiveFloats;
+    }
+    const registers = registerSymbols(from);
+    for (const { symbol, count } of registers) descriptor[symbol] = registerSignature(count);
+    // Deno can wait on another thread without a callback, and so without a wider grant.
+    if (listen && "parameters" in signature) {
+      const wait = { ...signature, name: from.symbol, nonblocking: true };
+      descriptor[WAIT] = wait;
+    }
+    return { registers, host: library(file, descriptor) };
   }
-  const host = library(file, descriptor);
+  let table: RawTable = whole;
+  let { registers: inRegisters, host } = wanted(table);
   // Port services already keep their code resident for Rust threads. Reuse
   // that binding's checked symbols, never its lanes, callbacks or port.
   let resident: { library: OpenLibrary; entry: Entry } | undefined;
@@ -101,18 +133,24 @@ export function nativeCallsBinding<T extends object>(
     if (resident) return connect(resident.library, resident.entry);
     let opened: ReturnType<typeof host.acquire>;
     try {
-      opened = host.acquire();
+      try {
+        opened = host.acquire();
+      } catch (cause) {
+        const built = tableOf(file, table, signature);
+        if (!built) throw cause;
+        table = built;
+        ({ registers: inRegisters, host } = wanted(table));
+        opened = host.acquire();
+      }
     } catch (cause) {
-      throw explained(
-        "Cannot load the library. If it exists, it was built from other source. Rebuild it.",
-        file,
-        { cause },
-      );
+      throw explained(UNLOADABLE, file, { cause });
     }
     return prepareLibrary(opened, prepare);
   }
   function prepare(opened: OpenLibrary) {
-    const entries = names.map((name) => functionOf<Entry>(opened.exports, name));
+    const entries = partsOf(table).map(({ symbol, absent }) =>
+      absent ? nowhere : functionOf<Entry>(opened.exports, symbol),
+    );
     const entry = checkedEntry(table, entries, new Uint8Array(1));
     const service = connect(opened, entry);
     // Until the first port opens, preparation failure still unloads the library.
@@ -156,14 +194,76 @@ export function nativeCallsBinding<T extends object>(
   return hostBinding<T>("FFI", acquire, loaded, access);
 }
 
+const UNLOADABLE =
+  "Cannot load the library. If it exists, it was built from other source. Rebuild it.";
+
+/** What a library that registers itself calls the function that finds a module by its symbol. */
+const OWN = "nativeBoundary";
+type OwnEntry = (...args: [...Parameters<Entry>, lent?: PortHooks["invoke"]]) => number;
+
+/** The library itself is the addon. Rust finds each module and calls the functions of the caller. */
+export function ownAddonBinding<T extends object>(place: Place, whole: CallTable<T>): Binding<T> {
+  if (!hasNativeLoader()) return unavailableBinding<T>("Node-API", "addon loader unavailable");
+  const file = pathOf(place);
+  const host = addon(file, undefined, true);
+  const listen = needsListener(whole);
+  function acquire() {
+    let find: ((symbol: string, numbers?: number) => OwnEntry | undefined) | undefined;
+    try {
+      find = (host.acquire().exports as Record<string, typeof find>)[OWN];
+    } catch (cause) {
+      throw explained(UNLOADABLE, file, { cause });
+    }
+    if (typeof find !== "function")
+      throw explained(
+        "The library does not register itself as an addon. Rebuild it from the source that generated the tables.",
+        file,
+      );
+    const module = find;
+    const table = builtTable(whole, (symbol) => module(symbol) !== undefined) ?? whole;
+    const entries = partsOf(table).map(({ symbol, absent }): OwnEntry => {
+      if (absent) return nowhere;
+      const entry = module(symbol);
+      if (!entry) throw explained("The library was built from other source. Rebuild it.", file);
+      return entry;
+    });
+    const entry = checkedEntry(table, entries, new Uint8Array(1));
+    const own = entries[partsOf(table).findIndex(({ absent }) => !absent)]!;
+    return openService(
+      table as CallTable<T>,
+      () => nativeLane(entry),
+      (hooks) =>
+        addonPort(
+          hooks,
+          entry,
+          listen ? { file, serve: OWN, symbol: table.symbol } : undefined,
+          undefined,
+          (port) => own(portCall(port, CONNECT), nothing, 0, nothing, 0, hooks.invoke),
+        ),
+      undefined,
+      host.authorize,
+      // Rust offers it for a few numbers. More of them cross through memory.
+      () =>
+        new Map(
+          registerSymbols(table).flatMap(({ number, symbol, count }) => {
+            const enter = module(symbol, count) as RegisterEntry | undefined;
+            return enter ? [[number, enter] as const] : [];
+          }),
+        ),
+    );
+  }
+  return hostBinding<T>("Node-API", acquire, loaded, nativeAccess(host, listen));
+}
+
 /** The library is loaded as an addon, and its function `serve` forwards each call. */
 export function addonCallsBinding<T extends object>(
-  file: string,
+  place: Place,
   serve: string,
   table: CallTable<T>,
   exportsInUse?: () => object,
 ): Binding<T> {
   if (!hasNativeLoader()) return unavailableBinding<T>("Node-API", "addon loader unavailable");
+  const file = pathOf(place);
   const modules = partsOf(table);
   const host = addon(file, exportsInUse);
   const listen = needsListener(table);
@@ -209,7 +309,7 @@ export function addonCallsBinding<T extends object>(
 
 export function wasmCallsBinding<T extends object>(
   source: WasmSource | (() => WasmSource),
-  table: CallTable<T>,
+  whole: CallTable<T>,
 ): Binding<T> {
   const signature = { parameters: ["i32", "i32", "i32", "i32", "i32"], result: "f64" } as const;
   // Every instance shares this import. Only the one that is running can use it.
@@ -226,8 +326,7 @@ export function wasmCallsBinding<T extends object>(
     failure: 0,
     call: () => performance.now(),
   } as const;
-  const modules = partsOf(table);
-  const inRegisters = registerSymbols(table);
+  const modules = partsOf(whole);
   // Set while Rust runs, like `running`.
   let reachable: { readonly buffer: ArrayBuffer } | undefined;
   return moduleBinding(
@@ -235,7 +334,7 @@ export function wasmCallsBinding<T extends object>(
     {
       ...Object.fromEntries(modules.map(({ symbol }) => [symbol, signature])),
       ...Object.fromEntries(
-        inRegisters.map(({ symbol, count }) => [
+        registerSymbols(whole).map(({ symbol, count }) => [
           symbol,
           {
             parameters: Array.from({ length: count }, () => "f64" as const),
@@ -254,7 +353,10 @@ export function wasmCallsBinding<T extends object>(
     (_, instance, exports, guard) => {
       const { memory } = instance;
       if (!memory) throw explained("The module does not export its memory.");
-      const entries = modules.map(({ symbol }) => functionOf<Entry>(exports, symbol));
+      const table = builtTable(whole, (symbol) => symbol in exports) ?? whole;
+      const entries = partsOf(table).map(({ symbol, absent }) =>
+        absent ? nowhere : functionOf<Entry>(exports, symbol),
+      );
       let own: PortHooks["invoke"] | undefined;
       function entered<A>(work: () => A): A {
         const outer = { running, reachable };
@@ -273,7 +375,7 @@ export function wasmCallsBinding<T extends object>(
       const entry: Entry = (call, from, length, to, capacity) =>
         entered(() => raw(call, from, length, to, capacity));
       const service = openService(
-        table,
+        table as CallTable<T>,
         wasmLanes(entry, memory),
         (hooks) => {
           own = hooks.invoke;
@@ -283,25 +385,38 @@ export function wasmCallsBinding<T extends object>(
         undefined,
         // A trap ends the whole instance, as in every lane.
         (owner) => {
-          const guarded = [...registersOf(exports, inRegisters)].map(([number, enter]) => {
-            const trapped: RegisterEntry = (...values) => {
-              requireModule(owner);
-              try {
-                return entered(() => enter(...values));
-              } catch (trap) {
-                owner.phase = "stopped";
-                owner.interrupt(trap);
-                throw trap;
-              }
-            };
-            return [number, trapped] as const;
-          });
+          const guarded = [...registersOf(exports, registerSymbols(table))].map(
+            ([number, enter]) => {
+              const trapped: RegisterEntry = (...values) => {
+                requireModule(owner);
+                try {
+                  return entered(() => enter(...values));
+                } catch (trap) {
+                  owner.phase = "stopped";
+                  owner.interrupt(trap);
+                  throw trap;
+                }
+              };
+              return [number, trapped] as const;
+            },
+          );
           return new Map(guarded);
         },
       );
       instance.release = service.release;
       return service.exports;
     },
-    { memory: true, later: true },
+    {
+      memory: true,
+      later: true,
+      unneeded(names) {
+        const built = builtTable(whole, (symbol) => names.has(symbol));
+        if (!built) return [];
+        const kept = new Set(registerSymbols(built).map(({ symbol }) => symbol));
+        const absent = built.parts.flatMap((part) => (part.absent ? [part.symbol] : []));
+        const registers = registerSymbols(whole).map(({ symbol }) => symbol);
+        return [...absent, ...registers.filter((symbol) => !kept.has(symbol))];
+      },
+    },
   ) as Binding<T>;
 }

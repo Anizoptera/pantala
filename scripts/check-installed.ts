@@ -23,7 +23,7 @@ try {
   const { serviceWasi, bloodModule } = clientFiles(dir);
   // The types of an outside program, and programs that are no host of ours.
   const outside = () => [
-    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${["service", "c", "blood", "worker", "withheld"].map(client)} ${join(dir, "worker-permission.mts")}`,
+    $`tsc --ignoreConfig --strict --declaration --emitDeclarationOnly --target es2022 --module nodenext --lib es2023 --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${["connect", "service", "c", "blood", "worker", "withheld"].map(client)} ${join(dir, "worker-permission.mts")}`,
     $`tsc --ignoreConfig --strict --noEmit --target es2022 --module nodenext --lib es2023,dom,dom.iterable --types node --typeRoots node_modules/@types --allowImportingTsExtensions ${["browser", "wasm"].map(client)}`,
     checkServerless(dir, join(dir, "node_modules", name), serviceWasi, bloodModule),
   ];

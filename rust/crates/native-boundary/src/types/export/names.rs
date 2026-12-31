@@ -86,6 +86,12 @@ pub(in crate::types) fn declarable(name: &str) -> Result<(), ExportError> {
     Ok(())
 }
 
+/// The name of an object in TypeScript. It gives way to what the file of its module uses.
+pub(crate) fn object(name: &str) -> String {
+    let taken = GLOBALS.contains(&name) || ["CallTable", "StatelessTable"].contains(&name);
+    format!("{name}{}", if taken { "_" } else { "" })
+}
+
 /// How often a name stands in this text as a whole word.
 pub(super) fn mentions(text: &str, name: &str) -> usize {
     text.split(|c: char| !c.is_alphanumeric() && c != '_')

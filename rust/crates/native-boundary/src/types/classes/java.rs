@@ -562,6 +562,7 @@ fn methods(
 
 pub(super) fn print(
     service: &Service,
+    name: &str,
     functions: &[Function<'_>],
     classes: &BTreeMap<String, Class>,
     written: &mut Written,
@@ -571,9 +572,10 @@ pub(super) fn print(
     }
     let of =
         |on: Option<&str>| -> Vec<_> { functions.iter().filter(|f| f.method.on == on).collect() };
-    let name = service.type_name;
     for object in &service.classes {
         let functions = of(Some(object));
+        // On the way it has the name that Rust gave it.
+        let (named, object) = (object, &super::class(object));
         let service = if functions.is_empty() {
             (String::new(), String::new())
         } else {
@@ -589,7 +591,7 @@ pub(super) fn print(
                 "/** Lives in Rust. Close it when nobody needs it any more. */
 public final class {object} extends nativeboundary.RustObject {{
   public static final nativeboundary.Codec<{object}> CODEC =
-      nativeboundary.Codecs.kept(\"{object}\",
+      nativeboundary.Codecs.kept(\"{named}\",
           new nativeboundary.Codecs.Wrap<{object}>() {{
             @Override
             public {object} wrap(nativeboundary.Library library, int id) {{

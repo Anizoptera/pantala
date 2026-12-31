@@ -6,12 +6,14 @@ import { explained } from "./explained";
 /** A table without its interface, which only the compiler reads. */
 export type RawTable = Pick<
   CallTable<object>,
-  "symbol" | "types" | "port" | "limit" | "inputLimit" | "calls" | "parts"
+  "symbol" | "marker" | "addon" | "types" | "port" | "limit" | "inputLimit" | "calls" | "parts"
 >;
 
 /** The modules behind a table. Every host asks before it loads anything. */
-export function partsOf({ parts, symbol, types, limit, inputLimit }: RawTable) {
-  const modules = parts ?? [{ name: "", symbol, types, limit, inputLimit, first: 0 }];
+export function partsOf({ parts, symbol, marker, types, limit, inputLimit }: RawTable) {
+  const modules: NonNullable<RawTable["parts"]> = parts ?? [
+    { name: "", symbol, marker, types, limit, inputLimit, first: 0 },
+  ];
   for (const part of modules) {
     // No place for the first call would leave it waiting forever, and NaN bounds nothing.
     if (part.limit !== undefined && !(Number.isSafeInteger(part.limit) && part.limit > 0))
@@ -20,6 +22,23 @@ export function partsOf({ parts, symbol, types, limit, inputLimit }: RawTable) {
       throw new RangeError("Use a number of bytes for inputLimit, or omit it.");
   }
   return modules;
+}
+
+/**
+ * The table for a build that leaves some modules out, such as one that cannot exist on this system,
+ * or nothing if that is not what is wrong. A module from other source still says that it is there,
+ * so the build stays refused.
+ */
+export function builtTable(table: RawTable, has: (symbol: string) => boolean) {
+  const { parts } = table;
+  if (!parts) return;
+  const built = parts.map((part) => ({
+    ...part,
+    absent: part.marker !== undefined && !has(part.marker),
+  }));
+  const first = built.find(({ absent }) => !absent);
+  if (!first || built.every(({ absent }) => !absent)) return;
+  return { ...table, symbol: first.symbol, types: first.types, parts: built };
 }
 
 /** How an addon tells its services apart: the last 52 bits of the symbol. */
@@ -46,15 +65,16 @@ export function joinedTable(tables: Readonly<Record<string, RawTable>>) {
         throw new TypeError(owner + " and " + name + " both export " + on + ". Rename one.");
       owners.set(on, name);
     }
-    const { symbol, types, limit, inputLimit } = table;
-    parts.push({ name, symbol, types, limit, inputLimit, first: calls.length });
+    const { symbol, marker, types, limit, inputLimit } = table;
+    parts.push({ name, symbol, marker, types, limit, inputLimit, first: calls.length });
     calls.push(...table.calls);
   }
   if (calls.length >= ASIDE)
     throw new TypeError("These tables hold " + calls.length + " calls. Join fewer.");
   const port = entries.some(([, table]) => table.port);
+  const addon = entries.every(([, table]) => table.addon);
   const { symbol, types } = first[1];
-  return { symbol, types, port, calls, parts };
+  return { symbol, types, addon, port, calls, parts };
 }
 
 /**
@@ -67,7 +87,8 @@ export function checkedEntry(
   nothing: Uint8Array | number,
 ): Entry {
   const parts = partsOf(table);
-  for (const [index, { name, types }] of parts.entries()) {
+  for (const [index, { name, types, absent }] of parts.entries()) {
+    if (absent) continue;
     // The library adds its protocol to its types. An addon answers NaN when the symbol differs too.
     const spoken = entries[index]!(TYPES, nothing, 0, nothing, 0) - types;
     if (spoken === PROTOCOL) continue;
@@ -87,9 +108,10 @@ export function routed(table: RawTable, entries: Entry[]): Entry {
   const [only] = entries;
   if (only && entries.length === 1) return only;
   // The join groups consecutive call numbers. Look each module up once.
-  const shared = { entry: entries[0]!, first: 0 };
+  const present = parts.findIndex(({ absent }) => !absent);
+  const shared = { entry: entries[present]!, first: 0 };
   let route = shared;
-  let next = 1;
+  let next = 0;
   const routes = table.calls.map((_, number) => {
     // Empty modules can share a start with the following module.
     while (parts[next]?.first === number) {

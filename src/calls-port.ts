@@ -64,10 +64,11 @@ export type PortHost = {
   /** Address Rust calls when events wait, or zero where the host waits or looks itself. */
   readonly signal: bigint;
   /**
-   * Create the address that runs a function on this thread. Deno demands an unrestricted grant for
-   * it, so only a caller who lends a function to a direct call needs one.
+   * Create the address that runs a function on this thread, or tell Rust another way and return
+   * nothing. Deno demands an unrestricted grant for it, so only a caller who lends a function to a
+   * direct call needs one.
    */
-  invoke?(): bigint;
+  invoke?(port: number): bigint | undefined;
   /** Ensure delivery before submission. Only the host knows whether it already listens. */
   ensureListener?(port: number): void;
   /** Keep the process alive while an answer is due. */
@@ -221,9 +222,14 @@ const enter = () => fn(call, wait, wait.length, reply, reply.length);`);
 const addonWaiter = waiter(`
 const addon = { exports: {} };
 process.dlopen(addon, file);
-const identity = addon.exports[serve](service, workerData.identify, wait, 0, reply);
+const forward = addon.exports[serve];
+const own = service === undefined ? forward(symbol) : undefined;
+const ask = own
+  ? (call, length) => own(call, wait, length, reply, reply.length)
+  : (call, length) => forward(service, call, wait, length, reply);
+const identity = ask(workerData.identify, 0);
 ${checkOwner}
-const enter = () => addon.exports[serve](service, call, wait, wait.length, reply);`);
+const enter = () => ask(call, wait.length);`);
 
 const atExit = new Map<Worker, () => void>();
 // Wait commands carry only a boolean. The host retains all reply storage.
@@ -268,8 +274,10 @@ function nodePort(
 export function addonPort(
   hooks: PortHooks,
   entry: Entry,
-  library: { file: string; serve: string; symbol: string; service: number } | undefined,
+  // Without a `service` the library itself is the addon and finds the module by its symbol.
+  library: { file: string; serve: string; symbol: string; service?: number } | undefined,
   wait?: typeof addonWait,
+  connect?: (port: number) => void,
 ): PortHost {
   let listener: PortHost | undefined;
   return {
@@ -289,8 +297,11 @@ export function addonPort(
     await: () => listener?.await?.(),
     watch: (keeps) => listener?.watch?.(keeps),
     close: () => listener?.close(),
-    invoke() {
-      throw new Error("An addon has no address for it. Use `request` in an async function.");
+    invoke(port) {
+      if (!connect)
+        throw new Error("An addon has no address for it. Use `request` in an async function.");
+      connect(port);
+      return undefined;
     },
   };
 }

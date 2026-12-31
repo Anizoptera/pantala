@@ -30,6 +30,7 @@ use std::{
 
 pub use native_boundary_derive::{TS, WireValues};
 
+pub(crate) use crate::types::export::names::object as object_name;
 #[cfg(feature = "calls")]
 pub(crate) use crate::types::values::Text;
 pub use crate::types::{export::ExportError, values::WireValues};
@@ -49,6 +50,7 @@ mod export;
 pub(crate) mod interface;
 #[cfg(feature = "jiff-impl")]
 mod jiff;
+mod library;
 #[cfg(feature = "nonempty-impl")]
 mod nonempty;
 #[cfg(feature = "serde-json-impl")]

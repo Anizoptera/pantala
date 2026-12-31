@@ -475,25 +475,3 @@ fn a_word_of_the_language_names_no_type() {
     assert!(refused.contains("`yield`"), "{refused}");
     assert!(!dir.exists());
 }
-
-#[cfg(feature = "calls")]
-#[test]
-fn a_module_and_its_object_cannot_share_a_type() {
-    let (cfg, dir) = output("twice");
-    let refused = native_boundary::calls::Service {
-        name: "reader",
-        type_name: "Reader",
-        docs: &[],
-        symbol: "nb_reader_0",
-        java: "s0",
-        types: 0.0,
-        stateless: false,
-        limit: None,
-        classes: vec!["Reader"],
-        methods: vec![],
-        reads: vec![],
-    }
-    .export(&cfg);
-    assert!(refused.unwrap_err().to_string().contains("`Reader`"));
-    assert!(!dir.exists());
-}

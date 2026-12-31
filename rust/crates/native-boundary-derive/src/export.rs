@@ -230,6 +230,12 @@ pub(crate) fn export(options: TokenStream, module: ItemMod, package: &str) -> Re
         format!("nb_{service}_{:016x}", fingerprint.0)
     };
     let by_address = format!("{symbol}_by_address");
+    // It stays while signatures change. So JavaScript can tell a module that this build leaves out
+    // from one that was built from other source.
+    let mut place = Fingerprint::new();
+    place.add(&service);
+    place.add(package);
+    let marker = format!("nb_module_{:016x}", place.0);
     // Java finds a native method by the name of its class. This one needs no escapes. Each service has
     // a package of its own, because two Java modules cannot share one.
     let java_name = format!("{:016x}", fingerprint.0);
@@ -249,8 +255,13 @@ pub(crate) fn export(options: TokenStream, module: ItemMod, package: &str) -> Re
         };)
     });
     let library = json_library(&krate, &format_ident!("__Json"), library.as_ref());
-    let type_name = Inflection::Pascal.apply(&service);
-    let constant = Inflection::Camel.apply(&service);
+    let mut type_name = Inflection::Pascal.apply(&service);
+    // `mod _2fa` loses its first sign on the way, and no language starts a name with a digit.
+    if type_name.starts_with(|first: char| first.is_ascii_digit()) {
+        type_name.insert(0, '_');
+    }
+    // A constant may not be called like a word of the language either.
+    let constant = parameter_name(ident);
     let classes: Vec<_> = objects.iter().map(|o| o.unraw().to_string()).collect();
     let declared = objects.iter().zip(&classes).map(|(object, class)| {
         quote!(impl #krate::calls::Object for #object {
@@ -259,7 +270,8 @@ pub(crate) fn export(options: TokenStream, module: ItemMod, package: &str) -> Re
         })
     });
     let docs = docs(attrs);
-    let test = format_ident!("export_service_{}", service);
+    // The program that runs this test lists it, and so tells which files belong to the library.
+    let test = format_ident!("export_service_{}", constant);
 
     Ok(quote! {
         #(#attrs)*
@@ -324,6 +336,11 @@ pub(crate) fn export(options: TokenStream, module: ItemMod, package: &str) -> Re
                 }
             };
 
+            const _: () = {
+                #[unsafe(export_name = #marker)]
+                extern "C" fn present() {}
+            };
+
             #[cfg(not(target_family = "wasm"))]
             const _: () = {
                 #[unsafe(export_name = #by_address)]
@@ -347,12 +364,15 @@ pub(crate) fn export(options: TokenStream, module: ItemMod, package: &str) -> Re
 
             #[cfg(test)]
             #[test]
+            #[allow(non_snake_case)]
             fn #test() {
                 #krate::calls::Service {
                     name: #constant,
+                    module: ::core::module_path!(),
                     type_name: #type_name,
                     docs: #docs,
                     symbol: #symbol,
+                    marker: #marker,
                     java: #java_name,
                     types: (__SERVED.types)(),
                     stateless: #stateless,

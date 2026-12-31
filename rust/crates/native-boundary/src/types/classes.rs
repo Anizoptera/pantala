@@ -361,7 +361,7 @@ impl Classes<'_> {
             Form::Big => Kind::Big,
             Form::Bytes => Kind::Bytes,
             Form::Json => Kind::Json,
-            Form::Object(class) => Kind::Kept((*class).to_owned()),
+            Form::Object(name) => Kind::Kept(class(name)),
             Form::Option(some) => match &**some {
                 // One null cannot say which of two is missing. TypeScript has the same limit.
                 Form::Option(_) => self.kind(some, direction),
@@ -604,7 +604,7 @@ impl Classes<'_> {
             }
             Shape::Array(name) => Kind::Memory(name),
             Shape::Object { name, nullable } => {
-                let kept = Kind::Kept(name.to_owned());
+                let kept = Kind::Kept(class(name));
                 if nullable {
                     Kind::Maybe(Box::new(kept))
                 } else {
@@ -780,8 +780,9 @@ impl Written {
         };
         let text = format!("{note}{word} {}{end}\n\n{text}", self.package);
         // Blood describes the package itself in `package.blood`, and macOS and Windows ignore the case.
+        // No name of a type has a hyphen.
         let end = if extension == "blood" && name.eq_ignore_ascii_case("package") {
-            "_"
+            "-type"
         } else {
             ""
         };
@@ -868,11 +869,22 @@ fn print(
             read,
         });
     }
-    let own = service.classes.iter().copied().chain([service.type_name]);
-    for name in own {
-        if classes.found.contains_key(name) || BUILT_IN.contains(&name) {
+    // Everybody writes `mod query` with a `Query` in it. Nobody writes the name of the class for the module.
+    let called = |name: &str| match extension {
+        "blood" => blood::type_name(&class(name)),
+        _ => class(name),
+    };
+    let own = service.free_type_name(|name| {
+        let types = classes.found.keys().map(String::as_str);
+        called(name) != name
+            || types
+                .chain(service.classes.iter().copied())
+                .any(|other| called(other) == name)
+    });
+    for name in service.classes.iter().copied() {
+        if classes.found.contains_key(&class(name)) {
             classes.problems.insert(format!(
-                "The type `{name}` has a name the generated classes need. Rename it, a record or enum with `#[ts(rename = \"...\")]`"
+                "Two types are called `{name}`. Rename one, a record or enum with `#[ts(rename = \"...\")]`"
             ));
         }
     }
@@ -900,7 +912,7 @@ fn print(
     };
     if extension == "blood" {
         written.folder = root.join(package);
-        blood::print(service, &functions, &classes.found, &mut written);
+        blood::print(service, &own, &functions, &classes.found, &mut written);
         written.files.extend(blood::packages(root, package));
         claim(service.name, &written.files)?;
         return write_files(&written.files);
@@ -910,12 +922,12 @@ fn print(
     remove_old_entries(&native, service.name, &entry);
     let entry_file = native.join(&entry).join(format!("Entry.{extension}"));
     if extension == "java" {
-        java::print(service, &functions, &classes.found, &mut written);
+        java::print(service, &own, &functions, &classes.found, &mut written);
         written
             .files
             .push((entry_file, java::entry(service.name, &entry)));
     } else {
-        kotlin::print(service, &functions, &classes.found, &mut written);
+        kotlin::print(service, &own, &functions, &classes.found, &mut written);
         written
             .files
             .push((entry_file, kotlin::entry(service.name, &entry)));

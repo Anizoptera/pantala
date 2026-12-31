@@ -170,7 +170,7 @@ fn idents<'a>(names: impl Iterator<Item = &'a str>, taken: &[&str]) -> Vec<Strin
 }
 
 /// The model puts the package before a name that a variant of Java would hide. Here none does.
-fn type_name(name: &str) -> String {
+pub(super) fn type_name(name: &str) -> String {
     let name = name.rsplit('.').next().unwrap_or(name);
     if BUILT_IN.contains(&name) {
         format!("{name}_")
@@ -977,7 +977,7 @@ impl Printer<'_> {
             ..
         } = self;
         let method = function.method;
-        let on = method.on.map(type_name);
+        let on = method.on.map(|object| type_name(&super::class(object)));
         let home = on.as_deref().unwrap_or(own);
         let name = word(snake(method.name), &OWN);
         // Two services can have functions of one name.
@@ -1390,11 +1390,12 @@ fn kind_number(name: &str) -> u32 {
 
 pub(super) fn print(
     service: &Service,
+    name: &str,
     functions: &[Function<'_>],
     classes: &BTreeMap<String, Class>,
     written: &mut Written,
 ) {
-    let own = type_name(service.type_name);
+    let own = type_name(name);
     let mut printer = Printer {
         classes,
         entry: format!("{own}Entry"),
@@ -1429,9 +1430,9 @@ pub(super) fn print(
             .collect()
     };
     for object in &service.classes {
-        let ty = type_name(object);
+        let ty = type_name(&super::class(object));
         written.add(
-            object,
+            &ty,
             "blood",
             &format!(
                 "/// Lives in Rust. The compiler refuses a program that forgets to close one.\npub linear struct {ty} {{ priv handle: native_boundary.Handle }}\n\n/// Names one inside another value. It does not keep the object open. One that came from Rust stays open until somebody takes and closes it.\n@derive(Copy, Eq, Show)\npub struct {ty}Ref {{ priv handle: native_boundary.Handle }}\npub fn {ty}Ref.from_value(value_: native_boundary.Value) -> {ty}Ref fails {{ native_boundary.Mismatch }} {{ {ty}Ref {{ handle: native_boundary.handle_of(value_)? }} }}\n/// Take over one that Rust answered with. Do this once.\npub fn {ty}Ref.take(it_: {ty}Ref) -> {ty} {{ {ty} {{ handle: it_.handle }} }}\npub fn {ty}.reference(object: {ty}) -> {ty}Ref {{ {ty}Ref {{ handle: object.handle }} }}\n{}{}",
@@ -1446,7 +1447,7 @@ pub(super) fn print(
         String::new()
     };
     written.add(
-        service.type_name,
+        name,
         "blood",
         &format!(
             "/// The one C function of this service. Its name changes with every signature, so a program never links another build. Any thread may call it.\npub shareable extern service {entry} {{\n    fn enter(call: u32, @ptr request: [u8], length: u32, @ptr mut reply: [u8], capacity: u32) -> f64 = {}\n}}\nlayer {entry}.Named: native_boundary.Entry needs {{ {entry} }} {{\n    fn enter(call: u32, request: [u8], mut reply: [u8]) -> f64 {{\n        {entry}.enter(call, request, request.len().to_u32(), mut reply, reply.len().to_u32())\n    }}\n}}\n\n{}pub struct {own} {{}}\n\n/// Every service of the same Rust library can use it.\npub fn {own}.open_library() -> native_boundary.Library needs {{ {entry} }} fails {{ native_boundary.Failed }} {{\n    provide {{ {entry}.Named }} {{ native_boundary.Library.open()? }}\n}}\n/// Let Rust drop everything it keeps for this library.\npub fn {own}.close_library(move library: native_boundary.Library) needs {{ {entry} }} {{\n    provide {{ {entry}.Named }} {{ library.close() }}\n}}\n{asked}{}",

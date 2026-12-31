@@ -5,7 +5,13 @@
 // them must be right, every promise must settle, and closing must leave nothing in Rust.
 import { strict as assert } from "node:assert";
 import { readFile } from "node:fs/promises";
-import { addonCalls, nativeCalls, openService, wasmCalls } from "native-boundary/binding";
+import {
+  addonCalls,
+  nativeCalls,
+  offerBuilds,
+  openService,
+  wasmCalls,
+} from "native-boundary/binding";
 import type { CallTable } from "native-boundary/binding";
 // @ts-ignore The import exists only there.
 import { lifeCycles } from "./lifeCycles.ts";
@@ -27,7 +33,9 @@ async function open<Service extends object>(table: CallTable<Service>) {
       ? wasmCalls(await readFile(file!), table)
       : route === "Node-API"
         ? addonCalls(file!, "callTextSearch", table)
-        : nativeCalls(file!, table),
+        : route === "own addon"
+          ? offerBuilds(table, { native: file })
+          : nativeCalls(file!, table),
   );
   assert(opened.ok);
   return opened.value;
@@ -210,7 +218,7 @@ const [texts, cycles] = [await open(textSearch), await open(lifeCycles)];
 // A Wasm module has these counts for itself, and they end with it.
 const left = () => [texts.openDocuments(), texts.counted()[1], cycles.left()[1]];
 for (const [name, begin] of Object.entries(kinds)) {
-  // An addon refuses to let Rust run a function while a call waits.
+  // Behind a forwarding function an addon refuses to let Rust run a function while a call waits.
   if (route === "Node-API" && (name === "function" || name === "asking")) continue;
   // A module whose own stack ended has to stop, so each descent there needs another.
   for (let start = 0; start < (route === "Wasm" ? (name === "text" ? 100 : 20) : 1); start++) {

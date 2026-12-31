@@ -177,11 +177,11 @@ impl<T: Object> TS for Held<T> {
     }
 
     fn name(cfg: &Config) -> String {
-        cfg.local_name(T::CLASS.to_owned(), Self::output_path)
+        cfg.local_name(Self::ident(cfg), Self::output_path)
     }
 
     fn ident(_: &Config) -> String {
-        T::CLASS.to_owned()
+        crate::types::object_name(T::CLASS)
     }
 
     fn inline(cfg: &Config) -> String {

@@ -40,6 +40,25 @@ type Signal = extern "C" fn();
 /// through the service's own entry.
 type Invoke = extern "C" fn(slot: u32, length: u32);
 
+/// How this library reaches the function that does it.
+#[derive(Clone, Copy)]
+enum Invoker {
+    Code(Invoke),
+    /// Node-API gives JavaScript no address, so the addon looks the function up by the port.
+    #[cfg(all(feature = "node-addon", any(unix, windows)))]
+    Addon(u32),
+}
+
+impl Invoker {
+    fn run(self, slot: u32, length: u32) {
+        match self {
+            Self::Code(invoke) => invoke(slot, length),
+            #[cfg(all(feature = "node-addon", any(unix, windows)))]
+            Self::Addon(port) => super::addon::invoke(port, slot, length),
+        }
+    }
+}
+
 /// A WebAssembly module gets the function as an import, because it has no address.
 #[cfg(target_family = "wasm")]
 mod imported {
@@ -91,7 +110,7 @@ pub struct Port {
 struct State {
     closed: bool,
     signal: Option<Signal>,
-    invoke: Option<Invoke>,
+    invoke: Option<Invoker>,
     /// Counts up and is never reused while the port lives, so a stale number finds nothing.
     last_id: u32,
     events: Events,
@@ -327,7 +346,7 @@ pub(super) fn open(request: &[u8]) -> Result<u32, Failure> {
             // until `close` returned.
             signal: unsafe { std::mem::transmute::<*const (), Option<Signal>>(address(request)?) },
             #[cfg(target_family = "wasm")]
-            invoke: Some(imported::invoke),
+            invoke: Some(Invoker::Code(imported::invoke)),
             ..State::default()
         }),
         ready: Condvar::new(),
@@ -488,6 +507,11 @@ impl Port {
         self.home.is_none()
     }
 
+    #[cfg(all(feature = "node-addon", any(unix, windows)))]
+    pub(super) fn connect_addon(&self, id: u32) {
+        unpoisoned(&self.state).invoke = Some(Invoker::Addon(id));
+    }
+
     pub(super) fn connect(&self, request: &[u8]) -> Result<(), Failure> {
         // SAFETY: the TypeScript runtime passes a callback of this type and keeps it alive until
         // `close` returned.
@@ -495,7 +519,7 @@ impl Port {
         let bringer = request.get(8..).and_then(|rest| rest.first_chunk());
         let callback_can_kill = request.get(12) == Some(&1);
         let mut state = unpoisoned(&self.state);
-        state.invoke = invoke;
+        state.invoke = invoke.map(Invoker::Code);
         state.bringer = bringer.map(|slot| u32::from_le_bytes(*slot));
         state.callback_can_kill = callback_can_kill;
         Ok(())
@@ -513,7 +537,7 @@ impl Port {
         // The host takes the answer through this port and may run anything after it.
         drop(state);
         if !callback_can_kill || room_for_host() {
-            invoke(slot, id);
+            invoke.run(slot, id);
         }
         // Its machine may have refused this thread. Then the waiting one has to bring it.
         let mut state = unpoisoned(&self.state);
@@ -724,7 +748,7 @@ impl Port {
         let length = arguments.spilled.len() as u32;
         arguments.hold();
         ANSWERED.set(None);
-        invoke(slot, length);
+        invoke.run(slot, length);
         ANSWERED
             .take()
             .unwrap_or_else(|| Err("the passed function gave no answer".into()))

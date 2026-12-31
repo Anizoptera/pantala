@@ -38,6 +38,8 @@ const RAW = new Set(
 const REFUSED = new Set(["close", "then", "to_json"]);
 /** In a signature the macro takes these for Rust's and ours, so an own type of that name comes in under another one. */
 const READ = "String Vec Option Result Box Arc Rc Callback Stream Cancellation".split(" ");
+/** An object is declared in the module itself, where no other name can stand in for it. */
+const NO_OBJECT = new Set(["Self", ...READ]);
 
 const chunk = <T>(all: T[], size: number) =>
   Array.from({ length: Math.ceil(all.length / size) }, (_, at) =>
@@ -82,7 +84,28 @@ async function words() {
   };
 }
 
-async function crate() {
+/**
+ * Each word names a module, with an object in it that is called the same, as in `mod reader` with its
+ * `Reader`. It is a crate of its own, because in one package no two classes can have one name.
+ */
+async function modules() {
+  const { names } = await words();
+  // Their object would be called like something the macro reads as Rust's.
+  const free = names.filter(
+    (name) => /^[A-Z]\w*$/.test(upper(name)) && !NO_OBJECT.has(upper(name)),
+  );
+  return [
+    "#![allow(warnings)]",
+    ...names.map((name) => {
+      const object = free.includes(name)
+        ? `pub struct ${upper(name)}; impl ${upper(name)} { pub fn size(&self) -> u8 { 1 } } pub fn open() -> ${upper(name)} { ${upper(name)} }`
+        : "pub fn open() -> u8 { 1 }";
+      return `#[::native_boundary::calls::export] pub mod ${rust(name)} { ${object} }`;
+    }),
+  ].join("\n");
+}
+
+async function values() {
   const { names, types } = await words();
   const derived =
     "#[derive(::serde::Serialize, ::serde::Deserialize, ::native_boundary::types::TS)]";
@@ -163,8 +186,12 @@ async function crate() {
   return out.join("\n");
 }
 
-/** Every language compiles a crate whose author used up all the names. */
+/** Every language compiles crates whose author used up all the names. */
 export async function everyName(languages: "java" | "blood") {
+  await together([compiled(languages, values), compiled(languages, modules)]);
+}
+
+async function compiled(languages: "java" | "blood", crate: () => Promise<string>) {
   const dir = await mkdtemp(join(tmpdir(), `native-boundary-names-${process.pid}-`));
   const at = (name: string) => join(dir, name);
   const repository = process.cwd();
@@ -175,7 +202,7 @@ export async function everyName(languages: "java" | "blood") {
     await Bun.write(at("src/lib.rs"), await crate());
     await Bun.write(
       at("Cargo.toml"),
-      `[package]\nname = "every_name"\nversion = "0.0.0"\nedition = "2024"\n[dependencies]\nserde = { version = "1", features = ["derive"] }\nnative-boundary = { path = "${library}", features = ${features} }\n[profile.dev]\ndebug = false\n[workspace]\n`,
+      `[package]\nname = "every_name_of_${crate.name}"\nversion = "0.0.0"\nedition = "2024"\n[dependencies]\nserde = { version = "1", features = ["derive"] }\nnative-boundary = { path = "${library}", features = ${features} }\n[profile.dev]\ndebug = false\n[workspace]\n`,
     );
     await Promise.all(
       ["rust/Cargo.lock", "rust-toolchain.toml"].map((name) =>

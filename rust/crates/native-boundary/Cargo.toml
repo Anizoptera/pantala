@@ -11,7 +11,10 @@ license-file = "../../../LICENSE"
 # An empty feature promises Rust support that callers cannot use.
 # Add each feature with its implementation and a TS subpath when both sides need it.
 [features]
-default = []
+default = ["node-addon"]
+# Lets Node.js load the library as an addon, where it has no FFI or warns about it. Works together with
+# `calls`. Turn the default features off if another crate, such as `napi`, makes the library an addon.
+node-addon = []
 # TypeScript declarations and wire value lists from Rust types. Needs std.
 types = ["dep:native-boundary-derive", "dep:serde_core"]
 # Functions JavaScript can call, with their TypeScript. Needs std.

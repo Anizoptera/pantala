@@ -496,6 +496,7 @@ fn methods(functions: &[&Function<'_>], on: Option<&str>) -> (String, String) {
 
 pub(super) fn print(
     service: &Service,
+    name: &str,
     functions: &[Function<'_>],
     classes: &BTreeMap<String, Class>,
     written: &mut Written,
@@ -512,9 +513,10 @@ pub(super) fn print(
     for (name, found) in classes {
         written.add(name, "kt", &class(found));
     }
-    let name = service.type_name;
     for object in &service.classes {
         let functions = of(Some(object));
+        // On the way it has the name that Rust gave it.
+        let (named, object) = (object, &super::class(object));
         let (constants, methods) = methods(&functions, Some(object));
         let service = if functions.is_empty() {
             String::new()
@@ -531,7 +533,7 @@ class {object} private constructor(library: nativeboundary.Library, id: Int) :
 {service}{methods}
   companion object {{
     @JvmField val CODEC: nativeboundary.Codec<{object}> =
-      nativeboundary.Codecs.kept(\"{object}\") {{ library, id -> {object}(library, id) }}
+      nativeboundary.Codecs.kept(\"{named}\") {{ library, id -> {object}(library, id) }}
 {constants}  }}
 }}\n",
                 imports(&functions)

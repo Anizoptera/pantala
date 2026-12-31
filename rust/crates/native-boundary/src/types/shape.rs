@@ -4,6 +4,7 @@ use super::{
     Config, Direction, TS,
     export::{self, Beside, Needs, Reachable},
     interface::Interface,
+    object_name,
 };
 
 /// What the exporter asks of a Rust type.
@@ -151,6 +152,7 @@ impl Shape {
             }
             Self::Array(name) => name.to_owned(),
             Self::Object { name, nullable } => {
+                let name = object_name(name);
                 format!("{name}{}", if nullable { " | null" } else { "" })
             }
             Self::CallerObject {
@@ -159,7 +161,7 @@ impl Shape {
             } => {
                 format!(
                     "{}{}",
-                    interface.name,
+                    object_name(interface.name),
                     if optional { " | null" } else { "" }
                 )
             }

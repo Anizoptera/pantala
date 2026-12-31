@@ -153,8 +153,9 @@ function addonsAllowed() {
 }
 const canChange = () => process.permission !== undefined;
 
-export function addon(file: string, exportsInUse?: () => unknown) {
-  if (!file.endsWith(".node")) throw new TypeError("Pass the exact .node addon filename.");
+export function addon(file: string, exportsInUse?: () => unknown, registersItself = false) {
+  if (!registersItself && !file.endsWith(".node"))
+    throw new TypeError("Pass the exact .node addon filename.");
   const access = fileAccess(file);
   let loaded: { exports: unknown } | undefined;
   return {
@@ -169,7 +170,7 @@ export function addon(file: string, exportsInUse?: () => unknown) {
       if (exportsInUse) return (loaded = { exports: exportsInUse() });
       // Module resolution reads the filesystem. With only a native grant,
       // use the host's exact-file loader and retain its module for this owner.
-      if (access.canInspect())
+      if (!registersItself && access.canInspect())
         return (loaded = { exports: nodeModule().createRequire(file)(file) as unknown });
       const addonModule = { exports: {} };
       process.dlopen(addonModule, file);

@@ -1,7 +1,14 @@
 // What the examples of napi-rs, wasm-bindgen, UniFFI and Neon do, asked of one generated service.
 // Where a value comes back differently from theirs, docs/other-bridges.md tells it too.
 import { strict as assert } from "node:assert";
-import { addonCalls, nativeCalls, openService, wasmCalls } from "native-boundary/binding";
+import {
+  addonCalls,
+  nativeCalls,
+  offerBuilds,
+  openService,
+  wasmCalls,
+} from "native-boundary/binding";
+import type { CallTable } from "native-boundary/binding";
 import { checkClosedInside, checkKeptObjects } from "./bridge-shapes-kept.mts";
 import { checkEveryValue } from "./every-value.mts";
 import { checkOtherJson } from "./other-json-client.mts";
@@ -12,6 +19,29 @@ import { shapes } from "./shapes.ts";
 // @ts-ignore The import exists only there.
 import type { Shapes } from "./shapes.ts";
 
+/** Every way into the example that this host has, and whether Rust can run a function at once there. */
+export function waysIn<T extends object>(
+  table: CallTable<T>,
+  /** A browser has none. */
+  file: string | undefined,
+  module: Parameters<typeof wasmCalls>[0],
+  addonFile: string | undefined,
+  scoped: boolean,
+) {
+  const node = file && !("Bun" in globalThis) && !("Deno" in globalThis);
+  return [
+    ...(addonFile
+      ? ([[addonCalls(addonFile, "callTextSearch", table), "Node-API", false]] as const)
+      : []),
+    // There the library is an addon by itself, and Rust can do everything it can through FFI.
+    ...(node ? ([[offerBuilds(table, { native: file }), "Node-API", true]] as const) : []),
+    ...(file && (!node || process.getBuiltinModule("node:ffi"))
+      ? ([[nativeCalls(file, table), "FFI", !scoped]] as const)
+      : []),
+    [wasmCalls(module, table), "Wasm", true],
+  ] as const;
+}
+
 export async function checkBridgeShapes(
   file: string | undefined,
   module: Parameters<typeof wasmCalls>[0],
@@ -19,36 +49,25 @@ export async function checkBridgeShapes(
   /** Deno may open only this library. */
   scoped = false,
 ) {
-  for (const [binding, route] of [
-    ...(addonFile
-      ? ([[addonCalls(addonFile, "callTextSearch", shapes), "Node-API"]] as const)
-      : []),
-    ...(file ? ([[nativeCalls(file, shapes), "FFI"]] as const) : []),
-    [wasmCalls(module, shapes), "Wasm"],
-  ] as const) {
+  for (const [binding, route, direct] of waysIn(shapes, file, module, addonFile, scoped)) {
     const opened = await openService(binding);
     if (!opened.ok) throw new AggregateError(opened.error.causes, opened.error.message);
     assert.equal(opened.route, route);
     checkValues(opened.value);
-    await checkEveryValue(opened.value, !(route === "Node-API" || (scoped && route === "FFI")));
-    checkCallback(opened.value, route === "Node-API" || (scoped && route === "FFI"));
+    await checkEveryValue(opened.value, direct);
+    checkCallback(opened.value, !direct);
     checkObjects(opened.value);
     await checkLater(opened.value, route);
-    const refused = route === "Node-API" || (scoped && route === "FFI");
-    const open = await checkKeptObjects(opened.value, route, refused);
+    const open = await checkKeptObjects(opened.value, route, !direct);
     assert(!open?.aborted);
     opened.value.close();
     assert.equal(open?.aborted, route === "Wasm" ? undefined : true);
-    if (refused) continue;
+    if (!direct) continue;
     const another = await openService(binding);
     assert(another.ok);
     checkClosedInside(another.value);
   }
-  for (const [binding, direct] of [
-    ...(addonFile ? ([[addonCalls(addonFile, "callTextSearch", otherJson), false]] as const) : []),
-    ...(file ? ([[nativeCalls(file, otherJson), !scoped]] as const) : []),
-    [wasmCalls(module, otherJson), true],
-  ] as const)
+  for (const [binding, , direct] of waysIn(otherJson, file, module, addonFile, scoped))
     await checkOtherJson(binding, direct);
 }
 
@@ -177,7 +196,7 @@ function checkValues(service: Shapes) {
 }
 
 function checkCallback(service: Shapes, refused: boolean) {
-  // Neither an addon nor Deno with one permitted library offers the pointer that a direct call needs.
+  // Neither a forwarding function nor Deno with one permitted library lets Rust call it directly.
   if (refused)
     return assert.throws(() => service.catch(() => 1), {
       effect: "none",

@@ -90,6 +90,18 @@ function success(form: CallForm, value: unknown) {
   return form.fails ? { ok: true, value } : value;
 }
 
+/** Stands for a function of a module that the opened build leaves out. */
+function missing({ name, later }: CallForm, module: string) {
+  return () => {
+    const failure = callFailure(
+      `${name} did not run. This build of the library has no module ${module}.`,
+      "none",
+    );
+    if (later) return Promise.reject(failure);
+    throw failure;
+  };
+}
+
 function submissionId(outcome: number, bytes: Uint8Array) {
   if (outcome >= REFUSED) throw new ProducerFailure(decode(bytes));
   return singleIn(bytes);
@@ -171,7 +183,7 @@ export function openService<T extends object>(
   /** Which calls make up each class, by module and by class alone. */
   const classes: Classes = new Map();
   const parts = partsOf(table);
-  const groups = parts.map(({ limit, inputLimit, first }, index) => {
+  const groups = parts.map(({ name: module, limit, inputLimit, first, absent }, index) => {
     const exports: Record<string, unknown> = Object.create(null);
     const part: Part = {
       reserve: limit === undefined ? undefined : moduleQueue(limit),
@@ -183,7 +195,7 @@ export function openService<T extends object>(
       const { on } = form;
       // Only object methods need a receiver that arrives in a later reply.
       if (on === undefined) {
-        exports[form.name] = method(form, number, part);
+        exports[form.name] = absent ? missing(form, module) : method(form, number, part);
         continue;
       }
       const known = part.classes.get(on) ?? { members: [] };
@@ -228,9 +240,9 @@ export function openService<T extends object>(
   }
   function connect(name: string) {
     if (connected || !host?.invoke) return;
-    let invoker: bigint;
+    let invoker: bigint | undefined;
     try {
-      invoker = host.invoke();
+      invoker = host.invoke(port);
     } catch (cause) {
       throw callFailure(
         name +
@@ -240,7 +252,7 @@ export function openService<T extends object>(
         { cause },
       );
     }
-    request(CONNECT, address(invoker));
+    if (invoker !== undefined) request(CONNECT, address(invoker));
     connected = true;
   }
 

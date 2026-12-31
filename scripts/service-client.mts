@@ -35,7 +35,7 @@ import type { TextSearch } from "./textSearch.ts";
 import { documentTools } from "./documentTools.ts";
 // @ts-ignore The import exists only there.
 import type { DocumentTools } from "./documentTools.ts";
-import { checkBridgeShapes } from "./bridge-shapes-client.mts";
+import { checkBridgeShapes, waysIn } from "./bridge-shapes-client.mts";
 import { checkEveryChoice, family } from "./every-choice.mts";
 import { checkEveryEnding } from "./every-ending.mts";
 import { ends, until } from "./until.mts";
@@ -55,15 +55,11 @@ if (capacity < 2)
 
 const [file, moduleFile, addonFile] = process.argv.slice(2);
 assert(file && moduleFile);
-// Node.js before 26 has no FFI, and an application there loads the addon.
+// Node.js before 26 has no FFI, and there the same library is an addon.
 const ffi = "Bun" in globalThis || "Deno" in globalThis || !!process.getBuiltinModule("node:ffi");
-const nativeRoute = ffi ? "FFI" : "Node-API";
 const nativeCalls: typeof ffiCalls = (path, table) =>
-  ffi || !addonFile
-    ? ffiCalls(path, table)
-    : addonCalls(path.replace(file, addonFile.slice(0, -5)) + ".node", "callTextSearch", table);
+  ffi ? ffiCalls(path, table) : offerBuilds(table, { native: path });
 const native = nativeCalls(file, textSearch);
-const addon = addonFile && addonCalls(addonFile, "callTextSearch", textSearch);
 const moduleBytes = readFileSync(moduleFile);
 const wasm = wasmCalls(moduleBytes, textSearch);
 
@@ -239,13 +235,13 @@ type Permissions = {
 const deno: { permissions: Permissions } | undefined = Reflect.get(globalThis, "Deno");
 const scoped =
   deno !== undefined && deno.permissions.querySync({ name: "ffi" }).state !== "granted";
-// Rust can ask JavaScript during a call only through an address, which FFI alone can make.
-const answersAtOnce = ffi && !scoped;
+/** Whether Rust can run a function of the caller during a call, through the library itself. */
+const answersAtOnce = !scoped;
 // Only the file-only run lacks access to the second library. A dropped
 // launcher argument would silently skip every addon case on that host.
 assert(addonFile || scoped, "Pass the service addon after the native and Wasm files.");
 
-async function checkLater(service: TextSearch, route: string) {
+async function checkLater(service: TextSearch, route: string, direct: boolean) {
   const opened = service.openDocument("a\nb\nc");
   assert(opened.ok);
   const document = opened.value;
@@ -260,7 +256,7 @@ async function checkLater(service: TextSearch, route: string) {
   const own = new Error("mine");
   const opaque = Object.create(null) as object;
   // A function can call back into the service without disturbing the call it runs in.
-  if ((scoped && route === "FFI") || route === "Node-API") {
+  if (!direct) {
     assert.throws(() => document.keepLines(() => true), { effect: "none", message: /refused/ });
   } else {
     const kept = document.keepLines((line, index) => service.reverse(line) === line && index !== 1);
@@ -600,16 +596,17 @@ async function checkLater(service: TextSearch, route: string) {
   assert.equal(service.openDocuments(), 0);
 }
 
-for (const [binding, route] of [
-  ...(addon ? ([[addon, "Node-API"]] as const) : []),
-  [native, nativeRoute],
-  [prefer(wasm, native), "Wasm"],
-] as const) {
+// With the module first, the library behind it is never opened.
+const every = [
+  ...waysIn(textSearch, file, moduleBytes, addonFile, Boolean(scoped)),
+  [prefer(wasm, native), "Wasm", true],
+] as const;
+for (const [binding, route, direct] of every) {
   const opened = await openService(binding);
   if (!opened.ok) throw new AggregateError(opened.error.causes, opened.error.message);
   assert.equal(opened.route, route);
   check(opened.value, route);
-  await checkLater(opened.value, route);
+  await checkLater(opened.value, route, direct);
   const draining = await openService(binding);
   assert(draining.ok);
   const owned = draining.value.openDocument("a");
@@ -1199,7 +1196,7 @@ for (const binding of [
   assert(!joined.ok && /renamed/.test(String(joined.error.causes[0])));
 }
 
-await checkBridgeShapes(ffi ? file : undefined, moduleBytes, addonFile, Boolean(scoped));
+await checkBridgeShapes(file, moduleBytes, addonFile, Boolean(scoped));
 // Every form serde can give a type goes out and comes back, and Rust compares.
 const nativeForms = nativeCalls(file, everyForm);
 for (const binding of [
@@ -1222,13 +1219,13 @@ for (const binding of [
   opened.value.close();
 }
 // Names that are keywords, or that hide what generated code uses.
-const strangeFfi = nativeCalls(file, strangeNames);
-const strangeAddon = addonFile && addonCalls(addonFile, "callTextSearch", strangeNames);
-for (const binding of [
-  strangeFfi,
-  ...(strangeAddon ? [strangeAddon] : []),
-  wasmCalls(moduleBytes, strangeNames),
-]) {
+for (const [binding, , direct] of waysIn(
+  strangeNames,
+  file,
+  moduleBytes,
+  addonFile,
+  Boolean(scoped),
+)) {
   const opened = await openService(binding);
   assert(opened.ok);
   type List = Parameters<StrangeNames["delete"]>[1];
@@ -1239,9 +1236,7 @@ for (const binding of [
   assert.deepEqual(await opened.value.throw(promise), promise);
   const given = { return: (list: List) => list, wait: () => 0 };
   for (const value of all) {
-    // An addon has no address that Rust could call before the answer, and Deno makes none under a file scope.
-    if (binding === strangeAddon || (binding === strangeFfi && !answersAtOnce))
-      assert.throws(() => opened.value.delete(given, value), { effect: "none" });
+    if (!direct) assert.throws(() => opened.value.delete(given, value), { effect: "none" });
     else assert.deepEqual(opened.value.delete(given, value), { ok: true, value });
   }
   assert.equal(opened.value.present(), 1);
@@ -1249,9 +1244,8 @@ for (const binding of [
   assert.equal(await thing.while([thing.hashCode()]), 1);
   opened.value.close();
 }
-await checkEveryEnding(nativeCalls(file, lifeCycles));
-if (addonFile) await checkEveryEnding(addonCalls(addonFile, "callTextSearch", lifeCycles));
-await checkEveryEnding(wasmCalls(moduleBytes, lifeCycles), 10);
+for (const [binding, route] of waysIn(lifeCycles, file, moduleBytes, addonFile, Boolean(scoped)))
+  await checkEveryEnding(binding, ...(route === "Wasm" ? [10] : []));
 
 // One stale module refuses the whole library.
 {
@@ -1305,7 +1299,14 @@ async function routeOf(binding: Parameters<typeof openService>[0]) {
   const all = { native: file, addon: addonBuild, wasm: readModule };
   assert.equal(await routeOf(offerBuilds(wordTools, all)), node && addonBuild ? "Node-API" : "FFI");
   assert.equal(reads, 0, "a module nobody needs is never read");
-  assert.equal(await routeOf(offerBuilds(shapes, all)), answersAtOnce ? "FFI" : "Wasm");
+  const direct = ffi && answersAtOnce;
+  assert.equal(await routeOf(offerBuilds(shapes, all)), direct ? "FFI" : "Wasm");
+  // The library alone is enough for everything, and on Node.js no FFI has to warn for it.
+  const alone = { native: file, wasm: readModule };
+  const own = node ? "Node-API" : direct ? "FFI" : "Wasm";
+  assert.equal(await routeOf(offerBuilds(shapes, alone)), own);
+  assert.equal(await routeOf(offerBuilds(wordTools, alone)), node ? "Node-API" : "FFI");
+  reads = 0;
   const joined = joinCalls({ shapes, wordTools });
   const opened = await openService(offerBuilds(joined, all));
   if (!opened.ok) throw opened.error;
@@ -1315,7 +1316,7 @@ async function routeOf(binding: Parameters<typeof openService>[0]) {
   );
   assert.equal(opened.value.wordTools.countWords("a b"), 2);
   opened.value.close();
-  assert.equal(reads, answersAtOnce ? 0 : 2);
+  assert.equal(reads, direct ? 0 : 1);
   reads = 0;
   const portable = offerBuilds(wordTools, {
     native: file + ".missing",

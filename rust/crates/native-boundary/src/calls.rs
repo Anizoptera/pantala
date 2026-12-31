@@ -25,8 +25,9 @@
 //! arguments. Without a limit JavaScript submits immediately. Either way it bounds the bytes that
 //! unfinished calls hold.
 //!
-//! Every exported module also gets `serve_call`, for a host that loads the library as a Node-API addon
-//! instead of through FFI. Forward one addon function to it and name that function to `addonCalls`.
+//! With the feature `node-addon`, on by default, Node.js can load the same library as an addon. Turn
+//! default features off if another crate such as `napi` already makes it one. Then forward one of its
+//! functions to the `serve_call` that every exported module gets, and name it to `addonCalls`.
 //!
 //! `#[export(withhold)]` keeps the reasons of refused and lost calls, such as panic messages and type
 //! names, from JavaScript, and the name of the module out of the C symbol. Errors that a function
@@ -99,6 +100,8 @@ use wire::{
     NEXT_EVENT, OPEN_PORT, PACKED, PROTOCOL, RELEASE_OBJECT, STACK, STAY, TYPES, WHY_NAN,
 };
 
+#[cfg(all(feature = "node-addon", any(unix, windows)))]
+mod addon;
 mod by_caller;
 mod callback;
 mod cancellation;
@@ -962,19 +965,23 @@ pub fn carried(
     else {
         return f64::NAN;
     };
-    // Those two requests carry an address to call, which nobody can vouch for here.
-    let names_code = match call & ((1 << CALL_BITS) - 1) {
-        CONNECT => true,
-        OPEN_PORT => request.iter().any(|byte| *byte != 0),
-        _ => false,
-    };
-    if !same_source || names_code {
+    if !same_source || names_code(call, request) {
         return f64::NAN;
     }
     let (from, to) = (request.as_ptr(), reply.as_mut_ptr());
     // SAFETY: both come from live slices of these lengths, and an exclusive one overlaps nothing.
     // Replies are only ever written with initialized bytes.
     unsafe { answer(call, from, length, to, capacity, served) }
+}
+
+/// Whether a request carries an address to call, which nobody can vouch for where JavaScript has no
+/// other way to name one.
+fn names_code(call: u32, request: &[u8]) -> bool {
+    match call & ((1 << CALL_BITS) - 1) {
+        CONNECT => true,
+        OPEN_PORT => request.iter().any(|byte| *byte != 0),
+        _ => false,
+    }
 }
 
 fn panic_message(panic: &(dyn Any + Send)) -> &str {

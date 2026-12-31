@@ -23,8 +23,8 @@ export function registerSymbols(table: RawTable) {
   let at = 0;
   return table.calls.flatMap((form, number) => {
     while (parts[at + 1] && parts[at + 1]!.first <= number) at++;
-    if (!inRegisters(form)) return [];
-    const { symbol, first } = parts[at]!;
+    const { symbol, first, absent } = parts[at]!;
+    if (absent || !inRegisters(form)) return [];
     const count = form.takes.length + (form.on === undefined ? 1 : 2);
     return [{ number, symbol: symbol + "_" + (number - first), count }];
   });
