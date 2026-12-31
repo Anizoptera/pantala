@@ -6,10 +6,7 @@ Take the first open task. The order follows [what comes first](HLD.md). Finished
 
 ## Nothing left for a consumer to write
 
-A consumer writes ordinary Rust, generates, names its files once and calls the functions. `connect` in the generated library file does that. The largest consumer does not use it yet and still carries about 200 lines of glue that hold no knowledge of its own.
-
-- [ ] **One native file serves every host, Node.js without FFI included,** with no forwarding function of the consumer. Done when the same `cdylib` answers on Bun, Deno and Node.js 22, 24 and 26.
-- [ ] Take the glue out of the Service with these, in a copy first, and count the lines left. What still has to be written there is the next defect of this list.
+A consumer writes ordinary Rust, generates, names its files once and calls the functions. `connect` in the generated library file does that. No open task: what the largest consumer still writes beside its functions is its own choice of route for a release, of what its callers see on a failure, and of what must finish before the process ends.
 
 ## Checks
 
