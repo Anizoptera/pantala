@@ -111,7 +111,6 @@ mod numbers;
 mod packed;
 mod pool;
 mod port;
-#[cfg(not(target_family = "wasm"))]
 mod stack;
 mod stream;
 mod wire;

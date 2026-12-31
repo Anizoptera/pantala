@@ -14,6 +14,7 @@ use super::{
         Reply,
         exact_numbers::{holds_digits, is_private},
         held::{self, Marker},
+        stack::deeper,
         wire::{
             KEY_END, KEY_NAMES, KEY_TEXT, PACKED, PACKED_BIG, PACKED_BYTES, PACKED_DIGITS,
             PACKED_END, PACKED_FALSE, PACKED_INT, PACKED_LIST, PACKED_NONE, PACKED_OBJECT,
@@ -356,6 +357,7 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
         variant: &'static str,
         value: &T,
     ) -> Result<(), Error> {
+        deeper()?;
         self.reply.bytes(&[PACKED_RECORD]);
         self.key(variant)?;
         value.serialize(&mut *self)?;
@@ -364,6 +366,7 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
     }
 
     fn serialize_seq(self, _: Option<usize>) -> Result<Self::SerializeSeq, Error> {
+        deeper()?;
         self.reply.bytes(&[PACKED_LIST]);
         Ok(List {
             packer: self,
@@ -372,6 +375,7 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
     }
 
     fn serialize_tuple(self, _: usize) -> Result<Self::SerializeTuple, Error> {
+        deeper()?;
         self.reply.bytes(&[PACKED_LIST]);
         Ok(Open {
             packer: self,
@@ -395,6 +399,7 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
         variant: &'static str,
         _: usize,
     ) -> Result<Self::SerializeTupleVariant, Error> {
+        deeper()?;
         self.reply.bytes(&[PACKED_RECORD]);
         self.key(variant)?;
         self.reply.bytes(&[PACKED_LIST]);
@@ -406,6 +411,7 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
     }
 
     fn serialize_map(self, _: Option<usize>) -> Result<Self::SerializeMap, Error> {
+        deeper()?;
         self.reply.bytes(&[PACKED_RECORD]);
         Ok(Open {
             packer: self,
@@ -437,6 +443,7 @@ impl<'p, 'a, 'caller> Serializer for &'p mut Packer<'a, 'caller> {
         variant: &'static str,
         _: usize,
     ) -> Result<Self::SerializeStructVariant, Error> {
+        deeper()?;
         self.reply.bytes(&[PACKED_RECORD]);
         self.key(variant)?;
         self.reply.bytes(&[PACKED_RECORD]);

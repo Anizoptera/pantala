@@ -303,6 +303,15 @@ function* steer(numbers: ReturnType<Shapes["fibonacci"]>): Generator<number, voi
 const greetLater = async (name: string) => "Hello, " + name;
 
 async function checkLater(service: Shapes, route: string) {
+  // Rust would end the whole program where its stack ends. A module is stopped by its engine instead.
+  if (route !== "Wasm") {
+    const tooDeep = { effect: "uncertain", message: /goes too deep/ };
+    assert.throws(() => service.nested(1_000_000), tooDeep);
+    await assert.rejects(service.nestedLater(1_000_000), tooDeep);
+  }
+  assert.deepEqual(await service.nestedLater(2), service.nested(2));
+  assert.deepEqual(service.nested(2), { a: { a: { a: null } } });
+
   const later = await service.hatchLater("later");
   assert.equal(await later.nameLater(), "later");
 

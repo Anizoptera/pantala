@@ -4,7 +4,9 @@ Check any binding between Rust and another language against this page, so that n
 
 The list of jobs comes from [Diplomat at `17161af9`](https://github.com/rust-diplomat/diplomat/tree/17161af9), read from its code on 2026-12-29, with the APIs in `feature_tests/src/`, which show the odd cases. Of the steps in `core/src/hir/` that turn a module into the description, what they refuse was read. It generates bindings to one Rust library for many languages. It shows what callers need and never prescribes an interface.
 
-**What runs here today:** Rust with JavaScript, [Kotlin and Java](compatibility.md#kotlin-and-java) in both directions, and JavaScript calling [Blood](compatibility.md#blood) as an experiment. Nothing here generates Blood. A program written by hand in Blood can [call a generated service](#two-designs-for-the-c-side) as it is: [this one](../scripts/blood-program/program.blood) shows how, and [`check:blood`](../scripts/check-blood.ts) runs it.
+**What runs here today:** Rust with JavaScript, [Kotlin and Java](compatibility.md#kotlin-and-java) in both directions, and JavaScript calling [Blood](compatibility.md#blood) as an experiment. Nothing here generates Blood. A program written by hand in Blood can [call a generated service](#two-designs-for-the-c-side) as it is: [this one](../scripts/blood-program/program.blood) shows how, and [`check:blood`](../scripts/check-blood.ts) runs it. It writes the bytes of each call itself, and the compiler checks no type of the service.
+
+**Another generator for Blood exists.** [uniffi-bindgen-blood `42ef303e`](https://github.com/sorinirimies/uniffi-bindgen-blood/tree/42ef303e) writes Blood that calls a UniFFI library, read from its manual on 2026-12-31. It takes numbers, text, bytes, records, enums with data, maps, errors with data, and objects as `linear` types, so the compiler refuses a forgotten close. An `async fn` blocks its caller, and with a time limit it is cancelled. It refuses functions passed to Rust, objects inside records, and streams, and was tested with Blood 0.0.23 on Linux x64 only. Blood calling Rust is its only direction.
 
 ## How Diplomat works
 

@@ -10,7 +10,7 @@ use serde_core::ser::{
     SerializeTuple, SerializeTupleStruct, SerializeTupleVariant, Serializer,
 };
 
-use super::held;
+use super::{held, stack::deeper};
 use crate::types::Text;
 
 /// The largest integer a JavaScript number holds beside all smaller ones.
@@ -126,6 +126,7 @@ macro_rules! passed_on {
 macro_rules! opened {
     ($($method:ident($($name:ident: $ty:ty),*) -> $kind:ident;)*) => {
         $(fn $method(self, $($name: $ty),*) -> Result<Self::$kind, S::Error> {
+            deeper()?;
             self.0.$method($($name),*).map(Exact)
         })*
     };
@@ -212,6 +213,7 @@ where
         name: &'static str,
         length: usize,
     ) -> Result<Self::SerializeStruct, S::Error> {
+        deeper()?;
         Library::<OF_SERDE_JSON>::open(self.0, name, length)
     }
 
@@ -271,6 +273,7 @@ where
         variant: &'static str,
         value: &T,
     ) -> Result<S::Ok, S::Error> {
+        deeper()?;
         (self.0).serialize_newtype_variant(name, index, variant, &Exact::<_, OF_SERDE_JSON>(value))
     }
 

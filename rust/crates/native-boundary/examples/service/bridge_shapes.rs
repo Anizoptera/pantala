@@ -48,6 +48,29 @@ pub enum TextOrNumber {
 #[derive(Serialize, TS)]
 pub struct Ready(#[ts(as = "serde_json::Value")] Box<serde_json::value::RawValue>);
 
+/// A value that contains one of its own kind. Rust frees it in a loop, so only writing it goes deep.
+#[derive(Serialize, TS)]
+pub struct Nested {
+    a: Option<Box<Self>>,
+}
+
+impl Nested {
+    fn new(depth: u32) -> Self {
+        (0..depth).fold(Self { a: None }, |inside, _| Self {
+            a: Some(Box::new(inside)),
+        })
+    }
+}
+
+impl Drop for Nested {
+    fn drop(&mut self) {
+        let mut next = self.a.take();
+        while let Some(mut inside) = next {
+            next = inside.a.take();
+        }
+    }
+}
+
 /// Told apart by their fields alone.
 #[derive(Deserialize, TS)]
 #[serde(untagged)]
@@ -455,6 +478,15 @@ pub mod shapes {
             serde_json::Value::Null,
             |inside, _| serde_json::json!({ "a": inside }),
         )
+    }
+
+    pub fn nested(depth: u32) -> Nested {
+        Nested::new(depth)
+    }
+
+    /// Threads of a pool have less stack.
+    pub async fn nested_later(depth: u32) -> Nested {
+        Nested::new(depth)
     }
 
     /// Rust passes the text on without reading it, however deep it goes.

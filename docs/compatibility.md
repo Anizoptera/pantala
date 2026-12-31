@@ -108,6 +108,7 @@ Outside Gradle projects took it from [`pack:java`](../scripts/pack-java.ts) with
 These are refused, or arrive in another form:
 
 - A lone 64-bit integer above 2^53, and a `u64` from 2^63 on outside `BigInt`. A lone `f32` that is not finite.
+- An answer that [goes too deep](javascript.md#what-crosses) for the stack of the thread that writes it.
 - A tuple of more than four values is a `List`.
 - A record with more fields than a constructor of the JVM can take is refused by the export. A class has room for 254 values in Java and 245 in Kotlin, and a 64-bit number, an `f64` or a `u32` takes two. `kotlinc` accepts more and the app then fails when it first uses the class. Move some fields into a record of their own.
 - A type described with `#[ts(type = "..")]` in words other than TypeScript's basic ones is an `Object` that holds JSON.

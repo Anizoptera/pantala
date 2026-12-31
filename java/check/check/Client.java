@@ -234,6 +234,9 @@ public final class Client {
     Object nested = null;
     for (int depth = 0; depth < 100; depth++) nested = Collections.singletonMap("a", nested);
     same(nested, shapes.deepJson(100));
+    // Rust would end the whole program where its stack ends.
+    fails(Effect.UNCERTAIN, () -> shapes.nested(1_000_000));
+    fails(Effect.UNCERTAIN, () -> shapes.nestedLater(1_000_000).join());
   }
 
   /** JSON has null for a number it has no word for, and one form for 1 and 1.0. */

@@ -1,5 +1,5 @@
 //! How much stack is left. Both clients ask before they begin what must not stop half way, and Rust
-//! before it calls into Java.
+//! before it calls into Java or writes one more level of a value.
 //!
 //! Java that runs out of stack in a function called through `java.lang.foreign` ends the program,
 //! because nothing can be thrown through Rust. So Rust looks first, and a function that cannot run
@@ -18,13 +18,17 @@ use std::cell::Cell;
 const ROOM: usize = 64 * 1024;
 /// Java guards the last pages of a stack and throws well before them. With pages of 16 KB 128 KB were
 /// enough and 112 were not. A program can give its threads as little as 256 KB, so ask for no more.
-#[cfg(feature = "java")]
+/// Touching a guarded page in Rust ends the program, and any library can be called from Java.
 const GUARDED: usize = 80 * 1024;
+
+/// What the deepest place of one value needs: a function of the caller's type, the writer and a number
+/// that becomes text. An optimized build takes far less.
+const ROOM_FOR_A_VALUE: usize = 32 * 1024;
 
 thread_local!(static LOWEST: Cell<Option<usize>> = const { Cell::new(None) });
 
-/// How many bytes of the stack of this thread are left, or `NaN` where nobody knows.
-pub(super) fn left() -> f64 {
+/// How many bytes of the stack of this thread are left, where the system tells.
+fn known() -> Option<usize> {
     // The system answers slowly for the first thread of a program, and a stack never moves.
     let low = LOWEST.get().unwrap_or_else(|| {
         let low = lowest();
@@ -33,18 +37,38 @@ pub(super) fn left() -> f64 {
     });
     let here = (&raw const low).addr();
     // Zero where the system does not say. Whoever runs on a stack of its own is outside this one.
-    if low == 0 || here < low {
-        f64::NAN
-    } else {
-        (here - low) as f64
+    here.checked_sub(low).filter(|_| low != 0)
+}
+
+/// The same as a number for a client, `NaN` where nobody knows.
+#[cfg(not(target_family = "wasm"))]
+pub(super) fn left() -> f64 {
+    known().map_or(f64::NAN, |left| left as f64)
+}
+
+/// Refuse to write a value that lies deeper than the stack reaches. Each level is a call, and Rust ends
+/// the whole program where the stack ends. Both writers ask before they open a list, a record or a
+/// variant: nothing else can hold another value of its own kind and still say something. WebAssembly
+/// cannot ask. There the engine stops the module and the caller gets an error.
+#[inline]
+pub(super) fn deeper<E: serde_core::ser::Error>() -> Result<(), E> {
+    if known().is_some_and(|left| left < ROOM_FOR_A_VALUE + GUARDED) {
+        return Err(too_deep());
     }
+    Ok(())
+}
+
+#[cold]
+fn too_deep<E: serde_core::ser::Error>() -> E {
+    E::custom(
+        "this value goes too deep for the stack of the thread that writes it. Return a flat list",
+    )
 }
 
 /// Whether Java can run here. On Windows this also adds the pages it is about to reach.
 #[cfg(feature = "java")]
 pub(super) fn make_room_for_java() -> bool {
-    let left = left();
-    let enough = left.is_nan() || left >= (ROOM + GUARDED) as f64;
+    let enough = known().is_none_or(|left| left >= ROOM + GUARDED);
     #[cfg(windows)]
     if enough {
         touch();
@@ -77,13 +101,14 @@ fn lowest() -> usize {
 fn lowest() -> usize {
     unsafe extern "C" {
         fn pthread_self() -> usize;
-        fn pthread_get_stackaddr_np(thread: usize) -> usize;
+        fn pthread_get_stackaddr_np(thread: usize) -> *mut std::ffi::c_void;
         fn pthread_get_stacksize_np(thread: usize) -> usize;
     }
     // SAFETY: both only read what the system noted about this running thread.
     unsafe {
         let thread = pthread_self();
-        pthread_get_stackaddr_np(thread).saturating_sub(pthread_get_stacksize_np(thread))
+        let high = pthread_get_stackaddr_np(thread).addr();
+        high.saturating_sub(pthread_get_stacksize_np(thread))
     }
 }
 
