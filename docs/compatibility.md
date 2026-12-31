@@ -36,7 +36,7 @@ Compare `cLibrary` with [Bun](https://bun.com/docs/runtime/ffi), [Node.js](https
 | Callbacks | During the call, kept until close or until the caller gives one up, or from any thread. `null` for none |
 | Errors | `errno`, or `GetLastError` on Windows, with the answer of the same call, on Bun |
 
-What a host refuses is in [this table](foreign-libraries.md#what-each-host-can-do). The routine Linux check uses glibc. The [C client](../scripts/c-client.mts) passed on Bun in Alpine images for arm64 and x64, read 2026-12-28. A Rust function around the C call works everywhere, because the Rust compiler knows the target.
+What a host refuses is in [this table](foreign-libraries.md#what-each-host-can-do). `bun run check:linux` runs the [C client](../scripts/c-client.mts) with glibc on every host and with musl on Bun and Node.js. A Rust function around the C call works everywhere, because the Rust compiler knows the target.
 
 Nothing can check a C declaration against the library. For Rust use a generated service, which can.
 
@@ -52,7 +52,7 @@ The routine checks use only the versions in [.tool-versions](../.tool-versions).
 
 ## Alpine Linux
 
-The service, worker, idle and Wasm clients pass on Bun 1.5.0 and Node.js 26.15.1 in their Alpine images for arm64 and x64, over FFI, as an addon and as Wasm, read 2026-12-28. The x64 images ran emulated. No check repeats this. Deno publishes no build for musl.
+`bun run check:linux` runs [these clients](../scripts/check-alpine.ts) in the Alpine images of Bun and Node.js for arm64 and x64, one of them emulated. Its C library, musl, tells a program less about its own stack and is told apart from glibc by `/proc/self/maps`. Deno publishes no build for musl.
 
 ## Windows
 

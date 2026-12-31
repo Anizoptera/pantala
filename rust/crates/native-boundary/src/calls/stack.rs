@@ -127,6 +127,10 @@ fn lowest() -> usize {
         ) -> c_int;
         fn pthread_attr_destroy(attributes: *mut Attributes) -> c_int;
     }
+    #[cfg(target_env = "musl")]
+    if let Some(low) = lowest_of_first_thread() {
+        return low;
+    }
     let mut attributes: Attributes = [0; 16];
     let (mut low, mut size) = (std::ptr::null_mut(), 0);
     // SAFETY: the first fills the attributes of this running thread, the others only use them, and
@@ -138,6 +142,37 @@ fn lowest() -> usize {
         let failed = pthread_attr_getstack(&raw const attributes, &raw mut low, &raw mut size);
         pthread_attr_destroy(&raw mut attributes);
         if failed == 0 { low.addr() } else { 0 }
+    }
+}
+
+/// The stack of the first thread grows on demand up to the limit of the process, and musl names only
+/// what it has reached so far. An answer of one level would already look too deep. The kernel puts the
+/// file name of the program at the very top, so the limit counts from there. `None` on other threads,
+/// and zero where the stack has no limit or nobody tells.
+#[cfg(target_env = "musl")]
+fn lowest_of_first_thread() -> Option<usize> {
+    use std::ffi::{CStr, c_char, c_int, c_ulong};
+    const FILE_NAME: c_ulong = 31; // AT_EXECFN
+    const STACK: c_int = 3; // RLIMIT_STACK
+    unsafe extern "C" {
+        fn getpid() -> c_int;
+        fn gettid() -> c_int;
+        fn getauxval(kind: c_ulong) -> c_ulong;
+        fn getrlimit(kind: c_int, limits: *mut [u64; 2]) -> c_int;
+    }
+    // SAFETY: all of them only read. The limits are two numbers of 64 bits on every processor, and the
+    // name is a C string that lives as long as the program.
+    unsafe {
+        if getpid() != gettid() {
+            return None;
+        }
+        let (name, mut limits) = (getauxval(FILE_NAME) as *const c_char, [u64::MAX; 2]);
+        if name.is_null() || getrlimit(STACK, &raw mut limits) != 0 {
+            return Some(0);
+        }
+        // One empty pointer stands above the name.
+        let top = name.addr() + CStr::from_ptr(name).count_bytes() + 1 + size_of::<usize>();
+        Some(usize::try_from(limits[0]).map_or(0, |limit| top.saturating_sub(limit)))
     }
 }
 

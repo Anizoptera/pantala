@@ -2,6 +2,7 @@ import { $ } from "bun";
 import { mkdtempDisposable } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { checkAlpine } from "./check-alpine";
 
 // Registers, the C library and the loader differ from macOS, and a wrong register gives a wrong value
 // without an error. This runs the installed clients, those of Java and Kotlin, and the Rust tests of the last commit on Linux.
@@ -12,7 +13,8 @@ if (process.argv.length > 3 || (only !== undefined && !platforms.includes(only))
   throw new Error("Use bun run check:linux [arm64|amd64]. Omit the architecture to run both.");
 // Otherwise a pass reads as one for the files on disk.
 const uncommitted = (await $`git status --porcelain --untracked-files=no`.text()).trim();
-if (uncommitted) console.warn(`Not in this run, because it is not committed:\n${uncommitted}`);
+if (uncommitted)
+  console.warn(`Only Alpine sees this in this run, because it is not committed:\n${uncommitted}`);
 // A local pin edit must never change which runtimes verify the archived commit.
 await using scratch = await mkdtempDisposable(join(tmpdir(), "native-boundary-linux-"));
 const dir = scratch.path;
@@ -170,10 +172,16 @@ await Promise.all([
 await Promise.all(
   (only ? [only] : platforms).map(async (arch) => {
     const start = performance.now();
+    // It builds on this machine from the files on disk.
+    const alpine = checkAlpine(arch).catch((error: unknown) => {
+      console.error(error);
+      process.exitCode = 1;
+    });
     const result =
       await $`docker build --output type=cacheonly --progress plain --platform linux/${arch} ${dir}`
         .quiet()
         .nothrow();
+    await alpine;
     if (result.exitCode) {
       console.error(arch + " failed.\n" + result.stdout + result.stderr);
       process.exitCode = 1;
