@@ -58,17 +58,17 @@ exec ${cc.join(" ")} "$@"
   const shapes = ["shapes", "shapes-worker", "shapes-later"].map((name) => join(dir, name + ".so"));
   const own = "own addon";
   const clients: [string, string[]][] = [
-    [bun, ["bun", "connect-client.mts", service!, wasm!]],
-    [bun, ["bun", "--no-addons", "connect-client.mts", service!, wasm!]],
+    [bun, ["bun", "connect-client.mts", service!, wasm!, "musl"]],
+    [bun, ["bun", "--no-addons", "connect-client.mts", service!, wasm!, "musl"]],
     [bun, ["bun", "service-client.mts", service!, wasm!, addon!]],
     [bun, ["bun", "worker-client.mts", "FFI", service!]],
     [bun, ["bun", "spent-client.mts", "FFI", service!]],
     [bun, ["bun", "idle-client.mts", service!]],
     [bun, ["bun", "worker-client.mts", own, service!]],
     [bun, ["bun", "c-client.mts", ...shapes]],
-    [node, ["node", "connect-client.mts", service!, wasm!]],
-    [node, ["node", "--no-addons", "connect-client.mts", service!, wasm!]],
-    [node, ["node", "--no-experimental-ffi", "connect-client.mts", service!, wasm!]],
+    [node, ["node", "connect-client.mts", service!, wasm!, "musl"]],
+    [node, ["node", "--no-addons", "connect-client.mts", service!, wasm!, "musl"]],
+    [node, ["node", "--no-experimental-ffi", "connect-client.mts", service!, wasm!, "musl"]],
     [node, ["node", "service-client.mts", service!, wasm!, addon!]],
     [node, ["node", "worker-client.mts", "FFI", service!]],
     [node, ["node", "worker-client.mts", own, service!]],
@@ -78,7 +78,7 @@ exec ${cc.join(" ")} "$@"
   ];
   // The limit only names a freeze. Emulated, the slowest takes well under a tenth of it.
   const run = (image: string, command: string[]) =>
-    $`docker run --rm --init --platform ${platform} --tmpfs /tmp -v ${dir}:${dir} -w ${dir} -e NB_C_LIBRARY=musl ${image} timeout -s KILL 900 ${command}`
+    $`docker run --rm --init --platform ${platform} --tmpfs /tmp -v ${dir}:${dir} -w ${dir} ${image} timeout -s KILL 900 ${command}`
       .quiet()
       .nothrow()
       .then(({ exitCode, stderr }) => {

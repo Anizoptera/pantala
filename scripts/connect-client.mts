@@ -17,7 +17,8 @@ import type { Attempt, Platform } from "native-boundary/binding";
 // A host can end quietly while something is still awaited. Only the last line clears this.
 process.exitCode = 1;
 
-const [native, module] = process.argv.slice(2);
+// Only who chose the machine knows its C library without asking what is tested here.
+const [native, module, cLibrary = "gnu"] = process.argv.slice(2);
 if (!native || !module) throw Error("Pass the library and the module.");
 const wasm = () => readFileSync(module);
 
@@ -79,7 +80,7 @@ const elsewhere = (platform: string) => `/nowhere/${platform}/library.so`;
 const isHere = (platform: string) => {
   const { arch, platform: system } = process;
   if (!platform.startsWith(`${system}-${arch}`)) return false;
-  return system !== "linux" || platform.endsWith(process.env.NB_C_LIBRARY ?? "gnu");
+  return system !== "linux" || platform.endsWith(cLibrary);
 };
 const each = Object.fromEntries(
   platforms.map((platform) => [platform, isHere(platform) ? native : elsewhere(platform)]),
