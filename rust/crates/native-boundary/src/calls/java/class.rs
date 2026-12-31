@@ -193,7 +193,8 @@ impl Java {
                 let text = (jni.CallObjectMethodA)(self.0, thrown, print, std::ptr::null());
                 let failed = (jni.ExceptionCheck)(self.0);
                 (jni.ExceptionClear)(self.0);
-                let text = (!failed && !text.is_null()).then(|| String::from_utf16_lossy(&self.units(text)));
+                let text = (!failed && !text.is_null())
+                    .then(|| String::from_utf16_lossy(&self.units(text)));
                 (text, Object::new(self, thrown))
             }
         };
