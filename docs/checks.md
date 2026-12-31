@@ -8,6 +8,8 @@ Record the consumer revision, library revision, packed artifact identity, host, 
 
 - **Start from the caller, not from our tests.** List what its ordinary entry point needs, including generators that read the declarations. A case nobody wrote down stays invisible behind passing checks.
 - **Follow the guide as a stranger.** Build an outside crate and program from the words of the guide alone, ship it as a bundle and as one file, and make the usual mistakes: a wrong path, a library for another processor, a forgotten generation, a missing derive. Every line you had to know already is missing from the guide, and every error has to name what to do. Our own clients know too much to find either.
+- **Move a program that nobody here wrote** before you say that this library replaces something. Take one with the old answers beside its source, change only what the guide says, and account for every answer that differs.
+- **Our tools are newer than those of a consumer.** What we ship must name the oldest version it needs, never the one that built it, and compile for that one: the crate, the Kotlin archive, the TypeScript declarations. Everybody here uses the same new tools, so nobody here ever sees a refusal.
 - **Compare with its own binding.** Run the same real inputs through both and count the comparisons. A harness that skipped every row has also passed.
 - **Support, use and removal are three claims.** The library can do it. The caller's ordinary command goes through it, which shows when you take the operation away and the command fails. The old crate is gone from the resolved build and test dependencies.
 - **Change a shared type once** and check both directions: the type checker must reject the old client, and a stale library must be refused while opening.

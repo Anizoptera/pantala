@@ -6,6 +6,8 @@ The [HLD](../HLD.md) asks for a full replacement of `ts-rs`, calls in both direc
 
 Compare the trait, configuration, derive attributes, `*-impl` features and exports with [`ts-rs` at `f4b8636`](https://github.com/Aleph-Alpha/ts-rs/tree/f4b8636). See the [intentional differences](typescript.md#move-from-ts-rs). [check-exports](../scripts/check-exports.ts) compiles this workspace's outputs. A change to this workspace's tests can pass that check while diverging from the upstream corpus. [Its integration suite at `f4b8636`](https://github.com/Aleph-Alpha/ts-rs/tree/f4b8636/ts-rs/tests/integration) ran on this crate under its name. All 539 tests passed once the import of an unused `jiff` type and the expected banner were adapted. All 381 files had the same paths and differed only in their first line.
 
+A large program that nobody here wrote moved over too: [Codex at `44a0abc`](https://github.com/openai/codex/tree/44a0abce8a/codex-rs), which uses `ts-rs` 11 and keeps its generated files beside the Rust. Following [the guide](typescript.md#move-from-ts-rs) alone, with the old form of maps, all 852 files came out. 33 of them differ below the first line, each by the one change to structs without fields, read 2026-12-31.
+
 Two things go further:
 
 - **Direction.** Rust often reads less strictly than it writes. `Direction::IntoRust` and `Direction::FromRust` describe each side for itself. Generated services always use them.
@@ -41,6 +43,8 @@ What a host refuses is in [this table](foreign-libraries.md#what-each-host-can-d
 Nothing can check a C declaration against the library. For Rust use a generated service, which can.
 
 ## Host versions
+
+The Rust side needs the `rust-version` in [Cargo.toml](../rust/Cargo.toml), and `check:installed oldest` compiles `types`, `calls`, `java`, `blood` and the examples with it. An `*-impl` feature needs what its crate needs, and Cargo picks a version of that crate that fits your Rust.
 
 The routine checks use only the versions in [.tool-versions](../.tool-versions). `bun run check:installed oldest` fetches the oldest ones that `engines` in [package.json](../package.json) promises and runs the installed clients on them: on Node.js those that need no FFI, and the C client on Bun 1.4.5. Change `engines`, the README and this table together, and run it. The other versions here ran by hand on macOS arm64, read 2026-12-29.
 
@@ -81,6 +85,8 @@ The check gives the module [a limit of memory](../scripts/blood-build.ts) that B
 ## Kotlin and Java
 
 One Rust service answers all three languages. [check-java](../scripts/check-java.ts) and [check-android](../scripts/check-android.ts) run the same clients through every route a machine has.
+
+The archive is written for Kotlin 2.1, which a compiler from 2.0 on reads. The whole Kotlin client compiled with 2.0.21, 2.1.21, 2.2.21 and 2.3.21 on macOS arm64, read 2026-12-31. Kotlin 1.9 refuses the archive.
 
 | | Ran with every check passing, read 2026-12-28 and 29 |
 |---|---|

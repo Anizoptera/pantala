@@ -87,6 +87,7 @@ pub(in crate::types) fn declarable(name: &str) -> Result<(), ExportError> {
 }
 
 /// The name of an object in TypeScript. It gives way to what the file of its module uses.
+#[cfg(feature = "calls")]
 pub(crate) fn object(name: &str) -> String {
     let taken = GLOBALS.contains(&name) || ["CallTable", "StatelessTable"].contains(&name);
     format!("{name}{}", if taken { "_" } else { "" })

@@ -2,6 +2,7 @@ import { $ } from "bun";
 import { mkdir, readdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { engines } from "../package.json";
+import crates from "../rust/Cargo.toml";
 
 const { platform, arch } = process;
 const cpu = arch === "arm64" ? "aarch64" : "x86_64";
@@ -57,4 +58,18 @@ export async function useOldestHosts(dir: string) {
   process.env.NODE_OPTIONS = "--import=data:text/javascript," + encodeURIComponent(register);
   process.env.PATH = [bun, node, deno, process.env.PATH].join(":");
   return join(compiler, "bun");
+}
+
+/**
+ * Compile with the oldest Rust that Cargo.toml promises, which knows no newer syntax. The examples hold
+ * what the macros write into the crate of a consumer.
+ */
+export async function checkOldestRust(dir: string) {
+  const rust: string = crates.workspace.package["rust-version"];
+  const env = { ...process.env, RUSTUP_HOME: join(dir, "hosts", "rust"), RUSTUP_TOOLCHAIN: rust };
+  await $`rustup toolchain install ${rust} --profile minimal --no-self-update`.env(env).quiet();
+  const check = (features: string, ...what: string[]) =>
+    $`cargo check --locked -p native-boundary --features ${features} ${what}`.cwd("rust").env(env);
+  await check("types");
+  await check("java,blood,chrono-impl,serde-json-impl", "--examples");
 }

@@ -293,7 +293,7 @@ fn leave_many_times(home: &str, class_path: &str) -> Result<(), String> {
             if let Some(status) = program.try_wait().map_err(|error| error.to_string())? {
                 assert_eq!(status.code(), Some(LEFT), "{status}");
                 programs.pop();
-            } else if started.elapsed() > Duration::from_mins(1) {
+            } else if started.elapsed() > Duration::from_secs(60) {
                 for program in &mut programs {
                     let _ = program.kill();
                 }

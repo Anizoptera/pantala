@@ -95,11 +95,16 @@ impl Task {
     fn run(self: Arc<Self>) {
         // Consume this wake and claim the poll together. A wake from inside
         // the future must never park another worker on its own work lock.
+        #[allow(
+            deprecated,
+            reason = "its new name does not exist in the oldest Rust we promise"
+        )]
         let before = self
             .stage
-            .update(Ordering::AcqRel, Ordering::Acquire, |state| {
-                (state & !NOTIFIED) | STARTED | CLAIMED
-            });
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+                Some((state & !NOTIFIED) | STARTED | CLAIMED)
+            })
+            .unwrap_or_else(|unchanged| unchanged);
         let mut work = self.work.lock().unwrap_or_else(PoisonError::into_inner);
         if before & CANCELLED != 0 && !(self.ends_itself() && before & STARTED != 0) {
             let cancelled = work.take();

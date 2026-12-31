@@ -6,7 +6,7 @@ import { name } from "../package.json";
 import { checkServerless } from "./check-serverless";
 import { fillClientFolder } from "./client-folder";
 import { clientFiles, installedClients } from "./installed-clients";
-import { useOldestHosts } from "./oldest-hosts";
+import { checkOldestRust, useOldestHosts } from "./oldest-hosts";
 import { together, withoutSurvivors } from "./together";
 
 const [mode] = process.argv.slice(2);
@@ -29,7 +29,7 @@ try {
   ];
   const clients = together(
     mode
-      ? installedClients(dir, await useOldestHosts(dir))
+      ? [checkOldestRust(dir), ...installedClients(dir, await useOldestHosts(dir))]
       : [...outside(), ...installedClients(dir)],
   );
   await withoutSurvivors(dir, clients);

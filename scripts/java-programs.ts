@@ -82,8 +82,13 @@ export async function kotlin() {
 
 const kotlinc = async (options: string[]) => {
   const { compiler } = await kotlin();
+  // A compiler refuses an archive of a Kotlin more than one version ahead of its own. So this is the
+  // oldest language ours still writes without a warning, and consumers need Kotlin 2.0.
+  const language = ["-language-version", "2.1", "-api-version", "2.1"];
   // Its script gives itself 256 MB, which a large set of classes exhausts.
-  await $`${compiler} -J-Xmx2g -Werror -jvm-target 1.8 ${options}`.env(environment()).quiet();
+  await $`${compiler} -J-Xmx2g -Werror -jvm-target 1.8 ${language} ${options}`
+    .env(environment())
+    .quiet();
 };
 
 /** The archive a program adds. It runs on every Java from 8 and on Android from 6. */

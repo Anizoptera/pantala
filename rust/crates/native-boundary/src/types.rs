@@ -12,7 +12,7 @@
 //! assert_eq!(User::decl(&Config::new()), "type User = { id: number, name: string | null, };");
 //! ```
 //!
-//! Existing `ts-rs` types move over by changing the dependency and the import. The derive,
+//! Types of `ts-rs` 12 move over by changing the dependency and the import. The derive,
 //! `#[ts(..)]` attributes, `TS_RS_*` variables and `*-impl` features keep their names and meaning.
 //! One difference: `serde` attributes are always read. In `ts-rs` a Cargo feature decided that,
 //! so an unrelated crate in the same build could change your exported names.
@@ -30,6 +30,7 @@ use std::{
 
 pub use native_boundary_derive::{TS, WireValues};
 
+#[cfg(feature = "calls")]
 pub(crate) use crate::types::export::names::object as object_name;
 #[cfg(feature = "calls")]
 pub(crate) use crate::types::values::Text;
@@ -50,6 +51,7 @@ mod export;
 pub(crate) mod interface;
 #[cfg(feature = "jiff-impl")]
 mod jiff;
+#[cfg(feature = "calls")]
 mod library;
 #[cfg(feature = "nonempty-impl")]
 mod nonempty;
@@ -631,6 +633,7 @@ impl Config {
     /// | `TS_RS_EXPORT_DIR`       | Base directory into which bindings will be exported                 | `./bindings` |
     /// | `TS_RS_IMPORT_EXTENSION` | File extension used in `import` statements                          | *none*, `ts` in the files of a service |
     /// | `TS_RS_LARGE_INT`        | Binding used for large integer types (`i64`, `u64`, `i128`, `u128`) | `bigint`     |
+    /// | `TS_RS_USE_V11_HASHMAP`  | `1` keeps the `?` that `ts-rs` 11 wrote behind the keys of a map    | off          |
     pub fn from_env() -> Self {
         let mut cfg = Self::default();
 

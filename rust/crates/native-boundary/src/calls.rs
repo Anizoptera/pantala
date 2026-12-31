@@ -331,7 +331,10 @@ impl Reply<'_> {
         if !self.spilled.is_empty() {
             self.spilled.extend_from_slice(bytes);
         } else if let Some(room) = self.buffer.get_mut(self.length..end) {
-            room.write_copy_of_slice(bytes);
+            // SAFETY: a `MaybeUninit<u8>` has the size of a byte and may hold any.
+            room.copy_from_slice(unsafe {
+                slice::from_raw_parts(bytes.as_ptr().cast(), bytes.len())
+            });
         } else {
             self.spill(bytes);
         }
@@ -340,12 +343,11 @@ impl Reply<'_> {
 
     #[cold]
     fn spill(&mut self, bytes: &[u8]) {
-        // SAFETY: every byte below `length` was written by `bytes`.
-        let written = unsafe { self.buffer[..self.length].assume_init_ref() };
         let end = self.length + bytes.len();
-        self.spilled.reserve(end.max(2 * self.length));
-        self.spilled.extend_from_slice(written);
-        self.spilled.extend_from_slice(bytes);
+        let mut spilled = Vec::with_capacity(end.max(2 * self.length));
+        spilled.extend_from_slice(self.written());
+        spilled.extend_from_slice(bytes);
+        self.spilled = spilled;
     }
 
     /// Write JSON for JavaScript and bytes for every other caller. Objects in it go to the port.
@@ -394,8 +396,9 @@ impl Reply<'_> {
 
     fn written(&self) -> &[u8] {
         if self.spilled.is_empty() {
+            let room = &self.buffer[..self.length];
             // SAFETY: every byte below `length` was written by `bytes`.
-            unsafe { self.buffer[..self.length].assume_init_ref() }
+            unsafe { slice::from_raw_parts(room.as_ptr().cast(), room.len()) }
         } else {
             &self.spilled
         }
