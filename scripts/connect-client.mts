@@ -57,6 +57,7 @@ await use(connect(prefer(addonCalls(native, library), nativeCalls(native, librar
 // The file by itself, and as a program names it beside its own source.
 await use(connect({ native }));
 await use(connect({ native: pathToFileURL(native) }));
+await use(connect({ native: pathToFileURL(native).href }));
 
 // Every later call goes straight to the function of the opened service.
 const ready = connect({ native });

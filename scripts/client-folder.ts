@@ -75,7 +75,6 @@ export async function fillClientFolder(dir: string, other?: OtherSystem) {
       await $`cd rust && cargo test ${cargo} --example service`.quiet().env({
         ...process.env,
         TS_RS_EXPORT_DIR: dir,
-        TS_RS_IMPORT_EXTENSION: "js",
       });
       assert(!(await Bun.file(gone!).exists()), "A module that went away left its file behind.");
       const build = (file: string, ...options: string[]) =>

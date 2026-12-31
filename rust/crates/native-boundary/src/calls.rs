@@ -96,9 +96,11 @@ impl<Value, Error> Fallible for Result<Value, Error> {
 #[cfg(target_family = "wasm")]
 use wire::RESERVE;
 use wire::{
-    ANSWER, ANSWERED, ASIDE, BESIDE, CALL_BITS, CANCEL, CLOSE_PORT, COLLECT, CONNECT, LISTEN,
-    NAMES, NEXT_EVENT, OPEN_PORT, PACKED, PROTOCOL, RELEASE_OBJECT, STACK, STAY, TYPES, WHY_NAN,
+    ANSWER, ANSWERED, BESIDE, CALL_BITS, CANCEL, CLOSE_PORT, COLLECT, CONNECT, LISTEN, NAMES,
+    NEXT_EVENT, OPEN_PORT, PACKED, PROTOCOL, RELEASE_OBJECT, STAY, TYPES, WHY_NAN,
 };
+#[cfg(not(target_family = "wasm"))]
+use wire::{ASIDE, STACK};
 
 #[cfg(all(feature = "node-addon", any(unix, windows)))]
 mod addon;

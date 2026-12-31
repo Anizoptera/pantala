@@ -6,7 +6,7 @@ The [README](../README.md#call-rust-from-javascript) shows how to declare a serv
 
 - **The library.** `<crate>-library.ts` exports `connect`, which gives you every function by module, `library` for everything on this page that opens a service, and the type `Library`. Each test of an exported module writes it, so tests can run at the same time or one alone. The file of a module that went away is deleted. Its types in `into/` and `from/` stay, and nothing uses them.
 - **The modules.** Each has a file too, such as `textSearch.ts`, for a program that wants that one alone. Types it takes lie in `into/` and types it returns in `from/`. A type whose `#[ts(export_to = "../..")]` leaves that folder goes there too, because both directions cannot share one file.
-- **Endings of imports.** Bun, bundlers, Node.js and Deno run the files as they are, because only types are imported between them. To type-check with `nodenext` or `deno check`, set `TS_RS_IMPORT_EXTENSION` to `ts` or `js` for `cargo test`.
+- **Type-checking.** Every host, bundler and `tsc` takes the files as they are. TypeScript before 5.2 wants `TS_RS_IMPORT_EXTENSION=js` for `cargo test`.
 
 ## Open a service
 
@@ -46,6 +46,15 @@ Withdraw with `controller.abort(reason)`. While files are looked up or a module 
 - **Order of the builds.** `connect` and `offerBuilds` try FFI, then the same file as an addon, then WebAssembly. Node.js loads the addon first, because it calls its FFI experimental and prints a warning once a program uses it. The addon can do everything FFI can. On Deno a grant for one file covers [callbacks that run at once](#objects-promises-and-callbacks) in an addon and not in FFI, so a service with such calls takes the addon there. FFI is [a little faster there](measurements.md#which-build-to-try-first) for calls with text. Use [`prefer`](#open-a-service) to specify an order yourself, for example `connect(prefer(nativeCalls(file, library), addonCalls(file, library)))`.
 - **Bundle size.** `offerBuilds` brings the code for all three, about 4 KB compressed more than `nativeCalls` alone. If your release ships one build, use its own function there. Put the development choice inside `if (process.env.RELEASE !== "1") { .. }`: Bun removes such a block with its imports, but keeps the imports of code that follows an early `return`.
 - **A library that is an addon already.** The feature `node-addon`, on by default, makes the library register itself with Node.js. If another crate such as `napi` does that, turn default features off, or two crates want the same symbol. One function of that addon then has to forward its five arguments, `(service: f64, call: u32, request: &[u8], length: u32, reply: &mut [u8]) -> f64`, to the generated `files::serve_call`. With several modules it tries each and returns the first answer that is not `NaN`. Name it as `addon: { file, serve: "callFiles" }`. If your code has already loaded the addon, add `exportsInUse: () => itsExports`, so that it is not loaded twice. Everything works the same except `call(..)`, which is refused with `effect: "none"`, so a service with such callbacks takes WebAssembly before this addon.
+- **A bundle.** Bun, esbuild and others leave `new URL("./libtextlib.dylib", import.meta.url)` as it is, so put the library beside the bundle.
+- **One file with everything in it.** With Bun, import the library as a file and pass what you get. `bun build --compile main.ts` then puts it into the program:
+
+  ```ts
+  import library from "./libtextlib.dylib" with { type: "file" };
+  const { textSearch } = connect({ native: library });
+  ```
+
+  With Deno keep `new URL(..)` and name the file: `deno compile --allow-ffi --allow-read --include libtextlib.dylib main.ts`.
 - **One package for several platforms.** Give `native` a file for each: `darwin-arm64`, `linux-x64-gnu`, `linux-x64-musl`, `win32-x64` and so on. `musl` is Alpine. The others need not exist. With `--permission` on Linux, allow Node to read `/proc/self/maps`, which names the C library.
 - **Building for Alpine and Windows.** Rust builds no `cdylib` for musl by default: set `RUSTFLAGS="-C target-feature=-crt-static"`. The file then needs `libgcc_s.so.1`, which the Alpine images of Node, Bun and Temurin have and a bare Alpine gets with `apk add libgcc`. On Windows a library built with the tools of Microsoft needs `vcruntime140.dll`, which a new Windows does not have, and then loading ends the search. Build with `-C target-feature=+crt-static` and it needs nothing.
 
@@ -53,7 +62,7 @@ On a server choosing Wasm directly, read the file asynchronously before calling 
 
 ### In a browser or a Cloudflare Worker
 
-The same generated table and the same Rust code, built for `wasm32-wasip1`. Only the way to get the module differs:
+The same generated table and the same Rust code, built with `cargo build --release --target wasm32-wasip1`. Add that target once with `rustup target add wasm32-wasip1`. Only the way to get the module differs:
 
 ```ts
 import { openService, wasmCalls } from "native-boundary/binding";

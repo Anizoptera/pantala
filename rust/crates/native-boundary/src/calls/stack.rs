@@ -14,7 +14,7 @@
 use std::cell::Cell;
 
 /// What compiled Java reaches at once, and as much again for the frames in between.
-#[cfg(feature = "java")]
+#[cfg(all(feature = "java", not(target_family = "wasm")))]
 const ROOM: usize = 64 * 1024;
 /// Java guards the last pages of a stack and throws well before them. With pages of 16 KB 128 KB were
 /// enough and 112 were not. A program can give its threads as little as 256 KB, so ask for no more.
@@ -66,7 +66,7 @@ fn too_deep<E: serde_core::ser::Error>() -> E {
 }
 
 /// Whether Java can run here. On Windows this also adds the pages it is about to reach.
-#[cfg(feature = "java")]
+#[cfg(all(feature = "java", not(target_family = "wasm")))]
 pub(super) fn make_room_for_java() -> bool {
     let enough = known().is_none_or(|left| left >= ROOM + GUARDED);
     #[cfg(windows)]

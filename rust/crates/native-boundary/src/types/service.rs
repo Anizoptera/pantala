@@ -167,6 +167,10 @@ impl Service {
     /// # Errors
     /// Fails before writing when a type cannot be declared in the direction it crosses.
     pub fn export(&self, cfg: &Config) -> Result<(), ExportError> {
+        // Only types are imported between these files, and there every compiler takes the real name of
+        // a file. Without the ending `deno check` and `nodenext` find nothing.
+        let ending = cfg.import_extension().unwrap_or("ts").to_owned();
+        let cfg = &cfg.clone().with_import_extension(Some(ending));
         let side = |folder, direction| {
             let mut side = cfg
                 .clone()

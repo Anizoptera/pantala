@@ -4,12 +4,12 @@ export type Place = Extract<LibraryFile, string | { readonly href: string }>;
 
 const isPlace = (file: LibraryFile): file is Place => typeof file === "string" || "href" in file;
 
-/** A path as it is, or that of a `file:` URL. */
+/** A path as it is, or that of a `file:` URL. `import.meta.resolve` gives such a URL as a string. */
 export function pathOf(file: Place): string {
-  if (typeof file === "string") return file;
-  const url = process.getBuiltinModule?.("node:url");
+  const url = typeof file === "string" ? file : file.href;
+  if (typeof file === "string" && !/^file:/i.test(file)) return file;
   // A browser never gets as far as loading it.
-  return url ? url.fileURLToPath(file.href) : file.href;
+  return process.getBuiltinModule?.("node:url").fileURLToPath(url) ?? url;
 }
 
 /**

@@ -62,10 +62,12 @@ numbers! {
     WHY_NAN: u32 = 0xff5;
     /// Request: how many bytes of the stack of this thread are left. Returns the number itself, or
     /// `NaN` where the system does not say.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     STACK: u32 = 0xff4;
     /// Request: run a function that is not `async` on a thread of its own, for a caller that no
     /// function pointer can reach. Its number in four bytes and then its request. The answer and every
     /// question it asks meanwhile come as events.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     ASIDE: u32 = 0xff3;
     /// Request to a library that is its own Node-API addon: run the function that came with it, on this
     /// thread, whenever events wait. Asked again without one, a length of one keeps the program alive

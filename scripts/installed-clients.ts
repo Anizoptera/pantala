@@ -1,6 +1,6 @@
 import { $ } from "bun";
 import { copyFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { suffix } from "bun:ffi";
 
 /** What the clients load, by the names that client-folder.ts gives it for a system with `ending`. */
@@ -76,6 +76,15 @@ export function installedClients(dir: string, oldest?: string) {
     }
     return files;
   }
+  // The library lies inside the program, where no other program could open it.
+  async function singleFile() {
+    const program = join(dir, "single" + (process.platform === "win32" ? ".exe" : ""));
+    const inside = process.platform === "win32" ? "B:/~BUN/root/" : "/$bunfs/root/";
+    await $`bun build --compile --asset-naming ${"[name].[ext]"} ${connectClient} ${service} --outfile ${program}`.quiet();
+    // Bun 1.4.0 leaves a broken signature on every program, and macOS then ends it at the start.
+    if (process.platform === "darwin") await $`codesign -f -s - ${program}`.quiet();
+    await requireEnd([program, inside + basename(service), serviceWasi]);
+  }
   // These need FFI or the permission model of a newer Node.js.
   const current = () => [
     $`node --no-addons ${withheldClient} Node-API ${builds}`,
@@ -102,6 +111,7 @@ export function installedClients(dir: string, oldest?: string) {
   ];
   const everywhere = () => [
     $`bun ${connectClient} ${service} ${serviceWasi}`,
+    singleFile(),
     requireEnd(["node", connectClient, service, serviceWasi]),
     $`deno run ${isolated} --allow-read --allow-ffi ${connectClient} ${service} ${serviceWasi}`,
     $`deno run ${isolated} --allow-read --allow-ffi=${service} ${connectClient} ${service} ${serviceWasi}`,

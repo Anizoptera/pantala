@@ -629,7 +629,7 @@ impl Config {
     /// | Variable                 | Description                                                         | Default      |
     /// |--------------------------|---------------------------------------------------------------------|--------------|
     /// | `TS_RS_EXPORT_DIR`       | Base directory into which bindings will be exported                 | `./bindings` |
-    /// | `TS_RS_IMPORT_EXTENSION` | File extension used in `import` statements                          | *none*       |
+    /// | `TS_RS_IMPORT_EXTENSION` | File extension used in `import` statements                          | *none*, `ts` in the files of a service |
     /// | `TS_RS_LARGE_INT`        | Binding used for large integer types (`i64`, `u64`, `i128`, `u128`) | `bigint`     |
     pub fn from_env() -> Self {
         let mut cfg = Self::default();

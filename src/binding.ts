@@ -270,7 +270,10 @@ export function joinCalls<T extends Record<string, object>>(tables: {
   return joinedTable(tables) as CallTable<T>;
 }
 
-/** An absolute path, or a `file:` URL such as `new URL("./libsearch.so", import.meta.url)`. */
+/**
+ * An absolute path, or a `file:` URL such as `new URL("./libsearch.so", import.meta.url)`. The text of
+ * such a URL will do too.
+ */
 export type FilePlace = string | { readonly href: string };
 /** What a library is built for. Linux has two C libraries, and each needs its own build. */
 export type Platform =
