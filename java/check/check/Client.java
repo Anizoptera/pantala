@@ -573,6 +573,8 @@ public final class Client {
     } catch (TimeoutException expected) {
       same(false, forever.isDone());
     }
+    // This executor starts calls in order, so the first one runs by the time a later one has answered.
+    tokio.double_(1).join();
     require(forever.cancel(true), "nothing was cancelled");
     require(forever.isCancelled(), "a cancelled call looks open");
     require(fails(Effect.UNCERTAIN, forever::join) instanceof CallFailed.Cancelled, "not told of the cancellation");
@@ -766,8 +768,6 @@ public final class Client {
     CountDownLatch started = new CountDownLatch(1);
     Later<Outcome<Document, String>> stopping = search.readUntilStopped("a\nb", one -> started.countDown());
     until("it started", started);
-    // Rust hears of the answer after this thread does, and only then waits for the end.
-    Thread.sleep(20);
     require(stopping.cancel(true), "nothing to cancel");
     same(2L, search.lineCount(stopping.join().orThrow(), null));
   }

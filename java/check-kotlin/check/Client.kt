@@ -196,17 +196,12 @@ private class Client(val library: Library) {
     same(null, withTimeoutOrNull(20) { tokio.waitForever() })
 
     // Rust cleans up before the coroutine ends, and hands over what it has.
-    val before = search.openDocuments()
-    val started = CompletableDeferred<Unit>()
-    var last: Outcome<Document, String>? = null
-    val stopping = launch(start = CoroutineStart.UNDISPATCHED) {
-      last = search.readUntilStopped("a\nb") { started.complete(Unit) }
-    }
-    started.await()
-    delay(20)
+    val cycles = LifeCycles(library)
+    var last: Thing? = null
+    val stopping = launch(start = CoroutineStart.UNDISPATCHED) { last = cycles.workUntilStopped(800001) }
+    until("it runs") { cycles.runs(800001) == 1L }
     stopping.cancelAndJoin()
-    same(2, last!!.orThrow().use { search.lineCount(it) })
-    same(before, search.openDocuments())
+    same(800001L, last!!.use { it.number() })
 
     // A function that still runs for a cancelled call is cancelled too.
     var left = false

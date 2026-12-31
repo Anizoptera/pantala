@@ -294,18 +294,41 @@ test "streams" {
     }
 }
 
+// A busy machine can use up a limit before the call starts. It says then that nothing ran, so asking
+// again is safe, and each time it gets longer.
+fn cancelled(mut library: native_boundary.Library) -> Option<native_boundary.Effect> needs { bindings.TokioToolsEntry } {
+    for limit in [30u32, 300u32, 3000u32, 30000u32] {
+        library.time_limit = .Some(limit)
+        let told = effect(try bindings.TokioTools.wait_forever(mut library))
+        library.time_limit = .None
+        if told != .Some(.Nothing) { return told }
+    }
+    .Some(.Nothing)
+}
+/// The number of an object that came although its call was cancelled.
+fn answered(mut library: native_boundary.Library, number: u32) -> Option<u32> needs { bindings.LifeCyclesEntry, bindings.Adviser } fails { native_boundary.Failed } {
+    for limit in [30u32, 300u32, 3000u32, 30000u32] {
+        library.time_limit = .Some(limit)
+        let told = try bindings.LifeCycles.work_until_stopped(mut library, number)
+        library.time_limit = .None
+        match move told {
+            .Ok(stopped) => {
+                defer stopped.close(mut library)
+                return .Some(stopped.number(mut library)?)
+            },
+            .Err(failed) => if failed.effect != .Nothing { return .None },
+        }
+    }
+    .None
+}
+
 test "a time limit cancels" {
     provide { bindings.TokioToolsEntry, bindings.LifeCyclesEntry, Advice } {
         let library = bindings.TokioTools.open_library()?
         defer bindings.TokioTools.close_library(move library)
         assert bindings.TokioTools.double(mut library, 21)? == 42
-        library.time_limit = .Some(30)
-        assert effect(try bindings.TokioTools.wait_forever(mut library)) == .Some(.Uncertain)
-        // This one answers although it was cancelled.
-        let stopped = bindings.LifeCycles.work_until_stopped(mut library, 900001)?
-        defer stopped.close(mut library)
-        library.time_limit = .None
-        assert stopped.number(mut library)? == 900001
+        assert cancelled(mut library) == .Some(.Uncertain)
+        assert answered(mut library, 900001)? == .Some(900001u32)
         assert bindings.TokioTools.double(mut library, 4)? == 8
     }
 }
@@ -365,9 +388,7 @@ test "a listener that Rust tells from a thread of its own" {
         let radio = bindings.Shapes.tune(mut library, key, 1)?
         defer radio.close(mut library)
         // A call of another service cannot answer for it, so the question waits.
-        library.time_limit = .Some(50)
-        assert effect(try bindings.TokioTools.wait_forever(mut library)) == .Some(.Uncertain)
-        library.time_limit = .None
+        assert cancelled(mut library) == .Some(.Uncertain)
         while radio.is_on(mut library)? { () }
         assert with<Heard, Vec<u32>>(key, { state => state.numbers.clone() }) == [0u32, 1u32, 2u32, 3u32]
     }

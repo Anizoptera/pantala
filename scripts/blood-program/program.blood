@@ -144,8 +144,8 @@ fn service() needs { bindings.JobsEntry } fails { native_boundary.Failed } {
     } catch { bindings.JobsAddUpFailed { .. } => true, _ => ? }
     assert !answered
 
-    library.time_limit = .Some(20)
-    assert bindings.Jobs.wait(mut library, { _ => () })?
+    // The limit begins once Rust says that it runs, so a busy machine cannot use it up before.
+    assert bindings.Jobs.wait(mut library, { library => library.time_limit = .Some(0) })?
 }
 
 pub fn main() -> u8 fails { std.sys.IoError, native_boundary.Failed } {
