@@ -47,7 +47,13 @@ pub struct Forms {
     queue: VecDeque<u8>,
     took: Duration,
     at: SystemTime,
+    truths: BTreeMap<bool, i8>,
+    nobody: Option<Nobody>,
 }
+
+/// Has no value.
+#[derive(Debug, PartialEq, Serialize, Deserialize, TS)]
+pub enum Nobody {}
 
 // Comments cross into every language, and ordinary paths end or break them there.
 
@@ -288,6 +294,8 @@ pub mod every_form {
             queue: VecDeque::from([1, 2]),
             took: Duration::new(2, 999_999_999),
             at: SystemTime::UNIX_EPOCH + Duration::new(1_700_000_000, 5),
+            truths: BTreeMap::from([(false, -1), (true, 1)]),
+            nobody: None,
         }
     }
 

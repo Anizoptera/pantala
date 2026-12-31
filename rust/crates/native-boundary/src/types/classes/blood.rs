@@ -643,6 +643,12 @@ impl Printer<'_> {
                 let read = format!("    let whole_ = native_boundary.i64_of(value_)?\n{read}");
                 (declared, read, written)
             }
+            // Blood has no enum without variants. A private field keeps everybody else from making one.
+            Holds::Choice(_, cases) if cases.is_empty() => (
+                format!("@derive(Eq, Show)\npub struct {name} {{ priv nobody: () }}\n"),
+                "    fail native_boundary.no_variant()\n".to_owned(),
+                "    native_boundary.Value.Nothing\n".to_owned(),
+            ),
             Holds::Choice(tagging, cases) => self.choice(&name, tagging, cases),
             Holds::Interface(wanted) => return self.kept_by_rust(&name, &docs, wanted),
         };

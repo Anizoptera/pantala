@@ -12,8 +12,9 @@ use crate::{
     attr::Inflection,
     conditional,
     crossing::{
-        CallerObject, Wire, is_named, json_library, library_path, name_self, optional_value,
-        others, owned, result_sides, shape, static_references, type_arguments, wire,
+        CallerObject, Wire, check_count, check_signature, is_named, json_library, library_path,
+        name_self, optional_value, others, owned, result_sides, shape, static_references,
+        type_arguments, wire,
     },
     fingerprint::Fingerprint,
     utils::extract_docs,
@@ -440,6 +441,7 @@ fn one_call(
     if let Some(generic) = sig.generics.params.first() {
         syn_err_spanned!(generic; "JavaScript cannot choose a type or lifetime parameter. Export a function with concrete types");
     }
+    check_signature(sig)?;
     let mut arguments = Vec::new();
     // Where the function wants to hear that it was cancelled. JavaScript does not see this argument.
     let mut cancellation = None;
@@ -525,6 +527,8 @@ fn one_call(
         matches!(argument.wire, Wire::Single(_)) || index == 0 && function.on.is_some()
     });
     if !singles {
+        let beside = |argument: &&Argument| !matches!(argument.wire, Wire::Array(_));
+        check_count(sig, arguments.iter().filter(beside).count())?;
         for argument in &mut arguments {
             if matches!(argument.wire, Wire::Single(_)) {
                 argument.wire = Wire::Json;
@@ -974,5 +978,59 @@ mod tests {
         for (ours, theirs) in ours.iter().zip(&theirs) {
             assert_ne!(ours, theirs);
         }
+    }
+
+    fn refusal(function: &str) -> Option<String> {
+        let module = syn::parse_str(&format!("pub mod birds {{ {function} }}")).unwrap();
+        let exported = super::export(quote!(), module, "ours");
+        let method: syn::TraitItemFn = syn::parse_str(
+            &function
+                .replace("pub fn asked(", "fn asked(&self, ")
+                .replace("-> ", "-> Result<")
+                .replace(" { todo!() }", ", CallbackFailed>;"),
+        )
+        .unwrap();
+        let caller = syn::parse_quote!(
+            trait Birds {
+                #method
+            }
+        );
+        let asked = crate::by_caller::implemented_by_caller(quote!(), &caller);
+        let told = |result: syn::Result<_>| result.err().map(|error| error.to_string());
+        let (exported, asked) = (told(exported), told(asked));
+        assert_eq!(exported, asked, "{function}");
+        exported
+    }
+
+    #[test]
+    fn two_kinds_of_nothing_are_refused_because_one_null_carries_both() {
+        for nested in [
+            "pub fn asked(which: u8) -> Option<Option<String>> { todo!() }",
+            "pub fn asked(which: Vec<std::option::Option<(Option<u8>)>>) -> u8 { todo!() }",
+            "pub fn asked(which: &[(u8, Option<&Option<u8>>)]) -> u8 { todo!() }",
+            "pub fn asked(which: [Option<Box<Option<u8>>>; 2]) -> u8 { todo!() }",
+            "pub fn asked(which: bool) -> Option<()> { todo!() }",
+        ] {
+            let told = refusal(nested).unwrap_or_else(|| panic!("{nested} was taken"));
+            assert!(told.contains("arrive as `null`"), "{told}");
+        }
+        for clear in [
+            "pub fn asked(which: Option<Vec<Option<u8>>>) -> Option<(Option<u8>,)> { todo!() }",
+            "pub fn asked(which: u8) -> Option<Result<(), ()>> { todo!() }",
+        ] {
+            assert_eq!(refusal(clear), None);
+        }
+    }
+
+    #[test]
+    fn a_signature_that_cannot_be_written_out_names_the_way_out() {
+        let many = |count: usize, ty: &str| {
+            let list: Vec<_> = (0..count).map(|n| format!("a{n}: {ty}")).collect();
+            format!("pub fn asked({}) -> u8 {{ todo!() }}", list.join(", "))
+        };
+        assert_eq!(refusal(&many(16, "String")), None);
+        assert!(refusal(&many(17, "String")).unwrap().contains("a record"));
+        let chosen = "pub fn asked(#[cfg(unix)] a: u8, b: u8) -> u8 { todo!() }";
+        assert!(refusal(chosen).unwrap().contains("whole function"));
     }
 }

@@ -1164,6 +1164,17 @@ impl<T: TS, const N: usize> TS for [T; N] {
     }
 }
 
+/// JSON has only text for keys, and TypeScript allows no `boolean` there.
+const TRUTH_KEYS: &str = r#""true" | "false""#;
+
+fn key_name(name: String) -> String {
+    if name == "boolean" {
+        TRUTH_KEYS.to_owned()
+    } else {
+        name
+    }
+}
+
 impl<K: TS, V: TS, H> TS for HashMap<K, V, H> {
     type WithoutGenerics = HashMap<Dummy, Dummy>;
     type OptionInnerType = Self;
@@ -1182,20 +1193,22 @@ impl<K: TS, V: TS, H> TS for HashMap<K, V, H> {
     }
 
     fn name(cfg: &Config) -> String {
-        let optional = K::IS_ENUM || cfg.use_v11_hashmap;
+        let key = key_name(K::name(cfg));
+        let optional = K::IS_ENUM || cfg.use_v11_hashmap || key == TRUTH_KEYS;
         format!(
             "{{ [key in {}]{}: {} }}",
-            K::name(cfg),
+            key,
             if optional { "?" } else { "" },
             V::name(cfg),
         )
     }
 
     fn inline(cfg: &Config) -> String {
-        let optional = K::IS_ENUM || cfg.use_v11_hashmap;
+        let key = key_name(K::inline(cfg));
+        let optional = K::IS_ENUM || cfg.use_v11_hashmap || key == TRUTH_KEYS;
         format!(
             "{{ [key in {}]{}: {} }}",
-            K::inline(cfg),
+            key,
             if optional { "?" } else { "" },
             V::inline(cfg),
         )

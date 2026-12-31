@@ -10,7 +10,8 @@ use syn::{
 use crate::{
     conditional,
     crossing::{
-        Wire, is_named, json_library, library_path, result_sides, shape, static_references, wire,
+        Wire, check_count, check_signature, is_named, json_library, library_path, result_sides,
+        shape, static_references, wire,
     },
     export::{docs, method_name, parameter_name},
     fingerprint::Fingerprint,
@@ -104,6 +105,7 @@ fn one_method(
     types: &mut Vec<Type>,
 ) -> Result<(TokenStream, TokenStream)> {
     let sig = &method.sig;
+    check_signature(sig)?;
     if let Some(generic) = sig.generics.params.first() {
         syn_err_spanned!(generic; "The caller cannot choose a type or lifetime parameter. If this comes from `async_trait`, put that attribute below `implemented_by_caller`");
     }
@@ -134,6 +136,7 @@ fn one_method(
         let shape = shape(krate, &static_references(&input.ty), &Wire::Json, types);
         described.push(quote!((#name, #shape)));
     }
+    check_count(sig, passed.len())?;
     let arguments = if passed.is_empty() {
         quote!(())
     } else {

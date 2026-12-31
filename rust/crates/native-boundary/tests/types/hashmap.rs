@@ -87,4 +87,9 @@ fn with_custom_types() {
         HashMap::<EnumKey, String>::inline(&cfg),
         r#"{ [key in "Foo" | "Bar"]?: string }"#
     );
+    // TypeScript has no `boolean` keys.
+    assert_eq!(
+        BTreeMap::<bool, String>::name(&cfg),
+        r#"{ [key in "true" | "false"]?: string }"#
+    );
 }

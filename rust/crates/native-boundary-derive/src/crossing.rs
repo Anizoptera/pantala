@@ -3,8 +3,8 @@
 use proc_macro2::{Group, TokenStream, TokenTree};
 use quote::{ToTokens, format_ident, quote};
 use syn::{
-    Expr, FnArg, GenericArgument, Ident, Path, PathArguments, Result, Signature, Type,
-    TypeParamBound, ext::IdentExt, parse_quote,
+    Attribute, Expr, FnArg, GenericArgument, Ident, Path, PathArguments, Result, ReturnType,
+    Signature, Type, TypeParamBound, ext::IdentExt, parse_quote,
 };
 
 /// How one value crosses. The generated TypeScript and Rust both follow this choice, which rests on
@@ -309,6 +309,82 @@ pub(crate) fn type_arguments(ty: &Type, name: &str) -> Vec<Type> {
         },
         _ => vec![],
     }
+}
+
+/// Refuses what a signature can say and no caller could tell apart or write out.
+pub(crate) fn check_signature(sig: &Signature) -> Result<()> {
+    for input in &sig.inputs {
+        let attrs = match input {
+            FnArg::Typed(input) => &input.attrs,
+            FnArg::Receiver(receiver) => &receiver.attrs,
+        };
+        // A macro cannot tell whether the condition holds.
+        let chosen = |attr: &&Attribute| {
+            ["cfg", "cfg_attr"]
+                .iter()
+                .any(|name| attr.path().is_ident(name))
+        };
+        if let Some(chosen) = attrs.iter().find(chosen) {
+            syn_err_spanned!(chosen; "Put this condition on the whole function, and write one function for each case");
+        }
+        if let FnArg::Typed(input) = input {
+            check_nothing(&input.ty)?;
+        }
+    }
+    match &sig.output {
+        ReturnType::Type(_, ty) => check_nothing(ty),
+        ReturnType::Default => Ok(()),
+    }
+}
+
+/// `None` is `null` in every language. A second kind of nothing inside the same `Option` is too, and
+/// `Some(None)` would arrive as `None`. A field of a record may do this, because serde can leave it out.
+fn check_nothing(ty: &Type) -> Result<()> {
+    match ty {
+        Type::Path(path) => {
+            if let [inner] = &*type_arguments(ty, "Option")
+                && is_nothing(inner)
+            {
+                syn_err_spanned!(ty; "`None` and `Some` of nothing both arrive as `null`. Return or take an enum with a variant for each case, or a `bool` for `Option<()>`");
+            }
+            for segment in &path.path.segments {
+                if let PathArguments::AngleBracketed(list) = &segment.arguments {
+                    for argument in &list.args {
+                        if let GenericArgument::Type(ty) = argument {
+                            check_nothing(ty)?;
+                        }
+                    }
+                }
+            }
+            Ok(())
+        }
+        Type::Reference(reference) => check_nothing(&reference.elem),
+        Type::Paren(paren) => check_nothing(&paren.elem),
+        Type::Slice(slice) => check_nothing(&slice.elem),
+        Type::Array(array) => check_nothing(&array.elem),
+        Type::Tuple(tuple) => tuple.elems.iter().try_for_each(check_nothing),
+        _ => Ok(()),
+    }
+}
+
+fn is_nothing(ty: &Type) -> bool {
+    match ty {
+        Type::Tuple(tuple) => tuple.elems.is_empty(),
+        Type::Reference(reference) => is_nothing(&reference.elem),
+        Type::Paren(paren) => is_nothing(&paren.elem),
+        ty if is_named(ty, "Option") => true,
+        ty => ["Box", "Arc", "Rc"]
+            .iter()
+            .any(|holder| type_arguments(ty, holder).first().is_some_and(is_nothing)),
+    }
+}
+
+/// Serde reads and writes a tuple of up to 16 values, and so the arguments that cross as JSON.
+pub(crate) fn check_count(sig: &Signature, arguments: usize) -> Result<()> {
+    if arguments > 16 {
+        syn_err_spanned!(&sig.ident; "Take a record. At most 16 arguments can cross beside each other, and this one has {arguments}");
+    }
+    Ok(())
 }
 
 /// The generated code stands outside the `impl`, where `Self` means nothing.
