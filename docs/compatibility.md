@@ -56,9 +56,9 @@ The service, worker, idle and Wasm clients pass on Bun 1.5.0 and Node.js 26.15.1
 
 ## Windows
 
-The C, service, worker, idle, Wasm and Blood clients pass on Windows 10 x64 with Bun 1.5.0, Node.js 26.15.1 and Deno 2.9.9, read 2026-12-30. The service ran over FFI, as an addon and with both Wasm targets. The library was a debug build made on a Mac for `x86_64-pc-windows-gnu`. An earlier one for `x86_64-pc-windows-msvc` ran only the service and worker clients. No check repeats this, so run the clients there again before a release.
+[Every client](../scripts/installed-clients.ts) of the installed check passes on Windows 11 for ARM with Bun 1.5.0, Node.js 26.15.1 and Deno 2.9.9, read 2026-12-31: with the ARM builds of the runtimes and a library for `aarch64-pc-windows-msvc`, and with their x64 builds and one for `x86_64-pc-windows-gnu` through the translator of Windows. Both libraries were debug builds made on a Mac. Blood was built by its own compiler for both. On an x64 processor itself, with Windows 10, an earlier version passed on 2026-12-30, with a C file in place of Blood. `bun run check` compiles for Windows, but no check runs there, so run the clients again before a release.
 
-The same clients pass on Windows 11 for ARM (`aarch64-pc-windows-msvc`) with the ARM builds of the same three runtimes, read 2026-12-29. A C function with `"..."` takes every float there as an integer, also one before the marker, so `cLibrary` refuses it. [Frame times on Windows](measurements.md#turns-of-about-2-ms) are above the goal while a process is cold.
+On ARM a C function with `"..."` takes every float as an integer, also one before the marker, so `cLibrary` refuses it. [Frame times on Windows](measurements.md#turns-of-about-2-ms) are above the goal while a process is cold.
 
 For the `gnu` target napi-rs looks for a `libnode.dll` in `LIBNODE_PATH` while building. An empty one is enough, because the addon finds the functions of its host when it loads. The `msvc` target needs none. There C functions such as `snprintf` and `access` stand in libraries of their own, which [the C example](../rust/crates/native-boundary/examples/service/c_tools.rs) names.
 
@@ -87,7 +87,7 @@ One Rust service answers all three languages. [check-java](../scripts/check-java
 | JVM on 32-bit Linux, ARM and x86, both emulated | Java 21 and 25, Java through JNI and JNA, Kotlin through JNI. `java.lang.foreign` refuses there before it loads the library. The unit tests of the Rust crate pass too. No check repeats this |
 | JVM on Alpine Linux | Java 25 on arm64 through all three routes and 17 on emulated x64 through JNI and JNA, Kotlin through JNI. No check repeats this |
 | JVM on Windows 10 x64 | Java 17, 21 and 25, Java and Kotlin through JNI and JNA, `java.lang.foreign` on 25, JNI with `-Xcheck:jni`, again on 2026-12-30 for `x86_64-pc-windows-gnu`. An earlier build for `x86_64-pc-windows-msvc` passed too. No check repeats this |
-| JVM on Windows 11 for ARM | Java 17, 21 and 25, Java and Kotlin through JNI and JNA, `java.lang.foreign` on 25, JNI with `-Xcheck:jni`. No check repeats this |
+| JVM on Windows 11 for ARM | Java 17, 21 and 25, Java and Kotlin through JNI and JNA, `java.lang.foreign` on 25, JNI with `-Xcheck:jni`, again on 2026-12-31. No check repeats this |
 | Android emulators, arm64 | Versions 6, 7, 11, 12, 16 and 17, and 17 with memory pages of 16 KB. Java through JNI and JNA, Kotlin through JNI. Each as compiled and shrunk with R8 |
 | Android emulators, x86-64 and 32-bit x86 | Versions 6 and 15 on x86-64 and 6 on 32-bit. Java through JNI and JNA, Kotlin through JNI. Each as compiled and shrunk with R8 |
 | Android 11 on 32-bit ARM, translated by an x86 emulator | Java through JNI and JNA, Kotlin through JNI, inside an installed app. No check repeats this |

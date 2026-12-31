@@ -17,7 +17,7 @@ The methods are typed from the declarations. **The declarations must match the l
 - **Variables.** `{ data: type }` reads the value on every call. `{ data: "address" }` gives its place.
 - **Memory.** `copyMemory` and `viewMemory` read what an address points to, `addressOf` gives the address of a buffer and `cFunctionAt` calls a function pointer. You have to know that the memory is still valid.
 
-- **Closing.** `close()` ends this binding. A library opened on a worker, or one with `later` calls, stays in memory until the process ends, so opening its path again gives the same code and the same variables. Unloaded, it could crash the process when that thread ends. On Windows the host still unloads it.
+- **Closing.** `close()` ends this binding. A library opened on a worker, or one with `later` calls, stays in memory until the process ends, so opening its path again gives the same code and the same variables. Unloaded, it could crash the process when that thread ends. On Windows Deno needs `--allow-ffi` without a file name for this, because the system is asked through `kernel32.dll`. With a grant for the file alone it still unloads the library.
 
 ### Functions and callbacks
 
@@ -96,6 +96,7 @@ Every opening with that table compares the text of the library with the one in t
 - **Callbacks.** A `CFn` parameter takes a callback as [C does](#call-a-c-library), in a native library only. The function may call the library again. Each call reports its own crash, and if your function threw before that, the crash carries it as its `cause`. Passing `null` for a plain `CFn` is a crash.
 - **Long work.** `later: true` runs a function on another thread and returns a promise, natively only. A crash rejects it with the same `code`. The calls of one opening run one after the other, on Deno too. The [rules for C](#call-a-c-library) hold otherwise. An object that such a call uses has to be shared, as below. A module runs on the thread that opened it, so open it in a `Worker`.
 - **Errors, text and objects as answers.** A Blood export cannot fail in its type and cannot return a text or list it made. For an error return a status. For text take a buffer and return the size it needs, as `crash_signatures` does, and call again with a larger one. For an object return a `u64` from `std.hot.box_new_shared` and export a function that calls `std.hot.try_box_drop` on it. Using a dropped one is a crash you can catch. Streams, cancelling and promises inside Blood have no counterpart here.
+- **Name the processor on x64.** Blood builds for processors with AVX2 unless told otherwise, and on an older one the process ends at the first such instruction. `BLOOD_CPU=generic` runs on all.
 - **Leave out `--rt-prefix`.** It renames the functions that tell a crash from an answer, so the library does not open and the error says why. JavaScript opens each library on its own, so their names never meet.
 - **Some crashes still end the process,** for example a second crash while Blood cleans up after the first.
 - **Tried with one release.** [The check](compatibility.md#blood) names it. Blood changes often, so try your own version first.

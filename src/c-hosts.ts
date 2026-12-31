@@ -56,10 +56,12 @@ const isStruct = (type: RawType | Struct<object>): type is Struct<object> =>
 const pinned = new Set<string>();
 /**
  * Keep the code of a library until the process ends. A library can leave a function to run when a
- * thread ends, and a host unloads the library of a worker before that. Linux then ends the process.
+ * thread ends, and a host unloads the library of a worker before that. Linux and Windows then end the
+ * process.
  */
 export function neverUnload(file: string) {
-  if (process.platform === "win32" || pinned.has(file)) return;
+  if (pinned.has(file)) return;
+  if (process.platform === "win32") return pinOnWindows(file);
   const lazyAndForGood = 1 | (process.platform === "darwin" ? 0x80 : 0x1000);
   const signature = cHost().signature({ args: ["view", "i32"], returns: "u64" }, false);
   // Asked through the library itself, the loader needs no grant for another file. Before glibc 2.34
@@ -77,6 +79,27 @@ export function neverUnload(file: string) {
     pinned.add(file);
     return;
   }
+}
+
+function pinOnWindows(file: string) {
+  const system = opener(
+    "kernel32.dll",
+    {
+      GetModuleHandleExW: cHost().signature(
+        { args: ["i32", "view", "view"], returns: "i32" },
+        false,
+      ),
+    },
+    true,
+  );
+  // Deno asks the user about a library nobody granted. A grant for one file leaves this one unloading.
+  if ("authorize" in system && !system.authorize?.()) return;
+  const { exports, release } = system.acquire();
+  const { GetModuleHandleExW: find } = exports as { GetModuleHandleExW: RawFunction };
+  const untilTheProcessEnds = 1;
+  find(untilTheProcessEnds, new Uint8Array(Buffer.from(file + "\0", "utf16le")), new Uint8Array(8));
+  release();
+  pinned.add(file);
 }
 
 /** Deno calls a web worker the main thread, and only that worker has the other name. */

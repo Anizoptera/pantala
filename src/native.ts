@@ -55,18 +55,28 @@ export function nativeAccess(
 }
 
 interface FfiHost {
-  dlopen(
-    file: string,
-    symbols: NativeSymbols,
-  ):
-    | {
-        symbols: unknown;
-        close(): void;
+  dlopen(file: string, symbols: NativeSymbols): { symbols: unknown; close(): void };
+}
+
+// The steps of `dlopen` in Node.js. When a function is missing, Windows says only that some procedure
+// was not found, and `dlopen` has closed the library by then. Here it is still open to be asked.
+function openOnNode(ffi: typeof import("node:ffi"), file: string, symbols: NativeSymbols) {
+  const node = new ffi.DynamicLibrary(file);
+  const release = () => node.close();
+  try {
+    return { exports: node.getFunctions(symbols as never), release, node };
+  } catch (cause) {
+    const missing = Object.keys(symbols).find((symbol) => {
+      try {
+        node.getSymbol(symbol);
+        return false;
+      } catch {
+        return true;
       }
-    | {
-        functions: unknown;
-        lib: DynamicLibrary;
-      };
+    });
+    const failure = missing ? new Error(`The library has no ${missing}.`, { cause }) : cause;
+    return rollBack(failure, release);
+  }
 }
 
 function fileAccess(file: string, system = false) {
@@ -219,16 +229,16 @@ export function library(file: string, symbols: NativeSymbols, system = false) {
         check: (files?: string[]) => (nodeFfi() ? access.check(files) : "FFI unavailable"),
       }),
     acquire(): OpenLibrary {
+      if (!deno && !bun) {
+        const ffi = nodeFfi();
+        if (!ffi) throw new Error("Node FFI became unavailable before loading.");
+        return openOnNode(ffi, file, symbols);
+      }
       const host: FfiHost = deno
         ? Reflect.get(globalThis, "Deno")
-        : bun
-          ? (bunFfi() as unknown as FfiHost)
-          : nodeFfi();
-      if (!host) throw new Error("Node FFI became unavailable before loading.");
+        : (bunFfi() as unknown as FfiHost);
       const opened = host.dlopen(file, symbols);
-      return "lib" in opened
-        ? { exports: opened.functions, release: () => opened.lib.close(), node: opened.lib }
-        : { exports: opened.symbols, release: () => opened.close() };
+      return { exports: opened.symbols, release: () => opened.close() };
     },
   };
 }
