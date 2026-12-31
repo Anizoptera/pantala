@@ -132,12 +132,15 @@ function dice(seed: number) {
   return (sides: number) => (state = (state * 48_271) % 0x7fff_ffff) % sides;
 }
 
+/** For names in the shared folder. Programs in different containers have the same process number. */
+const unshared = crypto.randomUUID();
+
 /** Builds come and go between the calls of one service. */
 function checkEveryChange(files: Files, seed: number) {
   const draw = dice(seed);
   const here = { native: false, wasm: false };
   let loaded = false;
-  const copy = `${files.native}.${process.pid}.${seed}`;
+  const copy = `${files.native}.${unshared}.${seed}`;
   // Deno may read here, not write.
   const moves = deno ? (["wasm"] as const) : (["native", "wasm"] as const);
   const words = statelessService(
@@ -199,7 +202,7 @@ export async function checkEveryChoice(
   addon?: string,
   withheld: readonly string[] = [],
 ) {
-  const noAddon = `${native}.${process.pid}.node`;
+  const noAddon = `${native}.${unshared}.node`;
   const files = { native, addon, wasm, noAddon };
   const replaceable = [
     ...(node
@@ -215,7 +218,7 @@ export async function checkEveryChoice(
     // path would wait forever on the idle copy, even during shutdown.
     // Loaders can retain a mapping by path after unlink. Never reuse
     // the path for the broken addon in the route comparison.
-    const link = `${file}.${process.pid}.${at}.replacement.node`;
+    const link = `${file}.${unshared}.${at}.replacement.node`;
     const first = link + ".first.node";
     const second = link + ".second.node";
     try {

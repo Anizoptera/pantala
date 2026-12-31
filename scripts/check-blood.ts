@@ -35,27 +35,29 @@ async function workspace(name: string, source: string, example: string, features
   return root;
 }
 
-const blood = (root: string, ...args: string[]) =>
-  $`blood ${args}`.cwd(root).env(env).quiet().nothrow();
+// The x64 compiler can stop for good under emulation (see check-linux.ts). It takes seconds.
+const blood = (cwd: string, ...args: string[]) => run(["blood", ...args], cwd, 300_000);
 
-/** Both programs take under a second. One that hangs is killed and named. */
-async function run(program: string, ...args: string[]) {
-  const running = Bun.spawn([program, ...args], { env, stderr: "pipe", timeout: 60_000 });
-  const said = await new Response(running.stderr).text();
+/** One that hangs is killed and named. Our own programs take under a second. */
+async function run(command: string[], cwd = dir, timeout = 60_000) {
+  const running = Bun.spawn(command, { cwd, env, stdout: "pipe", stderr: "pipe", timeout });
+  const output = [running.stdout, running.stderr].map((stream) => new Response(stream).text());
+  const said = (await Promise.all(output)).join("");
   const code = await running.exited;
-  return { code, said: `${program} ${args} ended with ${running.signalCode ?? code}.\n${said}` };
+  const end = running.signalCode ?? code;
+  return { code, said: `${command.join(" ")} ended with ${end}.\n${said}` };
 }
 
 async function bloodCallsRust() {
   const root = await workspace("program", "scripts/blood-program", "blood_calls", "blood");
   const program = join(root, "program.out");
   const built = await blood(root, "build", "program.main", "-o", program);
-  assert(!built.exitCode, built.stderr.toString());
-  const all = await run(program);
+  assert(!built.code, built.said);
+  const all = await run([program]);
   assert(!all.code, all.said);
   // A plain C function cannot say that it failed, so both of these end the program.
-  assert((await run(program, "panic")).code, "A panic came back as an answer.");
-  assert((await run(program, "crash")).code, "Rust went on after a crash in Blood.");
+  assert((await run([program, "panic"])).code, "A panic came back as an answer.");
+  assert((await run([program, "crash"])).code, "Rust went on after a crash in Blood.");
   // The name of the entry holds the fingerprint of every signature.
   const bindings = join(root, "bindings/Jobs.blood");
   const generated = await Bun.file(bindings).text();
@@ -66,7 +68,7 @@ async function bloodCallsRust() {
   assert.notEqual(renamed, generated);
   await Bun.write(bindings, renamed);
   const other = await blood(root, "build", "program.main", "-o", join(root, "other.out"));
-  assert(other.exitCode && /nb_jobs_/.test(other.stderr.toString()), "Another build was linked.");
+  assert(other.code && /nb_jobs_/.test(other.said), "Another build was linked.");
 }
 
 /** The jobs that the Java client does, against the same library. Each test has a process of its own. */
@@ -74,19 +76,25 @@ async function clientOfService() {
   const features = "blood,chrono-impl,serde-json-impl";
   const root = await workspace("client", "scripts/blood-client", "service", features);
   const client = await blood(root, "test", "client", "native_boundary");
-  assert(!client.exitCode, client.stdout.toString() + client.stderr.toString());
+  assert(!client.code, client.said);
 }
 
 async function rustCallsBlood() {
   const library = join(dir, "library", "library." + suffix);
   await cp("scripts/blood-library", join(dir, "library"), { recursive: true });
-  await $`blood build library --emit cdylib -o ${library}`
-    .cwd(join(dir, "library"))
-    .env(env)
-    .quiet();
+  const built = await blood(
+    join(dir, "library"),
+    "build",
+    "library",
+    "--emit",
+    "cdylib",
+    "-o",
+    library,
+  );
+  assert(!built.code, built.said);
   const host = join(dir, "blood_host");
   await buildExample("blood_host", host, cargo);
-  const all = await run(host, library);
+  const all = await run([host, library]);
   assert(!all.code, all.said);
 }
 
