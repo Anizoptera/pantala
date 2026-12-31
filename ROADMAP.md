@@ -14,7 +14,6 @@ A consumer writes ordinary Rust, generates, names its files once and calls the f
 ## Checks
 
 - [ ] `check:linux amd64` ran into its limit of 900 seconds in the Blood part at `d9c8602`, emulated, while other builds ran on the machine. It passed at `f0962dd`. Run it alone on the commit that ends the list above.
-- [ ] Hold the refusals, warnings and odd test cases of the projects in [other bridges](docs/other-bridges.md) against this library, and state there per project what was read and what applied. Left: UniFFI, Gobley, Interoptopus, flutter_rust_bridge, jni-rs, node-bindgen, tsify, typeshare, and the thread pages of PyO3.
 
 ## First release
 

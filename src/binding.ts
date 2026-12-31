@@ -366,9 +366,9 @@ export function offerBuilds<T extends object>(
       const own = table.addon && !offeredAddon;
       if (own && node) offers.push(ownAddonBinding(here.file, table));
       offers.push(nativeCallsBinding(here.file, table, immediate && (own || !!wasm)));
-      // Deno lets a library call a function of the program with a grant for every file, or as an
-      // addon with a grant for its own.
-      if (own && !node && immediate) offers.push(ownAddonBinding(here.file, table));
+      // Also where FFI refuses callbacks: Deno wants a grant for every file there, and for an addon
+      // only one for its own.
+      if (own && !node) offers.push(ownAddonBinding(here.file, table));
     }
   }
   if (immediate && wasm) offers.push(wasmCallsBinding(wasm, table));
