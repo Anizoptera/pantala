@@ -5,6 +5,7 @@ members = ["crates/pantala", "crates/pantala-derive", "crates/sent-values"]
 
 [workspace.package]
 edition = "2024"
+repository = "https://github.com/Anizoptera/pantala"
 # What a consumer needs, never our own pin. Clippy refuses any newer function of the standard library, and
 # `bun run check:installed oldest` compiles with this version.
 rust-version = "1.88"

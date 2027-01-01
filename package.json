@@ -1,10 +1,14 @@
 {
   "name": "@anizoptera/pantala",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
-  "description": "Adaptive boundary primitives for calls between JavaScript and Rust",
+  "description": "Call Rust and C libraries from Bun, Node.js, Deno and browsers.",
   "license": "SEE LICENSE IN LICENSE",
   "author": "Anizoptera",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Anizoptera/pantala.git"
+  },
   "files": [
     "dist"
   ],
@@ -23,6 +27,9 @@
       "types": "./dist/blood.d.ts",
       "import": "./dist/blood.js"
     }
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "bun scripts/build.ts",

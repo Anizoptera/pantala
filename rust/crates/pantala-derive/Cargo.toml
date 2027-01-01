@@ -1,9 +1,10 @@
 [package]
 name = "pantala-derive"
-version = "0.0.0"
-description = "Derive macros for pantala. Depend on pantala, which re-exports them."
+version = "0.1.0"
+description = "Macros of the pantala crate."
 edition.workspace = true
 rust-version.workspace = true
+repository.workspace = true
 # Ported from ts-rs-macros (MIT, see LICENSE-MIT) and extended here. crates.io refuses MITNC as a `license` name.
 license-file = "../../../LICENSE"
 

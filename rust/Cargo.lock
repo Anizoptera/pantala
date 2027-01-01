@@ -1271,7 +1271,7 @@ dependencies = [
 
 [[package]]
 name = "pantala"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "arrayvec",
  "astrolabe",
@@ -1306,7 +1306,7 @@ dependencies = [
 
 [[package]]
 name = "pantala-derive"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "indexmap",
  "proc-macro2",

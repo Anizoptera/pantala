@@ -1,10 +1,11 @@
 [package]
 name = "pantala"
-version = "0.0.0"
-description = "Call Rust from Bun, Node.js and Deno through generated, typed services, and generate TypeScript from Rust types."
+version = "0.1.0"
+description = "Call Rust from JavaScript, Kotlin and Java, and generate TypeScript from Rust types."
 readme = "../../../README.md"
 edition.workspace = true
 rust-version.workspace = true
+repository.workspace = true
 # `types` is ported from ts-rs (MIT, see LICENSE-MIT) and extended here. crates.io refuses MITNC as a `license` name.
 license-file = "../../../LICENSE"
 
@@ -58,7 +59,7 @@ uuid-impl = ["types", "dep:uuid"]
 
 [dependencies]
 # Exact: the macro and the runtime it expands into are one release and do not mix across versions.
-pantala-derive = { version = "=0.0.0", path = "../pantala-derive", optional = true }
+pantala-derive = { version = "=0.1.0", path = "../pantala-derive", optional = true }
 arrayvec = { version = "0.7", optional = true }
 astrolabe = { version = "0.5", optional = true }
 bigdecimal = { version = "0.4", optional = true }

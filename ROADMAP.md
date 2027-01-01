@@ -14,7 +14,8 @@ Held until the maintainer names it. Apply the [coverage rules](docs/checks.md#be
 
 It covers npm and crates.io only: `@anizoptera/pantala`, `pantala` and `pantala-derive`. Nothing goes to Maven yet, so Kotlin and Java build their archive with `pack:java`, as the README says.
 
-- [ ] Give the packages what a registry shows and asks for: a version, a link to the repository, no `private` in `package.json`, and a README that no longer calls them private. The crates of a dry run must build outside this repository.
+The version is 0.1.0. The npm package is the archive of `bun run pack:local`. The manifest in the repository stays private and is never published itself.
+
 - [ ] Run [the route comparison](docs/measurements.md#turns-of-about-2-ms) on the candidate, ten rounds or more. Keep gaps above 32 ms as errors even at low thread CPU. Shorten any turn above 4 ms of caller CPU that does not grow with the data, and trace any gap that neither figure covers. Preserve first progress, ordered rows and callbacks, their count and sum, both replies of two ports, one read per getter, immediate mutation, every prefix and natural exit.
 - [ ] Verify the exact candidate from an isolated registry in each permitted consumer. Exercise ordinary entry points and regenerate contracts with their own generators. Trials on copies do not prove adoption. Build everything it affects and rerun [`check:linux`](AGENTS.md#rules), the [clients on Windows](docs/compatibility.md#windows), the [frame times there](docs/measurements.md#turns-of-about-2-ms), the clients on [Alpine](docs/compatibility.md#alpine-linux), and the runs on 32-bit Linux and 32-bit ARM Android that [Kotlin and Java](docs/compatibility.md#kotlin-and-java) lists, all on that revision.
 - [ ] Publish on explicit instruction. The published files must match the verified candidate.
