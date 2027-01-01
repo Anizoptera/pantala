@@ -69,7 +69,7 @@ export async function checkOldestRust(dir: string) {
   const env = { ...process.env, RUSTUP_HOME: join(dir, "hosts", "rust"), RUSTUP_TOOLCHAIN: rust };
   await $`rustup toolchain install ${rust} --profile minimal --no-self-update`.env(env).quiet();
   const check = (features: string, ...what: string[]) =>
-    $`cargo check --locked -p native-boundary --features ${features} ${what}`.cwd("rust").env(env);
+    $`cargo check --locked -p pantala --features ${features} ${what}`.cwd("rust").env(env);
   await check("types");
   await check("java,blood,chrono-impl,serde-json-impl", "--examples");
 }

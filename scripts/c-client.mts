@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { isMainThread, Worker } from "node:worker_threads";
-import { cachedBinding, openService } from "native-boundary/binding";
+import { cachedBinding, openService } from "@anizoptera/pantala/binding";
 import {
   addressOf,
   cCallback,
@@ -11,7 +11,7 @@ import {
   copyMemory,
   struct,
   viewMemory,
-} from "native-boundary/c";
+} from "@anizoptera/pantala/c";
 import { atTheEnd } from "./deepest.mts";
 import { until } from "./until.mts";
 

@@ -3,7 +3,7 @@
 //! beside its declaration, and `scripts/check-exports.ts` lets the TypeScript compiler compare them.
 //!
 //! The compiler accepts a declaration that is too wide. Where the exact text matters, the tests of
-//! `native-boundary` compare it.
+//! `pantala` compare it.
 #![cfg(test)]
 
 use std::{
@@ -25,7 +25,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use native_boundary::types::{Config, TS};
+use pantala::types::{Config, TS};
 use serde::Serialize;
 
 /// Write `sent` beside its declaration as a constant of that type.

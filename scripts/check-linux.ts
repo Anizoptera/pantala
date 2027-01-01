@@ -16,7 +16,7 @@ const uncommitted = (await $`git status --porcelain --untracked-files=no`.text()
 if (uncommitted)
   console.warn(`Only Alpine sees this in this run, because it is not committed:\n${uncommitted}`);
 // A local pin edit must never change which runtimes verify the archived commit.
-await using scratch = await mkdtempDisposable(join(tmpdir(), "native-boundary-linux-"));
+await using scratch = await mkdtempDisposable(join(tmpdir(), "pantala-linux-"));
 const dir = scratch.path;
 await $`git archive --mtime=2000-01-01T00:00:00Z HEAD -o ${join(dir, "src.tar")}`;
 await $`tar xf src.tar .tool-versions rust-toolchain.toml package.json bun.lock scripts/blood-crash`.cwd(
@@ -119,7 +119,7 @@ RUN --mount=type=bind,target=/in \
     --mount=from=blood,source=/built,target=/blood \
     --mount=type=tmpfs,target=/work,size=8g \
     --mount=from=dependencies,source=/deps/node_modules,target=/work/src/node_modules \
-    --mount=type=cache,id=native-boundary-$TARGETARCH,target=/build,sharing=locked \
+    --mount=type=cache,id=pantala-$TARGETARCH,target=/build,sharing=locked \
     bash /in/run.sh
 `;
 // The pinned toolchain is in the image. Without this, rustup would add its other parts mid-run.
@@ -161,7 +161,7 @@ elif [[ "$sources" != "$(< "$CARGO_HOME/sources")" ]]; then
 fi
 bun run check:installed
 JAVA_HOME=/root/.sdkman/candidates/java/25 bun run check:java
-cd rust && cargo test --locked -p native-boundary --features calls
+cd rust && cargo test --locked -p pantala --features calls
 `;
 await Promise.all([
   Bun.write(join(dir, "Dockerfile"), dockerfile),

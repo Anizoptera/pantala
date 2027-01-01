@@ -11,8 +11,8 @@ import {
   nativeCalls,
   openService,
   prefer,
-} from "native-boundary/binding";
-import type { Attempt, Platform } from "native-boundary/binding";
+} from "@anizoptera/pantala/binding";
+import type { Attempt, Platform } from "@anizoptera/pantala/binding";
 
 // A host can end quietly while something is still awaited. Only the last line clears this.
 process.exitCode = 1;
@@ -146,7 +146,7 @@ assert.throws(() => connect({ native: "library.so" }).wordTools.countWords("a"),
 const stale = {
   ...library,
   parts: library.parts?.map((part) =>
-    part.name === "wordTools" ? { ...part, symbol: "nb_old" } : part,
+    part.name === "wordTools" ? { ...part, symbol: "pantala_old" } : part,
   ),
 };
 assert.throws(
@@ -159,7 +159,7 @@ const partial = {
   ...library,
   parts: library.parts?.map((part) =>
     part.name === library.parts?.[0]?.name
-      ? { ...part, symbol: "nb_none", marker: "nb_module_none" }
+      ? { ...part, symbol: "pantala_none", marker: "pantala_module_none" }
       : part,
   ),
 };

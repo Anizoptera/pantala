@@ -1,4 +1,4 @@
-// What a Rust program calls: rust/crates/native-boundary/examples/blood_host.rs.
+// What a Rust program calls: rust/crates/pantala/examples/blood_host.rs.
 namespace library
 
 @repr(C) @derive(Copy)

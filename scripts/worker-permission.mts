@@ -1,7 +1,7 @@
 // Only process exit proves that the last delivery left no blocked native waiter.
 import assert from "node:assert/strict";
-import { addonCalls, cachedBinding, nativeCalls } from "native-boundary/binding";
-import { cLibrary, copyMemory } from "native-boundary/c";
+import { addonCalls, cachedBinding, nativeCalls } from "@anizoptera/pantala/binding";
+import { cLibrary, copyMemory } from "@anizoptera/pantala/c";
 // @ts-ignore Generated beside the installed client.
 import { wordTools } from "./wordTools.ts";
 // @ts-ignore Generated beside the installed client.

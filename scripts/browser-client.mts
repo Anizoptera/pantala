@@ -6,8 +6,8 @@ import { checkEveryEnding } from "./every-ending.mts";
 import { lifeCycles } from "./lifeCycles.ts";
 // @ts-ignore The import exists only there.
 import { wordTools } from "./wordTools.ts";
-import { offerBuilds, statelessService, wasmCalls } from "native-boundary/binding";
-import type { WasmSource } from "native-boundary/binding";
+import { offerBuilds, statelessService, wasmCalls } from "@anizoptera/pantala/binding";
+import type { WasmSource } from "@anizoptera/pantala/binding";
 
 // A response still on its way is no module, and neither are bytes that lost their view.
 // @ts-expect-error

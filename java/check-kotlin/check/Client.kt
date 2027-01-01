@@ -10,13 +10,13 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
-import nativeboundary.CallFailed
-import nativeboundary.Effect
-import nativeboundary.Library
-import nativeboundary.Outcome
-import nativeboundary.Route
-import nativeboundary.Tuples
-import nativeboundary.flow
+import pantala.CallFailed
+import pantala.Effect
+import pantala.Library
+import pantala.Outcome
+import pantala.Route
+import pantala.Tuples
+import pantala.flow
 
 // What Kotlin adds to the runtime that the Java client checks: its own classes, null where Rust has
 // `Option`, `suspend`, flows, and functions of the caller that suspend.

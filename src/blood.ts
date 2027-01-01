@@ -1,5 +1,5 @@
 import { adapted } from "./acquire";
-import type { Binding, WasmSource } from "native-boundary/binding";
+import type { Binding, WasmSource } from "@anizoptera/pantala/binding";
 import { openService, type WasmSignature } from "./binding";
 import { cSpan } from "./c-arguments";
 import { cLibrary } from "./c";
@@ -10,7 +10,7 @@ import type {
   CFunction,
   CLibrary,
   Scalar,
-} from "native-boundary/c";
+} from "@anizoptera/pantala/c";
 import { byteSpan } from "./brands";
 import { bloodDeclarations } from "./blood-table";
 import { explained, withEffect } from "./explained";

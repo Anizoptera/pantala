@@ -40,7 +40,7 @@ const adb = join(sdk, "platform-tools/adb");
 const shell = async (device: string, command: string) =>
   (await $`${adb} -s ${device} shell ${command}`.quiet().nothrow().text()).replaceAll("\r", "");
 
-const dir = await mkdtemp(join(tmpdir(), `native-boundary-android-${process.pid}-`));
+const dir = await mkdtemp(join(tmpdir(), `pantala-android-${process.pid}-`));
 try {
   await withoutSurvivors(dir, check());
 } finally {
@@ -136,7 +136,7 @@ async function check() {
 
   await together(
     found.map(async ({ name, version, abi }) => {
-      const home = "/data/local/tmp/native-boundary-check";
+      const home = "/data/local/tmp/pantala-check";
       const push = [...forJava, ...forKotlin, join(jnaFiles, "jni", abi, "libjnidispatch.so")];
       await shell(name, `rm -rf ${home}; mkdir -p ${home}`);
       try {

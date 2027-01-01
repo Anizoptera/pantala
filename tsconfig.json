@@ -5,9 +5,9 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "paths": {
-      "native-boundary/binding": ["./src/binding.ts"],
-      "native-boundary/blood": ["./src/blood.ts"],
-      "native-boundary/c": ["./src/c.ts"]
+      "@anizoptera/pantala/binding": ["./src/binding.ts"],
+      "@anizoptera/pantala/blood": ["./src/blood.ts"],
+      "@anizoptera/pantala/c": ["./src/c.ts"]
     },
     "noUncheckedIndexedAccess": true,
     "outDir": "dist",

@@ -1,4 +1,4 @@
-# native-boundary
+# Pantala
 
 Read the [HLD](HLD.md) first. It alone says what this library is for. Every other document was written by agents and can be wrong: check it against the HLD, the code and a run.
 

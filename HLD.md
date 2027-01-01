@@ -1,4 +1,4 @@
-# native-boundary
+# Pantala
 
 Own the reusable boundary between Rust and JavaScript in one place so improvements reach every project that needs them.
 

@@ -18,8 +18,8 @@ import {
   offerBuilds,
   openService,
   statelessService,
-} from "native-boundary/binding";
-import type { Binding, CallForm, ServiceBuilds } from "native-boundary/binding";
+} from "@anizoptera/pantala/binding";
+import type { Binding, CallForm, ServiceBuilds } from "@anizoptera/pantala/binding";
 // @ts-ignore The import exists only there.
 import { wordTools } from "./wordTools.ts";
 // @ts-ignore The import exists only there.

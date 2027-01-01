@@ -9,8 +9,8 @@
 // Examples test the orders somebody thought of. This draws the orders, and prints the seed of a
 // broken one.
 import { strict as assert } from "node:assert";
-import type { Binding } from "native-boundary/binding";
-import { openService } from "native-boundary/binding";
+import type { Binding } from "@anizoptera/pantala/binding";
+import { openService } from "@anizoptera/pantala/binding";
 import { ends, until } from "./until.mts";
 // @ts-ignore The import exists only there.
 import { lifeCycles, type Adviser, type LifeCycles, type Thing } from "./lifeCycles.ts";

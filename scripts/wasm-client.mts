@@ -1,8 +1,8 @@
 // Runs on each server host. Compiled code is shared here, while memory, state and failures are not.
 import assert from "node:assert/strict";
-import type { Binding } from "native-boundary/binding";
-import { cachedBinding, openService, prefer, wasmBinding } from "native-boundary/binding";
-import { bloodModule } from "native-boundary/blood";
+import type { Binding } from "@anizoptera/pantala/binding";
+import { cachedBinding, openService, prefer, wasmBinding } from "@anizoptera/pantala/binding";
+import { bloodModule } from "@anizoptera/pantala/blood";
 
 // A host can end quietly while something is still awaited. Only the last line clears this.
 process.exitCode = 1;

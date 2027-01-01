@@ -38,7 +38,7 @@ The methods are typed from the declarations. **The declarations must match the l
 | `anyThread` | yes | refused | yes |
 | Permission | none | `--allow-ffi` under the permission model | `--allow-ffi=<file>`, or `--allow-ffi` for callbacks, variables, returned text and memory |
 
-**What a host refuses.** Floats after `...`, `errno` outside Bun, and structs by value on Node need a compiler that knows the target. Export one Rust function per C function and [call that](../README.md#call-rust-from-javascript). It works on every host, as [these three](../rust/crates/native-boundary/examples/service/c_tools.rs) do.
+**What a host refuses.** Floats after `...`, `errno` outside Bun, and structs by value on Node need a compiler that knows the target. Export one Rust function per C function and [call that](../README.md#call-rust-from-javascript). It works on every host, as [these three](../rust/crates/pantala/examples/service/c_tools.rs) do.
 
 **C permissions and errors.** On Node, give worker access to a binding that declares any `later` calls. Keep direct calls in a separate binding if they must work without that grant. Dropping worker access before the first submission rejects its promise with `effect: "none"`. An existing worker can finish. A closed binding or an invalid argument can throw synchronously even for `later`. Put the call and the `await` inside the same `try`.
 
@@ -47,8 +47,8 @@ The methods are typed from the declarations. **The declarations must match the l
 [Blood](https://github.com/anomalyco/blood) is a pre-alpha language that builds C libraries. When a Blood function crashes, it returns zero and leaves a note on its thread. Bound as an ordinary C library, that crash looks like the answer 0. `bloodLibrary` reads the note after every call and throws instead:
 
 ```ts
-import { openService } from "native-boundary/binding";
-import { bloodLibrary } from "native-boundary/blood";
+import { openService } from "@anizoptera/pantala/binding";
+import { bloodLibrary } from "@anizoptera/pantala/blood";
 
 // blood build crash --emit cdylib --emit-header crash.h -o libcrash.dylib
 const opened = await openService(
@@ -77,7 +77,7 @@ pub fn signatures(mut out: [u8]) -> u64 {
 ```
 
 ```ts
-import { bloodTable } from "native-boundary/blood";
+import { bloodTable } from "@anizoptera/pantala/blood";
 await Bun.write("crashTable.ts", await bloodTable("/abs/libcrash.dylib", "crash_signatures"));
 // Then: import { declarations } from "./crashTable";
 ```

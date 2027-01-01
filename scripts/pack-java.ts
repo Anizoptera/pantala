@@ -2,7 +2,7 @@ import { $ } from "bun";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { name, version } from "../package.json";
+import { version } from "../package.json";
 import { buildRuntime, kotlin } from "./java-programs";
 
 // Writes a Maven repository with the archive that a Java, Kotlin or Android project adds beside its
@@ -10,6 +10,7 @@ import { buildRuntime, kotlin } from "./java-programs";
 // program, so they come with a second name, which has no code of its own: two archives with classes
 // in one package cannot both be Java modules.
 const GROUP = "anizoptera";
+const ARTIFACT = "pantala";
 
 const [folder] = process.argv.slice(2);
 if (!folder) throw new Error("Pass the folder of the Maven repository to write.");
@@ -44,20 +45,20 @@ async function describe(artifact: string, packaging: string, needs: [string, str
   return file;
 }
 
-const dir = await mkdtemp(join(tmpdir(), "native-boundary-pack-java-"));
+const dir = await mkdtemp(join(tmpdir(), "pantala-pack-java-"));
 try {
   const { coroutines } = await kotlin();
   // What the archive is compiled against. An older one could lack something it calls.
   const compiled = await $`unzip -p ${coroutines} META-INF/kotlinx_coroutines_core.version`.text();
   const jar = await buildRuntime(dir);
-  const archive = await describe(name, "jar", []);
+  const archive = await describe(ARTIFACT, "jar", []);
   await Bun.write(archive + ".jar", Bun.file(jar));
-  await describe(name + "-kotlin", "pom", [
-    [GROUP, name, version],
+  await describe(ARTIFACT + "-kotlin", "pom", [
+    [GROUP, ARTIFACT, version],
     ["org.jetbrains.kotlinx", "kotlinx-coroutines-core", compiled.trim()],
   ]);
-  console.log(`Java:   implementation("${GROUP}:${name}:${version}")`);
-  console.log(`Kotlin: implementation("${GROUP}:${name}-kotlin:${version}")`);
+  console.log(`Java:   implementation("${GROUP}:${ARTIFACT}:${version}")`);
+  console.log(`Kotlin: implementation("${GROUP}:${ARTIFACT}-kotlin:${version}")`);
 } finally {
   await rm(dir, { recursive: true, force: true });
 }

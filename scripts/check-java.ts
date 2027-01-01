@@ -20,7 +20,7 @@ import { together, withoutSurvivors } from "./together";
 // machine has. The archive is the one a program would add.
 const AT_ONCE = 3;
 
-const dir = await mkdtemp(join(tmpdir(), `native-boundary-java-${process.pid}-`));
+const dir = await mkdtemp(join(tmpdir(), `pantala-java-${process.pid}-`));
 try {
   await withoutSurvivors(dir, together([check(), everyName("java")]));
 } finally {
@@ -82,7 +82,7 @@ async function check() {
   const allowed = ["--enable-native-access=ALL-UNNAMED"];
   await together([
     ...all.map(async (java) => {
-      const said = await run(java, "java", ["-Xint"], "-cp", path, "nativeboundary.Spent").text();
+      const said = await run(java, "java", ["-Xint"], "-cp", path, "pantala.Spent").text();
       console.log(`Java ${java.version}: ${said.trim()}`);
     }),
     ...(

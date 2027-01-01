@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 
 test("the hooks publish only the formatted candidate and keep private material out", async () => {
-  const cwd = mkdtempSync(join(tmpdir(), "native-boundary-index-"));
+  const cwd = mkdtempSync(join(tmpdir(), "pantala-index-"));
   // Never inherit a parent hook's index, signing settings or repository.
   const env = {
     HOME: cwd,

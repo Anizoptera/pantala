@@ -1,7 +1,7 @@
 import { elementCount, isPromise, spanOf } from "./brands";
 import { cSpan } from "./c-arguments";
 import { hostBinding, unavailableBinding } from "./acquire";
-import type { Binding, Closable } from "native-boundary/binding";
+import type { Binding, Closable } from "@anizoptera/pantala/binding";
 import {
   awayFromLoop,
   cHost,

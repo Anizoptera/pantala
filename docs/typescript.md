@@ -4,7 +4,7 @@ The [README](../README.md#generate-typescript-from-rust) shows the derive and th
 
 ## Move from `ts-rs`
 
-Replace the dependency with `native-boundary` and its feature `types`, and `ts_rs` in the code with `native_boundary::types`. The derive, `#[ts(..)]` attributes, `TS_RS_*` variables and `*-impl` features keep their names.
+Replace the dependency with `pantala` and its feature `types`, and `ts_rs` in the code with `pantala::types`. The derive, `#[ts(..)]` attributes, `TS_RS_*` variables and `*-impl` features keep their names.
 
 **From `ts-rs` 11** also take what version 12 changed there:
 
@@ -43,7 +43,7 @@ The first line of each file differs too, so update any check that looks for the 
 Rust often accepts less than it writes: it fills a missing field with a default, omits an empty one or reads another name. One type cannot describe both, so ask for the direction you need and give each its own folder.
 
 ```rust
-use native_boundary::types::{Config, Direction, TS};
+use pantala::types::{Config, Direction, TS};
 
 #[derive(serde::Serialize, serde::Deserialize, TS)]
 struct Command {

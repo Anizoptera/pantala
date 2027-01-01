@@ -43,7 +43,7 @@ test "numbers" {
         assert paid.balances == [digits("-170141183460469231731687303715884105727"), digits("11")]
         let failed = try { let _ = bindings.Shapes.pay(mut library, account, digits("-1"))?; "" } catch {
             bindings.ShapesPayFailed { value } => value.text.clone(),
-            native_boundary.Failed { reason, .. } => reason.clone(),
+            pantala.Failed { reason, .. } => reason.clone(),
         }
         assert failed == least
         for count in [1u64, 5u64, 200u64] {
@@ -66,7 +66,7 @@ test "texts" {
         let library = bindings.Shapes.open_library()?
         defer bindings.Shapes.close_library(move library)
         for text in ["", "\u{0}", "\"\\/\n\r\t\u{1f}\u{7f}", "é\u{2028}\u{feff}😀", "$$?"] {
-            let value = native_boundary.Value.Text(text.clone())
+            let value = pantala.Value.Text(text.clone())
             assert bindings.Shapes.same_json(mut library, value)? == value
             let turned = bindings.TextSearch.reverse(mut library, text)?
             assert bindings.TextSearch.reverse(mut library, turned)? == text
@@ -108,12 +108,12 @@ test "arrays" {
     }
 }
 
-fn field(name: str, move value: native_boundary.Value) -> native_boundary.Field {
-    native_boundary.Field { name: name.clone(), value: move value }
+fn field(name: str, move value: pantala.Value) -> pantala.Field {
+    pantala.Field { name: name.clone(), value: move value }
 }
 
 /// The JSON library in this service sorts the names of a record.
-fn alike(one: native_boundary.Value, other: native_boundary.Value) -> bool {
+fn alike(one: pantala.Value, other: pantala.Value) -> bool {
     if one is .List(all) {
         let .List(others) = other else { return false }
         if all.len() != others.len() { return false }
@@ -132,7 +132,7 @@ fn alike(one: native_boundary.Value, other: native_boundary.Value) -> bool {
     }
     one == other
 }
-fn finite(value: native_boundary.Value) -> bool {
+fn finite(value: pantala.Value) -> bool {
     match value {
         .Real(real) => real - real == 0.0,
         .List(all) => { for one in all { if !finite(one) { return false } }; true },
@@ -145,12 +145,12 @@ test "json" {
     provide { bindings.ShapesEntry, bindings.TextSearchEntry, Titles, Ears } {
         let library = bindings.Shapes.open_library()?
         defer bindings.Shapes.close_library(move library)
-        let deep = native_boundary.Value.Record([
+        let deep = pantala.Value.Record([
             field("", .Record([])),
             field("a", .List([.Whole(1), .Text("b"), .Nothing, .Truth(true), .Record([field("c", .Real(0.5))])])),
             field("b", .List([])),
         ])
-        let all: Vec<native_boundary.Value> = [
+        let all: Vec<pantala.Value> = [
             deep.clone(), .Nothing, .Truth(false), .Whole(0), .Whole(-1), .Whole(std.i64.MIN),
             .Digits("9223372036854775808"), .Real(1.5), .Real(1e300), .Text(""), .List([.List([])]),
             .List([deep.clone(), deep.clone()]),
@@ -176,7 +176,7 @@ test "json" {
         // As JavaScript reads the same text.
         let odd = bindings.Shapes.send_json(mut library, "[\"\\ud800\", \"\\ud83d\\ude00\\n\", 1e999]")?
         assert odd == .List([.Text("\u{fffd}"), .Text("😀\n"), .Real(std.f64.INFINITY)])
-        let nested: native_boundary.Value = .Nothing
+        let nested: pantala.Value = .Nothing
         for _ in 0..100 { nested = .Record([field("a", move nested)]) }
         assert bindings.Shapes.deep_json(mut library, 100)? == nested
         // Either side would end the whole program where its stack ends.

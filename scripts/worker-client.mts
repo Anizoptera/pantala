@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { isMainThread, parentPort, Worker } from "node:worker_threads";
-import { addonCalls, joinCalls, nativeCalls, openService } from "native-boundary/binding";
+import { addonCalls, joinCalls, nativeCalls, openService } from "@anizoptera/pantala/binding";
 import { until } from "./until.mts";
 // @ts-ignore The import exists only there.
 import { fewPlaces } from "./fewPlaces.ts";

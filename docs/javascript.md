@@ -65,7 +65,7 @@ On a server choosing Wasm directly, read the file asynchronously before calling 
 The same generated table and the same Rust code, built with `cargo build --release --target wasm32-wasip1`. Add that target once with `rustup target add wasm32-wasip1`. Only the way to get the module differs:
 
 ```ts
-import { openService, wasmCalls } from "native-boundary/binding";
+import { openService, wasmCalls } from "@anizoptera/pantala/binding";
 import { textSearch } from "./generated/textSearch";
 
 // Browser: compiles while it downloads.
@@ -121,7 +121,7 @@ If a Wasm supplier throws, the same call never invokes that offer again. The nex
 ## Objects, promises and callbacks
 
 ```rust
-use native_boundary::calls::{self, Callback};
+use pantala::calls::{self, Callback};
 
 #[calls::export]
 pub mod files {
@@ -162,15 +162,15 @@ Closing the service immediately refuses new calls through its objects, including
 - **Cancelling.** Call `controller.abort(reason)`. Dispatching an event alone does not cancel. The promise rejects at once with an `AbortError`. Its `effect` is `"none"` if the function is known never to have started and `"uncertain"` otherwise. An abort during conversion releases the reserved place without entering Rust. Rust drops a running function at its next `.await`. One that never awaits runs to its end.
 - **Cleaning up first.** An `async fn` with a `calls::Cancellation` argument is told to stop and never dropped. JavaScript does not see the argument. The function awaits `cancellation.requested()`, cleans up and returns. Code that computes and cannot await looks at `is_requested()`, or at the shared `flag()` if it wants an `Arc<AtomicBool>`. The promise waits for that answer, so an object that was just opened still reaches you. If the function never started, the promise rejects as above.
 - **Callbacks.** In an `async fn`, `request(..).await` runs the JavaScript function and waits for its answer or promise. That also slows Rust down to the speed of JavaScript. In an ordinary function, `call(..)` runs it at once and cannot take a promise. The error it throws reaches the caller. Another call refused inside it arrives as the `cause`, because its `effect: "none"` would be false for the call around it. A callback lives as long as the call that received it. Lending a function to an ordinary one first makes sure of 96 KB of stack. Without that Node ends the process where it cannot enter the function, and Bun could not send its answer back. So let no Rust function that itself needs more than that use `call(..)`. Rust can keep [an object of yours](#let-rust-keep-your-object) for longer.
-- **Events and input.** A pending call is a subscription: an `async fn` that awaits `on_event.request(..)` in a loop can use each answer, and aborting the call withdraws the function. To read a `ReadableStream` of the caller, take a `Callback<(), Option<Bytes>>` and await one chunk at a time. The source then never runs ahead of Rust. The [example](../rust/crates/native-boundary/examples/service/bridge_shapes.rs) has both, as `watch` and `take_bytes`.
-- **Streams.** Return `calls::Stream<T>` from `Stream::new(any_futures_stream)` or `Stream::from_iterator(iterator)`. Read it with `for await (const item of service.items())`. A read takes up to 64 items that are ready. While the reader takes them all, each further read may take twice as many, up to 1,024. It ends after about 1 ms of polling, and large items make reads shorter again. Leaving the loop early therefore wastes at most 64 items or about as many as you read, whichever is more. `Stream<Vec<u8>>` and other streams of number arrays deliver one item at a time. Pulling limits reads from the stream, not what an independent producer buffers. Give such a producer a bounded channel: it then waits for its reader and ends once the reader leaves or the service closes, as [`make_numbers`](../rust/crates/native-boundary/examples/service.rs) does. Every `next()` requested before the service closes is answered in order, even when another read is pending. Later reads can drain items that already arrived. Call `return()` to cancel outstanding reads. Leaving the loop requests cancellation and closes handles in unread items. Close the handles in items you received yourself. A caught stream panic or conversion failure preserves the preceding items before the loop throws. A Wasm trap ends the instance and loses the items of that read.
+- **Events and input.** A pending call is a subscription: an `async fn` that awaits `on_event.request(..)` in a loop can use each answer, and aborting the call withdraws the function. To read a `ReadableStream` of the caller, take a `Callback<(), Option<Bytes>>` and await one chunk at a time. The source then never runs ahead of Rust. The [example](../rust/crates/pantala/examples/service/bridge_shapes.rs) has both, as `watch` and `take_bytes`.
+- **Streams.** Return `calls::Stream<T>` from `Stream::new(any_futures_stream)` or `Stream::from_iterator(iterator)`. Read it with `for await (const item of service.items())`. A read takes up to 64 items that are ready. While the reader takes them all, each further read may take twice as many, up to 1,024. It ends after about 1 ms of polling, and large items make reads shorter again. Leaving the loop early therefore wastes at most 64 items or about as many as you read, whichever is more. `Stream<Vec<u8>>` and other streams of number arrays deliver one item at a time. Pulling limits reads from the stream, not what an independent producer buffers. Give such a producer a bounded channel: it then waits for its reader and ends once the reader leaves or the service closes, as [`make_numbers`](../rust/crates/pantala/examples/service.rs) does. Every `next()` requested before the service closes is answered in order, even when another read is pending. Later reads can drain items that already arrived. Call `return()` to cancel outstanding reads. Leaving the loop requests cancellation and closes handles in unread items. Close the handles in items you received yourself. A caught stream panic or conversion failure preserves the preceding items before the loop throws. A Wasm trap ends the instance and loses the items of that read.
 
 ### Let Rust keep your object
 
 A Rust client that uses your network or storage asks for it from any of its methods, long after the call that received it. Write what it needs as a trait. The caller implements it:
 
 ```rust
-use native_boundary::calls::{self, Bytes, CallbackFailed};
+use pantala::calls::{self, Bytes, CallbackFailed};
 
 #[calls::implemented_by_caller]
 #[async_trait::async_trait] // the `async-trait` crate, for `async fn`. It goes below
@@ -204,7 +204,7 @@ const book = notebook.open(new Files());
 - **Close a circle yourself.** If your object holds the Rust object that keeps it, the collector sees no end to either. Call `close()`.
 - **Where it fits:** an argument of its own, as `Arc<dyn Storage>`, `Box<dyn Storage>` or an `Option` of them. Inside a record or a list JavaScript could not tell it from plain data, so pass it beside the record. It is no answer either, and a `stateless` module cannot take one.
 
-The [example](../rust/crates/native-boundary/examples/service/bridge_shapes.rs) is `Shelf`, and `tune` shows a listener.
+The [example](../rust/crates/pantala/examples/service/bridge_shapes.rs) is `Shelf`, and `tune` shows a listener.
 
 ## Arrange modules
 

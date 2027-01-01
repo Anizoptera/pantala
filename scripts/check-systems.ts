@@ -11,7 +11,7 @@ const systems = [
 ];
 const targets = systems.flatMap((system) => ["--target", system]);
 const clippy = (...options: string[]) =>
-  $`cargo clippy --locked -p native-boundary ${options} -- -D warnings`.cwd("rust");
+  $`cargo clippy --locked -p pantala ${options} -- -D warnings`.cwd("rust");
 // Most who replace `ts-rs` enable nothing else.
 await clippy("--features", "types");
 await clippy("--all-features", ...targets);

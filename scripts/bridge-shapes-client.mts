@@ -1,8 +1,8 @@
 // What the examples of napi-rs, wasm-bindgen, UniFFI and Neon do, asked of one generated service.
 // Where a value comes back differently from theirs, docs/other-bridges.md tells it too.
 import { strict as assert } from "node:assert";
-import { addonCalls, nativeCalls, openService, wasmCalls } from "native-boundary/binding";
-import type { CallTable } from "native-boundary/binding";
+import { addonCalls, nativeCalls, openService, wasmCalls } from "@anizoptera/pantala/binding";
+import type { CallTable } from "@anizoptera/pantala/binding";
 import { checkClosedInside, checkKeptObjects } from "./bridge-shapes-kept.mts";
 import { checkEveryValue } from "./every-value.mts";
 import { checkOtherJson } from "./other-json-client.mts";

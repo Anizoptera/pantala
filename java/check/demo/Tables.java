@@ -4,5 +4,5 @@ package demo;
 public final class Tables {
   private Tables() {}
 
-  public static final nativeboundary.Service.Table WORDS = WordTools.TABLE;
+  public static final pantala.Service.Table WORDS = WordTools.TABLE;
 }

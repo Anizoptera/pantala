@@ -1,4 +1,4 @@
-# native-boundary
+# Pantala
 
 One typed boundary between Rust and JavaScript, Kotlin or Java:
 
@@ -17,7 +17,7 @@ Both packages are private until the first release. [How it works](docs/boundary.
 Enable the `calls` feature and put the functions in a module. Every `pub fn` becomes a TypeScript method.
 
 ```rust
-use native_boundary::{calls, types::TS};
+use pantala::{calls, types::TS};
 
 #[derive(serde::Deserialize, TS)]
 pub struct Query { text: String, limit: Option<u32> }
@@ -80,14 +80,14 @@ const { textSearch } = connect({
 The same module serves Java 8 and newer and Android 6 and newer. Enable the `java` feature and name a folder for each language you want. Without the feature a named folder fails the test. `cargo test` then writes the classes beside the TypeScript:
 
 ```sh
-NATIVE_BOUNDARY_KOTLIN=app/generated NATIVE_BOUNDARY_PACKAGE=text cargo test   # or NATIVE_BOUNDARY_JAVA
+PANTALA_KOTLIN=app/generated PANTALA_PACKAGE=text cargo test   # or PANTALA_JAVA
 ```
 
 Build the crate as a `cdylib` and add one line. The archive is not published yet, so [`pack:java`](#local-use) writes a Maven repository to name in your build:
 
 ```kotlin
-implementation("anizoptera:native-boundary-kotlin:0.0.0")  // Kotlin, brings the coroutines
-implementation("anizoptera:native-boundary:0.0.0")         // Java, brings nothing else
+implementation("anizoptera:pantala-kotlin:0.0.0")  // Kotlin, brings the coroutines
+implementation("anizoptera:pantala:0.0.0")         // Java, brings nothing else
 ```
 
 ```kotlin
@@ -112,15 +112,15 @@ try (Library library = Library.named("textlib")) {
 
 ## Call Rust from Blood (experimental)
 
-Enable the `blood` feature, name a folder in `NATIVE_BOUNDARY_BLOOD`, and `cargo test` writes the types and functions of your services in [Blood](https://github.com/anomalyco/blood). [The guide](docs/blood.md) shows how to link and call them.
+Enable the `blood` feature, name a folder in `PANTALA_BLOOD`, and `cargo test` writes the types and functions of your services in [Blood](https://github.com/anomalyco/blood). [The guide](docs/blood.md) shows how to link and call them.
 
 ## Call a C library
 
 For your own Rust code use a [service](#call-rust-from-javascript). It cannot misread memory. For any other library with a C interface, declare what it exports:
 
 ```ts
-import { openService } from "native-boundary/binding";
-import { cLibrary, struct } from "native-boundary/c";
+import { openService } from "@anizoptera/pantala/binding";
+import { cLibrary, struct } from "@anizoptera/pantala/c";
 
 const Point = struct({ x: "f64", y: "i32" });
 const shapes = cLibrary("/abs/libshapes.dylib", {
@@ -145,7 +145,7 @@ await opened.value.render(pixels); // runs on another thread
 Enable the `types` feature and derive `TS`. A `#[ts(export)]` type and everything it needs are written to `TS_RS_EXPORT_DIR` when `cargo test` runs.
 
 ```rust
-use native_boundary::types::{Config, TS, WireValues};
+use pantala::types::{Config, TS, WireValues};
 
 #[derive(Clone, Copy, serde::Serialize, TS, WireValues)]
 #[serde(rename_all = "kebab-case")]
@@ -168,4 +168,4 @@ Run `bun run pack:local` with an absolute output directory. Install the archive 
 
 [MITNC 1.1](LICENSE) (MIT + No Capture). Use, change, ship and sell it freely, unless you are an AI lab that section 2(a) of the license excludes. Anything you ship that contains this library keeps the license text for that part. You can still show the code to an AI service for your own work.
 
-The type generation is ported from [ts-rs](https://github.com/Aleph-Alpha/ts-rs) under the [MIT license](rust/crates/native-boundary/LICENSE-MIT).
+The type generation is ported from [ts-rs](https://github.com/Aleph-Alpha/ts-rs) under the [MIT license](rust/crates/pantala/LICENSE-MIT).

@@ -18,16 +18,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import nativeboundary.CallFailed;
-import nativeboundary.Effect;
-import nativeboundary.Later;
-import nativeboundary.Library;
-import nativeboundary.Outcome;
-import nativeboundary.Peek;
-import nativeboundary.Route;
-import nativeboundary.RustStream;
-import nativeboundary.Same;
-import nativeboundary.Tuples;
+import pantala.CallFailed;
+import pantala.Effect;
+import pantala.Later;
+import pantala.Library;
+import pantala.Outcome;
+import pantala.Peek;
+import pantala.Route;
+import pantala.RustStream;
+import pantala.Same;
+import pantala.Tuples;
 
 /** Asks everything of a real library, through one way into it. Arguments: the file and the way. */
 public final class Client {

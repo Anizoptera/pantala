@@ -16,7 +16,7 @@ if (process.argv.length > 3 || (mode !== undefined && mode !== "oldest"))
 // Keep the importer outside this package's self-reference and path aliases.
 // A hard kill skips finally. Identify the owner so abandoned installs can be
 // distinguished from concurrent checks between reads.
-const dir = await mkdtemp(join(tmpdir(), `native-boundary-install-${process.pid}-`));
+const dir = await mkdtemp(join(tmpdir(), `pantala-install-${process.pid}-`));
 try {
   await fillClientFolder(dir);
   const client = (of: string) => join(dir, of + "-client.mts");

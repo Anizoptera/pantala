@@ -1,7 +1,7 @@
 // An idle service must not keep the process running. A host that waits for a signal nobody will send
 // shows only as a process that never ends, so check-installed.ts watches this one's end.
 import assert from "node:assert/strict";
-import { nativeCalls, openService } from "native-boundary/binding";
+import { nativeCalls, openService } from "@anizoptera/pantala/binding";
 // @ts-ignore Generated beside the installed client.
 import { textSearch } from "./textSearch.ts";
 // @ts-ignore Generated beside the installed client.

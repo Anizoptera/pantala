@@ -5,11 +5,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import nativeboundary.Later;
-import nativeboundary.Library;
-import nativeboundary.Outcome;
-import nativeboundary.Route;
-import nativeboundary.RustStream;
+import pantala.Later;
+import pantala.Library;
+import pantala.Outcome;
+import pantala.Route;
+import pantala.RustStream;
 
 /**
  * A program that goes too deep mostly runs out of stack inside this library, because that is its

@@ -1,7 +1,7 @@
 // A service whose JSON another library reads and writes gives the same answers and keeps the same rules.
 import { strict as assert } from "node:assert";
-import { openService } from "native-boundary/binding";
-import type { Binding } from "native-boundary/binding";
+import { openService } from "@anizoptera/pantala/binding";
+import type { Binding } from "@anizoptera/pantala/binding";
 import { checkJsonValues } from "./every-value.mts";
 // @ts-ignore The import exists only there.
 import type { Carrier, OtherJson } from "./otherJson.ts";

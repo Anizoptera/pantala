@@ -1,5 +1,5 @@
 {
-  "name": "native-boundary",
+  "name": "@anizoptera/pantala",
   "version": "0.0.0",
   "private": true,
   "description": "Adaptive boundary primitives for calls between JavaScript and Rust",
@@ -29,7 +29,7 @@
     "pack:local": "bun run build && bun scripts/pack-local.ts",
     "check:installed": "bun scripts/check-installed.ts",
     "check:linux": "bun scripts/check-linux.ts",
-    "check:memory": "cd rust && MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-ignore-leaks -Zmiri-many-seeds=0..4' cargo +nightly miri test --locked -p native-boundary --features java --lib -- --skip bytes_that_do_not_fit_are_refused",
+    "check:memory": "cd rust && MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-ignore-leaks -Zmiri-many-seeds=0..4' cargo +nightly miri test --locked -p pantala --features java --lib -- --skip bytes_that_do_not_fit_are_refused",
     "pack:java": "bun scripts/pack-java.ts",
     "check:java": "bun scripts/check-java.ts",
     "check:android": "bun scripts/check-android.ts",

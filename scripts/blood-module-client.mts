@@ -1,10 +1,10 @@
 // The module of scripts/blood-crash, on every host with WebAssembly. blood-build.ts limits its
 // memory, so that bytes nobody gives back run out instead of growing it.
 import { strict as assert } from "node:assert";
-import { openService, prefer } from "native-boundary/binding";
-import type { WasmSource } from "native-boundary/binding";
-import { bloodLibrary, bloodModule } from "native-boundary/blood";
-import type { BloodCrash } from "native-boundary/blood";
+import { openService, prefer } from "@anizoptera/pantala/binding";
+import type { WasmSource } from "@anizoptera/pantala/binding";
+import { bloodLibrary, bloodModule } from "@anizoptera/pantala/blood";
+import type { BloodCrash } from "@anizoptera/pantala/blood";
 // @ts-ignore `bloodTable` writes it there from the native library.
 import { declarations as written, Spot } from "./crashTable.ts";
 

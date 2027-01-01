@@ -1,0 +1,134 @@
+// Written by `cargo test` from calls/wire.rs. Change the numbers there.
+namespace pantala
+
+/// Raise this when the meaning of the bytes or of a generated table changes. Fingerprints alone
+/// cannot protect a caller here: Rust writes both the library and the table, so they agree even
+/// beside an older npm package or jar. The library therefore says its number when it is opened,
+/// and the runtime expects its own.
+priv const PROTOCOL: u32 = 19
+/// The low bits of the first argument name a function or one of the requests below. The rest name
+/// the port, or zero for a call that needs none.
+priv const CALL_BITS: u32 = 12
+/// Request: the reply that did not fit.
+priv const COLLECT: u32 = 0xfff
+/// Request: room in a WebAssembly module's own memory. The request length names the size and the
+/// capacity picks the buffer.
+priv const RESERVE: u32 = 0xffe
+/// Request: a port for objects, later answers and questions.
+priv const OPEN_PORT: u32 = 0xffd
+/// Request: drop everything the port keeps.
+priv const CLOSE_PORT: u32 = 0xffc
+/// Request: the next event. A first byte of one waits until there is one and leaves it in the queue.
+/// A byte of one behind it looks up after a moment, and a two after as many milliseconds as the next
+/// four bytes say. Then the reply is one byte.
+priv const NEXT_EVENT: u32 = 0xffb
+/// Request: stop a later answer. Replies with whether its function had started.
+priv const CANCEL: u32 = 0xffa
+/// Request: drop one object.
+priv const RELEASE_OBJECT: u32 = 0xff9
+/// Request: what a function of the caller answered. The question's number or zero for the
+/// innermost direct call, one byte of status, then JSON or the message it threw.
+priv const ANSWER: u32 = 0xff8
+/// Request: take the address that runs a function of the caller on this thread. Sent before the
+/// first direct call can happen, because a host can demand more permission for creating it.
+priv const CONNECT: u32 = 0xff7
+/// Request: which types this library was compiled with, plus the protocol it speaks. Returns the
+/// number itself, not a reply.
+priv const TYPES: u32 = 0xff6
+/// Request: why a call whose arguments came in registers returned `NaN`. An empty value means that
+/// `NaN` was its answer.
+priv const WHY_NAN: u32 = 0xff5
+/// Request: how many bytes of the stack of this thread are left. Returns the number itself, or
+/// `NaN` where the system does not say.
+priv const STACK: u32 = 0xff4
+/// Request: run a function that is not `async` on a thread of its own, for a caller that no
+/// function pointer can reach. Its number in four bytes and then its request. The answer and every
+/// question it asks meanwhile come as events.
+priv const ASIDE: u32 = 0xff3
+/// Request to a library that is its own Node-API addon: run the function that came with it, on this
+/// thread, whenever events wait. Asked again without one, a length of one keeps the program alive
+/// for that and zero no longer does. Every number from here up is a request.
+priv const LISTEN: u32 = 0xff2
+/// Outcome, in the two low bits of the returned number: the `Err` the function returned. Zero is
+/// its value.
+priv const ERROR: u32 = 1
+/// Outcome: a message, and nothing ran. Above it, the answer was lost after the function ran.
+priv const REFUSED: u32 = 2
+/// First byte of an event: a later answer.
+priv const DONE: u32 = 1
+/// First byte of an event: a question to a function of the caller.
+priv const ASKED: u32 = 2
+/// First byte of an event: cancelled work has ended.
+priv const STOPPED: u32 = 3
+/// First byte of an event: Rust dropped an object of the caller. Names its first function.
+priv const FORGOTTEN: u32 = 4
+/// First byte of an event: nobody waits for the answer to a question any more.
+priv const WITHDRAWN: u32 = 5
+/// Status of an answer: the function returned. Without it, it threw.
+priv const ANSWERED: u32 = 1
+/// Beside the status of an answer: reply with the next event, and wait a moment for it.
+priv const STAY: u32 = 2
+/// Beside the status of an answer: how many objects it names and their numbers follow.
+priv const NAMES: u32 = 4
+/// First byte of columns. No JSON starts with it.
+priv const COLUMNS: u32 = 1
+/// First byte of JSON with objects and bytes beside it. No JSON and no columns start with it.
+priv const BESIDE: u32 = 2
+/// First byte of a value in bytes. No JSON starts with it.
+priv const PACKED: u32 = 3
+/// Kind of a packed value: null.
+priv const PACKED_NONE: u32 = 1
+/// Kind of a packed value.
+priv const PACKED_FALSE: u32 = 2
+/// Kind of a packed value.
+priv const PACKED_TRUE: u32 = 3
+/// Kind of a packed value: a whole number in four bytes.
+priv const PACKED_INT: u32 = 4
+/// Kind of a packed value: a whole number in eight bytes.
+priv const PACKED_WHOLE: u32 = 5
+/// Kind of a packed value: a fraction in eight bytes.
+priv const PACKED_REAL: u32 = 6
+/// Kind of a packed value: a fraction in four bytes.
+priv const PACKED_SHORT: u32 = 7
+/// Kind of a packed value: a length in four bytes and as much UTF-8.
+priv const PACKED_TEXT: u32 = 8
+/// Kind of a packed value: the digits of a whole number above 2^63, written like a text.
+priv const PACKED_DIGITS: u32 = 9
+/// Kind of a packed value: a `calls::BigInt`, written like a text.
+priv const PACKED_BIG: u32 = 10
+/// Kind of a packed value: a length in four bytes and as many bytes.
+priv const PACKED_BYTES: u32 = 11
+/// Kind of a packed value: the number of an object and its class, written like a text.
+priv const PACKED_OBJECT: u32 = 12
+/// Kind of a packed value: the values up to `PACKED_END`.
+priv const PACKED_LIST: u32 = 13
+/// Kind of a packed value: keys of two bytes, each before its value, up to `KEY_END`.
+priv const PACKED_RECORD: u32 = 14
+/// Ends a packed list.
+priv const PACKED_END: u32 = 15
+/// Inside a packed list: several records of numbers and truths. A key and a kind for each field up
+/// to `KEY_END`, their count in four bytes, and then every record as nothing but its values. A
+/// truth is the byte of its kind.
+priv const PACKED_ROWS: u32 = 16
+/// Ends a packed record. A smaller key is the number of a name.
+priv const KEY_END: u32 = 0xffff
+/// Before a key: a count in two bytes and as many names, which get the next numbers.
+priv const KEY_NAMES: u32 = 0xfffe
+/// A key that follows like a text.
+priv const KEY_TEXT: u32 = 0xfffd
+/// Kind of a column: no row has a value.
+priv const NOTHING: u32 = 0
+/// Kind of a column.
+priv const NUMBERS: u32 = 1
+/// Kind of a column.
+priv const TRUTHS: u32 = 2
+/// Kind of a column.
+priv const TEXTS: u32 = 3
+/// Kind of a column.
+priv const RECORDS: u32 = 4
+/// Kind of a column.
+priv const LISTS: u32 = 5
+/// Why a row has no value.
+priv const NULL: u32 = 1
+/// Why a row has no value: `skip_serializing_if` left the field out.
+priv const ABSENT: u32 = 2

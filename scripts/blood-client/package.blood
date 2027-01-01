@@ -3,10 +3,10 @@ Package {
     caps: [.Scheduler]
     deps: [
         Dep { name: "bindings", caps: [], allow_ffi: true }
-        Dep { name: "native_boundary", caps: [] }
+        Dep { name: "pantala", caps: [] }
     ]
     ffi: Ffi {
-        symbols: ["nb_*"]
+        symbols: ["pantala_*"]
         common: Link { libs: ["service"], lib_dirs: ["vendor/lib"] }
         // What `rustc --print native-static-libs` names for this library.
         macos: Link { frameworks: ["CoreFoundation"] }

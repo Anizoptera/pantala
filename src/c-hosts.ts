@@ -272,7 +272,7 @@ function inFile<T>(source: string, use: (file: string, remove: () => void) => T)
   const { mkdtempSync, rmSync, writeFileSync } = process.getBuiltinModule("node:fs");
   const { join } = process.getBuiltinModule("node:path");
   const { tmpdir } = process.getBuiltinModule("node:os");
-  const dir = mkdtempSync(join(tmpdir(), "native-boundary-c-"));
+  const dir = mkdtempSync(join(tmpdir(), "pantala-c-"));
   const remove = () => rmSync(dir, { recursive: true, force: true });
   try {
     const file = join(dir, "call.c");

@@ -17,7 +17,7 @@ The derive cannot read a type of another crate, so the library states what that 
 
 `Bound` and `OsString` have no type here. Serde writes the second differently on each platform, so name what yours is with `#[ts(as = "..")]`. Serde refuses to write a `SystemTime` before 1970, and a function that answers with one fails after it ran.
 
-**Names.** An author picks names for Rust, and each language keeps words of its own. So does our own generated code. Write whatever fits: a name that is taken gets a `_` in that language alone, `List_` in Kotlin and Java for instance, and both use the same class name. [`every-name.ts`](../scripts/every-name.ts) proves it. It reads every word out of the generators, runtimes and languages, makes each one a type, field, variant, argument, method, lent function, module and object, and compiles that in TypeScript, Kotlin, Java and Blood. What stays refused, each with a message: a type called by a keyword of TypeScript, and a function called `close`, `then` or `to_json`, which JavaScript would misread. [`strange_names.rs`](../rust/crates/native-boundary/examples/service/strange_names.rs) runs some of them and hides what a macro could write by a short name.
+**Names.** An author picks names for Rust, and each language keeps words of its own. So does our own generated code. Write whatever fits: a name that is taken gets a `_` in that language alone, `List_` in Kotlin and Java for instance, and both use the same class name. [`every-name.ts`](../scripts/every-name.ts) proves it. It reads every word out of the generators, runtimes and languages, makes each one a type, field, variant, argument, method, lent function, module and object, and compiles that in TypeScript, Kotlin, Java and Blood. What stays refused, each with a message: a type called by a keyword of TypeScript, and a function called `close`, `then` or `to_json`, which JavaScript would misread. [`strange_names.rs`](../rust/crates/pantala/examples/service/strange_names.rs) runs some of them and hides what a macro could write by a short name.
 
 A derive sees the item it stands on, never a separate `impl Serialize`. Where a field names a conversion the derive cannot read, the export fails and asks for the type. A hand-written implementation of the whole type cannot be noticed at all: describe it with `#[ts(as = "..")]`.
 
@@ -64,7 +64,7 @@ The routine checks use only the versions in [.tool-versions](../.tool-versions).
 
 On ARM a C function with `"..."` takes every float as an integer, also one before the marker, so `cLibrary` refuses it. [Frame times on Windows](measurements.md#turns-of-about-2-ms) are above the goal while a process is cold.
 
-For the `gnu` target napi-rs looks for a `libnode.dll` in `LIBNODE_PATH` while building. An empty one is enough, because the addon finds the functions of its host when it loads. The `msvc` target needs none. There C functions such as `snprintf` and `access` stand in libraries of their own, which [the C example](../rust/crates/native-boundary/examples/service/c_tools.rs) names.
+For the `gnu` target napi-rs looks for a `libnode.dll` in `LIBNODE_PATH` while building. An empty one is enough, because the addon finds the functions of its host when it loads. The `msvc` target needs none. There C functions such as `snprintf` and `access` stand in libraries of their own, which [the C example](../rust/crates/pantala/examples/service/c_tools.rs) names.
 
 ## WebAssembly
 
@@ -109,9 +109,9 @@ Outside Gradle projects took it from [`pack:java`](../scripts/pack-java.ts) with
 
 **Changing how Java passes an address or a length? Run `check:android` on a 32-bit x86 emulator too.** An address sent as a `long` shifts every later argument there, and every 64-bit run passes. A Mac with Apple silicon cannot start one, but its containers run Java for `linux/386` and `linux/arm/v7`.
 
-**A thread of Rust that ends the program on Windows.** Windows stops all other threads first, and Java then never answers the last one when it signs off. The program stood still in 5 of 120 runs on Java 17 and 21, and in none of 120 since [the runtime](../rust/crates/native-boundary/src/calls/java.rs) stays silent there, read 2026-12-29. [The example](../rust/crates/native-boundary/examples/java_program.rs) repeats it. Bun, Node.js and Deno left the middle of busy calls 720 times without standing still, read 2026-12-30.
+**A thread of Rust that ends the program on Windows.** Windows stops all other threads first, and Java then never answers the last one when it signs off. The program stood still in 5 of 120 runs on Java 17 and 21, and in none of 120 since [the runtime](../rust/crates/pantala/src/calls/java.rs) stays silent there, read 2026-12-29. [The example](../rust/crates/pantala/examples/java_program.rs) repeats it. Bun, Node.js and Deno left the middle of busy calls 720 times without standing still, read 2026-12-30.
 
-**A fault of Java on Windows.** Java 22 to 27 can crash there after C called back through `java.lang.foreign` ([JDK-8394484](https://bugs.openjdk.org/browse/JDK-8394484), fixed in Java 28). [Rust makes room on the stack first](../rust/crates/native-boundary/src/calls/stack.rs), so services are safe: none of 84 runs on Java 22, 25 and 27 crashed, and 24 of 30 did without it, read 2026-12-28. Your own C functions bound with it need the same.
+**A fault of Java on Windows.** Java 22 to 27 can crash there after C called back through `java.lang.foreign` ([JDK-8394484](https://bugs.openjdk.org/browse/JDK-8394484), fixed in Java 28). [Rust makes room on the stack first](../rust/crates/pantala/src/calls/stack.rs), so services are safe: none of 84 runs on Java 22, 25 and 27 crashed, and 24 of 30 did without it, read 2026-12-28. Your own C functions bound with it need the same.
 
 These are refused, or arrive in another form:
 

@@ -1,0 +1,24 @@
+{
+  "comment": "What a GraalVM native image cannot see: Rust finds the first by its name, and Java the other two.",
+  "reflection": [
+    {
+      "type": "pantala.Functions",
+      "jniAccessible": true,
+      "methods": [{ "name": "invoke", "parameterTypes": ["int", "int"] }]
+    },
+    {
+      "type": "pantala.ForeignCarrier",
+      "methods": [{ "name": "<init>", "parameterTypes": ["java.lang.String", "java.lang.String"] }]
+    },
+    {
+      "type": "pantala.JnaCarrier",
+      "methods": [{ "name": "<init>", "parameterTypes": ["java.lang.String", "java.lang.String"] }]
+    }
+  ],
+  "foreign": {
+    "downcalls": [
+      { "returnType": "double", "parameterTypes": ["int", "long", "int", "long", "int"] }
+    ],
+    "upcalls": [{ "returnType": "void", "parameterTypes": ["int", "int"] }]
+  }
+}

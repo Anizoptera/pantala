@@ -1,4 +1,4 @@
-// Calls rust/crates/native-boundary/examples/blood_calls.rs in both designs of
+// Calls rust/crates/pantala/examples/blood_calls.rs in both designs of
 // docs/other-languages.md. Every `assert` is one job, and a failed one ends the program.
 namespace program
 
@@ -94,7 +94,7 @@ fn functions() needs { Rust, std.Unsafe } {
     assert !std.hot.try_box_drop<Sum>(context)
 }
 
-fn service() needs { bindings.JobsEntry } fails { native_boundary.Failed } {
+fn service() needs { bindings.JobsEntry } fails { pantala.Failed } {
     let library = bindings.Jobs.open_library()?
     defer bindings.Jobs.close_library(move library)
 
@@ -102,7 +102,7 @@ fn service() needs { bindings.JobsEntry } fails { native_boundary.Failed } {
     assert bindings.Jobs.shout(mut library, long)?.starts_with("A LONG TEXT")
     let ran = try { let _ = bindings.Jobs.shout(mut library, "stop")?; false } catch {
         // It ran, and its answer is lost.
-        native_boundary.Failed { reason, effect } => reason.contains("stopped on purpose") && effect == .Uncertain,
+        pantala.Failed { reason, effect } => reason.contains("stopped on purpose") && effect == .Uncertain,
     }
     assert ran
 
@@ -116,7 +116,7 @@ fn service() needs { bindings.JobsEntry } fails { native_boundary.Failed } {
     } catch {
         bindings.Problem.TooMany { limit } => limit,
         bindings.Problem.Nothing => 0u32,
-        native_boundary.Failed { reason, effect } => fail native_boundary.Failed { reason: reason.clone(), effect },
+        pantala.Failed { reason, effect } => fail pantala.Failed { reason: reason.clone(), effect },
     }
     assert limit == 1
 
@@ -150,7 +150,7 @@ fn service() needs { bindings.JobsEntry } fails { native_boundary.Failed } {
     assert bindings.Jobs.wait(mut library, { library => library.time_limit = .Some(0) })?
 }
 
-pub fn main() -> u8 fails { std.sys.IoError, native_boundary.Failed } {
+pub fn main() -> u8 fails { std.sys.IoError, pantala.Failed } {
     provide { std.sys.Host } {
         let args = std.os.args()
         provide { Rust, bindings.JobsEntry } {

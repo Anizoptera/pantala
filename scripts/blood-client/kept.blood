@@ -19,34 +19,34 @@ pub fn with<T: std.Storable, R>(key: u64, change: (mut T) -> R) -> R {
     move made
 }
 
-fn name_of(key: u64) -> str fails { native_boundary.Declined } {
+fn name_of(key: u64) -> str fails { pantala.Declined } {
     let state = std.hot.box_take<Shelved>(key)
     let name = state.name.clone()
     std.hot.box_put(key, move state)
-    if name.is_empty() { fail native_boundary.declined("no label") }
+    if name.is_empty() { fail pantala.declined("no label") }
     name
 }
 
 pub layer Titles: bindings.Shelf needs { bindings.ShapesEntry } {
-    fn load(mut library: native_boundary.Library, key: u64, id: native_boundary.Digits) -> Result<Option<bindings.Title>, bindings.ShelfError> fails { native_boundary.Declined } {
-        if id.text == "13" { fail native_boundary.declined("no luck") }
+    fn load(mut library: pantala.Library, key: u64, id: pantala.Digits) -> Result<Option<bindings.Title>, bindings.ShelfError> fails { pantala.Declined } {
+        if id.text == "13" { fail pantala.declined("no luck") }
         .Ok(with<Shelved, Option<bindings.Title>>(key, { state => state.titles.lookup(id.text) }))
     }
-    fn store(mut library: native_boundary.Library, key: u64, id: native_boundary.Digits, title: bindings.Title) -> Result<(), bindings.ShelfError> {
+    fn store(mut library: pantala.Library, key: u64, id: pantala.Digits, title: bindings.Title) -> Result<(), bindings.ShelfError> {
         with<Shelved, Result<(), bindings.ShelfError>>(key, { state =>
             if state.titles.len() == 2 { Result.Err(bindings.ShelfError.Full { limit: 2 }) }
             else { state.titles.insert(id.text.clone(), title.clone()); Result.Ok(()) }
         })
     }
-    fn opened(mut library: native_boundary.Library, key: u64, by: bindings.BirdRef) -> () {
+    fn opened(mut library: pantala.Library, key: u64, by: bindings.BirdRef) -> () {
         // Its functions need this layer, so it only closes what it was handed.
         by.take().close(mut library)
         with<Shelved, ()>(key, { state => state.greeted.push("a bird") })
     }
-    fn label(mut library: native_boundary.Library, key: u64) -> str fails { native_boundary.Declined } {
+    fn label(mut library: pantala.Library, key: u64) -> str fails { pantala.Declined } {
         name_of(key)?
     }
-    fn forgotten(mut library: native_boundary.Library, key: u64) {
+    fn forgotten(mut library: pantala.Library, key: u64) {
         with<Shelved, ()>(key, { state => state.forgotten = true })
     }
 }
@@ -55,11 +55,11 @@ pub struct Heard { numbers: Vec<u32>, forgotten: bool }
 pub fn hearing() -> u64 { std.hot.box_new_shared(Heard { numbers: [], forgotten: false }) }
 
 pub layer Ears: bindings.Listener {
-    fn heard(mut library: native_boundary.Library, key: u64, number: u32) -> bool {
+    fn heard(mut library: pantala.Library, key: u64, number: u32) -> bool {
         with<Heard, ()>(key, { state => state.numbers.push(number) })
         number < 3
     }
-    fn forgotten(mut library: native_boundary.Library, key: u64) {
+    fn forgotten(mut library: pantala.Library, key: u64) {
         with<Heard, ()>(key, { state => state.forgotten = true })
     }
 }
@@ -69,25 +69,25 @@ pub struct Asked { times: u32, forgotten: bool }
 pub fn advising() -> u64 { std.hot.box_new_shared(Asked { times: 0, forgotten: false }) }
 
 pub layer Advice: bindings.Adviser needs { bindings.LifeCyclesEntry } {
-    fn advise(mut library: native_boundary.Library, key: u64, thing: bindings.ThingRef, waits: bool) -> u32 {
+    fn advise(mut library: pantala.Library, key: u64, thing: bindings.ThingRef, waits: bool) -> u32 {
         thing.take().close(mut library)
         with<Asked, ()>(key, { state => state.times += 1 })
         if waits { 7 } else { 8 }
     }
-    fn forgotten(mut library: native_boundary.Library, key: u64) {
+    fn forgotten(mut library: pantala.Library, key: u64) {
         with<Asked, ()>(key, { state => state.forgotten = true })
     }
 }
 
 /// Gives back what it gets.
 pub layer Same: bindings.Any_ {
-    fn return_(mut library: native_boundary.Library, key: u64, in: bindings.List_) -> bindings.List_ { in.clone() }
-    fn wait(mut library: native_boundary.Library, key: u64) -> u8 { 0 }
-    fn forgotten(mut library: native_boundary.Library, key: u64) { () }
+    fn return_(mut library: pantala.Library, key: u64, in: bindings.List_) -> bindings.List_ { in.clone() }
+    fn wait(mut library: pantala.Library, key: u64) -> u8 { 0 }
+    fn forgotten(mut library: pantala.Library, key: u64) { () }
 }
 
 /// What a call that has no answer did.
-pub fn effect<T>(move called: Result<T, native_boundary.Failed>) -> Option<native_boundary.Effect> {
+pub fn effect<T>(move called: Result<T, pantala.Failed>) -> Option<pantala.Effect> {
     match move called { .Ok(_) => .None, .Err(failed) => .Some(failed.effect) }
 }
-pub fn digits(text: str) -> native_boundary.Digits { native_boundary.Digits { text: text.clone() } }
+pub fn digits(text: str) -> pantala.Digits { pantala.Digits { text: text.clone() } }

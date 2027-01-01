@@ -8,7 +8,7 @@ import manifest from "../package.json";
 // from dist. Strict outside clients verify that the public types stand alone.
 const entries = Object.keys(manifest.exports).map((key) => "src/" + key.slice(2) + ".ts");
 await rm("dist", { recursive: true, force: true });
-const types = await mkdtemp(join(tmpdir(), "native-boundary-types-"));
+const types = await mkdtemp(join(tmpdir(), "pantala-types-"));
 try {
   const js = Bun.build({
     entrypoints: entries,

@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { openService } from "native-boundary/binding";
-import { cLibrary } from "native-boundary/c";
+import { openService } from "@anizoptera/pantala/binding";
+import { cLibrary } from "@anizoptera/pantala/c";
 
 const [file, folder, started] = process.argv.slice(2);
 assert(file && folder);

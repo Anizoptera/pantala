@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 // Rust tests compare text. Only a TypeScript compiler can tell whether every file they export is
 // valid and whether its imports resolve, so compile the whole folder beside a real client.
-const dir = await mkdtemp(join(tmpdir(), "native-boundary-exports-"));
+const dir = await mkdtemp(join(tmpdir(), "pantala-exports-"));
 try {
   await $`cd rust && cargo test --locked --all-features`.env({
     ...process.env,
@@ -26,7 +26,7 @@ try {
         strict: true,
         target: "esnext",
         // Generated services import the public types. Read them from source, which needs no build.
-        paths: { "native-boundary/*": [join(process.cwd(), "src/*.ts")] },
+        paths: { "@anizoptera/pantala/*": [join(process.cwd(), "src/*.ts")] },
         typeRoots: [join(process.cwd(), "node_modules/@types")],
         lib: ["esnext"],
         types: ["bun"],

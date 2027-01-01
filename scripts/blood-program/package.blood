@@ -3,10 +3,10 @@ Package {
     entry: "program.main"
     deps: [
         Dep { name: "bindings", caps: [], allow_ffi: true }
-        Dep { name: "native_boundary", caps: [] }
+        Dep { name: "pantala", caps: [] }
     ]
     ffi: Ffi {
-        symbols: ["pl_*", "nb_jobs_*", "app_*"]
+        symbols: ["pl_*", "pantala_jobs_*", "app_*"]
         common: Link { libs: ["blood_calls"], lib_dirs: ["vendor/lib"] }
         windows: Link { libs: ["ntdll", "userenv", "ws2_32", "dbghelp"] }
     }

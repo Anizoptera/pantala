@@ -12,7 +12,7 @@ import { together } from "./together";
  */
 export async function checkAlpine(arch: string) {
   // The two hosts load what this machine builds for them.
-  await using scratch = await mkdtempDisposable(join(tmpdir(), "native-boundary-alpine-"));
+  await using scratch = await mkdtempDisposable(join(tmpdir(), "pantala-alpine-"));
   const cpu = arch === "arm64" ? "aarch64" : "x86_64";
   const triple = `${cpu}-unknown-linux-musl`;
   const cc = ["zig", "cc", "-target", `${cpu}-linux-musl`];

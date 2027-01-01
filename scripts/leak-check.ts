@@ -89,7 +89,7 @@ const hashes = staged.map(({ hash }) => hash).join("\n") + "\n";
 const blobs = git(["cat-file", "--batch"], Buffer.from(hashes));
 let offset = 0;
 // Read the candidate's formatting rules too. A local editor change must not alter a commit.
-const rules = mkdtempSync(join(tmpdir(), "native-boundary-format-"));
+const rules = mkdtempSync(join(tmpdir(), "pantala-format-"));
 process.on("exit", () => rmSync(rules, { recursive: true, force: true }));
 const config = join(rules, ".oxfmtrc.json");
 const ruled = git(["ls-files", "-z", "--", ".oxfmtrc.json"]).length;

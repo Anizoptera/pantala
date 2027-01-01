@@ -142,7 +142,7 @@ export function bloodDeclarations(text: string, symbol: string) {
   if (!functions.length) throw new Error(`${symbol} names no function.`);
   return [
     `// bloodTable wrote this from ${symbol}. Generate it again when the library changes.`,
-    ...(structs.length ? [`import { struct } from "native-boundary/c";\n`, ...structs] : [""]),
+    ...(structs.length ? [`import { struct } from "@anizoptera/pantala/c";\n`, ...structs] : [""]),
     "export const declarations = {",
     ...functions,
     `  ${symbol}: {`,

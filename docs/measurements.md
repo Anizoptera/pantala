@@ -105,7 +105,7 @@ If only the last row has no column, the list is written twice. The function then
 | a record of about 30 different kinds of field, out only | 5.2 → 5.3 | 9.5 → 9.5 |
 | the same record, in only | 14.3 → 14.3 | 15.7 → 16.1 |
 
-Why long texts take longer there is open. It is not the list the other library fills first, because the default with such a list took as long as without. Every comma and quote is one write, so [`Reply::bytes`](../rust/crates/native-boundary/src/calls.rs) must stay inline: as an ordinary function it took 8.1 instead of 5.1 µs for the large record on Bun and 651 instead of 517 for the 1,000 records.
+Why long texts take longer there is open. It is not the list the other library fills first, because the default with such a list took as long as without. Every comma and quote is one write, so [`Reply::bytes`](../rust/crates/pantala/src/calls.rs) must stay inline: as an ordinary function it took 8.1 instead of 5.1 µs for the large record on Bun and 651 instead of 517 for the 1,000 records.
 
 **Text crosses as UTF-8, and Rust checks it with vector instructions.** The check of the standard library took most of a call with letters outside ASCII. Whole calls with one text, median µs with that check → with [`simdutf8`](https://crates.io/crates/simdutf8), which adds 18 KB to a library of 738 KB. Read 2026-12-30.
 

@@ -53,7 +53,7 @@ const files = (folder: string, extension: string) =>
 /** Fetched once until the machine restarts, and only the exact file. */
 export async function jna(kind: "jar" | "aar") {
   const name = `jna-${JNA}.${kind}` as keyof typeof JNA_FILES;
-  const file = join(tmpdir(), "native-boundary-jna", name);
+  const file = join(tmpdir(), "pantala-jna", name);
   const hash = async () =>
     new Bun.CryptoHasher("sha256").update(await Bun.file(file).bytes()).digest("hex");
   if (!existsSync(file) || (await hash()) !== JNA_FILES[name]) {
@@ -137,9 +137,9 @@ export async function buildRuntime(dir: string) {
       ...files("java/kotlin", ".kt"),
     ]),
   ]);
-  const jar = join(dir, "native-boundary.jar");
+  const jar = join(dir, "pantala.jar");
   const manifest = join(dir, "manifest");
-  await Bun.write(manifest, "Multi-Release: true\nAutomatic-Module-Name: nativeboundary\n");
+  await Bun.write(manifest, "Multi-Release: true\nAutomatic-Module-Name: pantala\n");
   await run(
     newest,
     "jar",
@@ -167,21 +167,21 @@ export async function buildLibrary(
   target: string[] = [],
   env: Record<string, string> = {},
 ) {
-  const options = ["--locked", "-p", "native-boundary", "--features", FEATURES, ...target];
+  const options = ["--locked", "-p", "pantala", "--features", FEATURES, ...target];
   await buildExample("service", file, options, env);
 }
 
 /** The Rust program that starts Java, and the classes it runs. */
 export async function buildStarter(dir: string, jar: string) {
   const [generated, classes] = [join(dir, "hosted"), join(dir, "hosted-program")];
-  const cargo = ["--locked", "-p", "native-boundary", "--features", "java"];
+  const cargo = ["--locked", "-p", "pantala", "--features", "java"];
   await $`cargo test ${cargo} --example java_program`
     .cwd("rust")
     .env({
       ...process.env,
       TS_RS_EXPORT_DIR: join(dir, "ts-hosted"),
-      NATIVE_BOUNDARY_JAVA: generated,
-      NATIVE_BOUNDARY_PACKAGE: "hosted",
+      PANTALA_JAVA: generated,
+      PANTALA_PACKAGE: "hosted",
     })
     .quiet();
   const program = join(dir, "java_program");
@@ -209,14 +209,14 @@ export async function compileKotlin(folders: string[], jar: string, classes: str
 /** Generate both languages from the example service and compile a program against each. */
 export async function buildPrograms(dir: string, jar: string) {
   const [java, kt] = [join(dir, "java"), join(dir, "kt")];
-  await $`cargo test --locked -p native-boundary --features ${FEATURES} --example service`
+  await $`cargo test --locked -p pantala --features ${FEATURES} --example service`
     .cwd("rust")
     .env({
       ...process.env,
       TS_RS_EXPORT_DIR: join(dir, "ts"),
-      NATIVE_BOUNDARY_JAVA: java,
-      NATIVE_BOUNDARY_KOTLIN: kt,
-      NATIVE_BOUNDARY_PACKAGE: "demo",
+      PANTALA_JAVA: java,
+      PANTALA_KOTLIN: kt,
+      PANTALA_PACKAGE: "demo",
     })
     .quiet();
   const [forJava, forKotlin] = [join(dir, "java-program"), join(dir, "kotlin-program")];

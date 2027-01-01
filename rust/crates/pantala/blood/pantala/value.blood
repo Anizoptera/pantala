@@ -1,0 +1,260 @@
+// One value on its way between a type of the program and the bytes Rust reads and writes.
+// rust/crates/pantala/src/calls/packed.rs holds the other end.
+namespace pantala
+
+@derive(Eq, Show)
+pub enum Value {
+    Nothing
+    Truth(bool)
+    Whole(i64)
+    /// A whole number above 2^63, or one of 128 bits.
+    Digits(str)
+    /// A `calls::BigInt`.
+    Big(str)
+    Real(f64)
+    Short(f32)
+    Text(str)
+    Bytes(Vec<u8>)
+    /// An object that stays in Rust. The program sees a type of its own around this.
+    Object(Handle)
+    List(Vec<Value>)
+    Record(Vec<Field>)
+}
+
+@derive(Eq, Show)
+pub struct Field { name: str, value: Value }
+
+/// Names an object of Rust inside another value. It stays open until somebody closes it.
+@derive(Copy, Eq, Show)
+pub struct Handle { id: u32, port: u32 }
+
+/// Why a value is not what its type says.
+@derive(Show)
+pub struct Mismatch { reason: str }
+
+/// Rust can answer with values of any depth, and each level takes stack here.
+priv const DEEPEST: u32 = 500
+
+// Reading.
+
+priv struct Unpacker { bytes: Vec<u8>, at: u64, names: Vec<str>, port: u32 }
+
+priv fn cut_short() -> Mismatch { Mismatch { reason: "the value ends too early" } }
+
+priv fn Unpacker.pass(mut from: Unpacker, count: u64) -> u64 fails { Mismatch } {
+    let here = from.at
+    if count > from.bytes.len() - here { fail cut_short() }
+    from.at = here + count
+    here
+}
+priv fn Unpacker.u8(mut from: Unpacker) -> u8 fails { Mismatch } { let at = from.pass(1)?; from.bytes[at] }
+priv fn Unpacker.u16(mut from: Unpacker) -> u32 fails { Mismatch } {
+    let at = from.pass(2)?
+    std.bytes.load_u16_le(from.bytes, at).to_u32()
+}
+priv fn Unpacker.u32(mut from: Unpacker) -> u32 fails { Mismatch } {
+    let at = from.pass(4)?
+    std.bytes.load_u32_le(from.bytes, at)
+}
+priv fn Unpacker.u64(mut from: Unpacker) -> u64 fails { Mismatch } {
+    let at = from.pass(8)?
+    std.bytes.load_u64_le(from.bytes, at)
+}
+priv fn Unpacker.text(mut from: Unpacker) -> str fails { Mismatch } {
+    let length = from.u32()?.to_u64()
+    let at = from.pass(length)?
+    text_of(from.bytes.view_of()[at..at + length])?
+}
+
+pub fn text_of(bytes: [u8]) -> str fails { Mismatch } {
+    try { std.text.from_utf8_slice(bytes)? } catch { std.Malformed { .. } => fail Mismatch { reason: "a text is no UTF-8" } }
+}
+
+/// The name of the next field, or none at the end of the record.
+priv fn Unpacker.key(mut from: Unpacker) -> Option<str> fails { Mismatch } {
+    while true {
+        let key = from.u16()?
+        if key == KEY_END { return .None }
+        if key == KEY_TEXT { return .Some(from.text()?) }
+        if key != KEY_NAMES {
+            if key.to_u64() >= from.names.len() { fail Mismatch { reason: "a field has an unknown name" } }
+            return .Some(from.names[key.to_u64()].clone())
+        }
+        for _ in 0..from.u16()? { let name = from.text()?; from.names.push(move name) }
+    }
+    .None
+}
+
+/// What stands behind a kind. A row says the kinds of its fields once, before the first of them.
+priv fn Unpacker.body(mut from: Unpacker, kind: u32, depth: u32) -> Value fails { Mismatch } {
+    if depth > DEEPEST { fail Mismatch { reason: "the value goes too deep" } }
+    if kind == PACKED_NONE { return .Nothing }
+    if kind == PACKED_FALSE { return .Truth(false) }
+    if kind == PACKED_TRUE { return .Truth(true) }
+    if kind == PACKED_INT { return .Whole(from.u32()?.to_i32().to_i64()) }
+    if kind == PACKED_WHOLE { return .Whole(from.u64()?.to_i64()) }
+    if kind == PACKED_REAL { return .Real(std.f64.from_bits(from.u64()?)) }
+    if kind == PACKED_SHORT { return .Short(std.f32.from_bits(from.u32()?)) }
+    if kind == PACKED_TEXT { return .Text(from.text()?) }
+    if kind == PACKED_DIGITS { return .Digits(from.text()?) }
+    if kind == PACKED_BIG { return .Big(from.text()?) }
+    if kind == PACKED_BYTES {
+        let length = from.u32()?.to_u64()
+        let at = from.pass(length)?
+        return .Bytes(from.bytes.view_of()[at..at + length].to_vec())
+    }
+    if kind == PACKED_OBJECT {
+        let id = from.u32()?
+        // Its class. The type that takes the object apart asked for that class in Rust.
+        let _ = from.text()?
+        return .Object(Handle { id, port: from.port })
+    }
+    if kind == PACKED_LIST {
+        let all: Vec<Value> = []
+        while true {
+            let next = from.u8()?.to_u32()
+            if next == PACKED_END { return .List(move all) }
+            if next == PACKED_ROWS { from.rows(mut all, depth + 1)? } else {
+                let one = from.body(next, depth + 1)?
+                all.push(move one)
+            }
+        }
+    }
+    if kind == PACKED_RECORD {
+        let fields: Vec<Field> = []
+        while true {
+            let .Some(name) = from.key()? else { return .Record(move fields) }
+            let next = from.u8()?.to_u32()
+            let value = from.body(next, depth + 1)?
+            fields.push(Field { name: move name, value: move value })
+        }
+    }
+    fail Mismatch { reason: "a value has an unknown kind" }
+}
+
+priv fn Unpacker.rows(mut from: Unpacker, mut all: Vec<Value>, depth: u32) fails { Mismatch } {
+    let names: Vec<str> = []
+    let kinds: Vec<u32> = []
+    while true {
+        let .Some(name) = from.key()? else { break }
+        names.push(move name)
+        kinds.push(from.u8()?.to_u32())
+    }
+    // Any number of empty records would need no bytes at all.
+    if names.is_empty() { fail Mismatch { reason: "a row has no fields" } }
+    for _ in 0..from.u32()? {
+        let fields: Vec<Field> = []
+        for at in 0..names.len() {
+            // A truth is the byte of its kind.
+            let kind = if kinds[at] == PACKED_TRUE { from.u8()?.to_u32() } else { kinds[at] }
+            let value = from.body(kind, depth + 1)?
+            fields.push(Field { name: names[at].clone(), value: move value })
+        }
+        all.push(.Record(move fields))
+    }
+}
+
+/// Read what Rust wrote for a value.
+pub fn unpack(move bytes: Vec<u8>, port: u32) -> Value fails { Mismatch } {
+    let from = Unpacker { bytes: move bytes, at: 0, names: [], port }
+    if from.u8()?.to_u32() != PACKED { fail Mismatch { reason: "expected a value in bytes" } }
+    let kind = from.u8()?.to_u32()
+    let value = from.body(kind, 0)?
+    if from.at != from.bytes.len() { fail Mismatch { reason: "the value is longer than it says" } }
+    value
+}
+
+/// Every object inside, for whoever cannot use the value.
+priv fn handles(value: Value, mut into: Vec<Handle>) {
+    match value {
+        .Object(handle) => into.push(handle),
+        .List(all) => { for one in all { handles(one, mut into) } },
+        .Record(fields) => { for field in fields { handles(field.value, mut into) } },
+        _ => (),
+    }
+}
+
+// Writing.
+
+priv struct Packer { bytes: std.bytes.Bytes, beside: std.bytes.Bytes, port: u32, named: Vec<u32> }
+
+priv fn Packer.kind(mut to: Packer, kind: u32) { to.bytes.push_byte(kind.to_u8()) }
+priv fn Packer.run(mut to: Packer, bytes: [u8]) {
+    to.bytes.push_u32_le(bytes.len().to_u32())
+    to.bytes.push_bytes(bytes)
+}
+priv fn Packer.whole(mut to: Packer, value: i64) {
+    if value.to_i32().to_i64() == value {
+        to.kind(PACKED_INT)
+        to.bytes.push_u32_le(value.to_u32())
+    } else {
+        to.kind(PACKED_WHOLE)
+        to.bytes.push_u64_le(value.to_u64())
+    }
+}
+
+priv fn Packer.value(mut to: Packer, value: Value) fails { Mismatch } {
+    match value {
+        .Nothing => to.kind(PACKED_NONE),
+        .Truth(truth) => to.kind(if truth { PACKED_TRUE } else { PACKED_FALSE }),
+        .Whole(whole) => to.whole(whole),
+        .Digits(digits) => { to.kind(PACKED_DIGITS); to.run(std.bytes.of_str(digits)) },
+        // Rust takes the digits from a text.
+        .Big(digits) => { to.kind(PACKED_TEXT); to.run(std.bytes.of_str(digits)) },
+        .Real(real) => {
+            // Refused as every other caller refuses it, so that one Rust function takes the same.
+            if !std.f64.is_finite(real) { fail Mismatch { reason: "a number inside a value must be finite" } }
+            to.kind(PACKED_REAL)
+            to.bytes.push_u64_le(std.f64.to_bits(real))
+        },
+        .Short(short) => {
+            if !std.f32.is_finite(short) { fail Mismatch { reason: "a number inside a value must be finite" } }
+            to.kind(PACKED_SHORT)
+            to.bytes.push_u32_le(std.f32.to_bits(short))
+        },
+        .Text(text) => { to.kind(PACKED_TEXT); to.run(std.bytes.of_str(text)) },
+        .Bytes(bytes) => {
+            // Bytes stand behind the values, and a pair names their place.
+            to.kind(PACKED_LIST)
+            to.whole(to.beside.len().to_i64())
+            to.whole(bytes.len().to_i64())
+            to.kind(PACKED_END)
+            to.beside.push_bytes(bytes)
+        },
+        .Object(handle) => {
+            if handle.port != to.port { fail Mismatch { reason: "an object belongs to another library" } }
+            to.named.push(handle.id)
+            to.whole(handle.id.to_i64())
+        },
+        .List(all) => {
+            to.kind(PACKED_LIST)
+            for one in all { to.value(one)? }
+            to.kind(PACKED_END)
+        },
+        .Record(fields) => {
+            to.kind(PACKED_RECORD)
+            for field in fields {
+                to.bytes.push_u16_le(KEY_TEXT.to_u16())
+                to.run(std.bytes.of_str(field.name))
+                to.value(field.value)?
+            }
+            to.bytes.push_u16_le(KEY_END.to_u16())
+        },
+    }
+}
+
+/// Write a value as Rust reads it.
+pub fn pack(value: Value, port: u32) -> (Vec<u8>, Vec<u32>) fails { Mismatch } {
+    let to = Packer { bytes: std.bytes.Bytes.new(), beside: std.bytes.Bytes.new(), port, named: [] }
+    to.kind(PACKED)
+    to.value(value)?
+    let Packer { bytes, beside, named, .. } = move to
+    if beside.is_empty() { return (bytes.into_vec(), move named) }
+    // Four zero bytes tell that something stands beside the values.
+    let all = std.bytes.Bytes.with_capacity(8 + bytes.len() + beside.len())
+    all.push_u32_le(0)
+    all.push_u32_le(bytes.len().to_u32())
+    all.push_bytes(bytes)
+    all.push_bytes(beside)
+    (all.into_vec(), move named)
+}

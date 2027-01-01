@@ -28,7 +28,7 @@ The archive brings its own rules for R8 and ProGuard, and what GraalVM needs to 
 Rust can call a class that exists already, of the system or of your program, without being handed anything. Declare what you use of it as a trait without bodies:
 
 ```rust
-use native_boundary::calls::java::{self, Object};
+use pantala::calls::java::{self, Object};
 
 #[java::class("java.util.ArrayList")]
 pub trait ArrayList {
@@ -58,10 +58,10 @@ Rust cannot set a field, implement a Java interface or extend a class this way. 
 A Rust program can run Java 9 or newer inside itself. Java passes in a function, and Rust calls it from any thread:
 
 ```rust
-use native_boundary::calls::java::Machine;
+use pantala::calls::java::Machine;
 
 let java = Machine::start(java_home, &["-Djava.class.path=app.jar"], &[phrase_book::JAVA])?;
 java.main("app.Main", &[])?; // there: new PhraseBook(Library.inProgram()).translateWith(text -> ..)
 ```
 
-[The example](../rust/crates/native-boundary/examples/java_program.rs) shows both halves. A process can start Java only once. On Android Java always runs first, so load the library there and pass the function in.
+[The example](../rust/crates/pantala/examples/java_program.rs) shows both halves. A process can start Java only once. On Android Java always runs first, so load the library there and pass the function in.

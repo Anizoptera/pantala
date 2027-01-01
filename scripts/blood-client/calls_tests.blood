@@ -29,7 +29,7 @@ test "objects" {
         let alone = [cut.parts[0]]
         let wrong = try { bindings.DocumentTools.join_documents(mut library, alone, .None, ticket)?.close(mut library); [] } catch {
             bindings.DocumentToolsJoinDocumentsFailed { value } => value.clone(),
-            native_boundary.Failed { .. } => [],
+            pantala.Failed { .. } => [],
         }
         assert wrong == [std.bytes.of_str("a")]
         // JavaScript and Java have no whole number this large.
@@ -90,7 +90,7 @@ test "birds" {
         // An error that is an object.
         let nameless = try { bindings.Shapes.hatch_named(mut library, "")?.close(mut library); Option<bindings.BirdRef>.None } catch {
             bindings.ShapesHatchNamedFailed { value } => Option.Some(value),
-            native_boundary.Failed { .. } => Option<bindings.BirdRef>.None,
+            pantala.Failed { .. } => Option<bindings.BirdRef>.None,
         }
         let .Some(nameless) = nameless else { assert false; return }
         let nameless = nameless.take()
@@ -125,7 +125,7 @@ test "birds" {
         assert tally.is_above(mut library, -7.5)?
         let why = try { let _ = tally.subtract(mut library, 0, true)?; "" } catch {
             bindings.TallySubtractFailed { value } => value.clone(),
-            native_boundary.Failed { reason, .. } => reason.clone(),
+            pantala.Failed { reason, .. } => reason.clone(),
         }
         assert why == "nothing to subtract"
     }
@@ -142,7 +142,7 @@ test "errors" {
         assert found == .Some(1000u32)
         let inner = try { bindings.Shapes.refuse(mut library)?; "" } catch {
             bindings.Refusal { cause, .. } => if cause is .Some(inner) { inner.view().message.clone() } else { "" },
-            native_boundary.Failed { reason, .. } => reason.clone(),
+            pantala.Failed { reason, .. } => reason.clone(),
         }
         assert inner == "Inner\u{0}Error"
         let panicked = try bindings.TextSearch.stop_after_start(mut library)
@@ -186,9 +186,9 @@ test "functions" {
         assert bindings.Shapes.take_bytes(mut library, 100, { _ => chunks += 1; if chunks > 2 { Option.None } else { Option.Some([1u8, 2u8, 3u8]) } })? == 6
 
         // An answer that no JSON can hold never reaches Rust as another value.
-        let wrong = try { let _ = bindings.Shapes.ask_json(mut library, { _ => native_boundary.Value.Real(std.f64.NAN) })?; "" } catch {
+        let wrong = try { let _ = bindings.Shapes.ask_json(mut library, { _ => pantala.Value.Real(std.f64.NAN) })?; "" } catch {
             bindings.ShapesAskJsonFailed { value } => value.clone(),
-            native_boundary.Failed { reason, .. } => reason.clone(),
+            pantala.Failed { reason, .. } => reason.clone(),
         }
         assert wrong.contains("NaN") || wrong.contains("number")
     }
@@ -230,7 +230,7 @@ test "a catalogue that works through functions of its caller" {
         defer catalogue.close(mut library)
         let late = try { let _ = catalogue.rename(mut library, "1", "late")?; "" } catch {
             bindings.CatalogueRenameFailed { value } => value.clone(),
-            native_boundary.Failed { reason, .. } => reason.clone(),
+            pantala.Failed { reason, .. } => reason.clone(),
         }
         assert late.contains("has ended")
         std.hot.box_drop<Shelved>(titles)
@@ -248,7 +248,7 @@ test "streams" {
         assert next == 500 && numbers.next(mut library)?.is_none()
         let none = try { bindings.TextSearch.count_up(mut library, 0)?.close(mut library); "" } catch {
             bindings.TextSearchCountUpFailed { value } => value.clone(),
-            native_boundary.Failed { reason, .. } => reason.clone(),
+            pantala.Failed { reason, .. } => reason.clone(),
         }
         assert none == "nothing to count"
         {
@@ -259,7 +259,7 @@ test "streams" {
         assert bindings.TextSearch.counted(mut library)?[1] == 0
         let breaks = bindings.TextSearch.count_up(mut library, 2000)?
         defer breaks.close(mut library)
-        let broke: Option<native_boundary.Effect> = .None
+        let broke: Option<pantala.Effect> = .None
         while broke.is_none() {
             match try breaks.next(mut library) { .Ok(batch) => assert batch.is_some(), .Err(failed) => broke = .Some(failed.effect) }
         }
@@ -296,7 +296,7 @@ test "streams" {
 
 // A busy machine can use up a limit before the call starts. It says then that nothing ran, so asking
 // again is safe, and each time it gets longer.
-fn cancelled(mut library: native_boundary.Library) -> Option<native_boundary.Effect> needs { bindings.TokioToolsEntry } {
+fn cancelled(mut library: pantala.Library) -> Option<pantala.Effect> needs { bindings.TokioToolsEntry } {
     for limit in [30u32, 300u32, 3000u32, 30000u32] {
         library.time_limit = .Some(limit)
         let told = effect(try bindings.TokioTools.wait_forever(mut library))
@@ -306,7 +306,7 @@ fn cancelled(mut library: native_boundary.Library) -> Option<native_boundary.Eff
     .Some(.Nothing)
 }
 /// The number of an object that came although its call was cancelled.
-fn answered(mut library: native_boundary.Library, number: u32) -> Option<u32> needs { bindings.LifeCyclesEntry, bindings.Adviser } fails { native_boundary.Failed } {
+fn answered(mut library: pantala.Library, number: u32) -> Option<u32> needs { bindings.LifeCyclesEntry, bindings.Adviser } fails { pantala.Failed } {
     for limit in [30u32, 300u32, 3000u32, 30000u32] {
         library.time_limit = .Some(limit)
         let told = try bindings.LifeCycles.work_until_stopped(mut library, number)
@@ -342,7 +342,7 @@ test "objects that Rust keeps" {
         assert bindings.Shapes.has_shelf(mut library, .Some(key))?
         let why = try { bindings.Shapes.open_nothing(mut library, key, 3)?.close(mut library); "" } catch {
             bindings.ShapesOpenNothingFailed { value } => value.clone(),
-            native_boundary.Failed { reason, .. } => reason.clone(),
+            pantala.Failed { reason, .. } => reason.clone(),
         }
         assert why == "no library among 3"
 
@@ -358,7 +358,7 @@ test "objects that Rust keeps" {
             let why = try { let _ = rust.rename(mut library, digits(id), "x")?; "" } catch {
                 bindings.ShelfError.Full { limit } => if limit == 2 { "full".clone() } else { "" },
                 bindings.ShelfError.Broken(reason) => reason.clone(),
-                native_boundary.Failed { reason, .. } => reason.clone(),
+                pantala.Failed { reason, .. } => reason.clone(),
             }
             assert why.contains(expected)
         }
@@ -370,7 +370,7 @@ test "objects that Rust keeps" {
         with<Shelved, ()>(key, { state => state.name = "" })
         let why = try { rust.label(mut library)? } catch {
             bindings.LibraryLabelFailed { value } => value.clone(),
-            native_boundary.Failed { reason, .. } => reason.clone(),
+            pantala.Failed { reason, .. } => reason.clone(),
         }
         assert why.contains("no label")
         }
@@ -416,7 +416,7 @@ test "nothing is left" {
 }
 
 fn work_of(task: u32) -> u64 needs { bindings.ShapesEntry, bindings.TextSearchEntry, bindings.Shelf, bindings.Listener } fails {
-    native_boundary.Failed, bindings.TextSearchSumAnswersFailed, bindings.ShapesOpenLibraryFailed, bindings.LibraryLabelFailed
+    pantala.Failed, bindings.TextSearchSumAnswersFailed, bindings.ShapesOpenLibraryFailed, bindings.LibraryLabelFailed
 } {
     let library = bindings.TextSearch.open_library()?
     defer bindings.TextSearch.close_library(move library)

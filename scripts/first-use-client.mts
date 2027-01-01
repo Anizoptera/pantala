@@ -1,8 +1,8 @@
 // macOS examines a new library before its first use, for longer than several frames. The caller must
 // stay responsive meanwhile, and only its own thread may run the library's initializers.
 import assert from "node:assert/strict";
-import { cachedBinding, openService } from "native-boundary/binding";
-import { cLibrary } from "native-boundary/c";
+import { cachedBinding, openService } from "@anizoptera/pantala/binding";
+import { cLibrary } from "@anizoptera/pantala/c";
 
 process.exitCode = 1;
 // Three copies nobody has loaded. check-installed.ts makes each of them new to the system.

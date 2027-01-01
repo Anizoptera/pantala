@@ -1,7 +1,7 @@
 package hosted;
 
-import nativeboundary.Later;
-import nativeboundary.Library;
+import pantala.Later;
+import pantala.Library;
 
 /** The Java half of the example {@code java_program}: Rust starts it and calls what it leaves. */
 public final class Program {

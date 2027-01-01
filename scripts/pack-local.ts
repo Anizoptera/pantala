@@ -7,7 +7,7 @@ import manifest from "../package.json";
 // Bun resolves devDependencies for unpacked file: dependencies. Leave the
 // compiler, install hooks and repository tooling out of consumer checkouts.
 const { name, version, license, type, sideEffects, engines, exports: entries } = manifest;
-const directory = await mkdtemp(join(tmpdir(), "native-boundary-pack-"));
+const directory = await mkdtemp(join(tmpdir(), "pantala-pack-"));
 try {
   const output = process.argv[2] ?? process.cwd();
   await Promise.all([

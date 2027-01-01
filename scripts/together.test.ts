@@ -8,7 +8,7 @@ import { withoutSurvivors } from "./together";
 const running = async (dir: string) => (await $`pgrep -f ${dir}`.quiet().nothrow().text()).trim();
 
 test("a frozen client is named and ended with its run", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "native-boundary-frozen-"));
+  const dir = await mkdtemp(join(tmpdir(), "pantala-frozen-"));
   try {
     const client = Bun.spawn(["tail", "-f", "/dev/null", join(dir, "client")], {
       stderr: "ignore",

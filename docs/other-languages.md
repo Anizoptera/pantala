@@ -115,7 +115,7 @@ Generate from the single entry, because it already does the jobs that Diplomat l
 
 **Ran** means a program did it, in the setup above. **Read** comes from the manual. **Open** means that neither is known. "Entry" and "C" name the design used.
 
-`bun run check:blood` repeats both columns on Blood with the pinned release: a [Blood program](../scripts/blood-program/program.blood) that calls [Rust](../rust/crates/native-boundary/examples/blood_calls.rs), and a [Rust program](../rust/crates/native-boundary/examples/blood_host.rs) that calls [Blood](../scripts/blood-library/library.blood). A [second client](../scripts/blood-client) asks the generated code everything that the Java client asks of the same library. `check:linux` runs all of it on ARM and x64 too. **By hand** marks what ran once on an older release.
+`bun run check:blood` repeats both columns on Blood with the pinned release: a [Blood program](../scripts/blood-program/program.blood) that calls [Rust](../rust/crates/pantala/examples/blood_calls.rs), and a [Rust program](../rust/crates/pantala/examples/blood_host.rs) that calls [Blood](../scripts/blood-library/library.blood). A [second client](../scripts/blood-client) asks the generated code everything that the Java client asks of the same library. `check:linux` runs all of it on ARM and x64 too. **By hand** marks what ran once on an older release.
 
 | Job | Java calls Rust | Blood calls Rust | Rust calls Blood |
 |---|---|---|---|

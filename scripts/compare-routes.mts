@@ -10,8 +10,8 @@ import {
   addonCalls,
   offerBuilds,
   openService,
-} from "native-boundary/binding";
-import { cLibrary } from "native-boundary/c";
+} from "@anizoptera/pantala/binding";
+import { cLibrary } from "@anizoptera/pantala/c";
 import { textSearch, type TextSearch } from "./textSearch.ts";
 
 process.exitCode = 1;

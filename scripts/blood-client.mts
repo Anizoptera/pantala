@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { isMainThread, Worker } from "node:worker_threads";
 import { readFileSync } from "node:fs";
-import { openService, prefer } from "native-boundary/binding";
-import { bloodLibrary, bloodModule, type BloodCrash } from "native-boundary/blood";
+import { openService, prefer } from "@anizoptera/pantala/binding";
+import { bloodLibrary, bloodModule, type BloodCrash } from "@anizoptera/pantala/blood";
 import {
   asking,
   checkBloodModule,

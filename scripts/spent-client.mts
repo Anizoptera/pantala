@@ -5,8 +5,8 @@
 // them must be right, every promise must settle, and closing must leave nothing in Rust.
 import { strict as assert } from "node:assert";
 import { readFile } from "node:fs/promises";
-import { addonCalls, nativeCalls, openService, wasmCalls } from "native-boundary/binding";
-import type { CallTable } from "native-boundary/binding";
+import { addonCalls, nativeCalls, openService, wasmCalls } from "@anizoptera/pantala/binding";
+import type { CallTable } from "@anizoptera/pantala/binding";
 // @ts-ignore The import exists only there.
 import { lifeCycles } from "./lifeCycles.ts";
 // @ts-ignore The import exists only there.

@@ -11,10 +11,10 @@ import { together } from "./together";
 // a type, a field, a variant, an argument, a function, a method and a function that Rust asks for.
 // Nobody adds a word here when a generator starts to use one, because the words come from its source.
 const SOURCES = [
-  "rust/crates/native-boundary/src/types/{classes,service}.rs",
-  "rust/crates/native-boundary/src/types/classes/*.rs",
-  "rust/crates/native-boundary/src/types/export/names.rs",
-  "rust/crates/native-boundary/blood/**/*.blood",
+  "rust/crates/pantala/src/types/{classes,service}.rs",
+  "rust/crates/pantala/src/types/classes/*.rs",
+  "rust/crates/pantala/src/types/export/names.rs",
+  "rust/crates/pantala/blood/**/*.blood",
   "java/src/**/*.java",
   "java/kotlin/**/*.kt",
 ];
@@ -100,16 +100,15 @@ async function modules() {
       const object = free.includes(name)
         ? `pub struct ${upper(name)}; impl ${upper(name)} { pub fn size(&self) -> u8 { 1 } } pub fn open() -> ${upper(name)} { ${upper(name)} }`
         : "pub fn open() -> u8 { 1 }";
-      return `#[::native_boundary::calls::export] pub mod ${rust(name)} { ${object} }`;
+      return `#[::pantala::calls::export] pub mod ${rust(name)} { ${object} }`;
     }),
   ].join("\n");
 }
 
 async function values() {
   const { names, types } = await words();
-  const derived =
-    "#[derive(::serde::Serialize, ::serde::Deserialize, ::native_boundary::types::TS)]";
-  const out = ["#![allow(warnings)]", "use native_boundary::calls;", "pub mod given {"];
+  const derived = "#[derive(::serde::Serialize, ::serde::Deserialize, ::pantala::types::TS)]";
+  const out = ["#![allow(warnings)]", "use pantala::calls;", "pub mod given {"];
   out.push(...types.map((name) => `${derived} pub struct ${name} { pub inside: u8 }`), "}");
 
   chunk(names, 40).forEach((group, at) => {
@@ -192,17 +191,17 @@ export async function everyName(languages: "java" | "blood") {
 }
 
 async function compiled(languages: "java" | "blood", crate: () => Promise<string>) {
-  const dir = await mkdtemp(join(tmpdir(), `native-boundary-names-${process.pid}-`));
+  const dir = await mkdtemp(join(tmpdir(), `pantala-names-${process.pid}-`));
   const at = (name: string) => join(dir, name);
   const repository = process.cwd();
   try {
     const features = languages === "java" ? '["java"]' : '["blood"]';
-    const library = join(repository, "rust/crates/native-boundary");
+    const library = join(repository, "rust/crates/pantala");
     await mkdir(at("src"));
     await Bun.write(at("src/lib.rs"), await crate());
     await Bun.write(
       at("Cargo.toml"),
-      `[package]\nname = "every_name_of_${crate.name}"\nversion = "0.0.0"\nedition = "2024"\n[dependencies]\nserde = { version = "1", features = ["derive"] }\nnative-boundary = { path = "${library}", features = ${features} }\n[profile.dev]\ndebug = false\n[workspace]\n`,
+      `[package]\nname = "every_name_of_${crate.name}"\nversion = "0.0.0"\nedition = "2024"\n[dependencies]\nserde = { version = "1", features = ["derive"] }\npantala = { path = "${library}", features = ${features} }\n[profile.dev]\ndebug = false\n[workspace]\n`,
     );
     await Promise.all(
       ["rust/Cargo.lock", "rust-toolchain.toml"].map((name) =>
@@ -220,8 +219,8 @@ async function compiled(languages: "java" | "blood", crate: () => Promise<string
         CARGO_TARGET_DIR: target_directory,
         TS_RS_EXPORT_DIR: at("ts"),
         ...(languages === "java"
-          ? { NATIVE_BOUNDARY_JAVA: at("java"), NATIVE_BOUNDARY_KOTLIN: at("kt") }
-          : { NATIVE_BOUNDARY_BLOOD: at("blood") }),
+          ? { PANTALA_JAVA: at("java"), PANTALA_KOTLIN: at("kt") }
+          : { PANTALA_BLOOD: at("blood") }),
       });
     if (languages === "java") {
       const jar = await buildRuntime(dir);
@@ -232,7 +231,7 @@ async function compiled(languages: "java" | "blood", crate: () => Promise<string
       ]);
     } else {
       await requireCompiler();
-      const members = `Workspace { members: ["bindings", "native_boundary"] }\n`;
+      const members = `Workspace { members: ["bindings", "pantala"] }\n`;
       await Bun.write(at("blood/workspace.blood"), members);
       const env = { ...process.env, XDG_CACHE_HOME: at("cache") };
       await $`blood check`.cwd(at("blood")).env(env).quiet();
@@ -254,7 +253,7 @@ async function typescript(dir: string) {
         lib: ["esnext"],
         types: ["bun"],
         typeRoots: [join(process.cwd(), "node_modules/@types")],
-        paths: { "native-boundary/*": [join(process.cwd(), "src/*.ts")] },
+        paths: { "@anizoptera/pantala/*": [join(process.cwd(), "src/*.ts")] },
       },
       include: ["ts/**/*.ts"],
     }),

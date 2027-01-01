@@ -200,7 +200,7 @@ const UNLOADABLE =
   "Cannot load the library. Rebuild it from the current source for this system and processor. If that does not help, a library it needs is missing.";
 
 /** What a library that registers itself calls the function that finds a module by its symbol. */
-const OWN = "nativeBoundary";
+const OWN = "pantala";
 type OwnEntry = (...args: [...Parameters<Entry>, lent?: PortHooks["invoke"]]) => number;
 
 /** The library itself is the addon. Rust finds each module and calls the functions of the caller. */
@@ -339,7 +339,7 @@ export function wasmCallsBinding<T extends object>(
       ),
     },
     {
-      native_boundary: { invoke, now },
+      pantala: { invoke, now },
       wasi_snapshot_preview1: systemCalls(() => {
         if (!reachable) throw new Error("The module asked for the system while it was made.");
         return reachable;

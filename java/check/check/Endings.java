@@ -16,12 +16,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import nativeboundary.CallFailed;
-import nativeboundary.Effect;
-import nativeboundary.Later;
-import nativeboundary.Library;
-import nativeboundary.Outcome;
-import nativeboundary.RustStream;
+import pantala.CallFailed;
+import pantala.Effect;
+import pantala.Later;
+import pantala.Library;
+import pantala.Outcome;
+import pantala.RustStream;
 
 /**
  * The laws of {@code scripts/every-ending.mts}, with threads instead of turns. The last one matters

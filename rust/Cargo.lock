@@ -989,51 +989,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "native-boundary"
-version = "0.0.0"
-dependencies = [
- "arrayvec",
- "astrolabe",
- "async-trait",
- "bigdecimal",
- "bson",
- "bytes",
- "chrono",
- "dprint-plugin-typescript",
- "either",
- "futures-core",
- "heapless",
- "indexmap",
- "jiff",
- "jni-sys",
- "napi",
- "napi-derive",
- "native-boundary-derive",
- "nonempty",
- "ordered-float",
- "semver",
- "serde",
- "serde_core",
- "serde_json",
- "simdutf8",
- "smol_str",
- "sonic-rs",
- "tokio",
- "url",
- "uuid",
-]
-
-[[package]]
-name = "native-boundary-derive"
-version = "0.0.0"
-dependencies = [
- "indexmap",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
 name = "nohash-hasher"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1312,6 +1267,51 @@ dependencies = [
  "phf",
  "unicode-id-start",
  "zmij_ecma",
+]
+
+[[package]]
+name = "pantala"
+version = "0.0.0"
+dependencies = [
+ "arrayvec",
+ "astrolabe",
+ "async-trait",
+ "bigdecimal",
+ "bson",
+ "bytes",
+ "chrono",
+ "dprint-plugin-typescript",
+ "either",
+ "futures-core",
+ "heapless",
+ "indexmap",
+ "jiff",
+ "jni-sys",
+ "napi",
+ "napi-derive",
+ "nonempty",
+ "ordered-float",
+ "pantala-derive",
+ "semver",
+ "serde",
+ "serde_core",
+ "serde_json",
+ "simdutf8",
+ "smol_str",
+ "sonic-rs",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "pantala-derive"
+version = "0.0.0"
+dependencies = [
+ "indexmap",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -1631,9 +1631,9 @@ dependencies = [
  "heapless",
  "indexmap",
  "jiff",
- "native-boundary",
  "nonempty",
  "ordered-float",
+ "pantala",
  "semver",
  "serde",
  "serde_json",

@@ -12,7 +12,7 @@ import {
   cachedBinding,
   statelessService,
   wasmCalls,
-} from "native-boundary/binding";
+} from "@anizoptera/pantala/binding";
 // @ts-ignore The import exists only there.
 import { wordTools } from "./wordTools.ts";
 // @ts-ignore The import exists only there.
@@ -985,7 +985,7 @@ if (addonFile) {
   assert.deepEqual(divide(-7, 2), [-3, -1]);
   assert.equal(divide(1, 0), null);
   // Different failures run at once on several threads. A shared or late read would mix them.
-  const paths = ["/", "/missing-native-boundary", file + "/inside"];
+  const paths = ["/", "/missing-pantala", file + "/inside"];
   const answers = await Promise.all(
     Array.from({ length: 3000 }, (_, at) => accessError(paths[at % 3]!)),
   );
@@ -1160,13 +1160,13 @@ for (const binding of [
 }
 
 // A library built from other source fails to open instead of misreading a call.
-const staleNative = nativeCalls(file, { ...textSearch, symbol: "nb_text_search_old" });
+const staleNative = nativeCalls(file, { ...textSearch, symbol: "pantala_text_search_old" });
 const staleAddon =
-  addonFile && addonCalls(addonFile, "callTextSearch", { ...textSearch, symbol: "nb_old" });
+  addonFile && addonCalls(addonFile, "callTextSearch", { ...textSearch, symbol: "pantala_old" });
 for (const binding of [
   ...(staleAddon ? [staleAddon] : []),
   staleNative,
-  wasmCalls(moduleBytes, { ...textSearch, symbol: "nb_text_search_old" }),
+  wasmCalls(moduleBytes, { ...textSearch, symbol: "pantala_text_search_old" }),
 ]) {
   const stale = await openService(binding);
   assert(!stale.ok);
@@ -1247,7 +1247,7 @@ for (const [binding, route] of waysIn(lifeCycles, file, moduleBytes, addonFile, 
 
 // One stale module refuses the whole library.
 {
-  const old = { ...documentTools, symbol: "nb_old" };
+  const old = { ...documentTools, symbol: "pantala_old" };
   const stale = await openService(nativeCalls(file, joinCalls({ textSearch, old })));
   assert(!stale.ok && /\brebuild\b/i.test(stale.error.message));
 }
