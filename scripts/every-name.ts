@@ -49,9 +49,16 @@ const lower = (word: string) => word.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLo
 const upper = (word: string) =>
   word.replace(/(^|_)+([a-z0-9])/gi, (_all, _gap, letter: string) => letter.toUpperCase());
 const rust = (word: string) => (RAW.has(word) ? "r#" + word : word);
-/** One of each that differ in nothing but case and `_`, because two of those are one name elsewhere. */
+/**
+ * One of each that differ in nothing but case and `_`, because two of those are one name elsewhere.
+ * The shortest stays: an author writes the plain word, and our escaped form of it would hide that one.
+ */
 const distinct = (all: Iterable<string>) => [
-  ...new Map([...all].map((word) => [word.replaceAll("_", "").toLowerCase(), word])).values(),
+  ...new Map(
+    [...all]
+      .toSorted((a, b) => b.length - a.length)
+      .map((word) => [word.replaceAll("_", "").toLowerCase(), word]),
+  ).values(),
 ];
 
 async function words() {
