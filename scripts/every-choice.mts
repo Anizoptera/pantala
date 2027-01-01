@@ -237,9 +237,9 @@ export async function checkEveryChoice(
       await owner.value.longestWord("a bb").then(
         (word) => assert.equal(word, "bb"),
         (error) => {
-          // A synchronous identity check can refuse before submission.
+          // A synchronous identity check can refuse before submission, and then speaks for itself.
           assert.equal(error.effect, deno ? "none" : "uncertain");
-          assert.match(error.cause.message, /native library changed/);
+          assert.match((error.cause ?? error).message, /native library changed/);
         },
       );
       owner.value.close();

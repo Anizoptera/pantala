@@ -21,7 +21,9 @@ const frozen = 30 * 60_000;
 export async function withoutSurvivors(dir: string, check: Promise<unknown>, limit = frozen) {
   const freeze = Promise.withResolvers<never>();
   const guard = setTimeout(async () => {
-    const found = await $`pgrep -fl ${dir}`.quiet().nothrow();
+    // Each system has another letter for showing the whole command, which alone names the client.
+    const whole = process.platform === "linux" ? "-fa" : "-fl";
+    const found = await $`pgrep ${whole} ${dir}`.quiet().nothrow();
     // Without the program an empty list would read as "every client ended".
     const clients = found.exitCode > 1 ? `unknown: ${found.stderr}` : found.stdout || "nothing";
     freeze.reject(new Error(`Frozen after ${limit / 1000} s. Still running:\n${clients}`));
