@@ -74,12 +74,16 @@ RUN export BLOOD_CPU=generic BLOOD_WASM_LD=/usr/bin/wasm-ld && \\
     timeout -v 300 /compiler/blood build crash --emit cdylib --target wasm32-unknown-unknown -o crash.wasm
 
 FROM rust:${rust}-slim-bookworm AS target
-# Rust and Blood in one program, so this stage has both and runs on the target too.
+# Rust and Blood in one program, so this stage has both and runs on the target too. Not under emulation,
+# where the compiler can stop for good: GitHub runs this check on a real x64 processor.
 FROM target AS blood-rust
+ARG TARGETARCH
+ARG BUILDARCH
 RUN apt-get update && apt-get install -y --no-install-recommends clang-16 && ln -s clang-16 /usr/bin/clang
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/
 COPY --from=blood /compiler /compiler
 RUN --mount=type=bind,target=/in --mount=type=tmpfs,target=/work,size=8g \\
+    if [ "$BUILDARCH" != "$TARGETARCH" ]; then touch /passed; exit; fi; \\
     mkdir /work/src /work/tmp && cd /work/src && tar xf /in/src.tar && \\
     RUSTUP_TOOLCHAIN=${rust} BLOOD_CPU=generic TMPDIR=/work/tmp CARGO_HOME=/work/cargo \\
     CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=/work/target \\
@@ -135,6 +139,7 @@ mkdir -p /work/src /work/tmp && cd /work/src && tar xf /in/src.tar
 # Run rustc and build scripts natively. Keep the target image's loader,
 # libc and GCC together: without -B, GCC can pick the build CPU's assembler.
 if [ "$BUILDARCH" != "$TARGETARCH" ]; then
+  echo "Not run: check:blood, whose compiler can stop for good under emulation. GitHub runs it on x64." >&2
   ln -s "/target/usr/lib/$CPU-linux-gnu" /usr/lib/
   # The headers stay out of reach. Bun compiles C call adapters at runtime, and a server has none.
   case "$CPU" in
