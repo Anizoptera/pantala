@@ -121,7 +121,7 @@ RUN --mount=type=bind,target=/in \
     --mount=from=target,target=/target \
     --mount=from=blood,source=/built,target=/blood \
     --mount=type=tmpfs,target=/work,size=8g \
-    --mount=from=dependencies,source=/deps/node_modules,target=/work/src/node_modules \
+    --mount=from=dependencies,source=/deps/node_modules,target=/work/src/node_modules,rw \
     --mount=type=cache,id=pantala-$TARGETARCH,target=/build,sharing=locked \
     timeout -v 7200 bash /in/run.sh
 `;
