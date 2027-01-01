@@ -114,7 +114,9 @@ function drawn(count: number) {
     if (Number.isFinite(number) && !long) numbers.push(number, (bits() / 2 ** 32) * 1000);
     const units = Array.from({ length: bits() % 6 }, () => bits() >>> 16);
     // Half a character is no text, and is refused elsewhere.
-    texts.push(String.fromCharCode(...units).replace(/\p{Surrogate}/gu, "?"));
+    // WebKit of 2024 finds none of them by the name `Surrogate`.
+    const signs = Array.from(String.fromCharCode(...units));
+    texts.push(signs.map((sign) => (/^[\ud800-\udfff]$/.test(sign) ? "?" : sign)).join(""));
   }
   return { numbers, texts };
 }

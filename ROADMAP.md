@@ -19,7 +19,7 @@ The version is 0.1.0, published as [releasing](docs/releasing.md) says for a nam
 Any later change of what ships needs these again on that revision: a client built from the packed files as the [README](README.md) says, [`check:linux`](AGENTS.md#rules), the [clients on Windows](docs/compatibility.md#windows) and [the route comparison](docs/measurements.md#turns-of-about-2-ms).
 
 - [ ] See [every job](.github/workflows/check.yml) pass on GitHub. Linux, macOS and Windows runners have other tools than the machines used so far.
-- [ ] Publish on explicit instruction: make the repository public, then follow [releasing](docs/releasing.md).
+- [ ] Publish on explicit instruction, as [releasing](docs/releasing.md) says for a name that is new.
 - [ ] Move the UUID bridge from its local trial to the released packages, regenerate and rerun every route before it is merged.
 - [ ] Move the regenerated terminal trial to the released packages and check both runtimes of its lab.
 - [ ] Shorten what opens once per process on the caller's thread: 5 to 6 ms of CPU on Bun and Deno on a busy Mac, and on Windows about 10 ms for the first delayed call through FFI on Node.js and Deno, which took 6 and 3 on 2026-12-29. Find the change on Windows by running versions in turns there. Done when both stay under 4 ms or the host alone takes more.

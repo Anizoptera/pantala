@@ -99,6 +99,10 @@ export async function fillClientFolder(dir: string, other?: OtherSystem) {
     ),
   ]);
   await $`tar -xzf ${archive} -C ${installed} --strip-components 1`;
-  const { bloodTable } = await import(join(installed, "dist/blood.js"));
-  await Bun.write(join(dir, "crashTable.ts"), await bloodTable(await blood, "crash_signatures"));
+  // A process of its own: this one could not delete the folder on Windows while the library is loaded.
+  const table = `import { bloodTable } from "${name}/blood"; console.log(await bloodTable(process.argv[1], "crash_signatures"));`;
+  await Bun.write(
+    join(dir, "crashTable.ts"),
+    await $`bun -e ${table} ${await blood}`.cwd(dir).text(),
+  );
 }

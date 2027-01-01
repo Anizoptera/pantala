@@ -32,8 +32,8 @@ jobs:
           - { on: ubuntu-24.04, run: bun run check:installed oldest }
           - { on: ubuntu-24.04, run: bun run check:java }
           - { on: ubuntu-24.04, run: bun run check:blood }
-    # A frozen job would otherwise hold its runner for six hours.
-    timeout-minutes: 30
+    # A frozen job would otherwise hold its runner for six hours. The checks name what froze after 30 minutes.
+    timeout-minutes: 45
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
