@@ -114,13 +114,15 @@ FROM tools AS verify
 COPY --from=blood-rust /passed /
 ARG TARGETARCH
 ARG BUILDARCH
+# Apple's translator for x64 once stopped a test program for good while its threads started children, and 60
+# more runs did not repeat it. All of this takes under 7 minutes, so the limit only names a freeze.
 RUN --mount=type=bind,target=/in \
     --mount=from=target,target=/target \
     --mount=from=blood,source=/built,target=/blood \
     --mount=type=tmpfs,target=/work,size=8g \
     --mount=from=dependencies,source=/deps/node_modules,target=/work/src/node_modules \
     --mount=type=cache,id=pantala-$TARGETARCH,target=/build,sharing=locked \
-    bash /in/run.sh
+    timeout -v 3600 bash /in/run.sh
 `;
 // The pinned toolchain is in the image. Without this, rustup would add its other parts mid-run.
 const run = `

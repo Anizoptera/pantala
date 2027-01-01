@@ -25,6 +25,9 @@ const TEST: &str = "export_service_";
 /// the whole file, and a module that went away is known without a trace of it.
 fn tests() -> Result<&'static [String], ExportError> {
     static TESTS: OnceLock<Vec<String>> = OnceLock::new();
+    // All export tests come here at once. Without this each would start the whole program again.
+    static ASKING: Mutex<()> = Mutex::new(());
+    let _asking = ASKING.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(known) = TESTS.get() {
         return Ok(known);
     }
