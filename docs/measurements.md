@@ -147,17 +147,19 @@ The goal is less than 4 ms of the caller's thread at a time. A cold process on a
 
 Without any package a 1 ms timer also came late: up to 12 ms while idle and 38 to 86 ms on a busy machine. No route or slice can prevent that.
 
-**On Windows.** Ten rounds of all twelve routes on a Windows 10 laptop with an Intel processor of 2018, read 2026-12-29, gave 1,560 right answers. No gap passed 32 ms, the longest was 16.6, and 561 passed 4 ms. Without any library the longest pause of a 1 ms timer was usually 2.1 ms on Bun and Node and 3.1 on Deno. The clock that counts a thread's CPU steps by 15.6 ms there, so these gaps cannot be split. Median longest gap in ms:
+**Opening on a busy Mac.** The first opening in a process took the caller 5 ms of CPU on Bun, 6 on Deno and 2 to 2.5 on Node, as median of nine with a load of 45 on 16 cores, read 2027-01-01. The version from before callbacks went through Node-API took the same in turns with it. So Bun and Deno miss the goal there, once per process.
+
+**On Windows.** Ten rounds of all twelve routes on a Windows 10 laptop with an Intel processor of 2018, read 2027-01-01 at version 0.1.0, gave 1,560 right answers. No gap passed 32 ms, the longest was 17.0, and 648 passed 4 ms. Without any library the longest pause of a 1 ms timer was usually 2.1 ms on Bun and Node and 3.1 on Deno. The clock that counts a thread's CPU steps by 15.6 ms there, so these gaps cannot be split. Median longest gap in ms:
 
 | | Bun FFI | Bun addon | Bun Wasm | Node FFI | Node addon | Node Wasm | Deno FFI | Deno addon | Deno Wasm |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Opening | 7.8 | 8.0 | 9.9 | 5.6 | 6.2 | 8.3 | 6.8 | 8.6 | 9.8 |
-| First delayed call | 2.5 | 14.8 | 3.5 | 5.9 | 7.1 | 6.1 | 3.1 | 5.5 | 7.1 |
-| 10,000 rows | 2.1 | 2.2 | 3.7 | 3.0 | 2.4 | 4.7 | 3.6 | 3.5 | 5.1 |
-| Two such answers at once | 2.6 | 3.0 | 8.4 | 3.5 | 3.1 | 5.1 | 5.1 | 4.7 | 5.7 |
-| 20,000 callbacks | 4.4 | 3.5 | 3.3 | 4.0 | 4.0 | 2.4 | 4.3 | 4.4 | 3.0 |
-| A million plain numbers | 8.7 | 8.8 | 11.6 | 8.4 | 8.4 | 8.0 | 9.0 | 9.1 | 8.5 |
-| The same as a typed array | 3.2 | 3.6 | 5.8 | 3.8 | 4.2 | 5.7 | 3.4 | 3.4 | 5.4 |
+| Opening | 8.2 | 8.0 | 15.4 | 7.3 | 6.3 | 9.5 | 8.4 | 8.8 | 11.3 |
+| First delayed call | 4.6 | 16.8 | 3.6 | 10.5 | 10.7 | 7.1 | 9.5 | 12.0 | 8.3 |
+| 10,000 rows | 2.3 | 2.0 | 3.8 | 2.8 | 2.6 | 4.7 | 3.6 | 3.7 | 6.2 |
+| Two such answers at once | 2.4 | 2.8 | 11.1 | 3.7 | 4.0 | 4.8 | 4.7 | 5.1 | 5.3 |
+| 20,000 callbacks | 3.7 | 3.1 | 3.7 | 4.0 | 4.0 | 3.0 | 4.6 | 4.6 | 3.8 |
+| A million plain numbers | 8.3 | 8.3 | 9.0 | 8.1 | 7.9 | 8.8 | 7.9 | 7.9 | 9.3 |
+| The same as a typed array | 2.8 | 3.3 | 8.6 | 3.7 | 4.0 | 10.8 | 3.8 | 3.6 | 8.4 |
 
 Opening again took 1 to 3 ms, so the rest is a cold process. On Bun loading the library takes 3 ms and binding it 5, of which no function stands out. Before other work got a turn between the file check and loading, Node took 7.4 instead of 5.6. The addon of another crate starts its reply worker on Bun at the first delayed call: 3.4 ms to load `node:worker_threads` and 7.7 for the worker itself. FFI, which Bun takes first, needs none.
 
