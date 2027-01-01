@@ -36,8 +36,9 @@ const turnEnded =
 export function turnSpent(readingColumns: boolean) {
   const now = performance.now();
   if (started === undefined) {
-    started = now;
     nextTurn(turnEnded);
+    // Only now, or a stack that ends there would leave a turn that never ends, and nothing would arrive again.
+    started = now;
   }
   // Once a reply is ready, a sibling must not reclaim the longer slice
   // for another indivisible poll before that reply can resume.

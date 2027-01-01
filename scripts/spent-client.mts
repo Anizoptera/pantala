@@ -227,8 +227,11 @@ for (const [name, begin] of Object.entries(kinds)) {
       throw new Error("spent by " + name, { cause });
     }
     // One after the other, because so many together can need longer than any one may.
+    // The last of them can wait behind the receipts of 40,000 cancelled calls, a quarter of a second
+    // alone and 4 s beside 70 other clients. So this limit only names a freeze.
     const settled = later.map((one) => Promise.allSettled([one]));
-    for (const one of settled) await ends(() => "every promise of " + name + " settled", one);
+    for (const one of settled)
+      await ends(() => "every promise of " + name + " settled", one, 60_000);
     try {
       await right();
     } catch (error) {
@@ -243,6 +246,20 @@ for (const [name, begin] of Object.entries(kinds)) {
     );
   }
 }
+// What already arrived is handed over without asking Rust. Only the first step of a turn arranges the
+// end of it, and a turn that never ends would hold back every later answer on this thread.
+if (route !== "Wasm")
+  for (let start = 0; start < 25; start++) {
+    const numbers = texts.countUp(900);
+    assert(numbers.ok);
+    await numbers.value.next();
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    descend(() => void numbers.value.next(), start);
+    await ends(
+      () => "an answer after a buffered stream came",
+      texts.sumAnswers([1], (one) => one),
+    );
+  }
 texts.close();
 cycles.close();
 process.exitCode = 0;
