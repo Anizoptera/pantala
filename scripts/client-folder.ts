@@ -49,7 +49,10 @@ export async function fillClientFolder(dir: string, other?: OtherSystem) {
   const installed = join(dir, "node_modules", name);
   const archive = join(dir, name.slice(1).replace("/", "-") + "-" + version + ".tgz");
   // A cross build names its own linker, and the C fixtures need the same one.
-  const cc = other?.cc ?? [(process.env.CARGO_BUILD_TARGET && process.env.CC) || "cc"];
+  // MinGW on Windows has no `cc`, and the library would need more files of it unless linked with `-static`.
+  const own = process.platform === "win32" ? ["gcc", "-static"] : ["cc"];
+  const given = process.env.CARGO_BUILD_TARGET && process.env.CC;
+  const cc = other?.cc ?? (given ? [given] : own);
   const blood = buildBlood(dir);
   await together([
     blood,

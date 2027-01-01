@@ -88,7 +88,8 @@ RUN --mount=type=bind,target=/in --mount=type=tmpfs,target=/work,size=8g \\
 FROM bun AS dependencies
 WORKDIR /deps
 COPY package.json bun.lock ./
-RUN --mount=type=tmpfs,target=/cache BUN_INSTALL_CACHE_DIR=/cache bun install --frozen-lockfile --ignore-scripts
+RUN --mount=type=tmpfs,target=/cache BUN_INSTALL_CACHE_DIR=/cache bun install --frozen-lockfile --ignore-scripts && \\
+    cd node_modules/pnpm && bun install.js
 
 FROM --platform=$BUILDPLATFORM rust:${rust}-slim-bookworm AS compiler
 RUN rustup target add wasm32-unknown-unknown wasm32-wasip1

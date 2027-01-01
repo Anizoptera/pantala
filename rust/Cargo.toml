@@ -4,11 +4,16 @@ resolver = "2"
 members = ["crates/pantala", "crates/pantala-derive", "crates/sent-values"]
 
 [workspace.package]
+version = "0.1.0"
 edition = "2024"
 repository = "https://github.com/Anizoptera/pantala"
 # What a consumer needs, never our own pin. Clippy refuses any newer function of the standard library, and
 # `bun run check:installed oldest` compiles with this version.
 rust-version = "1.88"
+
+[workspace.dependencies]
+# Exact: the macro and the runtime it expands into are one release and do not mix across versions.
+pantala-derive = { version = "=0.1.0", path = "crates/pantala-derive" }
 
 [workspace.lints.rust]
 # Allow unsafe only inside the audited module so callers use checked operations.

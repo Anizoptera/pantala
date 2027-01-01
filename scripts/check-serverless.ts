@@ -100,7 +100,9 @@ async function browsers(own: string, dir: string) {
   else console.log("Not run: WebKit. This driver selects WebKit only on macOS.");
   const chrome =
     process.env.BUN_CHROME_PATH ??
-    installedBrowser("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+    installedBrowser("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome") ??
+    Bun.which("google-chrome") ??
+    undefined;
   if (chrome !== undefined)
     jobs.push(
       inBrowser(own, "chrome", [
@@ -114,7 +116,10 @@ async function browsers(own: string, dir: string) {
     );
   else console.log("Not run: Chrome. Set BUN_CHROME_PATH to an installed executable.");
   const firefox =
-    process.env.FIREFOX ?? installedBrowser("/Applications/Firefox.app/Contents/MacOS/firefox");
+    process.env.FIREFOX ??
+    installedBrowser("/Applications/Firefox.app/Contents/MacOS/firefox") ??
+    Bun.which("firefox") ??
+    undefined;
   if (firefox !== undefined) {
     const profile = join(dir, "firefox");
     jobs.push(

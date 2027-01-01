@@ -1,7 +1,6 @@
 {
   "name": "@anizoptera/pantala",
   "version": "0.1.0",
-  "private": true,
   "description": "Call Rust and C libraries from Bun, Node.js, Deno and browsers.",
   "license": "SEE LICENSE IN LICENSE",
   "author": "Anizoptera",
@@ -17,15 +16,15 @@
   "exports": {
     "./binding": {
       "types": "./dist/binding.d.ts",
-      "import": "./dist/binding.js"
+      "default": "./dist/binding.js"
     },
     "./c": {
       "types": "./dist/c.d.ts",
-      "import": "./dist/c.js"
+      "default": "./dist/c.js"
     },
     "./blood": {
       "types": "./dist/blood.d.ts",
-      "import": "./dist/blood.js"
+      "default": "./dist/blood.js"
     }
   },
   "publishConfig": {
@@ -33,7 +32,8 @@
   },
   "scripts": {
     "build": "bun scripts/build.ts",
-    "pack:local": "bun run build && bun scripts/pack-local.ts",
+    "pack:local": "publish-clean verify --no-git-checks --tarball-out",
+    "release": "bun scripts/release.ts",
     "check:installed": "bun scripts/check-installed.ts",
     "check:linux": "bun scripts/check-linux.ts",
     "check:memory": "cd rust && MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-ignore-leaks -Zmiri-many-seeds=0..4' cargo +nightly miri test --locked -p pantala --features java --lib -- --skip bytes_that_do_not_fit_are_refused",
@@ -42,13 +42,16 @@
     "check:android": "bun scripts/check-android.ts",
     "check:blood": "bun scripts/check-blood.ts",
     "prepack": "bun run build",
+    "prepublishOnly": "echo Publish with: bun run release >&2; exit 1",
     "prepare": "git config core.hooksPath .githooks",
     "check": "bun lint --no-script && bun fmt --no-script --check && bun check --no-script && bun test && bun run check:rust",
-    "check:rust": "cd rust && cargo fmt --all --check && cargo clippy --locked --all-features --all-targets -- -D warnings && cd .. && bun scripts/check-systems.ts && bun scripts/check-exports.ts",
+    "check:rust": "cd rust && cargo fmt --all --check && cargo clippy --locked --all-features --all-targets -- -D warnings && cargo package --locked --allow-dirty -p pantala-derive -p pantala && cd .. && bun scripts/check-systems.ts && bun scripts/check-exports.ts",
     "fmt": "bun fmt --no-script"
   },
   "devDependencies": {
+    "@anizoptera/publish-clean": "^0.12.0",
     "@types/bun": "^1.5.0",
+    "pnpm": "^12.31.0",
     "typescript": "^7.1.2",
     "workerd": "^1.20261223.1"
   },
@@ -56,5 +59,8 @@
     "bun": ">=1.4.0",
     "deno": ">=2.6.10",
     "node": ">=22.3.0"
-  }
+  },
+  "trustedDependencies": [
+    "pnpm"
+  ]
 }

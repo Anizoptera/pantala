@@ -1,0 +1,69 @@
+name: Check
+
+on:
+  workflow_call:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  # A called workflow has the name of its caller, so a release never cancels the check of main.
+  group: check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.run }} (${{ matrix.on }})
+    runs-on: ${{ matrix.on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { on: ubuntu-24.04, run: bun run check }
+          # What a program outside gets from the packed archive, on each system and processor.
+          - { on: ubuntu-24.04, run: bun run check:installed }
+          - { on: ubuntu-24.04-arm, run: bun run check:installed }
+          - { on: macos-15, run: bun run check:installed }
+          - { on: windows-2025, run: bun run check:installed }
+          - { on: ubuntu-24.04, run: bun scripts/check-alpine.ts amd64 }
+          # The oldest Bun, Node.js, Deno and Rust that the packages promise.
+          - { on: ubuntu-24.04, run: bun run check:installed oldest }
+          - { on: ubuntu-24.04, run: bun run check:java }
+          - { on: ubuntu-24.04, run: bun run check:blood }
+    # A frozen job would otherwise hold its runner for six hours.
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version-file: .tool-versions
+      - name: Install the pinned Rust
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          key: ${{ matrix.run }}
+      - name: Install the pinned Blood and Zig
+        shell: bash
+        run: bun scripts/install-compilers.ts "$RUNNER_TEMP/compilers" >> "$GITHUB_PATH"
+      - name: Show the check an old and a new Java of this machine
+        if: endsWith(matrix.run, 'java')
+        run: |
+          mkdir -p ~/.sdkman/candidates/java
+          ln -s "$JAVA_HOME_17_X64" "$JAVA_HOME_25_X64" ~/.sdkman/candidates/java/
+      - run: bun install --frozen-lockfile
+      - run: ${{ matrix.run }}
