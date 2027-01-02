@@ -18,7 +18,6 @@ The version is 0.1.0, published as [releasing](docs/releasing.md) says for a nam
 
 Any later change of what ships needs these again on that revision: a client built from the packed files as the [README](README.md) says, [`check:linux`](AGENTS.md#rules), the [clients on Windows for ARM](docs/compatibility.md#windows) and [the route comparison](docs/measurements.md#turns-of-about-2-ms).
 
-- [ ] See [every job](.github/workflows/check.yml) pass on GitHub. Linux, macOS and Windows runners have other tools than the machines used so far.
 - [ ] Publish on explicit instruction, as [releasing](docs/releasing.md) says for a name that is new.
 - [ ] Move the UUID bridge from its local trial to the released packages, regenerate and rerun every route before it is merged.
 - [ ] Move the regenerated terminal trial to the released packages and check both runtimes of its lab.
