@@ -3,7 +3,7 @@ import { name, version } from "../package.json";
 import crates from "../rust/Cargo.toml";
 
 // Publishes what the registries lack, so a release that stopped halfway continues when it runs again.
-// The release workflow runs this, and a maintainer who is signed in runs it for a name that is new.
+// Only the release workflow runs this, because npm signs the origin of a package on GitHub alone.
 const tag = process.env.GITHUB_REF_NAME;
 const versions = {
   tag: tag ?? "v" + version,
@@ -30,4 +30,4 @@ if (missing.length)
   );
 
 if (await lacks(`https://registry.npmjs.org/${name.replace("/", "%2f")}/${version}`))
-  await $`publish-clean -- --access public --tag ${version.includes("-") ? "next" : "latest"}`;
+  await $`publish-clean -- --access public --provenance --tag ${version.includes("-") ? "next" : "latest"}`;

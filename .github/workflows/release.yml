@@ -36,11 +36,18 @@ jobs:
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - run: bun install --frozen-lockfile
-      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      # Both secrets exist only while a new name gets its first version. See docs/releasing.md.
+      - id: first
+        run: test -z "$TOKEN" || echo "token=true" >> "$GITHUB_OUTPUT"
+        env:
+          TOKEN: ${{ secrets.CRATES_IO_BOOTSTRAP_TOKEN }}
+      - if: steps.first.outputs.token != 'true'
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: crates
       - run: bun run release
         env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.crates.outputs.token }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates.outputs.token || secrets.CRATES_IO_BOOTSTRAP_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_BOOTSTRAP_TOKEN }}
       - run: gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

@@ -13,12 +13,10 @@ A version with a hyphen, such as `0.2.0-rc.1`, goes to the npm tag `next`, so no
 
 ## A name that is new
 
-Both registries accept the workflow in place of a token, but only for a package that exists. So a maintainer publishes the first version from a clean checkout of the checked commit:
+Both registries accept the workflow in place of a token, but only for a package that exists. So the workflow publishes the first version with two tokens that live for a day, as [secrets of the repository](https://github.com/Anizoptera/pantala/settings/secrets/actions):
 
-1. Sign in with `bunx npm login` and `cargo login`, then run `bun run release`. npm asks for the second factor in the browser.
-2. On crates.io, open Settings → Trusted Publishing of `pantala` and of `pantala-derive` and add the GitHub repository `Anizoptera/pantala` with the workflow `release.yml` and no environment.
-3. Push the tag. The workflow finds everything published and only makes the GitHub release. It needs step 2, because it asks crates.io for its token first.
-4. Revoke the token of `cargo login`.
-5. Add the same repository and workflow as a trusted publisher on npmjs.com shortly before the second release. npm [drops one that publishes nothing within two days](https://docs.npmjs.com/trusted-publishers/).
-
-Only what the workflow publishes carries a signed statement of its origin, so the first version has none.
+1. `CRATES_IO_BOOTSTRAP_TOKEN` is a [crates.io token](https://crates.io/settings/tokens/new) that may `publish-new` the new names.
+2. `NPM_BOOTSTRAP_TOKEN` is a [granular npm token](https://www.npmjs.com/settings/~/tokens/granular-access-tokens/new) that may read and write the scope `@anizoptera`, publish directly and bypass the second factor. npm [stops accepting these for publishing in January 2027](https://docs.npmjs.com/about-access-tokens).
+3. Push the tag. A run that stopped halfway goes on with `gh run rerun <id> --failed`.
+4. On crates.io, open Settings → Trusted Publishing of each crate and add the GitHub repository `Anizoptera/pantala` with the workflow `release.yml` and no environment. Then delete both secrets and revoke both tokens, or a broken trust stays hidden behind them.
+5. Add the same repository and workflow as a trusted publisher on npmjs.com, allowed to `npm publish`, shortly before the second release. npm [drops one that publishes nothing within two days](https://docs.npmjs.com/trusted-publishers/).
