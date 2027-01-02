@@ -32,7 +32,7 @@ Add a kind of value, a route, an owner or a way to end to the law first and plan
 
 ## Other systems
 
-`bun run check` [compiles the crate](../scripts/check-systems.ts) for Windows, Linux and Android, with `calls` alone and with all features. Code for one system or one feature is invisible on every other machine, so a whole system can stop building while each check passes. Compiling shows no wrong answer: `check:linux` and `check:android` run the clients, and Windows has [no such command](compatibility.md#windows). After changing how a library is loaded, held or called, fill a folder with [client-folder.ts](../scripts/client-folder.ts) for Windows and run [the one list of clients](../scripts/installed-clients.ts) there. A second list goes stale and still reads as a pass.
+`bun run check` [compiles the crate](../scripts/check-systems.ts) for Windows, Linux and Android, with `calls` alone and with all features. Code for one system or one feature is invisible on every other machine, so a whole system can stop building while each check passes. Compiling shows no wrong answer: `check:linux` and `check:android` run the clients, and [GitHub](../.github/workflows/check.yml) runs them on Windows for x64. After changing how a library is loaded, held or called, fill a folder with [client-folder.ts](../scripts/client-folder.ts) for [Windows on ARM](compatibility.md#windows) and run [the one list of clients](../scripts/installed-clients.ts) there. A second list goes stale and still reads as a pass.
 
 ## Memory and threads
 

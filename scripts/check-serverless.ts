@@ -176,7 +176,8 @@ async function inBrowser(own: string, ...target: ["webkit"] | ["chrome" | "firef
     (code) => "it ended with " + code + " before the page answered",
   );
   const answered = Promise.race([reported.promise, ended]);
-  const outcome = await ends(() => engine + " answered", answered, 60_000);
+  // A browser that never ran on this machine needs over a minute beside all other clients. This only names a freeze.
+  const outcome = await ends(() => engine + " answered", answered, 600_000);
   browser.kill();
   await browser.exited;
   if (outcome !== "passed") throw new Error(engine + ": " + outcome);
