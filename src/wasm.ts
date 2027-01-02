@@ -34,6 +34,16 @@ function signature({ parameters, result }: WasmSignature): WasmSignature {
   return { parameters: captured, result };
 }
 
+/**
+ * Node.js 22.3 to 22.8 can miss the end of a compilation while nothing else wakes its event loop, and
+ * then waits for ever. A timer wakes it.
+ */
+function keepAwake<T>(compiling: Promise<T>) {
+  if (!/^v22\.[3-8]\./.test(globalThis.process?.version)) return compiling;
+  const timer = setInterval(() => {}, 20);
+  return compiling.finally(() => clearInterval(timer));
+}
+
 function capture(imports: WasmImports) {
   const snapshot: Record<string, Record<string, ImportField>> = Object.create(null);
   for (const [module, fields] of Object.entries(imports)) {
@@ -245,7 +255,7 @@ export function moduleBinding(
     checkAsync() {
       const unread = unverified();
       if (!unread) return Promise.resolve(refusal);
-      return (checking ??= WebAssembly.compile(unread).then(verify));
+      return (checking ??= keepAwake(WebAssembly.compile(unread)).then(verify));
     },
   });
 }
